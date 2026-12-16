@@ -1,0 +1,41 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import { butterSos, sosfiltfilt, welch, coherence, detrendLinear, findPeaks } from '../../ekg-logger/analysis/signal.js';
+import { rollingQuantile, uniformFilterNearest, roundHalfEven, percentile, median } from '../../ekg-logger/analysis/num.js';
+
+const ref = JSON.parse(fs.readFileSync(new URL('./scipy_ref.json', import.meta.url)));
+const x = Float64Array.from(ref.x);
+const every = (a, n) => Array.from(a).filter((_, i) => i % n === 0);
+const close = (a, b, rel = 1e-6) => a.forEach((v, i) => expect(Math.abs(v - b[i])).toBeLessThanOrEqual(rel * Math.max(1, Math.abs(b[i]))));
+
+describe('Filter wie scipy', () => {
+  it('Bandpass 2. Ordnung (filtfilt)', () => close(every(sosfiltfilt(butterSos(2, [0.04, 0.3], 'band'), x), 20), ref.band));
+  it('Hochpass 5. Ordnung (sosfiltfilt)', () => close(every(sosfiltfilt(butterSos(5, 0.5 / 65, 'high'), x), 20), ref.hp5, 1e-5));
+  it('Tiefpass 2. Ordnung', () => close(every(sosfiltfilt(butterSos(2, 35 / 65, 'low'), x), 20), ref.lp2));
+});
+describe('Spektren wie scipy', () => {
+  it('welch, Zweierpotenz', () => close(every(welch(detrendLinear(x), 4, 128, 96).p, 8), ref.welch, 1e-5));
+  it('welch, beliebige Länge', () => close(every(welch(x, 4, 200, 150).p, 10), ref.welch200, 1e-5));
+  it('coherence', () => {
+    const y = x.map((_, i) => x[(i - 3 + 200) % 200] + Math.sin(i));
+    close(every(coherence(x, y, 4, 64).c, 4), ref.coh, 1e-6);
+  });
+});
+describe('find_peaks', () => {
+  it('distance + prominence', () => {
+    const r = findPeaks(x, { distance: 6, prominence: 0.3 });
+    expect(r.peaks).toEqual(ref.peaks);
+    close(r.prominences, ref.prom);
+  });
+  it('Plateau: Mitte, abgerundet', () => expect(findPeaks([0, 1, 1, 1, 1, 0], { prominence: null }).peaks).toEqual([2]));
+});
+describe('Hilfsfunktionen', () => {
+  it('pandas rolling (center, min_periods=1), gerade und ungerade', () => {
+    const a = Float64Array.from({ length: 10 }, (_, i) => i ** 1.5);
+    close(rollingQuantile(a, 4, 0.5), [0.5, 1.0, 1.914, 4.012, 6.598, 9.59, 12.939, 16.609, 20.574, 22.627], 1e-3);
+    close(rollingQuantile(Float64Array.of(1, 2, 3, 4, 10), 3, 0.25), [1.25, 1.5, 2.5, 3.5, 5.5]);
+  });
+  it('uniform_filter1d nearest', () => close(uniformFilterNearest(Float64Array.from({ length: 8 }, (_, i) => i), 4), [0.25, 0.75, 1.5, 2.5, 3.5, 4.5, 5.5, 6.25]));
+  it('np.round halb auf gerade', () => { expect(roundHalfEven(2.5)).toBe(2); expect(roundHalfEven(3.5)).toBe(4); expect(roundHalfEven(-2.5)).toBe(-2); });
+  it('percentile/median', () => { expect(percentile([1, 2, 3, 4], 25)).toBe(1.75); expect(median([3, 1, 2, 10])).toBe(2.5); });
+});
