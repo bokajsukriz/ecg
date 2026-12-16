@@ -1,6 +1,6 @@
 // Verlauf: Messungen (aus Auswertungen) und Einträge ohne Rohdaten als einheitliche Zeilen,
 // persönlicher Normalbereich, 7-Tage-Mittel, CSV und Markdown für den Chat.
-import { HIST_COLS, EXTRA_COLS, localParts, autoContext } from './analysis/analyse.js';
+import { HIST_COLS, EXTRA_COLS, localParts, autoContext } from './analysis/auswertung.js';
 import { fmt } from './analysis/format.js';
 
 export const EXPORT_COLS = [...HIST_COLS, ...EXTRA_COLS, 'anstieg_stehtest'];

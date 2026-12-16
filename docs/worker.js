@@ -3,7 +3,7 @@
 // optional metaPatch (z. B. nachträglich ergänzte Lage) und timeZone.
 // Antwort: { id, result } oder { id, error }
 import { parseRecordingZip, parseRecordingFiles } from './analysis/parse.js';
-import { analyseRecording, ANALYSIS_VERSION } from './analysis/analyse.js';
+import { analyseRecording, ANALYSIS_VERSION } from './analysis/auswertung.js';
 
 self.onmessage = async (e) => {
   const { id, zip, files, metaPatch, timeZone } = e.data;

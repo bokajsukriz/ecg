@@ -3,6 +3,8 @@
 ## 2.0.0 – unveröffentlicht (erstes Deployment)
 
 ### Robustheit
+- `analysis/analyse.js` heißt jetzt `analysis/auswertung.js`: Die Tracking-Sperrliste EasyPrivacy blockiert
+  Dateien namens `analyse.js`; mit aktivem Blocker startete die App deshalb nicht. Ein Test prüft die Dateinamen.
 - Offline-Cache lädt neue Versionen immer frisch (vorher konnten alte und neue Programmdateien gemischt werden,
   dann startete die App nicht). Startprüfung `boot-check.js`: startet das Programm nicht, werden einmal
   automatisch nur die Programmdateien neu geladen (Daten bleiben), sonst erscheint eine Fehlermeldung.

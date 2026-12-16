@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { parseRecordingZip } from '../../docs/analysis/parse.js';
-import { analyseRecording, HIST_COLS } from '../../docs/analysis/analyse.js';
+import { analyseRecording, HIST_COLS } from '../../docs/analysis/auswertung.js';
 
 const load = async (f) => analyseRecording(await parseRecordingZip(fs.readFileSync(`tests/fixtures/synthetic/${f}`)), { timeZone: 'Europe/Berlin' });
 

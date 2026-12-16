@@ -7,7 +7,7 @@ import * as backup from './backup.js';
 import { buildRows, filterRows, shortMarkdown, PROTOCOLS } from './history.js';
 import { ctxForm, readCtx, resultHtml, listItem, historyHtml, trashHtml } from './views.js';
 import { buildReport, reportName } from './report.js';
-import { ANALYSIS_VERSION } from './analysis/analyse.js';
+import { ANALYSIS_VERSION } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
 
 const $ = (id) => document.getElementById(id);

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseRecordingZip } from '../../docs/analysis/parse.js';
-import { analyseRecording } from '../../docs/analysis/analyse.js';
+import { analyseRecording } from '../../docs/analysis/auswertung.js';
 import { buildReport, reportName } from '../../docs/report.js';
 import { resultHtml } from '../../docs/views.js';
 

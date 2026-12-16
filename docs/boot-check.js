@@ -46,6 +46,9 @@
     var cv = navigator.userAgent.match(/Chrome\/[\d.]+/);
     pre.textContent = (errs.length ? errs.join('\n') : 'keine Fehlermeldung (Programm nicht ausgeführt)') + '\n' + (cv ? cv[0] : navigator.userAgent);
     d.appendChild(pre);
+    var hint = document.createElement('p');
+    hint.textContent = 'Häufige Ursache bei „Datei nicht geladen“: ein Werbe- oder Tracking-Blocker (z. B. in Brave, einer Blocker-App oder einem privaten DNS). Für diese Seite ausschalten und neu laden.';
+    d.appendChild(hint);
     var b = document.createElement('button');
     b.textContent = 'Programmdateien neu laden (Daten bleiben)';
     b.onclick = repair;

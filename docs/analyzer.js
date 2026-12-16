@@ -1,7 +1,7 @@
 // Auswertung im Web Worker: Warteschlange, Speicherung mit analysis_version, Neuberechnung bei neuer Version.
 import * as store from './store.js';
 import { recordingFileMap } from './recfiles.js';
-import { ANALYSIS_VERSION } from './analysis/analyse.js';
+import { ANALYSIS_VERSION } from './analysis/auswertung.js';
 
 let worker = null, seq = 0;
 const pending = new Map();

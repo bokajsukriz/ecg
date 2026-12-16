@@ -4,7 +4,7 @@ import { recordingZipBytes, exportName, APP, APP_VERSION } from './recfiles.js';
 import { makeZipAsync, sha256Hex } from './zip.js';
 import { SUMMARY_COLS } from './importer.js';
 import { buildRows, verlaufCsv, meanLastDays, PROTOCOLS, restRows, walkRows, walkRoutes } from './history.js';
-import { ANALYSIS_VERSION } from './analysis/analyse.js';
+import { ANALYSIS_VERSION } from './analysis/auswertung.js';
 
 const csvCell = (v) => {
   if (v === null || v === undefined) return '';

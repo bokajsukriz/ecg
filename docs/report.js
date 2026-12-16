@@ -2,7 +2,7 @@
 // Grafiken als SVG direkt in der Datei; keine externen Ressourcen.
 import { fmt, signed, zword, esc } from './analysis/format.js';
 import { NUNAN } from './analysis/hrv.js';
-import { SLOW_BREATH, POTS_HINT } from './analysis/analyse.js';
+import { SLOW_BREATH, POTS_HINT } from './analysis/auswertung.js';
 import { hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts } from './charts.js';
 import { normalRange, normalRangeText, PROTOCOLS, isWalkRow, walkRows } from './history.js';
 import { APP, APP_VERSION } from './recfiles.js';
