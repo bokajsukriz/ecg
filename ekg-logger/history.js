@@ -4,8 +4,12 @@ import { HIST_COLS, EXTRA_COLS, localParts, autoContext } from './analysis/analy
 import { fmt } from './analysis/format.js';
 
 export const EXPORT_COLS = [...HIST_COLS, ...EXTRA_COLS, 'anstieg_stehtest'];
-export const PROTOCOLS = { ruhe: 'Ruhe', stehtest: 'Stehtest', frei: 'Frei', uebung: 'Atemübung' };
-export const POSTURES = { liegend: 'liegend', sitzend: 'sitzend', stehend: 'stehend' };
+export const PROTOCOLS = { ruhe: 'Ruhe', stehtest: 'Stehtest', frei: 'Frei', uebung: 'Atemübung', gehen: 'Gehen' };
+export const POSTURES = { liegend: 'liegend', sitzend: 'sitzend', stehend: 'stehend', gehend: 'gehend' };
+/** Gehen ist keine Ruhemessung: nie in Ruhe-Trends, Normalbereich oder Ruhetabelle */
+export const isWalkRow = (r) => r.protocol === 'gehen' || r.lage === 'gehend';
+/** Zeilen für Ruhe-Auswertungen (ohne Atemübung und ohne Gehen) */
+export const restRows = (rows) => rows.filter((r) => r.protocol !== 'uebung' && !isWalkRow(r));
 export const CONTEXTS = { morgens: 'morgens', tagsueber: 'tagsüber', abends: 'abends' };
 const DAY = 86400000;
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -48,6 +52,7 @@ export function buildRows(metas, analyses, entries) {
       pns_index: null, sns_index: null, stressindex: num(e.stressindex), dfa_a1: null, rsa_bpm: null,
       befinden: num(e.wellbeing_0_10), garmin_nacht_hrv: num(e.garmin_night_hrv_ms), anstieg_stehtest: num(e.stand_rise_bpm),
       rohdaten: 0, quelle: e.source || '', qualitaet: e.quality || '',
+      strecke: e.route || '', gehen_puls_gleichmaessig: num(e.walk_hr_steady_bpm), erholung_60s: num(e.walk_hrr60_bpm),
     });
   }
   return rows.sort((a, b) => a.time - b.time);
@@ -58,10 +63,10 @@ export function filterRows(rows, { protocol = '', lage = '', kontext = '', withS
     && (withSummaries || r.rohdaten === 1));
 }
 
-/** Vergleichbare frühere Messungen: gleiche Lage und gleicher Kontext, keine Atemübung */
+/** Vergleichbare frühere Messungen: gleiche Lage und gleicher Kontext, keine Atemübung, kein Gehen */
 export function comparable(rows, ref, { includeSummaries = false } = {}) {
   return rows.filter((r) => r.id !== ref.id && r.time < ref.time && r.lage === ref.lage && r.kontext === ref.kontext
-    && r.protocol !== 'uebung' && Number.isFinite(r.ln_rmssd) && (includeSummaries || r.rohdaten === 1));
+    && r.protocol !== 'uebung' && !isWalkRow(r) && !isWalkRow(ref) && Number.isFinite(r.ln_rmssd) && (includeSummaries || r.rohdaten === 1));
 }
 
 /** Persönlicher Normalbereich ab 5 vergleichbaren Messungen: Mittel ± 1 SD von ln(RMSSD) der letzten 30 */
@@ -110,13 +115,30 @@ export function verlaufCsv(rows) {
   return lines.join('\n') + '\n';
 }
 
-/** Kompakte Markdown-Tabelle der letzten `days` Tage */
+/** Gehen-Zeilen einer Strecke (leere Strecke = ohne Angabe), zeitlich sortiert */
+export function walkRows(rows, route = null) {
+  return rows.filter((r) => isWalkRow(r) && (route === null || (r.strecke || '') === route));
+}
+export function walkRoutes(rows) {
+  return [...new Set(walkRows(rows).map((r) => r.strecke || ''))];
+}
+
+/** Kompakte Markdown-Tabelle der letzten `days` Tage; Spaziergänge in einer eigenen kleinen Tabelle */
 export function shortMarkdown(rows, days = 14, now = Date.now()) {
-  const sel = rows.filter((r) => r.time > now - days * DAY);
+  const all = rows.filter((r) => r.time > now - days * DAY);
+  const sel = all.filter((r) => !isWalkRow(r)), walks = all.filter(isWalkRow);
   const head = '| Datum | Zeit | Art | Lage | Puls | RMSSD | Atmung | Extra | Stress | PNS | Anstieg | Befinden | Garmin | Notiz |';
-  const sep = '|' + head.split('|').slice(1, -1).map(() => '---').join('|') + '|';
+  const sepOf = (h) => '|' + h.split('|').slice(1, -1).map(() => '---').join('|') + '|';
   const n = (v, d = 0) => (Number.isFinite(v) ? Number(v).toFixed(d) : '');
+  const cell = (v) => String(v || '').replace(/\|/g, '/').replace(/\n/g, ' ');
+  const dt = (r) => `${r.datum.slice(8, 10)}.${r.datum.slice(5, 7)}.`;
   const art = (r) => (r.kind === 'day' ? 'Tag' : r.kind === 'summary' ? `ohne Rohdaten (${r.quelle})` : PROTOCOLS[r.protocol] || r.protocol);
-  const lines = sel.map((r) => `| ${r.datum.slice(8, 10)}.${r.datum.slice(5, 7)}. | ${r.uhrzeit} | ${art(r)} | ${r.lage || ''} | ${n(r.puls)} | ${n(r.rmssd)} | ${n(r.atmung_min, 1)} | ${r.extraschlaege ?? ''} | ${n(r.stressindex)} | ${n(r.pns_index, 1)} | ${n(r.anstieg_stehtest)} | ${r.befinden ?? ''} | ${r.garmin_nacht_hrv ?? ''} | ${String(r.notiz || '').replace(/\|/g, '/').replace(/\n/g, ' ')} |`);
-  return `HRV-Verlauf, letzte ${days} Tage (${sel.length} Einträge; EKG-Logger, kein Medizinprodukt)\n\n${head}\n${sep}\n${lines.join('\n')}\n`;
+  const lines = sel.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${art(r)} | ${r.lage || ''} | ${n(r.puls)} | ${n(r.rmssd)} | ${n(r.atmung_min, 1)} | ${r.extraschlaege ?? ''} | ${n(r.stressindex)} | ${n(r.pns_index, 1)} | ${n(r.anstieg_stehtest)} | ${r.befinden ?? ''} | ${r.garmin_nacht_hrv ?? ''} | ${cell(r.notiz)} |`);
+  let out = `HRV-Verlauf, letzte ${days} Tage (${sel.length} Einträge; EKG-Logger, kein Medizinprodukt)\n\n${head}\n${sepOf(head)}\n${lines.join('\n')}\n`;
+  if (walks.length) {
+    const wh = '| Datum | Zeit | Strecke | Gehdauer (min) | Puls gleichmäßig | Spitze | über Grenze (s) | α1 Median | Erholung 1 min | Notiz |';
+    const wl = walks.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${cell(r.strecke)} | ${n(r.gehen_dauer_s / 60, 1)} | ${n(r.gehen_puls_gleichmaessig)} | ${n(r.gehen_puls_spitze)} | ${n(r.gehen_zeit_ueber_grenze_s)} | ${n(r.gehen_dfa_a1_median, 2)} | ${n(r.erholung_60s)} | ${cell(r.notiz)} |`);
+    out += `\nSpaziergänge (${walks.length}; nur innerhalb derselben Strecke vergleichen)\n\n${wh}\n${sepOf(wh)}\n${wl.join('\n')}\n`;
+  }
+  return out;
 }

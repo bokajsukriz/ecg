@@ -165,7 +165,27 @@ export class DemoH10 {
     this.h.status?.('Demo verbunden – simuliertes EKG');
     this.h.connected?.();
   }
-  notify(ev) { if (ev === 'stand') this.standAt = this.now(); }
+  notify(ev) {
+    if (ev === 'stand') this.standAt = this.now();
+    if (ev === 'walk-start') { this.walkAt = this.now(); this.walkEndAt = null; this.ar = 0; }
+    if (ev === 'walk-stop' && this.walkAt != null) { this.walkEndAt = this.now(); this.walkEndHr = this._walkHr(this.walkEndAt); }
+  }
+  /** Spaziergang wie tools/make_synthetic.py: 2 min anlaufen, locker bis 6 min, dann zügig; nach dem Stehenbleiben Erholung */
+  _walkHr(t) {
+    const tw = t - this.walkAt;
+    if (tw < 120) return 72 + 18 * tw / 120;
+    if (tw < 360) return 90;
+    return 90 + 14 * Math.min(1, (tw - 360) / 40);
+  }
+  _walkParams(t) {
+    if (this.walkEndAt != null && t >= this.walkEndAt) {
+      const x = t - this.walkEndAt;
+      return { hr: 80 + (this.walkEndHr - 80) * Math.exp(-x / 45), rsa: 0.003 + 0.012 * Math.min(1, x / 120), phi: 0.9, sigma: 0.010, breath: 16 };
+    }
+    const tw = t - this.walkAt, x = tw < 360 ? 0 : Math.min(1, (tw - 360) / 40);
+    return { hr: this._walkHr(t), rsa: 0.004 - 0.001 * x, phi: 0.95 - 0.95 * x, sigma: 0.012 - 0.004 * x, breath: 18 + 6 * x };
+  }
+  _gauss() { let v = 0; for (let i = 0; i < 6; i++) v += this._rand(); return (v - 3) / Math.sqrt(0.5); }
   _rand() { this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff; return this.seed / 0x7fffffff; }
   _breathHz() { return (this.opts.slowBreath ? 6 : 12) / 60; }
   _params(t) {
@@ -176,6 +196,13 @@ export class DemoH10 {
   _ensureBeats(t) {
     while (this.beats[this.beats.length - 1].t < t + 2) {
       const b = this.beats[this.beats.length - 1].t;
+      if (this.walkAt != null && b >= this.walkAt) {
+        const p = this._walkParams(b);
+        this.ar = p.phi * this.ar + Math.sqrt(1 - p.phi * p.phi) * p.sigma * this._gauss();
+        const rr = 60 / p.hr + p.rsa * Math.sin(2 * Math.PI * p.breath / 60 * b) + this.ar;
+        this.beats.push({ t: b + rr, kind: 'n', amp: 1 + 0.1 * Math.sin(2 * Math.PI * p.breath / 60 * b) });
+        continue;
+      }
       const { base, rsa } = this._params(b);
       const br = 2 * Math.PI * this._breathHz() * b;
       const amp = 1 + 0.15 * Math.sin(br);

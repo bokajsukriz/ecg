@@ -7,7 +7,7 @@ import { makeZipAsync, readZip } from './zip.js';
 
 export const APP = 'EKG-Logger', APP_VERSION = '2.0.0';
 /** Felder, die nachträglich änderbar sind (Schlüssel wie in study_meta.json) */
-export const PATCH_KEYS = ['posture', 'context', 'note', 'wellbeing_0_10', 'garmin_night_hrv_ms', 'symptoms', 'meal_last_2h', 'caffeine'];
+export const PATCH_KEYS = ['posture', 'context', 'note', 'wellbeing_0_10', 'garmin_night_hrv_ms', 'symptoms', 'meal_last_2h', 'caffeine', 'route'];
 
 const csvq = (s) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -52,6 +52,10 @@ function ownFiles(meta, chunks) {
     ...(meta.standAt != null ? { stand_at_seconds: meta.standAt } : {}),
     ...(meta.fsEst ? { ecg_sampling_rate_estimated_hz: meta.fsEst } : {}),
     ...(meta.background?.length ? { background_events: meta.background } : {}),
+    ...(meta.protocol === 'gehen' ? {
+      walk_end_seconds: meta.walkEnd ?? null, recovery_posture: meta.recoveryPosture || null,
+      ...(meta.hrLimit ? { hr_limit_bpm: meta.hrLimit } : {}), ...(meta.plannedWalk ? { planned_walk_seconds: meta.plannedWalk } : {}),
+    } : {}),
     ...(meta.demo ? { synthetic: true, demo: true } : {}),
   };
   for (const k of PATCH_KEYS) if (k !== 'note' && p[k] !== undefined && p[k] !== null && p[k] !== '') study[k] = p[k];

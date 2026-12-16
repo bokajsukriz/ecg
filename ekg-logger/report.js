@@ -3,8 +3,8 @@
 import { fmt, signed, zword, esc } from './analysis/format.js';
 import { NUNAN } from './analysis/hrv.js';
 import { SLOW_BREATH, POTS_HINT } from './analysis/analyse.js';
-import { hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart } from './charts.js';
-import { normalRange, normalRangeText, PROTOCOLS } from './history.js';
+import { hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts } from './charts.js';
+import { normalRange, normalRangeText, PROTOCOLS, isWalkRow, walkRows } from './history.js';
 import { APP, APP_VERSION } from './recfiles.js';
 
 const CSS = `:root{color-scheme:light}body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#191919;background:#fff;max-width:780px;margin:0 auto;padding:20px 16px 48px;line-height:1.5}
@@ -26,6 +26,7 @@ const nan = (v) => v === null || v === undefined || !Number.isFinite(v);
 
 /** a: Auswertung, rows: Verlaufszeilen (buildRows), meta: Aufnahme-Metadaten */
 export function buildReport(a, rows, meta = {}) {
+  if (a.kind === 'walk') return buildWalkReport(a, rows, meta);
   const row = a.row, td = a.td, fd = a.fd, bv = a.bv, ecg = a.ecg;
   const [y, mo, d] = row.datum.split('-');
   const datum = `${d}.${mo}.${y}`;
@@ -104,7 +105,7 @@ ${a.ecto_rows.length ? `<table><tr><th>Zeitpunkt</th><th>Form im EKG</th></tr>${
 ${[1, 3, 5, 10].map((m) => `<tr><td>nach ${m} min</td><td class=n>${fmt(st[`puls_${m}min`])}</td><td class=n>${fmt(st[`anstieg_${m}min`])}</td></tr>`).join('')}</table>
 <p class="small">Orientierung: Ein dauerhafter Anstieg ab ${POTS_HINT} Schlägen/min innerhalb von 10 Minuten gehört ärztlich abgeklärt. Das ist keine Diagnose. Übliche Kriterien beziehen sich auf 10 Minuten Stehen.</p>`;
   }
-  const same = rows.filter((r) => r.lage === row.lage && r.rohdaten === 1 && r.protocol !== 'uebung' && Number.isFinite(r.puls));
+  const same = rows.filter((r) => r.lage === row.lage && r.rohdaten === 1 && r.protocol !== 'uebung' && !isWalkRow(r) && Number.isFinite(r.puls));
   if (same.length >= 2) {
     const t0 = same[0].time, t1 = same[same.length - 1].time, pad = Math.max((t1 - t0) * 0.06, 1800000);
     const pts = (k) => same.filter((r) => Number.isFinite(r[k])).map((r) => ({ time: r.time, v: r[k], highlight: r.id === a.id, title: `${r.datum} ${r.uhrzeit}: ${fmt(r[k], 1)}` }));
@@ -131,4 +132,35 @@ Erstellt mit ${APP} ${APP_VERSION}, Auswertung ${esc(a.analysis_version)} (${esc
 </body></html>`;
   return html;
 }
-export const reportName = (a) => `HRV-Bericht ${a.row.datum} ${a.row.uhrzeit.replace(':', '')}.html`;
+export const reportName = (a) => `${a.kind === 'walk' ? 'Geh-Bericht' : 'HRV-Bericht'} ${a.row.datum} ${a.row.uhrzeit.replace(':', '')}.html`;
+
+/** Geh-Bericht wie build_walk_html in kardio_report.py (Version 3); keine Ruhekennzahlen */
+export function buildWalkReport(a, rows, meta = {}) {
+  const row = a.row, W = a.walk;
+  const [y, mo, d] = row.datum.split('-');
+  const datum = `${d}.${mo}.${y}`;
+  const tiles = [['Gehdauer', fmt(W.walk_s / 60, 1), 'Minuten'], ['Puls gleichmäßig', fmt(W.hr_steady), `ab Minute ${Math.round(W.steady_start_s / 60)}`],
+    ['Puls Spitze', fmt(W.hr_peak10), 'höchstes 10-s-Mittel'],
+    ['Über der Grenze', W.hr_limit ? fmt((W.time_above_s || 0) / 60, 1) : '–', W.hr_limit ? `Minuten über ${Math.round(W.hr_limit)}` : 'keine Grenze eingestellt'],
+    ['DFA α1', fmt(W.alpha_median, 2), 'Median, gleichmäßiger Abschnitt'], ['Erholung 1 min', fmt(W.hrr60), 'Schläge/min Abfall']];
+  const route = row.strecke || '';
+  const same = walkRows(rows, route);
+  const trend = same.length >= 2 ? `<h2>Verlauf${route ? ' – ' + esc(route) : ''}</h2><p class="expl">Sinkt der Puls im gleichmäßigen Abschnitt bei gleicher Strecke und gleichem Tempo, kehrt die Belastbarkeit zurück. Ein größerer Abfall in der ersten Minute spricht für eine schnellere Rückkehr des Vagus.</p>${walkTrendCharts(same, { highlight: a.id, h: 120 })}` : '';
+  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geh-Bericht ${datum} ${row.uhrzeit}</title><style>${CSS}</style></head><body>
+<h1>Geh-Bericht</h1>
+<div class="sub">${datum} · ${row.uhrzeit} Uhr${route ? ' · ' + esc(route) : ''}${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
+<p class="warn">Kein Medizinprodukt, keine Diagnose. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.</p>
+<div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>
+<h2>Auf einen Blick</h2><ul>${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+<p class="note">α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.</p>
+<h2>Puls und DFA α1</h2>
+<p class="expl">Oben der Puls, unten DFA α1. Der Wert sinkt mit steigender Anstrengung; bei etwa 0,75 liegt in Studien mit Gesunden die erste ventilatorische Schwelle (VT1), also grob die Grenze zwischen locker und anstrengend. Hohle Punkte: Fenster mit mehr als 5 % korrigierten Schlägen, unsicher. Grau: Erholung nach dem Stehenbleiben${row.erholung_haltung ? ' (' + esc(row.erholung_haltung) + ')' : ''}.</p>
+${walkCharts(W)}
+<h2>Puls je Minute</h2><table><tr><th></th><th>Puls</th></tr>${W.minutes.map((m) => `<tr><td>Minute ${m.minute}</td><td class=n>${fmt(m.hr)}</td></tr>`).join('')}</table>
+${trend}
+<h2>Methode und Grenzen</h2>
+<p class="small">RR-Abstände vom Polar H10, Extraschläge und Messfehler wie im Ruhebericht korrigiert. Puls auf 1 s interpoliert, Spitze als höchstes 10-s-Mittel. DFA α1 über 4–16 Schläge in 2-min-Fenstern alle 30 s (Rogers et al. 2021). Der Bezug von α1 = 0,75 zu VT1 ist an Gesunden und Sportlern gezeigt und gilt nur ohne Ermüdung; für Menschen nach Virusinfekten ist er nicht geprüft. Erholung = Puls der letzten 10 s vor dem Stehenbleiben minus Puls 50–60 s (bzw. 110–120 s) danach; nur mit den eigenen Werten vergleichen. Kein Medizinprodukt. Bei Brustschmerz, Schwindel oder ungewöhnlicher Atemnot sofort anhalten, im Notfall 112.
+Erstellt mit ${APP} ${APP_VERSION}, Auswertung ${esc(a.analysis_version)} (${esc(a.reference)}). Studie ${esc(a.id)}.</p>
+</body></html>`;
+}

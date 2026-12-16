@@ -26,6 +26,7 @@ auswählen, danach verbindet die App den gemerkten Gurt direkt.
 | Stehtest | Einschwingen + 5 min liegen, dann Signal „Jetzt aufstehen“ (Vibration, Ton, Vollbild), 3/5/10 min stehen. Übliche Kriterien beziehen sich auf 10 min |
 | Frei | Dauer frei wählbar |
 | Atemübung | 10 min geführtes Atmen (4 s ein, 6 s aus); zählt nicht in Trends und Normalbereich |
+| Gehen | Start mit einem Tipp, sofort losgehen. Dauer offen, 5, 10, 15 oder 20 min; bei fester Dauer vibriert das Handy zum Stehenbleiben, sonst großer Knopf „Stehen bleiben“. Danach 2 min Erholung (stehend oder sitzend), automatisches Ende 125 s nach dem Marker |
 
 - Blindmodus (Standard): Puls und EKG sind während der Messung ausgeblendet, damit das Hinschauen die Messung nicht beeinflusst.
 - Hinweise bei Kontaktverlust, Verbindungsabbruch und wenn die App in den Hintergrund geht (wird in der Aufnahme vermerkt).
@@ -33,11 +34,28 @@ auswählen, danach verbindet die App den gemerkten Gurt direkt.
   Garmin-Nacht-HRV. Alles lässt sich auch später in der Einzelansicht ergänzen.
 - „Tageseintrag ohne Messung“: z. B. nur Garmin-Nacht-HRV und Befinden.
 
+**Gehen:** Live-Puls groß sichtbar (der Blindmodus gilt hier nicht). Optionale Pulsgrenze unter „Mehr“
+(Standard aus); als Hilfe zeigt die App zwei Faustregeln, ohne eine vorzuwählen: Ruhepuls + 15 (Mittel der
+letzten liegenden Ruhemessungen) und 55 % von (220 − Alter). Liegt das 10-s-Mittel über der Grenze, vibriert das
+Handy kurz, höchstens einmal pro Minute. **Taschenmodus:** schwarzer Vollbild-Overlay mit Touch-Sperre, der
+Bildschirm bleibt an; Entsperren und „Stehen bleiben“ per 2-s-Druck. Strecke optional, als Chips aus den zuletzt
+genutzten Strecken. Keine Ziele, keine Belohnung für längeres oder schnelleres Gehen. Gespeichert werden
+`walk_end_seconds`, `recovery_posture`, `route`, `hr_limit_bpm` und `planned_walk_seconds` in `study_meta.json`.
+
 **Ergebnis:** direkt nach der Messung eine Karte mit Kennzahlen, Klartext und – ab 5 vergleichbaren Messungen
 (gleiche Lage und Tageszeit) – dem persönlichen Normalbereich. Darunter Details (Puls mit markierten
 Extraschlägen, Spektrum mit Atemfrequenz, Poincaré-Diagramm, Medianschlag) und ein eigenständiger HTML-Bericht.
 
+Beim **Gehen** eine eigene Karte (Gehdauer, Puls gleichmäßig, Spitze, Zeit über der Grenze, DFA-α1-Median,
+Erholung 1 min), Pulsverlauf mit Grenzlinie und markierter Erholung, darunter α1 je 2-min-Fenster mit Linie bei
+0,75, und ein eigener Geh-Bericht. α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et
+al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten
+vergleichen.
+
 **Verlauf:** kleine Diagramme mit gemeinsamer Zeitachse, 7-Tage-Mittel, Normalbereich, Filter, Tabelle.
+Spaziergänge erscheinen nie in den Ruhe-Trends, im Normalbereich oder in der Ruhetabelle, sondern in einem eigenen
+Abschnitt je Strecke (Puls im gleichmäßigen Abschnitt, Erholung 1 min, α1-Median); verglichen wird nur innerhalb
+derselben Strecke.
 
 ## Daten sichern
 
@@ -55,7 +73,7 @@ Extraschlägen, Spektrum mit Atemfrequenz, Poincaré-Diagramm, Medianschlag) und
 
 - **Chat-Paket** (ZIP, < 5 MB): `verlauf.csv` (Spalten wie im Referenzskript, neue hinten), `zusammenfassung.md`
   (Zeitraum, 7-Tage-Mittel, Auffälligkeiten, Notizen, Methoden) und die Rohdaten der letzten N Messungen (Standard 3).
-- **Kurzfassung kopieren:** Markdown-Tabelle der letzten 14 Tage in die Zwischenablage.
+- **Kurzfassung kopieren:** Markdown-Tabelle der letzten 14 Tage in die Zwischenablage; Spaziergänge in einer eigenen kleinen Tabelle.
 
 ## Auswertung
 

@@ -244,3 +244,55 @@ test('Chat-Paket, Kurzfassung und Bericht', async ({ page, context }) => {
   expect(html).toContain('112');
   expect(html).not.toMatch(/(src|href)=["']https?:/);
 });
+
+test('Gehen mit Demo-Gurt: Marker, Erholung, Geh-Auswertung, Taschenmodus', async ({ page }) => {
+  await emptyStart(page, '?speed=40');
+  await page.click('[data-protocol="gehen"]');
+  await expect(page.locator('#walk-opts')).toBeVisible();
+  await page.selectOption('#walk-min', '10');
+  await page.fill('#route', 'Parkrunde');
+  await page.click('#demo');
+  await page.click('#start');
+  await expect(page.locator('#walk-panel')).toBeVisible();
+  await expect(page.locator('#walk-hr')).not.toBeEmpty({ timeout: 10000 });
+  // Taschenmodus: Overlay an, Entsperren per 2-s-Druck
+  await page.click('#pocket-on');
+  await expect(page.locator('#pocket')).toBeVisible();
+  const z = await page.locator('#pocket-unlock').boundingBox();
+  await page.mouse.move(z.x + z.width / 2, z.y + z.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(2300);
+  await page.mouse.up();
+  await expect(page.locator('#pocket')).toBeHidden();
+  // feste Dauer 10 min → Marker automatisch, dann 125 s Erholung, automatisches Ende
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 90000 });
+  await expect(page.locator('#result')).toContainText('Gehdauer');
+  await expect(page.locator('#result')).toContainText('Erholung 1 min');
+  await expect(page.locator('#result')).toContainText('Rogers et al. 2021');
+  await expect(page.locator('#result svg')).toHaveCount(2);
+  const [m] = await metas(page);
+  expect(m.protocol).toBe('gehen');
+  const a = await analysis(page, m.id);
+  expect(a.kind).toBe('walk');
+  expect(a.row.lage).toBe('gehend');
+  expect(a.row.strecke).toBe('Parkrunde');
+  expect(a.walk.walk_s).toBeGreaterThan(590);
+  expect(a.walk.walk_s).toBeLessThan(612);
+  expect(a.walk.hrr60).toBeGreaterThan(3);
+  // study_meta.json im Einzelexport
+  const zip = await page.evaluate(async (id) => Array.from(await window.__ekg.recordingZipBytes(await window.__ekg.store.getMeta(id))), m.id);
+  const rec = await parseRecordingZip(new Uint8Array(zip));
+  expect(rec.meta.protocol).toBe('gehen');
+  expect(rec.meta.posture).toBe('gehend');
+  expect(rec.meta.route).toBe('Parkrunde');
+  expect(rec.meta.recovery_posture).toBe('stehend');
+  expect(rec.meta.planned_walk_seconds).toBe(600);
+  expect(rec.meta.walk_end_seconds).toBeGreaterThan(590);
+  // Verlauf: Gehen nicht in den Ruhe-Trends, eigener Abschnitt; Strecke als Chip
+  await page.goto('./#history');
+  await expect(page.locator('#history')).toContainText('Gehen');
+  await expect(page.locator('#history')).toContainText('Parkrunde');
+  await page.goto('./#home');
+  await page.click('[data-protocol="gehen"]');
+  await expect(page.locator('#route-chips [data-route="Parkrunde"]')).toBeVisible();
+});

@@ -8,8 +8,8 @@ const dec = new TextDecoder();
 const text = (u8) => dec.decode(u8).replace(/^﻿/, '');
 export const SUMMARY_COLS = ['entry_id', 'datetime', 'source', 'quality', 'protocol', 'posture', 'context', 'hr_bpm',
   'rmssd_ms', 'sdnn_ms', 'lf_ms2', 'hf_ms2', 'lf_hf', 'stressindex', 'extra_beats', 'stand_rise_bpm', 'garmin_night_hrv_ms',
-  'wellbeing_0_10', 'note'];
-const NUM_COLS = new Set(['hr_bpm', 'rmssd_ms', 'sdnn_ms', 'lf_ms2', 'hf_ms2', 'lf_hf', 'stressindex', 'extra_beats', 'stand_rise_bpm', 'garmin_night_hrv_ms', 'wellbeing_0_10']);
+  'wellbeing_0_10', 'note', 'walk_hr_steady_bpm', 'walk_hrr60_bpm', 'route'];
+const NUM_COLS = new Set(['hr_bpm', 'rmssd_ms', 'sdnn_ms', 'lf_ms2', 'hf_ms2', 'lf_hf', 'stressindex', 'extra_beats', 'stand_rise_bpm', 'garmin_night_hrv_ms', 'wellbeing_0_10', 'walk_hr_steady_bpm', 'walk_hrr60_bpm']);
 
 /** summaries.csv → Einträge */
 export function parseSummaries(u8) {

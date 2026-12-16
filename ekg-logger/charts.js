@@ -144,3 +144,49 @@ export function normsChart(rows, w = 560) {
   s += `<text x="${f1((X(-3) + X(3)) / 2)}" y="${h - 1}" text-anchor="middle" font-size="10" fill="${COL.text2}">Abstand zum Mittel Gesunder (in Standardabweichungen)</text>`;
   return svg(w, h, s, 'Vergleich mit Normwerten');
 }
+
+/**
+ * Gehen: Puls (10-s-Mittel) mit Grenzlinie und markierter Erholung; darunter DFA α1 je 2-min-Fenster mit Linie bei 0,75.
+ * Zwei getrennte Grafiken mit gemeinsamer Zeitachse (Minuten), nie zwei y-Achsen in einer.
+ */
+export function walkCharts(W, w = 560) {
+  const t = W.grid.t.map((v) => v / 60), roll = W.grid.roll10, x1 = Math.max(t[t.length - 1] || 1, 1), we = W.walk_s / 60;
+  const m = { l: 36, r: 8, t: 16, b: 22 }, xt = niceTicks(0, x1, 6);
+  // Puls
+  let h = 190;
+  let [y0, y1] = range([...roll, ...(W.hr_limit ? [W.hr_limit] : [])], 10);
+  let fr = frame({ w, h, m, x0: 0, x1, y0, y1, xTicks: xt, yTicks: niceTicks(y0, y1), title: 'Puls (Mittel über 10 s), Schläge/min' });
+  let s = `<rect x="${f1(fr.X(we))}" y="${m.t}" width="${f1(Math.max(0, fr.X(x1) - fr.X(we)))}" height="${h - m.t - m.b}" fill="${COL.band2}"/>` + fr.s;
+  if (x1 > we) s += `<text x="${f1(fr.X(we) + 3)}" y="${h - m.b - 4}" font-size="9" fill="${COL.text2}">Erholung</text>`;
+  if (W.hr_limit) s += `<line x1="${m.l}" x2="${w - m.r}" y1="${f1(fr.Y(W.hr_limit))}" y2="${f1(fr.Y(W.hr_limit))}" stroke="${COL.serious}" stroke-width="1.2" stroke-dasharray="5 3"/><text x="${m.l + 3}" y="${f1(fr.Y(W.hr_limit) - 3)}" font-size="9" fill="${COL.text}">Grenze ${Math.round(W.hr_limit)}</text>`;
+  s += `<path d="${path(t.map((v, i) => [fr.X(v), fr.Y(roll[i])]))}" fill="none" stroke="${COL.blue}" stroke-width="1.6"/>`;
+  const a = svg(w, h, s, 'Puls beim Gehen');
+  // α1
+  h = 150;
+  const ws = W.windows.filter((x) => Number.isFinite(x.alpha));
+  y0 = Math.min(0.4, ...ws.map((x) => x.alpha - 0.1)); y1 = Math.max(1.5, ...ws.map((x) => x.alpha + 0.1));
+  fr = frame({ w, h, m, x0: 0, x1, y0, y1, xTicks: xt, yTicks: niceTicks(y0, y1, 3), title: 'DFA α1 (2-min-Fenster)' });
+  s = `<rect x="${f1(fr.X(we))}" y="${m.t}" width="${f1(Math.max(0, fr.X(x1) - fr.X(we)))}" height="${h - m.t - m.b}" fill="${COL.band2}"/>` + fr.s;
+  s += `<line x1="${m.l}" x2="${w - m.r}" y1="${f1(fr.Y(0.75))}" y2="${f1(fr.Y(0.75))}" stroke="#c9cfd8" stroke-width="1.2"/><text x="${w - m.r - 2}" y="${f1(fr.Y(0.75) - 3)}" text-anchor="end" font-size="9" fill="${COL.text2}">0,75 ≈ VT1</text>`;
+  const good = ws.filter((x) => x.artifact_pct <= 5);
+  if (good.length > 1) s += `<path d="${path(good.map((x) => [fr.X(x.t_mid / 60), fr.Y(x.alpha)]))}" fill="none" stroke="${COL.blue}" stroke-width="1.4"/>`;
+  for (const x of ws) {
+    const ok = x.artifact_pct <= 5, tip = `Minute ${f1(x.t_mid / 60)}: α1 ${x.alpha.toFixed(2)}, Puls ${Math.round(x.hr)}${ok ? '' : ', unsicher'}`;
+    s += `<circle cx="${f1(fr.X(x.t_mid / 60))}" cy="${f1(fr.Y(x.alpha))}" r="4" fill="${ok ? COL.blue : '#fff'}" stroke="${ok ? '#fff' : COL.blue}" stroke-width="1.3"><title>${esc(tip)}</title></circle>`;
+  }
+  if (!ws.length) s += `<text x="${w / 2}" y="${h / 2}" text-anchor="middle" font-size="11" fill="${COL.text2}">zu kurz für 2-min-Fenster</text>`;
+  s += `<text x="${(m.l + w - m.r) / 2}" y="${h - 2}" text-anchor="middle" font-size="10" fill="${COL.text2}">Minuten</text>`;
+  return a + svg(w, h, s, 'DFA alpha1 beim Gehen');
+}
+
+/** Eigener Verlauf je Strecke: Puls im gleichmäßigen Abschnitt, Erholung 1 min, α1-Median */
+export function walkTrendCharts(ws, { highlight = null, h = 130 } = {}) {
+  const t0 = ws[0].time, t1 = ws[ws.length - 1].time, pad = Math.max((t1 - t0) * 0.04, 6 * 3600000);
+  const pts = (k, d) => ws.filter((r) => Number.isFinite(r[k])).map((r) => ({ time: r.time, v: r[k], hollow: r.rohdaten !== 1, highlight: r.id === highlight, title: `${r.datum} ${r.uhrzeit}: ${fmtTick(Math.round(r[k] * 10 ** d) / 10 ** d)}` }));
+  return [
+    trendChart({ title: 'Puls im gleichmäßigen Abschnitt (/min)', points: pts('gehen_puls_gleichmaessig', 0), t0: t0 - pad, t1: t1 + pad, minSpan: 10, h }),
+    trendChart({ title: 'Erholung 1 min (Abfall /min) · eigene Werte vergleichen', points: pts('erholung_60s', 0), t0: t0 - pad, t1: t1 + pad, minSpan: 10, h }),
+    trendChart({ title: 'DFA α1 Median', points: pts('gehen_dfa_a1_median', 2), t0: t0 - pad, t1: t1 + pad, minSpan: 0.4, h }),
+  ].join('');
+}
+

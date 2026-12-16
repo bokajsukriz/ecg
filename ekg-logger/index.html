@@ -48,6 +48,7 @@
         <button data-protocol="ruhe" role="radio">Ruhe</button>
         <button data-protocol="stehtest" role="radio">Stehtest</button>
         <button data-protocol="frei" role="radio">Frei</button>
+        <button data-protocol="gehen" role="radio">Gehen</button>
         <button data-protocol="uebung" role="radio">Atemübung</button>
       </div>
       <p id="protocol-info" class="small muted"></p>
@@ -62,6 +63,17 @@
             <option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option>
             <option value="600">10 min</option><option value="1800">30 min</option><option value="3600">60 min</option><option value="0">unbegrenzt</option>
           </select></label>
+      </div>
+      <div id="walk-opts" hidden>
+        <div class="row">
+          <label>Gehdauer
+            <select id="walk-min"><option value="0">offen</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option></select></label>
+          <label>Erholung danach
+            <select id="recovery-posture"><option value="stehend">stehend</option><option value="sitzend">sitzend</option></select></label>
+        </div>
+        <label>Strecke (optional)<input id="route" type="text" maxlength="40" placeholder="z. B. Runde A" autocomplete="off"></label>
+        <div id="route-chips" class="chips"></div>
+        <p id="walk-info" class="small muted"></p>
       </div>
       <button id="start" class="big">Messung starten</button>
       <p class="small"><span id="status">Nicht verbunden</span> <span id="battery"></span> <span id="contact"></span></p>
@@ -91,6 +103,12 @@
       <div id="countdown" class="countdown">–</div>
       <progress id="progress" max="1" value="0"></progress>
       <div id="stand-signal" class="stand-signal" hidden>Jetzt aufstehen</div>
+      <div id="walk-panel" hidden>
+        <div class="walk-hr"><span id="walk-hr">–</span><span class="muted"> /min</span></div>
+        <p id="walk-limit" class="small muted"></p>
+        <button id="walk-stop" class="big">Stehen bleiben</button>
+        <button id="pocket-on" class="secondary">Taschenmodus</button>
+      </div>
       <div id="pacer" class="pacer" hidden><div class="pacer-dot"></div><span id="pacer-txt">ein</span></div>
       <div id="alert" class="alert" hidden></div>
       <div id="live" hidden>
@@ -115,7 +133,7 @@
   <section data-view="history" hidden>
     <div class="card">
       <div class="row">
-        <label>Art <select id="f-protocol"><option value="">alle</option><option value="ruhe">Ruhe</option><option value="stehtest">Stehtest</option><option value="frei">Frei</option><option value="tag">Tageseinträge</option></select></label>
+        <label>Art <select id="f-protocol"><option value="">alle</option><option value="ruhe">Ruhe</option><option value="stehtest">Stehtest</option><option value="frei">Frei</option><option value="gehen">Gehen</option><option value="tag">Tageseinträge</option></select></label>
         <label>Lage <select id="f-lage"><option value="">alle</option><option>liegend</option><option>sitzend</option><option>stehend</option></select></label>
         <label>Kontext <select id="f-kontext"><option value="">alle</option><option value="morgens">morgens</option><option value="tagsueber">tagsüber</option><option value="abends">abends</option></select></label>
         <label class="check"><input type="checkbox" id="f-summaries" checked> ohne Rohdaten zeigen</label>
@@ -176,6 +194,13 @@
         <label class="check"><input id="set-blind" type="checkbox"> Blindmodus (Puls und EKG während der Messung ausblenden)</label>
         <label class="check"><input id="set-autobackup" type="checkbox"> Nach jeder Messung automatisch Backup herunterladen</label>
       </div>
+      <h3>Gehen</h3>
+      <div class="row">
+        <label>Pulsgrenze beim Gehen (/min, leer = aus)<input id="set-hrlimit" type="number" min="60" max="200" step="1" inputmode="numeric"></label>
+        <label>Alter (nur für die Faustregel)<input id="set-age" type="number" min="10" max="110" step="1" inputmode="numeric"></label>
+      </div>
+      <p id="hrlimit-rules" class="small muted"></p>
+      <p class="small muted">Liegt das 10-s-Mittel des Pulses über der Grenze, vibriert das Handy kurz (höchstens einmal pro Minute). Die Grenze ist eine persönliche Vorgabe, keine Empfehlung der App.</p>
     </div>
     <div class="card">
       <h2>Speicher</h2>
@@ -192,6 +217,7 @@
         <label class="check"><input type="checkbox" id="demo-slow"> langsame Atmung (6/min)</label>
         <label class="check"><input type="checkbox" id="demo-contact"> Kontaktverlust nach 40 s</label>
         <label class="check"><input type="checkbox" id="demo-drop"> Verbindungsabbruch nach 50 s</label>
+        <p class="small muted">Gehen: Der Demo-Gurt simuliert dann einen Spaziergang (Anlaufen, lockerer und zügiger Abschnitt, Erholung nach „Stehen bleiben“).</p>
       </div>
     </div>
     <div class="card">
@@ -211,6 +237,11 @@
     </div>
   </section>
 </main>
+<div id="pocket" class="pocket" hidden>
+  <div class="pocket-zone" id="pocket-unlock"><span>Entsperren: 2 s halten</span><i></i></div>
+  <div class="pocket-info" id="pocket-info"></div>
+  <div class="pocket-zone" id="pocket-stop"><span>Stehen bleiben: 2 s halten</span><i></i></div>
+</div>
 <footer>Kein Medizinprodukt, keine Diagnose. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: <b>112</b>.</footer>
 </body>
 </html>

@@ -28,7 +28,7 @@ progress { width: 100%; height: 10px; accent-color: var(--acc); }
 span.big { font-size: 2.4rem; font-weight: 700; color: var(--acc); }
 .small { font-size: .85rem; } .muted { color: var(--mut); }
 .warn { color: #c62828; font-weight: 600; }
-.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: #8882; padding: 4px; border-radius: 10px; }
+.seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 4px; background: #8882; padding: 4px; border-radius: 10px; }
 .seg button { background: transparent; color: var(--fg); padding: 10px 4px; font-size: .95rem; }
 .seg button[aria-checked="true"] { background: var(--card); color: var(--acc); font-weight: 600; box-shadow: 0 1px 2px #0003; }
 details summary { cursor: pointer; padding: 6px 0; color: var(--mut); }
@@ -73,3 +73,17 @@ footer { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card);
 @media (max-width: 480px) { .tiles { grid-template-columns: repeat(2, 1fr); } .countdown { font-size: 3.2rem; } }
 .field { display: flex; flex-direction: column; font-size: .85rem; color: var(--mut); gap: 4px; }
 .ctx .field.wide { grid-column: 1 / -1; }
+
+/* Gehen */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.chips button { background: transparent; color: var(--fg); border: 1px solid var(--line); border-radius: 16px; padding: 4px 10px; font-size: .85rem; }
+.chips button[aria-pressed="true"] { border-color: var(--acc); color: var(--acc); }
+.walk-hr { font-size: 4.5rem; font-weight: 800; line-height: 1; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.walk-hr.over { color: #c62828; }
+#walk-panel button { display: block; width: 100%; margin: 8px 0; }
+.pocket { position: fixed; inset: 0; background: #000; z-index: 100; display: flex; flex-direction: column; justify-content: space-between; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pocket-zone { position: relative; flex: 0 0 30%; display: flex; align-items: center; justify-content: center; color: #555; font-size: 1.1rem; overflow: hidden; }
+.pocket-zone i { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: #444; }
+.pocket-zone.hold i { width: 100%; transition: width 2s linear; }
+.pocket-info { color: #333; text-align: center; font-size: .95rem; }
+#ctx-form.walk .posture-field { display: none; }

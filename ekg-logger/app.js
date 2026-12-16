@@ -13,7 +13,9 @@ import { fmtDur, esc, fmt } from './analysis/format.js';
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
-const DEFAULTS = { settle: 60, blind: true, autoBackup: true, protocol: 'ruhe', standMin: 10, freeDuration: 300, chatN: 3, lastCtx: {}, demoOpts: {} };
+const DEFAULTS = { settle: 60, blind: true, autoBackup: true, protocol: 'ruhe', standMin: 10, freeDuration: 300, chatN: 3, lastCtx: {}, demoOpts: {},
+  walkMin: 0, recoveryPosture: 'stehend', hrLimit: null, age: null, routes: [], route: '' };
+const RECOVERY_S = 125; // Erholung nach dem Stehenbleiben, danach automatisches Ende
 const S = { ...DEFAULTS };
 const TRASH_DAYS = 30;
 
@@ -167,11 +169,14 @@ function plan(protocol) {
     case 'stehtest': return [...settleP, { key: 'lie', dur: 300, label: 'Liegend messen' }, { key: 'stand', dur: (Number(S.standMin) || 10) * 60, label: 'Ruhig stehen', stand: true }];
     case 'frei': return [{ key: 'measure', dur: Number(S.freeDuration) || 0, label: 'Aufnahme' }];
     case 'uebung': return [{ key: 'measure', dur: 600, label: 'Resonanzatmung: 4 s ein, 6 s aus', pacer: true }];
+    case 'gehen': return [{ key: 'walk', dur: (Number(S.walkMin) || 0) * 60, label: 'Gehen', walk: true },
+      { key: 'recovery', dur: RECOVERY_S, label: `Erholung – ruhig ${S.recoveryPosture === 'sitzend' ? 'sitzen' : 'stehen'}` }];
     default: return [...settleP, { key: 'measure', dur: 300, label: 'Messung – ruhig liegen' }];
   }
 }
 function planText(protocol) {
   const p = plan(protocol), total = p.reduce((a, x) => a + x.dur, 0);
+  if (protocol === 'gehen') return `Gehen ${p[0].dur ? fmtDur(p[0].dur) + ' min' : 'bis „Stehen bleiben“'} + Erholung 2 min · keine Einschwingphase`;
   const parts = p.map((x) => `${x.key === 'settle' ? 'Einschwingen' : x.key === 'lie' ? 'liegend' : x.key === 'stand' ? 'stehend' : 'Messung'} ${x.dur ? fmtDur(x.dur) : 'unbegrenzt'}`);
   return `${parts.join(' + ')}${total && p.length > 1 ? ` = ${fmtDur(total)} min` : ''}`;
 }
@@ -187,6 +192,15 @@ async function startRecording() {
   const planned = phases.every((p) => p.dur) ? phases.reduce((a, p) => a + p.dur, 0) : 0;
   const now = new Date();
   const ctx = readCtx($('ctx-form'), 'home');
+  const walk = protocol === 'gehen';
+  if (walk) {
+    ctx.posture = 'gehend';
+    const route = $('route').value.trim();
+    if (route) ctx.route = route;
+    S.route = route;
+    S.routes = [route, ...S.routes.filter((r) => r !== route)].filter(Boolean).slice(0, 6);
+    await store.setSetting('routes', S.routes); await store.setSetting('route', S.route);
+  }
   rec = {
     t0: performance.now(), speed: dev.speed || 1, seq: 0, lastTs: null, chunkN: 0, frames: [], rr: [], markers: [],
     rrIndex: 0, tCum: 0, lastRrArr: null, skipFirstRr: true, lastFlush: performance.now(), phases, phaseIdx: -1,
@@ -196,16 +210,23 @@ async function startRecording() {
       note: ctx.note || '', samples: 0, rrCount: 0, gaps: 0, missingSamples: 0, duplicates: 0,
       disconnects: 0, reconnects: 0, markers: 0, duration: 0, battery: $('battery').textContent.replace(/^· /, ''), warnings: [],
       protocol, settle: phases[0]?.key === 'settle' ? phases[0].dur : 0, standAt: null, background: [], patch: ctx, demo: !!dev.isDemo,
+      ...(walk ? { walkEnd: null, hrLimit: Number(S.hrLimit) > 0 ? Number(S.hrLimit) : null, recoveryPosture: S.recoveryPosture,
+        plannedWalk: phases[0].dur || null } : {}),
     },
+    walk: walk ? { endEl: null, lastVib: -Infinity, recent: [] } : null,
   };
-  S.lastCtx = { posture: ctx.posture || S.lastCtx.posture };
+  if (!walk) S.lastCtx = { posture: ctx.posture || S.lastCtx.posture };
   await store.setSetting('lastCtx', S.lastCtx);
   await store.putMeta(rec.meta);
   $('ctx-form').dataset.ready = ''; // nach der Messung leer mit gemerkter Lage neu aufbauen
   await requestWakeLock();
   document.body.classList.add('recording');
-  $('live').hidden = S.blind; $('toggle-live').textContent = S.blind ? 'Live anzeigen' : 'Live ausblenden';
+  $('live').hidden = S.blind || walk; $('toggle-live').textContent = $('live').hidden ? 'Live anzeigen' : 'Live ausblenden';
+  $('toggle-live').hidden = walk;
   $('pacer').hidden = !phases.some((p) => p.pacer);
+  $('walk-panel').hidden = !walk; $('walk-stop').hidden = false; $('walk-hr').textContent = '–'; $('walk-hr').classList.remove('over');
+  $('walk-limit').textContent = walk ? (rec.meta.hrLimit ? `Pulsgrenze ${rec.meta.hrLimit}/min` : 'Keine Pulsgrenze eingestellt') + (ctx.route ? ` · ${ctx.route}` : '') : '';
+  if (walk) dev.notify?.('walk-start');
   alertMsg(''); $('stand-signal').hidden = true;
   await go('measure');
   rec.timer = setInterval(tickRecording, 200);
@@ -244,6 +265,7 @@ function recordHr(m, arrival) {
   if (rec.skipFirstRr) { rec.skipFirstRr = false; return; } // erste Notification kann RR von vor dem Start enthalten
   for (const raw of m.rr) {
     const ms = raw / 1.024; rec.tCum += ms;
+    if (rec.walk) { rec.walk.recent.push([rec.tCum, 60000 / ms]); if (rec.walk.recent.length > 60) rec.walk.recent.shift(); }
     rec.rr.push([rec.rrIndex++, Math.round(rec.tCum), raw, ms.toFixed(2), m.hr, '0x' + m.flags.toString(16).padStart(2, '0'),
       m.contactSupported, m.contactDetected, (arrival - rec.t0).toFixed(1)]);
   }
@@ -270,9 +292,63 @@ function phaseAt(el) {
   return null;
 }
 
+/** Sekunde ab Aufnahmebeginn auf der RR-Zeitachse t_ms: letzter Schlag + seitdem vergangene Zeit */
+function rrAxisNow() {
+  const since = rec.lastRrArr != null ? (performance.now() - rec.lastRrArr) * (rec.speed || 1) : 0;
+  return Math.round((rec.tCum + since) / 100) / 10;
+}
+/** Mittel des Pulses über die letzten 10 s (RR-Zeitachse) */
+function hr10() {
+  const r = rec.walk.recent; if (!r.length) return null;
+  const tEnd = r[r.length - 1][0], sel = r.filter(([t]) => t > tEnd - 10000);
+  return sel.reduce((a, [, h]) => a + h, 0) / sel.length;
+}
+async function tickWalk(el) {
+  const w = rec.walk, walkDur = rec.phases[0].dur;
+  let label, left;
+  if (w.endEl == null) {
+    if (walkDur && el >= walkDur) { walkStop(true); return; }
+    label = 'Gehen'; left = walkDur ? walkDur - el : null;
+  } else {
+    left = RECOVERY_S - (el - w.endEl);
+    if (left <= 0) { await stopRecording('completed'); return; }
+    label = rec.phases[1].label;
+  }
+  if ($('phase').textContent !== label) $('phase').textContent = label;
+  const cd = left != null ? fmtDur(Math.ceil(left)) : fmtDur(el);
+  $('countdown').textContent = cd;
+  $('pocket-info').textContent = `${label} · ${cd}`;
+  const total = walkDur ? walkDur + RECOVERY_S : (w.endEl != null ? w.endEl + RECOVERY_S : 0);
+  $('progress').value = total ? Math.min(1, el / total) : 0;
+  const h = hr10(), lim = rec.meta.hrLimit;
+  $('walk-hr').textContent = h ? Math.round(h) : '–';
+  const over = !!(lim && h && h > lim && w.endEl == null);
+  $('walk-hr').classList.toggle('over', over);
+  if (over && el - w.lastVib >= 60) { w.lastVib = el; navigator.vibrate?.(250); }
+}
+function walkStop(auto) {
+  if (!rec?.walk || rec.walk.endEl != null) return;
+  rec.walk.endEl = elapsedS();
+  rec.meta.walkEnd = rrAxisNow();
+  rec.markers.push({ t_ms: Math.round(performance.now() - rec.t0), ecg_sample: rec.seq, label: 'Stehen bleiben' });
+  rec.meta.markers++;
+  dev?.notify?.('walk-stop');
+  navigator.vibrate?.(auto ? [500, 200, 500, 200, 500] : 150);
+  if (auto) beep();
+  $('walk-stop').hidden = true;
+  $('walk-hr').classList.remove('over');
+}
+
 async function tickRecording() {
   if (!rec) return;
-  const el = elapsedS(), ph = phaseAt(el);
+  const el = elapsedS();
+  if (rec.walk) {
+    await tickWalk(el);
+    if (!rec) return;
+    $('recinfo').textContent = `${fmtDur(el)} · ${rec.meta.rrCount} Herzschläge · Lücken ${rec.meta.gaps}`;
+    return flushIfDue();
+  }
+  const ph = phaseAt(el);
   if (!ph) { await stopRecording('completed'); return; }
   if (ph.i !== rec.phaseIdx) {
     rec.phaseIdx = ph.i;
@@ -284,6 +360,9 @@ async function tickRecording() {
   $('progress').value = rec.meta.planned ? Math.min(1, el / rec.meta.planned) : 0;
   $('recinfo').textContent = `${fmtDur(el)}${rec.meta.planned ? ' / ' + fmtDur(rec.meta.planned) : ''} · ${rec.meta.rrCount} Herzschläge · Lücken ${rec.meta.gaps}`;
   if (ph.p.pacer) pacer(el - ph.start);
+  return flushIfDue();
+}
+async function flushIfDue() {
   if (performance.now() - rec.lastFlush > FLUSH_MS && !rec.flushing) {
     rec.lastFlush = performance.now(); rec.flushing = true;
     try { await flush(); } catch (e) { log('Speichern fehlgeschlagen: ' + e.message); } finally { if (rec) rec.flushing = false; }
@@ -299,8 +378,7 @@ function pacer(t) {
 
 function standSignal() {
   // Aufstehzeitpunkt auf der RR-Zeitachse t_ms: letzter Schlag + seitdem vergangene Zeit
-  const since = rec.lastRrArr != null ? (performance.now() - rec.lastRrArr) * (rec.speed || 1) : 0;
-  rec.meta.standAt = Math.round((rec.tCum + since) / 100) / 10;
+  rec.meta.standAt = rrAxisNow();
   rec.markers.push({ t_ms: Math.round(performance.now() - rec.t0), ecg_sample: rec.seq, label: 'Aufstehen' });
   rec.meta.markers++;
   dev?.notify?.('stand');
@@ -327,6 +405,8 @@ function beep() {
 async function stopRecording(reason) {
   if (!rec) return;
   const r = rec; clearInterval(r.timer);
+  if (r.walk && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // vorzeitig beendet: Gehen endet hier, keine Erholung
+  pocket(false);
   while (r.flushing) await new Promise((res) => setTimeout(res, 50));
   r.meta.duration = elapsedS();
   r.meta.status = reason;
@@ -360,6 +440,22 @@ $('mark').onclick = () => {
   rec.meta.markers++;
   navigator.vibrate?.(60);
 };
+$('walk-stop').onclick = () => walkStop(false);
+
+// Taschenmodus: schwarzer Vollbild-Overlay, Bedienung nur per 2-s-Druck
+function pocket(on) { $('pocket').hidden = !on; }
+$('pocket-on').onclick = () => pocket(true);
+function holdZone(el, action) {
+  let timer = null;
+  const cancel = () => { clearTimeout(timer); timer = null; el.classList.remove('hold'); };
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); cancel(); el.classList.add('hold'); timer = setTimeout(() => { cancel(); navigator.vibrate?.(80); action(); }, 2000); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, cancel);
+}
+holdZone($('pocket-unlock'), () => pocket(false));
+holdZone($('pocket-stop'), () => walkStop(false));
+$('pocket').addEventListener('contextmenu', (e) => e.preventDefault());
+$('pocket').addEventListener('click', (e) => e.preventDefault());
+
 $('toggle-live').onclick = () => { const l = $('live'); l.hidden = !l.hidden; $('toggle-live').textContent = l.hidden ? 'Live anzeigen' : 'Live ausblenden'; };
 
 // App muss im Vordergrund bleiben
@@ -392,6 +488,12 @@ async function renderHome() {
   $('protocol-info').textContent = planText(S.protocol) + (S.protocol === 'uebung' ? ' · wird nicht in Trends eingerechnet' : '');
   $('stand-opts').hidden = S.protocol !== 'stehtest';
   $('free-opts').hidden = S.protocol !== 'frei';
+  $('walk-opts').hidden = S.protocol !== 'gehen';
+  $('ctx-form').classList.toggle('walk', S.protocol === 'gehen');
+  $('walk-min').value = String(S.walkMin); $('recovery-posture').value = S.recoveryPosture;
+  if (document.activeElement !== $('route')) $('route').value = S.route || '';
+  $('route-chips').innerHTML = S.routes.map((r) => `<button type="button" data-route="${esc(r)}" aria-pressed="${r === $('route').value}">${esc(r)}</button>`).join('');
+  $('walk-info').textContent = (Number(S.hrLimit) > 0 ? `Pulsgrenze ${S.hrLimit}/min` : 'Keine Pulsgrenze') + ' (unter „Mehr“ einstellbar). Puls ist beim Gehen sichtbar; Taschenmodus während der Messung.';
   $('stand-min').value = String(S.standMin); $('duration').value = String(S.freeDuration);
   if (!$('ctx-form').dataset.ready) { ctxForm($('ctx-form'), 'home', { posture: S.lastCtx.posture }); $('ctx-form').dataset.ready = '1'; }
   const [metas, analyses, entries] = await Promise.all([store.allMeta(), store.allAnalyses(), store.allEntries()]);
@@ -408,6 +510,14 @@ document.querySelector('#protocols').onclick = async (e) => {
   const b = e.target.closest('[data-protocol]'); if (!b) return;
   S.protocol = b.dataset.protocol; await store.setSetting('protocol', S.protocol); renderHome();
 };
+$('walk-min').onchange = async () => { S.walkMin = +$('walk-min').value; await store.setSetting('walkMin', S.walkMin); renderHome(); };
+$('recovery-posture').onchange = async () => { S.recoveryPosture = $('recovery-posture').value; await store.setSetting('recoveryPosture', S.recoveryPosture); };
+$('route-chips').onclick = async (e) => {
+  const b = e.target.closest('[data-route]'); if (!b) return;
+  $('route').value = $('route').value === b.dataset.route ? '' : b.dataset.route;
+  S.route = $('route').value; await store.setSetting('route', S.route); renderHome();
+};
+$('route').onchange = async () => { S.route = $('route').value.trim(); await store.setSetting('route', S.route); renderHome(); };
 $('stand-min').onchange = async () => { S.standMin = +$('stand-min').value; await store.setSetting('standMin', S.standMin); renderHome(); };
 $('duration').onchange = async () => { S.freeDuration = +$('duration').value; await store.setSetting('freeDuration', S.freeDuration); renderHome(); };
 function openFromList(e) {
@@ -552,6 +662,8 @@ $('welcome-empty').onclick = async () => { await store.setSetting('welcomed', tr
 async function renderMore() {
   $('set-settle').value = S.settle; $('set-blind').checked = !!S.blind; $('set-autobackup').checked = !!S.autoBackup;
   $('chat-n').value = String(S.chatN);
+  $('set-hrlimit').value = S.hrLimit ?? ''; $('set-age').value = S.age ?? '';
+  await renderHrRules();
   $('app-version').textContent = APP_VERSION; $('analysis-version').textContent = ANALYSIS_VERSION;
   for (const k of ['pac', 'pvc', 'slow', 'contact', 'drop']) $('demo-' + k).checked = !!S.demoOpts[k];
   $('backup-dir').hidden = !('showDirectoryPicker' in window);
@@ -572,6 +684,25 @@ async function renderMore() {
 }
 $('set-settle').onchange = async () => { S.settle = Math.max(0, Math.min(120, Math.round(+$('set-settle').value || 0))); $('set-settle').value = S.settle; await store.setSetting('settle', S.settle); };
 $('set-blind').onchange = async () => { S.blind = $('set-blind').checked; await store.setSetting('blind', S.blind); };
+/** Zwei Faustregeln als Hilfe, keine davon vorgewählt */
+async function renderHrRules() {
+  const { rows } = await loadRows();
+  const rest = rows.filter((r) => r.kind === 'rec' && r.protocol === 'ruhe' && r.lage === 'liegend' && Number.isFinite(r.puls)).slice(-5);
+  const rhr = rest.length ? rest.reduce((a, r) => a + r.puls, 0) / rest.length : null;
+  const age = Number(S.age) > 0 ? Number(S.age) : null;
+  const a = rhr ? Math.round(rhr + 15) : null, b = age ? Math.round(0.55 * (220 - age)) : null;
+  $('hrlimit-rules').innerHTML = 'Faustregeln zur Orientierung: ' +
+    (a ? `Ruhepuls + 15 = <b>${a}</b> (Ruhepuls ${fmt(rhr)} aus ${rest.length} liegenden Ruhemessungen) <button type="button" class="secondary small-btn" data-hr="${a}">übernehmen</button>` : 'Ruhepuls + 15 (noch keine liegende Ruhemessung)') +
+    ' · ' + (b ? `55 % von (220 − Alter) = <b>${b}</b> <button type="button" class="secondary small-btn" data-hr="${b}">übernehmen</button>` : '55 % von (220 − Alter) (Alter eintragen)');
+}
+async function setHrLimit(v) {
+  const n = Math.round(Number(v));
+  S.hrLimit = n >= 60 && n <= 200 ? n : null; $('set-hrlimit').value = S.hrLimit ?? '';
+  await store.setSetting('hrLimit', S.hrLimit);
+}
+$('set-hrlimit').onchange = () => setHrLimit($('set-hrlimit').value);
+$('hrlimit-rules').onclick = (e) => { const b = e.target.closest('[data-hr]'); if (b) setHrLimit(b.dataset.hr); };
+$('set-age').onchange = async () => { const n = Math.round(+$('set-age').value); S.age = n >= 10 && n <= 110 ? n : null; $('set-age').value = S.age ?? ''; await store.setSetting('age', S.age); renderHrRules(); };
 $('set-autobackup').onchange = async () => { S.autoBackup = $('set-autobackup').checked; await store.setSetting('autoBackup', S.autoBackup); };
 $('chat-n').onchange = async () => { S.chatN = +$('chat-n').value; await store.setSetting('chatN', S.chatN); };
 for (const k of ['pac', 'pvc', 'slow', 'contact', 'drop']) $('demo-' + k).onchange = async () => { S.demoOpts = { ...S.demoOpts, [k]: $('demo-' + k).checked }; await store.setSetting('demoOpts', S.demoOpts); };
@@ -662,4 +793,4 @@ async function loadSettings() { Object.assign(S, DEFAULTS, Object.fromEntries(Ob
     .catch((e) => console.warn(e));
 })();
 
-window.__ekg = { get rec() { return rec; }, get dev() { return dev; }, stopRecording, store, analyzer, backup, importer, estimateFs, fmt };
+window.__ekg = { get rec() { return rec; }, get dev() { return dev; }, stopRecording, store, recordingZipBytes, analyzer, backup, importer, estimateFs, fmt };

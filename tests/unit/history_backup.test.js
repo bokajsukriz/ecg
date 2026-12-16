@@ -1,6 +1,6 @@
 // Verlauf, Normalbereich, Exporte und summaries.csv – reine Funktionen, synthetische Werte.
 import { describe, it, expect } from 'vitest';
-import { buildRows, filterRows, comparable, normalRange, normalRangeText, mean7, meanLastDays, verlaufCsv, shortMarkdown, EXPORT_COLS } from '../../ekg-logger/history.js';
+import { buildRows, filterRows, comparable, normalRange, normalRangeText, mean7, meanLastDays, verlaufCsv, shortMarkdown, EXPORT_COLS, restRows, walkRows, walkRoutes, isWalkRow } from '../../ekg-logger/history.js';
 import { parseSummaries, SUMMARY_COLS } from '../../ekg-logger/importer.js';
 import { summariesCsv } from '../../ekg-logger/backup.js';
 import { HIST_COLS } from '../../ekg-logger/analysis/analyse.js';
@@ -78,10 +78,13 @@ describe('summaries.csv', () => {
     const entries = [
       { entry_id: 'kardio-1', datetime: '2027-01-02T06:00:00+01:00', source: 'KardioAS', quality: 'Zusammenfassung', protocol: 'ruhe', posture: 'liegend', context: 'morgens',
         hr_bpm: 61, rmssd_ms: 38.5, sdnn_ms: 44, lf_ms2: 500, hf_ms2: 700, lf_hf: 0.71, stressindex: 120, extra_beats: 0, stand_rise_bpm: null,
-        garmin_night_hrv_ms: null, wellbeing_0_10: null, note: 'Notiz, mit "Komma"', kind: 'summary' },
+        garmin_night_hrv_ms: null, wellbeing_0_10: null, note: 'Notiz, mit "Komma"', walk_hr_steady_bpm: null, walk_hrr60_bpm: null, route: null, kind: 'summary' },
+      { entry_id: 'walk-1', datetime: '2027-01-02T16:00:00+01:00', source: 'Garmin', quality: 'Herstellerwert', protocol: 'gehen', posture: 'gehend', context: 'tagsueber',
+        hr_bpm: 96, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null, extra_beats: null, stand_rise_bpm: null,
+        garmin_night_hrv_ms: null, wellbeing_0_10: null, note: null, walk_hr_steady_bpm: 98, walk_hrr60_bpm: 17, route: 'Parkrunde', kind: 'summary' },
       { entry_id: 'day-1', datetime: '2027-01-03T20:00:00+01:00', source: 'EKG-Logger (Tageseintrag)', quality: 'eigene Angabe', protocol: null, posture: null, context: null,
         hr_bpm: null, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null, extra_beats: null, stand_rise_bpm: null,
-        garmin_night_hrv_ms: 45, wellbeing_0_10: 6, note: null, kind: 'day' },
+        garmin_night_hrv_ms: 45, wellbeing_0_10: 6, note: null, walk_hr_steady_bpm: null, walk_hrr60_bpm: null, route: null, kind: 'day' },
     ];
     const csv = summariesCsv(entries);
     expect(csv.split('\n')[0].split(',')).toEqual([...SUMMARY_COLS, 'entry_kind']);
@@ -92,5 +95,36 @@ describe('summaries.csv', () => {
     const csv = SUMMARY_COLS.join(',') + '\nx1,2027-01-01T07:00:00+01:00,KardioAS,,ruhe,liegend,morgens,60,40,,,,,,,,,,\n';
     const [e] = parseSummaries(new TextEncoder().encode(csv));
     expect(e).toMatchObject({ entry_id: 'x1', kind: 'summary', hr_bpm: 60, rmssd_ms: 40, sdnn_ms: null });
+  });
+});
+
+describe('Gehen im Verlauf', () => {
+  const mk = (id, h, extra) => ({ id, kind: 'rec', time: Date.parse('2027-01-0' + h + 'T07:00:00Z'), datum: '2027-01-0' + h, uhrzeit: '08:00', rohdaten: 1, kontext: 'morgens', ...extra });
+  const rows = [
+    ...[1, 2, 3, 4, 5].map((d) => mk('r' + d, d, { protocol: 'ruhe', lage: 'liegend', rmssd: 40 + d, ln_rmssd: Math.log(40 + d), puls: 60 })),
+    mk('w1', 6, { protocol: 'gehen', lage: 'gehend', kontext: 'morgens', puls: 95, rmssd: null, ln_rmssd: null, strecke: 'Park', gehen_dauer_s: 600, gehen_puls_gleichmaessig: 98, erholung_60s: 15, gehen_dfa_a1_median: 0.9 }),
+    mk('w2', 7, { protocol: 'gehen', lage: 'gehend', strecke: 'Feld', gehen_dauer_s: 900, gehen_puls_gleichmaessig: 102, erholung_60s: 12 }),
+  ];
+  it('Gehen zählt nicht zu Ruhe-Vergleichen und Ruhe-Mitteln', () => {
+    expect(restRows(rows).map((r) => r.id)).toEqual(['r1', 'r2', 'r3', 'r4', 'r5']);
+    const ref = { ...rows[0], id: 'neu', time: Date.parse('2027-01-09T07:00:00Z') };
+    expect(comparable(rows, ref).every((r) => r.protocol === 'ruhe')).toBe(true);
+    expect(comparable(rows, { ...rows[5], id: 'x', time: Date.parse('2027-01-09T07:00:00Z') })).toEqual([]);
+  });
+  it('Strecken getrennt', () => {
+    expect(walkRoutes(rows)).toEqual(['Park', 'Feld']);
+    expect(walkRows(rows, 'Park').map((r) => r.id)).toEqual(['w1']);
+  });
+  it('Kurzfassung: Spaziergänge in eigener Tabelle', () => {
+    const md = shortMarkdown(rows, 14, Date.parse('2027-01-10T00:00:00Z'));
+    const [rest, walk] = md.split('Spaziergänge');
+    expect(rest).not.toContain('Park');
+    expect(walk).toContain('| Park | 10.0 | 98 |');
+    expect(walk).toContain('Feld');
+  });
+  it('Zusammenfassung ohne Rohdaten mit Geh-Spalten', () => {
+    const r = buildRows([], [], [{ entry_id: 'e1', kind: 'summary', datetime: '2027-01-02T16:00:00+01:00', protocol: 'gehen', posture: 'gehend', walk_hr_steady_bpm: 98, walk_hrr60_bpm: 17, route: 'Park' }]);
+    expect(r[0]).toMatchObject({ strecke: 'Park', gehen_puls_gleichmaessig: 98, erholung_60s: 17 });
+    expect(isWalkRow(r[0])).toBe(true);
   });
 });

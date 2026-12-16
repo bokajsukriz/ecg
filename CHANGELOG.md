@@ -2,6 +2,21 @@
 
 ## 2.0.0 – unveröffentlicht (erstes Deployment)
 
+### Gehen
+- Neue Messart „Gehen“: Start mit einem Tipp, Dauer offen/5/10/15/20 min, Marker „Stehen bleiben“ (automatisch
+  mit Vibration bei fester Dauer), 2 min Erholung mit Countdown, automatisches Ende 125 s nach dem Marker.
+- Live-Puls groß, optionale Pulsgrenze mit kurzer Vibration (höchstens einmal pro Minute), zwei Faustregeln als
+  Hilfe, Taschenmodus (schwarzer Overlay, Touch-Sperre, 2-s-Druck), Strecke als Chips.
+- `study_meta.json` ergänzt um `walk_end_seconds`, `recovery_posture`, `route`, `hr_limit_bpm`,
+  `planned_walk_seconds`; `summaries.csv` um `walk_hr_steady_bpm`, `walk_hrr60_bpm`, `route` (fehlende Spalten = unbekannt).
+- Auswertung als Port von `walk_analysis` aus `kardio_report.py` Version 3 (Auswertung 3.0.0), Paritätstests mit
+  zwei Geh-Fixtures und 8 Geh-Härtefällen; neue Ruhe-Meldung „Kurze Messung“.
+- Ergebniskarte, zwei getrennte Grafiken (Puls mit Grenzlinie und Erholung, α1 je Fenster mit Linie bei 0,75),
+  Verlauf je Strecke, Geh-Bericht, eigene Tabelle in Kurzfassung und Chat-Zusammenfassung. Gehen zählt nie zu
+  Ruhe-Trends, Normalbereich oder Ruhe-Mitteln.
+- Demo-Gurt simuliert einen Spaziergang (Anstieg, zügiger Abschnitt, Erholung nach dem Marker).
+- Nicht umgesetzt (optional): Schrittfrequenz aus dem Beschleunigungssensor (ACC) des H10.
+
 ### Phase E – Spike, Atemübung, Deployment
 - Pyodide-Spike durchgeführt und verworfen: gleiche Ergebnisse, aber ≈ 50 MB und 15–90 s Start
   (`docs/SPIKE_PYODIDE.md`, reproduzierbar mit `tools/pyodide_spike/`).
