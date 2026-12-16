@@ -1,8 +1,8 @@
 // Bei jeder Änderung an einer Shell-Datei VERSION erhöhen, sonst bleibt der alte Cache aktiv.
 // tests/unit/sw.test.js prüft, dass jede Datei der App in SHELL steht.
 const PREFIX = 'ekg-logger-';
-const VERSION = PREFIX + 'v3';
-const SHELL = ['./', 'index.html', 'app.js', 'ble.js', 'store.js', 'zip.js', 'worker.js', 'style.css', 'manifest.json',
+const VERSION = PREFIX + 'v5';
+const SHELL = ['./', 'index.html', 'app.js', 'ble.js', 'store.js', 'zip.js', 'worker.js', 'recfiles.js', 'analyzer.js', 'importer.js', 'backup.js', 'history.js', 'charts.js', 'report.js', 'views.js', 'style.css', 'manifest.json',
   'analysis/analyse.js', 'analysis/ecg.js', 'analysis/fixpeaks.js', 'analysis/format.js', 'analysis/hrv.js',
   'analysis/num.js', 'analysis/parse.js', 'analysis/signal.js',
   'icon-192.png', 'icon-512.png', 'icon-512-maskable.png'];

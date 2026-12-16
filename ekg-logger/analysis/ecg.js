@@ -147,16 +147,51 @@ export function ecgAnalysis(xIn, fs) {
   return out;
 }
 
+/**
+ * Zuordnung RR-Zeitachse (t_ms) → EKG-Zeit schätzen: t_ekg = scale·t + lag. Beide Achsen sind nicht synchron
+ * (erste RR-Meldung wird verworfen, Bluetooth-Latenz, Gurt-Abtastrate nicht exakt 130 Hz). Gesucht wird die
+ * Zuordnung (Versatz ±5 s), bei der die meisten RR-Schläge auf eine R-Zacke fallen (±30 ms). Erweiterung gegenüber dem
+ * Referenzskript (dort Zuordnung 1:1); wird nur übernommen, wenn sie klar besser passt.
+ */
+export function estimateRrEcgMap(rr, ecgres, fs) {
+  const id = { scale: 1, lag: 0 };
+  if (!ecgres || ecgres.rpeaks.length < 10) return id;
+  const off = ecgres.offset_s || 0;
+  const rt = ecgres.rpeaks.map((p) => p / fs + off);
+  const lo = rt[0] - 6, hi = rt[rt.length - 1] + 6;
+  const bt = []; for (const v of rr.t_ms) { const t = v / 1000; if (t > lo && t < hi) bt.push(t); }
+  const hits = (scale, lag) => {
+    let n = 0, j = 0;
+    for (const t of bt) {
+      const x = t * scale + lag;
+      while (j < rt.length - 1 && rt[j + 1] <= x) j++;
+      const d = Math.min(Math.abs(rt[j] - x), j + 1 < rt.length ? Math.abs(rt[j + 1] - x) : Infinity);
+      if (d < 0.03) n++;
+    }
+    return n;
+  };
+  const n0 = hits(1, 0);
+  let best = id, bestN = n0;
+  for (let si = -10; si <= 10; si++) {
+    const scale = 1 + si * 0.0005;
+    for (let k = -500; k <= 500; k++) {
+      const lag = k / 100, n = hits(scale, lag);
+      if (n > bestN) { best = { scale, lag }; bestN = n; }
+    }
+  }
+  return bestN >= Math.max(10, 1.2 * n0, 0.5 * bt.length) ? best : id;
+}
+
 /** classify_ectopic(): Form der Extraschläge per Korrelation mit dem Medianschlag */
-export function classifyEctopic(rr, idxList, ecgres, fs) {
+export function classifyEctopic(rr, idxList, ecgres, fs, map = { scale: 1, lag: 0 }) {
   if (!ecgres) return idxList.map((i) => ({ t: rr.t_ms[i] / 1000, form: 'EKG fehlt', kind: null }));
   const { rpeaks: rp, xm: cl, template: tpl, qwin } = ecgres;
   const off = ecgres.offset_s || 0;
   return idxList.map((i) => {
-    const t = rr.t_ms[i] / 1000;
-    const j = argmin(rp.map((p) => Math.abs(p / fs + off - t)));
+    const t = rr.t_ms[i] / 1000, te = t * map.scale + map.lag;
+    const j = argmin(rp.map((p) => Math.abs(p / fs + off - te)));
     let form = 'unklar', kind = null, corr = null;
-    if (rp.length && Math.abs(rp[j] / fs + off - t) < 1.0 && rp[j] + qwin[qwin.length - 1] < cl.length && rp[j] + qwin[0] >= 0) {
+    if (rp.length && Math.abs(rp[j] / fs + off - te) < 1.0 && rp[j] + qwin[qwin.length - 1] < cl.length && rp[j] + qwin[0] >= 0) {
       const seg = qwin.map((k) => cl[rp[j] + k]);
       corr = corrcoef(seg, tpl);
       if (corr >= 0.9) { form = 'QRS normal geformt (eher Vorhof)'; kind = 'vorhof'; }

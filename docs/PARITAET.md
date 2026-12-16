@@ -38,6 +38,17 @@ P-Welle und unruhiger Start stimmen exakt. Keine Toleranz musste aufgeweitet wer
   Roh-RR-Tabelle `t_ms`. Nach korrigierten Messfehlern können beide Fenster um einen Schlag auseinanderliegen.
 - RR-Zeitachse (`t_ms`) und EKG sind nicht synchron; die EKG-Einordnung eines Extraschlags sucht die nächste
   R-Zacke innerhalb von 1 s.
+
+## Bewusste Erweiterung: Zuordnung RR ↔ EKG
+
+`t_ms` beginnt mit dem ersten gezählten RR-Abstand (die erste Meldung des Gurts wird verworfen), das EKG mit
+Aufnahmebeginn. Der Versatz liegt beim echten Gurt meist unter 1–2 s, kann aber größer sein. Liegt er über einem
+halben Schlag, landet die Einordnung „Vorhof/Kammer“ beim Nachbarschlag (der normal geformt ist) – ein
+Kammer-Extraschlag erschiene dann als „eher Vorhof“. Die App schätzt deshalb vor der Einordnung
+`t_EKG = Faktor · t_ms/1000 + Versatz` (Versatz ±5 s, Faktor 1 ± 0,5 %) so, dass möglichst viele RR-Schläge auf
+eine R-Zacke fallen (±30 ms). Übernommen wird die Schätzung nur, wenn sie klar besser passt als die Referenz
+(1:1); sonst bleibt alles wie im Referenzskript. Ergebnis wird als `rr_ecg_map` in der Auswertung gespeichert.
+Auf den synthetischen Sollwerten ändert sich dadurch nichts (Versatz dort 0).
 - Pulstrend und Stehtest rechnen mit den unkorrigierten RR-Abständen.
 
 ## Echte Daten lokal prüfen (nie committen)

@@ -1,16 +1,36 @@
-// IndexedDB: Metadaten je Aufnahme + fortlaufende Datenblöcke (crash-sicher alle paar Sekunden).
+// IndexedDB: Quelle der Wahrheit. Schema nur per Migration ändern, nie neu anlegen.
+//   v1 (Entwurf): recordings (Metadaten eigener Aufnahmen), chunks (Datenblöcke, alle 3 s gesichert)
+//   v2: blobs (unveränderte Original-ZIPs importierter Aufnahmen), analyses (abgeleitete Auswertungen),
+//       entries (Einträge ohne Rohdaten: summaries.csv, Tageseinträge), settings
 const DB_NAME = 'ekg-logger';
+export const DB_VERSION = 2;
 let dbp;
+
+export function migrate(d, oldVersion) {
+  if (oldVersion < 1) {
+    d.createObjectStore('recordings', { keyPath: 'id' });
+    d.createObjectStore('chunks', { keyPath: ['recId', 'n'] });
+  }
+  if (oldVersion < 2) {
+    d.createObjectStore('blobs', { keyPath: 'id' });
+    d.createObjectStore('analyses', { keyPath: 'id' });
+    d.createObjectStore('entries', { keyPath: 'entry_id' });
+    d.createObjectStore('settings', { keyPath: 'key' });
+  }
+}
+
 function db() {
   return dbp ??= new Promise((res, rej) => {
-    const r = indexedDB.open(DB_NAME, 1);
-    r.onupgradeneeded = () => {
+    const r = indexedDB.open(DB_NAME, DB_VERSION);
+    r.onupgradeneeded = (e) => migrate(r.result, e.oldVersion);
+    r.onsuccess = () => {
       const d = r.result;
-      d.createObjectStore('recordings', { keyPath: 'id' });
-      d.createObjectStore('chunks', { keyPath: ['recId', 'n'] });
+      // eine neuere Version der App in einem anderen Tab will migrieren: Verbindung freigeben
+      d.onversionchange = () => { d.close(); dbp = null; };
+      res(d);
     };
-    r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
+    r.onblocked = () => rej(new Error('Datenbank ist in einem anderen Tab geöffnet. Bitte andere Tabs der App schließen.'));
   });
 }
 async function tx(store, mode, fn) {
@@ -18,16 +38,54 @@ async function tx(store, mode, fn) {
   return new Promise((res, rej) => {
     const t = d.transaction(store, mode);
     const out = fn(t.objectStore(store));
-    t.oncomplete = () => res(out?.result ?? out);
+    t.oncomplete = () => res(out instanceof IDBRequest ? out.result : out);
     t.onerror = () => rej(t.error);
     t.onabort = () => rej(t.error ?? new Error('Transaktion abgebrochen'));
   });
 }
+
+// ---- eigene Aufnahmen (wie bisher) und importierte (kind: 'import')
 export const putMeta = (m) => tx('recordings', 'readwrite', (s) => s.put(m));
+export const getMeta = (id) => tx('recordings', 'readonly', (s) => s.get(id));
 export const allMeta = () => tx('recordings', 'readonly', (s) => s.getAll());
 export const putChunk = (c) => tx('chunks', 'readwrite', (s) => s.put(c));
 export const getChunks = (id) => tx('chunks', 'readonly', (s) => s.getAll(IDBKeyRange.bound([id, 0], [id, Infinity])));
+
+// ---- Original-ZIPs importierter Aufnahmen (unverändert)
+export const putBlob = (b) => tx('blobs', 'readwrite', (s) => s.put(b));
+export const getBlob = (id) => tx('blobs', 'readonly', (s) => s.get(id));
+
+// ---- Auswertungen (abgeleitet, jederzeit neu berechenbar)
+export const putAnalysis = (a) => tx('analyses', 'readwrite', (s) => s.put(a));
+export const getAnalysis = (id) => tx('analyses', 'readonly', (s) => s.get(id));
+export const allAnalyses = () => tx('analyses', 'readonly', (s) => s.getAll());
+
+// ---- Einträge ohne Rohdaten
+export const putEntry = (e) => tx('entries', 'readwrite', (s) => s.put(e));
+export const getEntry = (id) => tx('entries', 'readonly', (s) => s.get(id));
+export const allEntries = () => tx('entries', 'readonly', (s) => s.getAll());
+export const deleteEntryForever = (id) => tx('entries', 'readwrite', (s) => s.delete(id));
+
+// ---- Einstellungen
+export async function getSetting(key, fallback = null) {
+  const r = await tx('settings', 'readonly', (s) => s.get(key));
+  return r === undefined ? fallback : r.value;
+}
+export const setSetting = (key, value) => tx('settings', 'readwrite', (s) => s.put({ key, value }));
+export async function allSettings() {
+  const rows = await tx('settings', 'readonly', (s) => s.getAll());
+  return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+}
+
+/** Endgültig löschen (nur aus dem Papierkorb heraus) */
 export async function deleteRec(id) {
   await tx('chunks', 'readwrite', (s) => s.delete(IDBKeyRange.bound([id, 0], [id, Infinity])));
+  await tx('blobs', 'readwrite', (s) => s.delete(id));
+  await tx('analyses', 'readwrite', (s) => s.delete(id));
   await tx('recordings', 'readwrite', (s) => s.delete(id));
+}
+
+export async function isEmpty() {
+  const [r, e] = await Promise.all([tx('recordings', 'readonly', (s) => s.count()), tx('entries', 'readonly', (s) => s.count())]);
+  return r === 0 && e === 0;
 }

@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#b3261e">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'">
+<!-- Strenge CSP: nur eigene Dateien. Grafiken sind SVG ohne Skript, Downloads laufen über blob:-URLs (keine Lockerung nötig). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>EKG-Logger</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -14,52 +15,202 @@
 </head>
 <body>
 <header>
-  <h1>EKG-Logger</h1>
-  <p class="small">Aufzeichnung für Brustgurte vom Typ Polar H10. <b>Kein Medizinprodukt</b> – nur zum Sammeln von Rohdaten, nicht zur Diagnose oder Überwachung.</p>
+  <div class="top">
+    <h1>EKG-Logger</h1>
+    <nav>
+      <button data-go="home" class="nav">Messen</button>
+      <button data-go="history" class="nav">Verlauf</button>
+      <button data-go="more" class="nav">Mehr</button>
+    </nav>
+  </div>
 </header>
 <main>
-  <section class="card">
-    <h2>Gurt</h2>
-    <p id="nobt" class="warn" hidden>Dieser Browser kann kein Web Bluetooth (z. B. Safari/iOS, Firefox). Bitte Chrome oder Edge auf Android, Windows, macOS oder Linux verwenden. Die Demo funktioniert trotzdem.</p>
+  <p id="banner" class="banner" hidden></p>
+
+  <!-- Erster Start -->
+  <section data-view="welcome" hidden>
+    <div class="card">
+      <h2>Willkommen</h2>
+      <p>Der EKG-Logger misst mit einem Polar-H10-Brustgurt, speichert alles nur auf diesem Gerät und wertet jede Messung sofort aus.</p>
+      <p class="small"><b>Kein Medizinprodukt.</b> Die App stellt keine Diagnosen.</p>
+      <div class="btns col">
+        <label class="button big">Backup einspielen<input type="file" id="welcome-file" accept=".zip,.csv,application/zip,text/csv" multiple hidden></label>
+        <button id="welcome-empty" class="secondary big">Leer starten</button>
+      </div>
+      <p class="small muted">Backup: ZIP-Datei im Format „hrv-backup“ oder einzelne Aufnahme-ZIPs (KardioAS, EKG-Logger). Mehrfachauswahl möglich.</p>
+    </div>
+  </section>
+
+  <!-- Startseite: Messen -->
+  <section data-view="home" hidden>
+    <div class="card">
+      <div class="seg" id="protocols" role="radiogroup" aria-label="Messart">
+        <button data-protocol="ruhe" role="radio">Ruhe</button>
+        <button data-protocol="stehtest" role="radio">Stehtest</button>
+        <button data-protocol="frei" role="radio">Frei</button>
+        <button data-protocol="uebung" role="radio">Atemübung</button>
+      </div>
+      <p id="protocol-info" class="small muted"></p>
+      <div id="stand-opts" class="row" hidden>
+        <label>Stehen
+          <select id="stand-min"><option value="3">3 min</option><option value="5">5 min</option><option value="10">10 min</option></select></label>
+        <p class="small muted grow">Übliche Kriterien beziehen sich auf 10 Minuten Stehen. Abbruch jederzeit möglich.</p>
+      </div>
+      <div id="free-opts" class="row" hidden>
+        <label>Dauer
+          <select id="duration">
+            <option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option>
+            <option value="600">10 min</option><option value="1800">30 min</option><option value="3600">60 min</option><option value="0">unbegrenzt</option>
+          </select></label>
+      </div>
+      <button id="start" class="big">Messung starten</button>
+      <p class="small"><span id="status">Nicht verbunden</span> <span id="battery"></span> <span id="contact"></span></p>
+      <p id="nobt" class="warn" hidden>Dieser Browser kann kein Web Bluetooth (z. B. iOS, Firefox). Bitte Chrome auf Android verwenden. Die Demo funktioniert trotzdem.</p>
+      <details id="ctx-details">
+        <summary>Angaben (optional)</summary>
+        <div id="ctx-form" class="ctx"></div>
+      </details>
+    </div>
     <div class="btns">
-      <button id="connect">Mit Brustgurt verbinden</button>
-      <button id="demo" class="secondary">Demo</button>
-      <button id="disconnect" class="secondary" hidden>Trennen</button>
+      <button id="day-entry" class="secondary">Tageseintrag ohne Messung</button>
+      <button id="demo" class="secondary small-btn">Demo-Gurt</button>
+      <button id="disconnect" class="secondary small-btn" hidden>Gurt trennen</button>
     </div>
-    <p class="small"><span id="status">Nicht verbunden</span> · <span id="battery"></span> <span id="contact"></span></p>
+    <p id="backup-hint" class="hint" hidden></p>
+    <div class="card" id="recent-card" hidden>
+      <h2>Letzte Messungen</h2>
+      <ul id="recent" class="list"></ul>
+    </div>
   </section>
-  <section class="card">
-    <div class="live"><div><span id="hr" class="big">–</span> <span class="muted">/min</span></div><div class="muted">RR <span id="rr">–</span></div></div>
-    <canvas id="ecg" aria-label="Live-EKG, letzte 6 Sekunden"></canvas>
-    <p class="small muted">Live-Ansicht: letzte 6 s, für die Anzeige gefiltert. Gespeichert wird ungefiltert.</p>
+
+  <!-- Messung läuft -->
+  <section data-view="measure" hidden>
+    <div class="card measure">
+      <p class="fg-hint">App im Vordergrund lassen. Der Bildschirm bleibt an.</p>
+      <div id="phase" class="phase">–</div>
+      <div id="countdown" class="countdown">–</div>
+      <progress id="progress" max="1" value="0"></progress>
+      <div id="stand-signal" class="stand-signal" hidden>Jetzt aufstehen</div>
+      <div id="pacer" class="pacer" hidden><div class="pacer-dot"></div><span id="pacer-txt">ein</span></div>
+      <div id="alert" class="alert" hidden></div>
+      <div id="live" hidden>
+        <div class="live"><div><span id="hr" class="big">–</span> <span class="muted">/min</span></div><div class="muted">RR <span id="rr">–</span></div></div>
+        <canvas id="ecg" aria-label="Live-EKG, letzte 6 Sekunden"></canvas>
+      </div>
+      <p class="small muted"><span id="recinfo"></span></p>
+      <div class="btns">
+        <button id="toggle-live" class="secondary small-btn">Live anzeigen</button>
+        <button id="mark" class="secondary small-btn">Markierung</button>
+        <button id="stop" class="secondary">Beenden</button>
+      </div>
+    </div>
   </section>
-  <section class="card">
-    <h2>Aufnahme</h2>
-    <div class="row">
-      <label>Dauer
-        <select id="duration">
-          <option value="60">1 min</option><option value="120">2 min</option><option value="300" selected>5 min</option>
-          <option value="600">10 min</option><option value="1800">30 min</option><option value="3600">60 min</option><option value="0">unbegrenzt</option>
-        </select></label>
-      <label class="grow">Notiz <input id="note" maxlength="200" placeholder="z. B. Ruhe, sitzend"></label>
-    </div>
-    <div class="btns">
-      <button id="start" disabled>Aufnahme starten</button>
-      <button id="stop" class="secondary" disabled>Stoppen</button>
-    </div>
-    <progress id="progress" max="1" value="0"></progress>
-    <p><span id="elapsed">–</span><br><span id="recinfo" class="small muted"></span></p>
-    <div class="row">
-      <input id="marklabel" class="grow" maxlength="80" placeholder="Markierung (optional, z. B. „Stolpern“)">
-      <button id="mark" disabled>Markierung setzen</button>
-    </div>
-    <p id="log" class="warn" hidden></p>
+
+  <!-- Ergebnis / Einzelansicht -->
+  <section data-view="result" hidden>
+    <div id="result"></div>
   </section>
-  <section class="card">
-    <h2>Gespeicherte Aufnahmen</h2>
-    <ul id="list"></ul>
-    <p class="small muted">Daten bleiben nur auf diesem Gerät (IndexedDB). Export als ZIP: ecg_raw.tsv, rr_raw.csv, ecg_packets.csv, markers.csv, study_meta.json.</p>
+
+  <!-- Verlauf -->
+  <section data-view="history" hidden>
+    <div class="card">
+      <div class="row">
+        <label>Art <select id="f-protocol"><option value="">alle</option><option value="ruhe">Ruhe</option><option value="stehtest">Stehtest</option><option value="frei">Frei</option><option value="tag">Tageseinträge</option></select></label>
+        <label>Lage <select id="f-lage"><option value="">alle</option><option>liegend</option><option>sitzend</option><option>stehend</option></select></label>
+        <label>Kontext <select id="f-kontext"><option value="">alle</option><option value="morgens">morgens</option><option value="tagsueber">tagsüber</option><option value="abends">abends</option></select></label>
+        <label class="check"><input type="checkbox" id="f-summaries" checked> ohne Rohdaten zeigen</label>
+      </div>
+      <p class="small muted">Gefüllte Punkte: Messungen mit Rohdaten. Hohle Punkte: Einträge ohne Rohdaten (nicht im Normalbereich). Gestrichelt: 7-Tage-Mittel. Grün: persönlicher Normalbereich.</p>
+    </div>
+    <div id="history"></div>
+  </section>
+
+  <!-- Tageseintrag -->
+  <section data-view="day" hidden>
+    <div class="card">
+      <h2>Tageseintrag</h2>
+      <div class="ctx">
+        <label>Garmin-Nacht-HRV (ms)<input id="day-garmin" type="number" inputmode="numeric" min="5" max="250"></label>
+        <label>Befinden 0–10<input id="day-wellbeing" type="number" inputmode="numeric" min="0" max="10"></label>
+        <label class="wide">Notiz<input id="day-note" maxlength="300"></label>
+      </div>
+      <div class="btns"><button id="day-save">Speichern</button><button data-go="home" class="secondary">Abbrechen</button></div>
+    </div>
+  </section>
+
+  <!-- Import-Vorschau -->
+  <section data-view="import" hidden>
+    <div class="card">
+      <h2>Import</h2>
+      <div id="import-body"></div>
+      <progress id="import-progress" max="1" value="0" hidden></progress>
+    </div>
+  </section>
+
+  <!-- Mehr: Backup, Export, Einstellungen -->
+  <section data-view="more" hidden>
+    <div class="card">
+      <h2>Sichern</h2>
+      <p id="backup-status" class="small"></p>
+      <div class="btns">
+        <button id="full-backup">Vollbackup teilen</button>
+        <button id="full-backup-dl" class="secondary">Vollbackup speichern</button>
+        <button id="backup-dir" class="secondary" hidden>Backup-Ordner wählen</button>
+      </div>
+      <div class="btns">
+        <label class="button secondary">Backup einspielen<input type="file" id="import-file" accept=".zip,.csv,application/zip,text/csv" multiple hidden></label>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Für Rückfragen im Chat</h2>
+      <div class="row">
+        <label>Rohdaten der letzten <select id="chat-n"><option>0</option><option>1</option><option>2</option><option selected>3</option><option>5</option><option>10</option></select> Messungen</label>
+      </div>
+      <div class="btns"><button id="chat-pack">Chat-Paket teilen</button><button id="chat-pack-dl" class="secondary">speichern</button><button id="copy-short" class="secondary">Kurzfassung kopieren</button></div>
+      <p id="chat-status" class="small muted"></p>
+    </div>
+    <div class="card">
+      <h2>Einstellungen</h2>
+      <div class="ctx">
+        <label>Einschwingphase (s)<input id="set-settle" type="number" min="0" max="120" step="10"></label>
+        <label class="check"><input id="set-blind" type="checkbox"> Blindmodus (Puls und EKG während der Messung ausblenden)</label>
+        <label class="check"><input id="set-autobackup" type="checkbox"> Nach jeder Messung automatisch Backup herunterladen</label>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Speicher</h2>
+      <p id="storage-info" class="small"></p>
+      <div class="btns"><button id="trash-open" class="secondary">Papierkorb</button><button id="reanalyse" class="secondary">Alle neu auswerten</button></div>
+      <progress id="reanalyse-progress" max="1" value="0" hidden></progress>
+    </div>
+    <div class="card">
+      <h2>Demo-Gurt</h2>
+      <p class="small muted">Simuliert einen Gurt, um alles ohne Hardware auszuprobieren. Aufnahmen mit dem Demo-Gurt werden als synthetisch markiert.</p>
+      <div class="ctx">
+        <label class="check"><input type="checkbox" id="demo-pac"> Vorhof-Extraschläge</label>
+        <label class="check"><input type="checkbox" id="demo-pvc"> Kammer-Extraschläge</label>
+        <label class="check"><input type="checkbox" id="demo-slow"> langsame Atmung (6/min)</label>
+        <label class="check"><input type="checkbox" id="demo-contact"> Kontaktverlust nach 40 s</label>
+        <label class="check"><input type="checkbox" id="demo-drop"> Verbindungsabbruch nach 50 s</label>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Über</h2>
+      <p class="small">EKG-Logger <span id="app-version"></span>, Auswertung <span id="analysis-version"></span> (Definitionen aus kardio_report.py). Alle Daten bleiben auf diesem Gerät; es gibt keinen Server und kein Tracking.
+      Nicht ausgewertet werden QT-Zeit und ST-Strecke (ein Brustgurt-Kanal mit 130 Hz reicht dafür nicht) sowie „Emotions“-, Ayurveda- oder TCM-Profile.</p>
+      <p class="small">Alle Website-Daten dieser Adresse zu löschen (Chrome-Einstellungen) löscht auch alle Messungen. Vorher ein Vollbackup sichern.</p>
+    </div>
+  </section>
+
+  <!-- Papierkorb -->
+  <section data-view="trash" hidden>
+    <div class="card">
+      <h2>Papierkorb</h2>
+      <p class="small muted">Gelöschtes bleibt 30 Tage hier und wird danach endgültig entfernt.</p>
+      <ul id="trash" class="list"></ul>
+    </div>
   </section>
 </main>
+<footer>Kein Medizinprodukt, keine Diagnose. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: <b>112</b>.</footer>
 </body>
 </html>

@@ -1,0 +1,47 @@
+// Auswertung im Web Worker: Warteschlange, Speicherung mit analysis_version, Neuberechnung bei neuer Version.
+import * as store from './store.js';
+import { recordingFileMap } from './recfiles.js';
+import { ANALYSIS_VERSION } from './analysis/analyse.js';
+
+let worker = null, seq = 0;
+const pending = new Map();
+function getWorker() {
+  if (!worker) {
+    worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = (e) => { const p = pending.get(e.data.id); if (p) { pending.delete(e.data.id); p(e.data); } };
+    worker.onerror = (e) => { for (const [, p] of pending) p({ error: e.message || 'Worker-Fehler' }); pending.clear(); worker = null; };
+  }
+  return worker;
+}
+const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** Eine Aufnahme auswerten und das Ergebnis speichern. Rohdaten bleiben unverändert. */
+export async function analyse(meta) {
+  const files = await recordingFileMap(meta);
+  const id = ++seq;
+  const res = await new Promise((resolve) => {
+    pending.set(id, resolve);
+    getWorker().postMessage({ id, files, timeZone: timeZone() }, [...new Set(Object.values(files).map((u) => u.buffer))]);
+  });
+  const rec = res.error
+    ? { id: meta.id, analysis_version: ANALYSIS_VERSION, error: res.error, computed: new Date().toISOString() }
+    : { id: meta.id, ...res.result };
+  await store.putAnalysis(rec);
+  return rec;
+}
+
+const needs = (meta, a) => meta.status !== 'recording' && !meta.deleted_at && (!a || a.analysis_version !== ANALYSIS_VERSION);
+
+/** Alle fehlenden oder veralteten Auswertungen berechnen. progress(done, total) */
+export async function ensureAll(progress = () => {}) {
+  const [metas, analyses] = await Promise.all([store.allMeta(), store.allAnalyses()]);
+  const byId = new Map(analyses.map((a) => [a.id, a]));
+  const todo = metas.filter((m) => needs(m, byId.get(m.id)));
+  let done = 0;
+  progress(done, todo.length);
+  for (const m of todo) {
+    try { await analyse(m); } catch (e) { await store.putAnalysis({ id: m.id, analysis_version: ANALYSIS_VERSION, error: e.message }); }
+    progress(++done, todo.length);
+  }
+  return todo.length;
+}

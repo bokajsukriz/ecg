@@ -1,11 +1,207 @@
+// Ende-zu-Ende-Tests der App mit Demo-Gurt und rein synthetischen Daten.
 import { test, expect } from '@playwright/test';
-test('Demo-Gurt: Aufnahme läuft und wird gespeichert', async ({ page }) => {
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseRecordingZip } from '../../ekg-logger/analysis/parse.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const FIX = path.join(here, '..', 'fixtures', 'synthetic');
+
+/** Werte aus der App (IndexedDB) lesen */
+const metas = (page) => page.evaluate(() => window.__ekg.store.allMeta());
+const analysis = (page, id) => page.evaluate((i) => window.__ekg.store.getAnalysis(i), id);
+
+async function emptyStart(page, query = '') {
+  await page.goto('./' + query);
+  await expect(page.locator('[data-view="welcome"]')).toBeVisible();
+  await page.click('#welcome-empty');
+  await expect(page.locator('[data-view="home"]')).toBeVisible();
+}
+
+test('Fester 112-Hinweis und Kennzeichnung „Kein Medizinprodukt“', async ({ page }) => {
   await page.goto('./');
+  await expect(page.locator('footer')).toContainText('112');
+  await expect(page.locator('footer')).toContainText('Kein Medizinprodukt');
+});
+
+test('Erster Start: Backup einspielen, auswerten, Verlauf zeigen', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.locator('[data-view="welcome"]')).toBeVisible();
+  await page.setInputFiles('#welcome-file', path.join(FIX, 'synth_backup_beispiel.zip'));
+  await expect(page.locator('#import-body table')).toBeVisible();
+  await expect(page.locator('#import-body')).toContainText('Aufnahmen mit Rohdaten');
+  await page.click('#import-go');
+  await expect(page.locator('#import-body')).toContainText('ausgewertet', { timeout: 60000 });
+  await page.click('#import-body [data-go="history"]');
+  await expect(page.locator('[data-view="history"]')).toBeVisible();
+  await expect(page.locator('#history table tr').nth(1)).toBeVisible();
+  // Original-ZIPs unverändert gespeichert, Auswertungen vorhanden
+  const ms = await metas(page);
+  expect(ms.length).toBeGreaterThan(0);
+  for (const m of ms) {
+    expect(m.kind).toBe('import');
+    const a = await analysis(page, m.id);
+    expect(a.error ?? null).toBeNull();
+    expect(a.analysis_version).toBeTruthy();
+  }
+  // Zweiter Import derselben Datei: nichts Neues
+  await page.goto('./#more');
+  await page.setInputFiles('#import-file', path.join(FIX, 'synth_backup_beispiel.zip'));
+  await expect(page.locator('#import-go')).toBeDisabled();
+});
+
+test('Ruhemessung mit Demo-Gurt (PAC/PVC): Ergebniskarte, Einordnung, Abtastrate', async ({ page }) => {
+  await emptyStart(page, '?speed=40&demo=pac,pvc');
   await page.click('#demo');
-  await expect(page.locator('#start')).toBeEnabled();
   await page.click('#start');
-  await page.waitForTimeout(4000);
-  await expect(page.locator('#recinfo')).toContainText('EKG-Samples');
-  await page.click('#stop');
-  await expect(page.locator('#list li')).toHaveCount(1);
+  await expect(page.locator('#phase')).toContainText('Einschwingen');
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('#result')).toContainText('Extraschl');
+  const [m] = await metas(page);
+  expect(m.protocol).toBe('ruhe');
+  expect(m.status).not.toBe('recording');
+  expect(m.fsEst).toBeGreaterThan(129.5);
+  expect(m.fsEst).toBeLessThan(130);
+  const a = await analysis(page, m.id);
+  const kinds = a.ecto_rows.map((r) => r.kind).filter(Boolean);
+  expect(kinds).toContain('vorhof');
+  expect(kinds).toContain('kammer');
+  // Einzelexport enthält die ergänzten Felder
+  const study = await page.evaluate(async (id) => {
+    const { recordingFiles } = await import('/recfiles.js');
+    const meta = await window.__ekg.store.getMeta(id);
+    const f = (await recordingFiles(meta)).find((x) => x.name === 'study_meta.json');
+    return JSON.parse(typeof f.data === 'string' ? f.data : new TextDecoder().decode(f.data));
+  }, m.id);
+  expect(study.protocol).toBe('ruhe');
+  expect(study.settle_seconds).toBe(60);
+  expect(study.synthetic).toBe(true);
+  expect(study.ecg_sampling_rate_hz).toBe(130);
+  expect(study.ecg_sampling_rate_estimated_hz).toBeCloseTo(129.75, 1);
+});
+
+test('Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ page }) => {
+  await emptyStart(page, '?speed=40');
+  await page.click('[data-protocol="stehtest"]');
+  await page.selectOption('#stand-min', '3');
+  await page.click('#demo');
+  await page.click('#start');
+  await expect(page.locator('#stand-signal')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('#result')).toContainText('Anstieg im Stehtest');
+  const [m] = await metas(page);
+  expect(m.protocol).toBe('stehtest');
+  // 60 s Einschwingen + 5 min Liegen; RR-Achse beginnt etwas später als die Aufnahme
+  expect(m.standAt).toBeGreaterThan(340);
+  expect(m.standAt).toBeLessThan(365);
+  const a = await analysis(page, m.id);
+  expect(a.stand).toBeTruthy();
+});
+
+test('Hintergrund-Ereignis wird in den Metadaten vermerkt', async ({ page }) => {
+  await emptyStart(page, '?speed=20');
+  await page.click('[data-protocol="frei"]');
+  await page.selectOption('#duration', '120');
+  await page.click('#demo');
+  await page.click('#start');
+  await expect(page.locator('#phase')).toBeVisible();
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => {
+    const set = (v) => Object.defineProperty(document, 'visibilityState', { get: () => v, configurable: true });
+    set('hidden'); document.dispatchEvent(new Event('visibilitychange'));
+    set('visible'); document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.locator('#alert')).toBeVisible();
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  const [m] = await metas(page);
+  expect(m.background.length).toBeGreaterThan(0);
+});
+
+test('Tageseintrag ohne Messung', async ({ page }) => {
+  await emptyStart(page);
+  await page.click('#day-entry');
+  await page.fill('#day-garmin', '41');
+  await page.fill('#day-wellbeing', '6');
+  await page.click('#day-save');
+  const es = await page.evaluate(() => window.__ekg.store.allEntries());
+  expect(es).toHaveLength(1);
+  expect(es[0].garmin_night_hrv_ms).toBe(41);
+});
+
+test('Migration: Aufnahme aus Datenbank-Version 1 bleibt erhalten und wird ausgewertet', async ({ page }) => {
+  // Aufnahme im Format des Entwurfs (v1) aus einer synthetischen Testaufnahme bauen
+  const rec = await parseRecordingZip(new Uint8Array(fs.readFileSync(path.join(FIX, 'synth_01_ruhe_normal.zip'))));
+  const ecg = Array.from(rec.ecg.ecg_uV);
+  const frames = [];
+  for (let s = 0; s < ecg.length; s += 73) frames.push({ seq: s, ts: String(851000000000000000n + BigInt(Math.round(s / 130 * 1e9))), miss: 0, arr: s / 0.13, s: ecg.slice(s, s + 73) });
+  const rr = Array.from(rec.rr.rr_ms).map((ms, i) => [i, Math.round(rec.rr.t_ms[i]), Math.round(ms * 1.024), ms.toFixed(2), Math.round(60000 / ms), '0x16', 1, 1, rec.rr.t_ms[i].toFixed(1)]);
+  const id = '00000000-0000-4000-8000-00000000v1v1';
+  const meta = { id, started: '2026-01-05T07:30:00.000Z', planned: 360, status: 'completed', device: 'Polar H10 TEST', note: 'v1-Aufnahme',
+    samples: ecg.length, rrCount: rr.length, gaps: 0, missingSamples: 0, duplicates: 0, disconnects: 0, reconnects: 0, markers: 0,
+    duration: ecg.length / 130, battery: '', warnings: [] };
+
+  await page.goto('./manifest.json');
+  await page.evaluate(({ meta, frames, rr }) => new Promise((res, rej) => {
+    const r = indexedDB.open('ekg-logger', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('recordings', { keyPath: 'id' }); r.result.createObjectStore('chunks', { keyPath: ['recId', 'n'] }); };
+    r.onsuccess = () => {
+      const t = r.result.transaction(['recordings', 'chunks'], 'readwrite');
+      t.objectStore('recordings').put(meta);
+      t.objectStore('chunks').put({ recId: meta.id, n: 0, frames, rr, markers: [] });
+      t.oncomplete = () => { r.result.close(); res(); }; t.onerror = () => rej(t.error);
+    };
+    r.onerror = () => rej(r.error);
+  }), { meta, frames, rr });
+
+  await page.goto('./');
+  // nicht leer → kein Willkommensbildschirm
+  await expect(page.locator('[data-view="home"]')).toBeVisible();
+  await expect(page.locator('#recent li')).toHaveCount(1, { timeout: 30000 });
+  const info = await page.evaluate(async (i) => {
+    const d = await new Promise((res) => { const r = indexedDB.open('ekg-logger'); r.onsuccess = () => res(r.result); });
+    const v = d.version, names = [...d.objectStoreNames]; d.close();
+    for (let k = 0; k < 100; k++) { const a = await window.__ekg.store.getAnalysis(i); if (a) return { v, names, a }; await new Promise((r) => setTimeout(r, 200)); }
+    return { v, names, a: null };
+  }, id);
+  expect(info.v).toBe(2);
+  expect(info.names).toEqual(expect.arrayContaining(['recordings', 'chunks', 'blobs', 'analyses', 'entries', 'settings']));
+  expect(info.a?.error ?? null).toBeNull();
+  expect(info.a?.row?.puls).toBeGreaterThan(40);
+  const m = await page.evaluate((i) => window.__ekg.store.getMeta(i), id);
+  expect(m.note).toBe('v1-Aufnahme');
+  expect(m.samples).toBe(ecg.length);
+});
+
+test('Vollbackup → leeres Profil → wiederherstellen: verlustfrei', async ({ page, browser }) => {
+  await page.goto('./');
+  await page.setInputFiles('#welcome-file', path.join(FIX, 'synth_backup_beispiel.zip'));
+  await page.click('#import-go');
+  await expect(page.locator('#import-body')).toContainText('ausgewertet', { timeout: 60000 });
+  const before = await page.evaluate(async () => {
+    const ms = await window.__ekg.store.allMeta(), es = await window.__ekg.store.allEntries();
+    const out = {};
+    for (const m of ms) out[m.id] = (await window.__ekg.store.getBlob(m.id)).sha256;
+    return { blobs: out, entries: es.map((e) => e.entry_id).sort() };
+  });
+  await page.goto('./#more');
+  const dl = page.waitForEvent('download');
+  await page.click('#full-backup-dl');
+  const file = await (await dl).path();
+
+  const ctx2 = await browser.newContext();
+  const p2 = await ctx2.newPage();
+  await p2.goto('./');
+  await expect(p2.locator('[data-view="welcome"]')).toBeVisible();
+  await p2.setInputFiles('#welcome-file', { name: 'backup.zip', mimeType: 'application/zip', buffer: fs.readFileSync(file) });
+  await p2.click('#import-go');
+  await expect(p2.locator('#import-body')).toContainText('ausgewertet', { timeout: 60000 });
+  const after = await p2.evaluate(async () => {
+    const ms = await window.__ekg.store.allMeta(), es = await window.__ekg.store.allEntries();
+    const out = {};
+    for (const m of ms) out[m.id] = (await window.__ekg.store.getBlob(m.id)).sha256;
+    return { blobs: out, entries: es.map((e) => e.entry_id).sort() };
+  });
+  expect(after).toEqual(before);
+  await ctx2.close();
 });

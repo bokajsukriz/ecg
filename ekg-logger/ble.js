@@ -55,15 +55,23 @@ export class PolarH10 {
   }
   get name() { return this.device?.name ?? '–'; }
 
-  async connect() {
+  async connect(device = null) {
     if (!navigator.bluetooth) throw new Error('Web Bluetooth wird von diesem Browser nicht unterstützt.');
-    this.device = await navigator.bluetooth.requestDevice({
+    this.device = device ?? await navigator.bluetooth.requestDevice({
       filters: [{ namePrefix: 'Polar' }],
       optionalServices: [PMD_SERVICE, 'heart_rate', 'battery_service'],
     });
     this.device.addEventListener('gattserverdisconnected', () => this._onDisconnect());
     this.wantConnected = true;
     await this._setup();
+  }
+
+  /** Bereits erlaubter Gurt (ohne Auswahldialog), falls der Browser getDevices() kann. */
+  static async remembered() {
+    try {
+      const list = (await navigator.bluetooth?.getDevices?.()) ?? [];
+      return list.find((d) => (d.name || '').startsWith('Polar')) ?? null;
+    } catch { return null; }
   }
 
   async _setup() {
@@ -131,38 +139,91 @@ export class PolarH10 {
   }
 }
 
-/** Simulierter Gurt: erzeugt echte PMD-/HR-Bytes und läuft durch dieselben Parser. */
+/**
+ * Simulierter Gurt: erzeugt echte PMD-/HR-Bytes und läuft durch dieselben Parser.
+ * Szenarien (alle optional, für Tests ohne Gurt):
+ *   pac, pvc       Vorhof- bzw. Kammer-Extraschläge (etwa alle 45 s bzw. 70 s)
+ *   slowBreath     Atmung 6/min statt 12/min
+ *   contactLoss    Sekunde, ab der für 8 s kein Hautkontakt gemeldet wird
+ *   disconnectAt   Sekunde, zu der die Verbindung für 4 s abreißt (mit automatischem Reconnect)
+ *   speed          Zeitraffer (nur Demo), z. B. 20 = zwanzigfach
+ * Beim Stehtest ruft die App notify('stand') auf: Puls steigt in 20 s um 22/min, Atemschwankung sinkt.
+ */
 export class DemoH10 {
-  constructor(handlers, { dropFrameEvery = 0 } = {}) { this.h = handlers; this.dropEvery = dropFrameEvery; }
+  constructor(handlers, opts = {}) {
+    this.h = handlers; this.dropEvery = opts.dropFrameEvery || 0; this.opts = opts; this.speed = opts.speed || 1;
+  }
   get name() { return 'Demo (simuliert)'; }
+  get isDemo() { return true; }
+  now() { return (performance.now() - this.t0) * this.speed / 1000; }
   async connect() {
     this.fsTrue = 129.75; this.k = 0; this.frames = 0; this.t0 = performance.now();
-    this.ts0 = 851000000000000000n; this.beats = [0.35]; this.seed = 12345; this.lastHr = 0;
+    this.ts0 = 851000000000000000n; this.beats = [{ t: 0.35, kind: 'n', amp: 1 }]; this.seed = 12345; this.lastHr = 0;
+    this.hr0 = 62; this.standAt = null; this.nextPac = 45; this.nextPvc = 70; this.down = false;
     this.h.battery?.(87);
     this.timer = setInterval(() => this._tick(), 100);
     this.h.status?.('Demo verbunden – simuliertes EKG');
     this.h.connected?.();
   }
+  notify(ev) { if (ev === 'stand') this.standAt = this.now(); }
   _rand() { this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff; return this.seed / 0x7fffffff; }
-  _ensureBeats(t) {
-    while (this.beats[this.beats.length - 1] < t + 2) {
-      const b = this.beats[this.beats.length - 1];
-      const rr = 0.78 + 0.06 * Math.sin(2 * Math.PI * b / 10.5) + 0.012 * (this._rand() - 0.5);
-      this.beats.push(b + rr);
-    }
+  _breathHz() { return (this.opts.slowBreath ? 6 : 12) / 60; }
+  _params(t) {
+    let hr = this.hr0, rsa = 0.045;
+    if (this.standAt != null) { const w = Math.min(1, (t - this.standAt) / 20); hr += 22 * w; rsa -= 0.03 * w; }
+    return { base: 60 / hr, rsa };
   }
+  _ensureBeats(t) {
+    while (this.beats[this.beats.length - 1].t < t + 2) {
+      const b = this.beats[this.beats.length - 1].t;
+      const { base, rsa } = this._params(b);
+      const br = 2 * Math.PI * this._breathHz() * b;
+      const amp = 1 + 0.15 * Math.sin(br);
+      if (this.opts.pac && b >= this.nextPac) {
+        this.nextPac += 45;
+        this.beats.push({ t: b + base * 0.72, kind: 'pac', amp }, { t: b + base * 0.72 + base * 1.2, kind: 'n', amp });
+        continue;
+      }
+      if (this.opts.pvc && b >= this.nextPvc) {
+        this.nextPvc += 70;
+        this.beats.push({ t: b + base * 0.70, kind: 'pvc', amp }, { t: b + base * 0.70 + base * 1.3, kind: 'n', amp });
+        continue;
+      }
+      const rr = base + rsa * Math.sin(br) + 0.015 * Math.sin(2 * Math.PI * 0.1 * b) + 0.008 * (this._rand() - 0.5);
+      this.beats.push({ t: b + rr, kind: 'n', amp });
+    }
+    // alte Schläge verwerfen
+    if (this.beats.length > 400) this.beats.splice(0, this.beats.length - 200);
+  }
+  _contact(t) { const c = this.opts.contactLoss; return !(c != null && t >= c && t < c + 8); }
   _ecg(t) {
     const g = (dt, a, w) => a * Math.exp(-(dt * dt) / (2 * w * w));
     let v = -300 + 40 * Math.sin(2 * Math.PI * t / 9);
+    if (!this._contact(t)) return Math.round(v + 400 * (this._rand() - 0.5));
     for (let i = this.beats.length - 1; i >= 0; i--) {
-      const dt = t - this.beats[i];
+      const { t: tb, kind, amp } = this.beats[i], dt = t - tb;
       if (dt < -0.4) continue; if (dt > 0.7) break;
-      v += g(dt + 0.16, 90, 0.025) + g(dt + 0.025, -120, 0.008) + g(dt, 1750, 0.011) + g(dt - 0.025, -600, 0.01) + g(dt - 0.23, 160, 0.045);
+      if (kind === 'pvc') v += g(dt, -900 * amp, 0.03) + g(dt - 0.05, 400, 0.025) + g(dt - 0.3, 350, 0.06); // wie tools/make_synthetic.py
+      else v += g(dt + 0.16, kind === 'pac' ? 50 : 90, 0.025) + g(dt + 0.025, -120, 0.008) + g(dt, 1750 * amp, 0.011) + g(dt - 0.025, -600 * amp, 0.01) + g(dt - 0.23, 160, 0.045);
     }
     return Math.round(v + 12 * (this._rand() - 0.5));
   }
   _tick() {
-    const now = (performance.now() - this.t0) / 1000;
+    const now = this.now();
+    const da = this.opts.disconnectAt;
+    if (da != null && !this.downDone && now >= da) {
+      // Verbindungsabbruch wie beim echten Gurt: disconnected → (Daten fehlen) → reconnected
+      this.downDone = true; this.down = true; this.h.disconnected?.();
+      this.h.status?.('Verbindung verloren – neuer Versuch 1 …');
+      this.upAt = da + 4;
+    }
+    if (this.down) {
+      if (now < this.upAt) return;
+      this.down = false;
+      // Daten während der Pause gehen verloren
+      this.k = Math.floor(now * this.fsTrue); this.lastHr = now;
+      this.h.status?.('Demo verbunden – simuliertes EKG'); this.h.reconnected?.();
+    }
     while ((this.k + 72) / this.fsTrue <= now) {
       const n = 73, buf = new DataView(new ArrayBuffer(10 + 3 * n));
       const tLast = (this.k + n - 1) / this.fsTrue;
@@ -176,11 +237,13 @@ export class DemoH10 {
       if (!(this.dropEvery && this.frames % this.dropEvery === 0)) this.h.ecg?.(parseEcgFrame(buf), performance.now());
     }
     if (now - this.lastHr >= 1) {
+      this._ensureBeats(now);
       const rrs = [];
-      for (let i = 1; i < this.beats.length; i++) if (this.beats[i] > this.lastHr && this.beats[i] <= now) rrs.push(this.beats[i] - this.beats[i - 1]);
+      for (let i = 1; i < this.beats.length; i++) if (this.beats[i].t > this.lastHr && this.beats[i].t <= now) rrs.push(this.beats[i].t - this.beats[i - 1].t);
       this.lastHr = now;
+      const contact = this._contact(now);
       const dv = new DataView(new ArrayBuffer(2 + 2 * rrs.length));
-      dv.setUint8(0, 0x16); dv.setUint8(1, Math.round(60 / (rrs.at(-1) ?? 0.8)));
+      dv.setUint8(0, 0x14 | (contact ? 0x02 : 0)); dv.setUint8(1, Math.round(60 / (rrs.at(-1) ?? 0.8)));
       rrs.forEach((r, i) => dv.setUint16(2 + 2 * i, Math.round(r * 1024), true));
       this.h.hr?.(parseHeartRate(dv), performance.now());
     }

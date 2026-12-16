@@ -1,0 +1,162 @@
+// Backups (Format hrv-backup, IMPORT_FORMAT.md), Chat-Paket, Teilen/Herunterladen.
+import * as store from './store.js';
+import { recordingZipBytes, exportName, APP, APP_VERSION } from './recfiles.js';
+import { makeZipAsync, sha256Hex } from './zip.js';
+import { SUMMARY_COLS } from './importer.js';
+import { buildRows, verlaufCsv, meanLastDays, PROTOCOLS } from './history.js';
+import { ANALYSIS_VERSION } from './analysis/analyse.js';
+
+const csvCell = (v) => {
+  if (v === null || v === undefined) return '';
+  const s = Array.isArray(v) ? v.join('; ') : String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+/** summaries.csv; Spalte entry_kind ist eine Ergänzung (summary|day) */
+export function summariesCsv(entries) {
+  const cols = [...SUMMARY_COLS, 'entry_kind'];
+  return [cols.join(','), ...entries.map((e) => cols.map((c) => csvCell(c === 'entry_kind' ? (e.kind || 'summary') : e[c])).join(','))].join('\n') + '\n';
+}
+const stamp = (d = new Date()) => {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+};
+const SKIP_SETTINGS = new Set(['backupDir', 'lastFullBackup', 'lastAutoBackup', 'welcomed']);
+
+/** Backup-Container. ids: nur diese Aufnahmen (inkrementell); sonst alle (ohne Papierkorb). */
+export async function buildBackup({ ids = null, note = '' } = {}, progress = () => {}) {
+  const metas = (await store.allMeta()).filter((m) => !m.deleted_at && m.status !== 'recording' && (!ids || ids.includes(m.id)));
+  const entries = (await store.allEntries()).filter((e) => !e.deleted_at);
+  const files = [], recs = [];
+  let i = 0;
+  for (const m of metas.sort((a, b) => String(a.started).localeCompare(String(b.started)))) {
+    progress(++i, metas.length);
+    const bytes = await recordingZipBytes(m);
+    const file = `recordings/${m.id}.zip`;
+    files.push({ name: file, data: bytes, store: true });
+    recs.push({ study_id: m.id, file, study_datetime: m.started, source: m.kind === 'import' ? (m.source || 'KardioAS') : APP, sha256: await sha256Hex(bytes) });
+  }
+  files.push({ name: 'summaries.csv', data: summariesCsv(entries) });
+  const ana = (await store.allAnalyses()).filter((a) => recs.some((r) => r.study_id === a.id));
+  files.push({ name: 'analyses.json', data: JSON.stringify({ analysis_version: ANALYSIS_VERSION, analyses: ana }) });
+  const settings = Object.fromEntries(Object.entries(await store.allSettings()).filter(([k, v]) => !SKIP_SETTINGS.has(k) && JSON.stringify(v) !== undefined));
+  files.push({ name: 'settings.json', data: JSON.stringify(settings, null, 1) });
+  const manifest = {
+    format: 'hrv-backup', format_version: 1, created: new Date().toISOString(), created_by: `${APP} ${APP_VERSION}`,
+    note: note || (ids ? 'Backup nach Messung (enthält diese Aufnahme und alle Einträge ohne Rohdaten)' : 'Vollbackup'),
+    recordings: recs, summaries: 'summaries.csv',
+  };
+  files.push({ name: 'manifest.json', data: JSON.stringify(manifest, null, 1) });
+  return { blob: await makeZipAsync(files), count: recs.length, entries: entries.length };
+}
+export const fullBackupName = () => `hrv-backup_voll_${stamp()}.zip`;
+export const recBackupName = (meta) => `hrv-backup_${stamp(new Date(meta.started))}_${String(meta.id).slice(0, 8)}.zip`;
+
+export function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+/** Teilen (z. B. nach Google Drive) braucht eine Nutzergeste; sonst Download. */
+export async function shareOrDownload(blob, name, title = name) {
+  const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title }); return 'geteilt'; }
+    catch (e) { if (e.name === 'AbortError') return 'abgebrochen'; }
+  }
+  download(blob, name);
+  return 'heruntergeladen';
+}
+
+/** In einen gewählten Ordner schreiben (File System Access, wo verfügbar und erlaubt), ohne Nutzergeste */
+export async function writeToDir(blob, name) {
+  const dir = await store.getSetting('backupDir');
+  if (!dir?.getFileHandle) return false;
+  try {
+    if ((await dir.queryPermission?.({ mode: 'readwrite' })) !== 'granted') return false;
+    const fh = await dir.getFileHandle(name, { create: true });
+    const w = await fh.createWritable(); await w.write(blob); await w.close();
+    return true;
+  } catch { return false; }
+}
+
+/** Automatisches Backup nach einer Messung. Ergebnis: Text für die Anzeige. */
+export async function autoBackup(meta) {
+  const { blob } = await buildBackup({ ids: [meta.id] });
+  const name = recBackupName(meta);
+  let how;
+  if (await writeToDir(blob, name)) how = 'im gewählten Backup-Ordner gespeichert';
+  else { download(blob, name); how = 'als Download angestoßen (Ordner „Downloads“)'; }
+  await store.setSetting('lastAutoBackup', { at: new Date().toISOString(), name, how });
+  return { name, how, blob };
+}
+
+// ------------------------------------------------------------------ Chat-Paket
+const r1 = (v, d = 0) => (Number.isFinite(v) ? Number(v).toFixed(d) : '–');
+
+export function summaryMarkdown(rows, analyses, now = Date.now()) {
+  const amap = new Map(analyses.map((a) => [a.id, a]));
+  const recs = rows.filter((r) => r.kind === 'rec' && !r.error);
+  const t0 = rows.length ? rows[0].time : now, t1 = rows.length ? rows[rows.length - 1].time : now;
+  const d = (t) => new Date(t).toLocaleDateString('de-DE');
+  const count = {};
+  for (const r of rows) { const k = r.kind === 'rec' ? (PROTOCOLS[r.protocol] || r.protocol) : r.kind === 'day' ? 'Tageseintrag' : 'ohne Rohdaten'; count[k] = (count[k] || 0) + 1; }
+  const m7 = (k) => meanLastDays(rows.filter((r) => r.rohdaten === 1 && r.protocol !== 'uebung'), k, 7, now);
+  const p7 = (k) => { const a = meanLastDays(rows.filter((r) => r.rohdaten === 1 && r.protocol !== 'uebung'), k, 7, now - 7 * 86400000); return a; };
+  const lines = [];
+  lines.push('# HRV-Verlauf – Zusammenfassung', '');
+  lines.push(`Erstellt ${new Date(now).toLocaleString('de-DE')} mit ${APP} ${APP_VERSION}, Auswertung ${ANALYSIS_VERSION}. **Kein Medizinprodukt, keine Diagnose.**`, '');
+  lines.push(`- Zeitraum: ${d(t0)} bis ${d(t1)}`);
+  lines.push(`- Einträge: ${Object.entries(count).map(([k, v]) => `${k} ${v}`).join(', ') || 'keine'}`);
+  lines.push('', '## 7-Tage-Mittel (Messungen mit Rohdaten, ohne Atemübung)', '', '| Kennzahl | letzte 7 Tage | 7 Tage davor |', '|---|---|---|');
+  for (const [k, lab, dd] of [['puls', 'Puls (/min)', 0], ['rmssd', 'RMSSD (ms)', 0], ['stressindex', 'Stressindex', 0], ['pns_index', 'PNS-Index', 2], ['atmung_min', 'Atmung (/min)', 1], ['befinden', 'Befinden (0–10)', 1], ['garmin_nacht_hrv', 'Garmin-Nacht-HRV (ms)', 0]]) {
+    const a = k === 'befinden' || k === 'garmin_nacht_hrv' ? meanLastDays(rows, k, 7, now) : m7(k);
+    const b = k === 'befinden' || k === 'garmin_nacht_hrv' ? meanLastDays(rows, k, 7, now - 7 * 86400000) : p7(k);
+    lines.push(`| ${lab} | ${r1(a, dd)} | ${r1(b, dd)} |`);
+  }
+  lines.push('', '## Auffälligkeiten', '');
+  const auff = [];
+  for (const r of recs) {
+    const a = amap.get(r.id); if (!a) continue;
+    const bits = [];
+    if (r.extraschlaege) bits.push(`${r.extraschlaege} Extraschlag/-schläge (${(a.ecto_rows || []).map((x) => x.kind || 'unklar').join(', ')})`);
+    if (r.messfehler) bits.push(`${r.messfehler} Erkennungsfehler korrigiert`);
+    if (Number.isFinite(r.atmung_min) && r.atmung_min < 9) bits.push(`Atmung ${r1(r.atmung_min, 1)}/min (LF/HF nicht deutbar)`);
+    if (a.mayer) bits.push('Mayer-Wellen');
+    if (r.unruhiger_start) bits.push('unruhiger Start');
+    if (r.kontaktverlust) bits.push('Kontaktverlust');
+    if (r.luecken) bits.push(`${r.luecken} Lücken im EKG`);
+    if (Math.abs(r.pulstrend) >= 1) bits.push(`Pulstrend ${r1(r.pulstrend, 1)}/min je Minute`);
+    if (Number.isFinite(r.anstieg_stehtest)) bits.push(`Stehtest-Anstieg ${r1(r.anstieg_stehtest)}/min`);
+    if (bits.length) auff.push(`- ${r.datum} ${r.uhrzeit} (${PROTOCOLS[r.protocol] || r.protocol}): ${bits.join('; ')}`);
+  }
+  lines.push(...(auff.length ? auff : ['- keine']));
+  lines.push('', '## Notizen und Symptome', '');
+  const notes = rows.filter((r) => r.notiz || r.symptome).map((r) => `- ${r.datum} ${r.uhrzeit}: ${[r.notiz, r.symptome ? `Symptome: ${r.symptome}` : ''].filter(Boolean).join(' – ')}`);
+  lines.push(...(notes.length ? notes : ['- keine']));
+  lines.push('', '## Methoden (kurz)', '',
+    '- RR-Abstände vom Polar H10 (Bluetooth Heart Rate), Roh-EKG 130 Hz (geschätzte echte Abtastrate wird verwendet).',
+    '- Auswertefenster nach der Einschwingphase; beim Stehtest bis 5 s vor dem Aufstehen.',
+    '- Extraschläge nach festem Muster (zu früh, danach Pause), übrige Artefakte nach Lipponen & Tarvainen (2019, wie NeuroKit2/Kubios).',
+    '- Zeitbereich (RMSSD, SDNN, pNN50, SD1/SD2), Welch-Spektrum (4 Hz, VLF/LF/HF), Stressindex nach Baevsky, PNS-/SNS-Index angelehnt an Kubios (SNS umstritten), DFA α1, Bremsfähigkeit (Bauer 2006).',
+    '- Atmung aus der R-Zacken-Amplitude des EKG; gilt nur bei deutlichem Gipfel.',
+    '- Persönlicher Normalbereich: Mittel ± 1 SD von ln(RMSSD) der letzten 30 vergleichbaren Messungen (gleiche Lage und Tageszeit), ab 5 Messungen.',
+    '- Nicht ausgewertet: QT-Zeit, ST-Strecke, „Emotionen“.',
+    '', '## Dateien', '', '- `verlauf.csv`: alle Messungen und Einträge; Spalten wie `HIST_COLS` in kardio_report.py, neue Felder hinten angehängt (`rohdaten` = 0 bei Einträgen ohne Rohdaten).',
+    '- `rohdaten/*.zip`: die letzten Messungen im Einzelexport-Format (KardioAS-kompatibel).', '');
+  return lines.join('\n');
+}
+
+export async function buildChatPackage(n = 3) {
+  const [metas, analyses, entries] = await Promise.all([store.allMeta(), store.allAnalyses(), store.allEntries()]);
+  const rows = buildRows(metas, analyses, entries);
+  const files = [
+    { name: 'verlauf.csv', data: verlaufCsv(rows) },
+    { name: 'zusammenfassung.md', data: summaryMarkdown(rows, analyses) },
+  ];
+  const recent = metas.filter((m) => !m.deleted_at && m.status !== 'recording').sort((a, b) => String(b.started).localeCompare(String(a.started))).slice(0, n);
+  for (const m of recent) files.push({ name: `rohdaten/${exportName(m)}`, data: await recordingZipBytes(m), store: true });
+  const blob = await makeZipAsync(files);
+  return { blob, name: `hrv-chat_${stamp()}.zip`, rows: rows.length, raw: recent.length };
+}

@@ -2,6 +2,25 @@
 
 ## [Unveröffentlicht]
 
+### Phase C – Import, Protokolle, Kontext, Ergebniskarte
+- Datenbank Version 2 per Migration (neue Speicher für Original-ZIPs, Auswertungen, Einträge ohne Rohdaten,
+  Einstellungen); Aufnahmen aus Version 1 bleiben erhalten (E2E-Test).
+- Erster Start: „Backup einspielen“ oder „Leer starten“. Import von hrv-backup-Containern, einzelnen
+  Aufnahme-ZIPs und summaries.csv mit Vorschau, Duplikat-Erkennung und Prüfsummen. Originale bleiben unverändert;
+  nachträgliche Angaben werden nur beim Export in study_meta.json ergänzt.
+- Messarten Ruhe, Stehtest (Aufsteh-Signal mit Vibration, Ton und Vollbild-Hinweis, `stand_at_seconds`), Frei und
+  Atemübung (4 s ein, 6 s aus); einstellbare Einschwingphase, Blindmodus, Warnung bei Kontaktverlust.
+- Optionale Angaben (Lage, Tageszeit, Befinden, Symptome, Mahlzeit, Koffein, Notiz, Garmin-Nacht-HRV),
+  Tageseintrag ohne Messung.
+- Ergebniskarte direkt nach der Messung, Detailansicht mit Diagrammen, eigenständiger HTML-Bericht.
+- Abtastrate des Gurts wird geschätzt (`ecg_sampling_rate_estimated_hz`), Hintergrund-Ereignisse werden vermerkt
+  (`background_events`).
+- Einordnung von Extraschlägen (Vorhof/Kammer) mit geschätzter Zuordnung RR-Zeitachse ↔ EKG
+  (`docs/PARITAET.md`).
+- Demo-Gurt: Vorhof-/Kammer-Extraschläge, Pulsanstieg beim Aufstehen, langsame Atmung, Kontaktverlust,
+  Verbindungsabbruch.
+- Fehler behoben: Lesen eines nicht vorhandenen Datensatzes lieferte ein Objekt statt „nichts“.
+
 ### Phase B – Auswertung
 - Auswertung in JavaScript im Web Worker (`ekg-logger/analysis/`, `worker.js`), Portierung von
   `reference/kardio_report.py` inkl. NeuroKit2- und SciPy-Bausteinen. Parität: alle Sollwerte innerhalb der Toleranzen

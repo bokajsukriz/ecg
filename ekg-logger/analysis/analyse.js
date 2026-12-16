@@ -1,7 +1,7 @@
 // Gesamtauswertung einer Aufnahme, entspricht analyse() in reference/kardio_report.py (ohne Grafiken/Verlauf).
 import { F, isNum, max, min } from './num.js';
 import { artifactCheck, timeDomain, spectrum, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest } from './hrv.js';
-import { ecgAnalysis, classifyEctopic } from './ecg.js';
+import { ecgAnalysis, classifyEctopic, estimateRrEcgMap } from './ecg.js';
 import { fmt, signed, zword, f0 } from './format.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
@@ -68,7 +68,8 @@ export function analyseRecording(rec, { timeZone } = {}) {
       catch (e) { ecgError = e.message; ecgres = null; }
     }
   }
-  const ectoRows = classifyEctopic(rr, art.ectopic, ecgres, fs);
+  const rrMap = estimateRrEcgMap(rr, ecgres, fs);
+  const ectoRows = classifyEctopic(rr, art.ectopic, ecgres, fs, rrMap);
   const breath = ecgres ? ecgres.breath_min : NaN;
   const nEcto = art.ectopic.length, nErr = art.missed.length + art.extra.length;
 
@@ -155,7 +156,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
     analysis_version: ANALYSIS_VERSION, reference: REFERENCE, computed: new Date().toISOString(), timeZone: tz,
     study_id: meta.study_id, row, td, td_raw: tdRaw, fd, bv, pns, sns, dfa: nz(dfa), dc: nz(dc), trend, trend_txt: trendTxt,
     stand, stand_at: standAt, window: [win.settle, Number.isFinite(win.end) ? win.end : null], fs,
-    art, ecto_rows: ectoRows, n_rr: rr.rr_ms.length, msgs, notes, mayer, border, ecg: ecgSummary, ecg_error: ecgError,
+    art, ecto_rows: ectoRows, rr_ecg_map: rrMap, n_rr: rr.rr_ms.length, msgs, notes, mayer, border, ecg: ecgSummary, ecg_error: ecgError,
     quality: { n: rr.rr_ms.length, gaps, err: nErr, trend, drift: ecgres ? ecgres.start_drift : false, contact_lost: contactLost },
     plot: {
       hr: { t: Array.from(hrT), hr: Array.from(hrV) },
