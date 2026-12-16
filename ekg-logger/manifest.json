@@ -1,8 +1,9 @@
 {
   "name": "EKG-Logger",
   "short_name": "EKG-Logger",
-  "description": "Roh-EKG und RR-Intervalle eines Brustgurts (Polar H10) aufzeichnen und exportieren.",
+  "description": "HRV und Roh-EKG eines Brustgurts (Polar H10) messen, lokal speichern und auswerten. Kein Medizinprodukt.",
   "lang": "de",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
