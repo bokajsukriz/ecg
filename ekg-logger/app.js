@@ -425,7 +425,9 @@ async function loadRows() {
 async function openResult(id, { fresh = false, backupInfo = '' } = {}) {
   const meta = await store.getMeta(id);
   if (!meta) { $('result').innerHTML = '<div class="card"><p>Aufnahme nicht gefunden.</p></div>'; return; }
-  const a = await store.getAnalysis(id);
+  let a = await store.getAnalysis(id);
+  // noch nicht (oder mit alter Version) ausgewertet: jetzt auswerten
+  if ((!a || a.analysis_version !== ANALYSIS_VERSION) && meta.status !== 'recording') a = await analyzer.analyse(meta).catch(() => a);
   const { rows } = await loadRows();
   $('result').innerHTML = resultHtml({ a, meta, rows, fresh, backupInfo });
   const ctxEl = $('result-ctx');

@@ -32,7 +32,7 @@ test('Erster Start: Backup einspielen, auswerten, Verlauf zeigen', async ({ page
   await expect(page.locator('#import-body table')).toBeVisible();
   await expect(page.locator('#import-body')).toContainText('Aufnahmen mit Rohdaten');
   await page.click('#import-go');
-  await expect(page.locator('#import-body')).toContainText('ausgewertet', { timeout: 60000 });
+  await expect(page.locator('#import-body')).toContainText('Zum Verlauf', { timeout: 60000 });
   await page.click('#import-body [data-go="history"]');
   await expect(page.locator('[data-view="history"]')).toBeVisible();
   await expect(page.locator('#history table tr').nth(1)).toBeVisible();
@@ -177,7 +177,7 @@ test('Vollbackup → leeres Profil → wiederherstellen: verlustfrei', async ({ 
   await page.goto('./');
   await page.setInputFiles('#welcome-file', path.join(FIX, 'synth_backup_beispiel.zip'));
   await page.click('#import-go');
-  await expect(page.locator('#import-body')).toContainText('ausgewertet', { timeout: 60000 });
+  await expect(page.locator('#import-body')).toContainText('Zum Verlauf', { timeout: 60000 });
   const before = await page.evaluate(async () => {
     const ms = await window.__ekg.store.allMeta(), es = await window.__ekg.store.allEntries();
     const out = {};
@@ -195,7 +195,7 @@ test('Vollbackup → leeres Profil → wiederherstellen: verlustfrei', async ({ 
   await expect(p2.locator('[data-view="welcome"]')).toBeVisible();
   await p2.setInputFiles('#welcome-file', { name: 'backup.zip', mimeType: 'application/zip', buffer: fs.readFileSync(file) });
   await p2.click('#import-go');
-  await expect(p2.locator('#import-body')).toContainText('ausgewertet', { timeout: 60000 });
+  await expect(p2.locator('#import-body')).toContainText('Zum Verlauf', { timeout: 60000 });
   const after = await p2.evaluate(async () => {
     const ms = await window.__ekg.store.allMeta(), es = await window.__ekg.store.allEntries();
     const out = {};
@@ -204,4 +204,43 @@ test('Vollbackup → leeres Profil → wiederherstellen: verlustfrei', async ({ 
   });
   expect(after).toEqual(before);
   await ctx2.close();
+});
+
+test('Chat-Paket, Kurzfassung und Bericht', async ({ page, context }) => {
+  const { readZip } = await import('../../ekg-logger/zip.js');
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('./');
+  await page.setInputFiles('#welcome-file', path.join(FIX, 'synth_backup_beispiel.zip'));
+  await page.click('#import-go');
+  await expect(page.locator('#import-body')).toContainText('Zum Verlauf', { timeout: 60000 });
+  await page.goto('./#more');
+  const dl = page.waitForEvent('download');
+  await page.click('#chat-pack-dl');
+  const d = await dl;
+  expect(d.suggestedFilename()).toMatch(/^hrv-chat_.*\.zip$/);
+  const bytes = fs.readFileSync(await d.path());
+  expect(bytes.length).toBeLessThan(5 * 1024 * 1024);
+  const z = await readZip(new Uint8Array(bytes));
+  const names = [...z.keys()];
+  expect(names).toContain('verlauf.csv');
+  expect(names).toContain('zusammenfassung.md');
+  expect(names.filter((n) => n.startsWith('rohdaten/'))).toHaveLength(3);
+  const csv = new TextDecoder().decode(await z.get('verlauf.csv').read());
+  expect(csv.split('\n')[0].startsWith('study_id,datum,uhrzeit')).toBe(true);
+  const md = new TextDecoder().decode(await z.get('zusammenfassung.md').read());
+  expect(md).toContain('Kein Medizinprodukt');
+
+  await page.click('#copy-short');
+  await expect(page.locator('#chat-status')).toContainText('kopiert');
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  expect(clip).toContain('| Datum |');
+
+  // Bericht einer Aufnahme: eigenständiges HTML ohne externe Quellen, mit 112-Hinweis
+  const [m] = await metas(page);
+  await page.goto('./#result/' + m.id);
+  const rdl = page.waitForEvent('download');
+  await page.click('[data-act="report-dl"]');
+  const html = fs.readFileSync(await (await rdl).path(), 'utf8');
+  expect(html).toContain('112');
+  expect(html).not.toMatch(/(src|href)=["']https?:/);
 });

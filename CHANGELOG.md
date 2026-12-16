@@ -2,6 +2,17 @@
 
 ## [Unveröffentlicht]
 
+### Phase D – Verlauf, Backup, Chat-Paket, Bericht
+- Verlauf als kleine Einzeldiagramme mit gemeinsamer Zeitachse (Puls, RMSSD, Stressindex, PNS-Index,
+  Stehtest-Anstieg, Befinden, Garmin-Nacht-HRV), 7-Tage-Mittel, persönlicher Normalbereich ab 5 vergleichbaren
+  Messungen, Filter, Tabelle.
+- Vollbackup im Format aus `IMPORT_FORMAT.md` (teilen oder speichern, optional Backup-Ordner), automatisches
+  Backup nach jeder Messung, Hinweis wenn das letzte Vollbackup älter als 7 Tage ist.
+- Chat-Paket (verlauf.csv, zusammenfassung.md, Rohdaten der letzten N Messungen) und „Kurzfassung kopieren“.
+- E2E-Tests: Backup → leeres Profil → Wiederherstellen verlustfrei; Chat-Paket < 5 MB; Bericht ohne externe Quellen.
+- Fehler behoben: versteckte Bedienelemente wurden durch CSS wieder sichtbar; Text des Start-Knopfs war unsichtbar.
+- Ergebnisansicht wertet eine noch nicht ausgewertete Aufnahme sofort aus.
+
 ### Phase C – Import, Protokolle, Kontext, Ergebniskarte
 - Datenbank Version 2 per Migration (neue Speicher für Original-ZIPs, Auswertungen, Einträge ohne Rohdaten,
   Einstellungen); Aufnahmen aus Version 1 bleiben erhalten (E2E-Test).
