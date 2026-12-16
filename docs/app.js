@@ -33,7 +33,18 @@ async function go(view, arg) {
   if (location.hash !== hash) history.pushState(null, '', hash);
   await route();
 }
+/** Ansicht wechseln; ein Fehler beim Aufbau wird sichtbar gemeldet statt still zu hängen */
 async function route() {
+  try { await routeInner(); } catch (e) { showError(e); }
+}
+function showError(e) {
+  const msg = e?.message || String(e);
+  banner(`Fehler: ${msg} (bitte diese Meldung weitergeben)`);
+  console.error(e);
+}
+window.addEventListener('error', (e) => showError(e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => showError(e.reason));
+async function routeInner() {
   const [view, arg] = location.hash.slice(1).split('/');
   if (rec) return show('measure');
   switch (view) {
@@ -776,17 +787,18 @@ async function purgeTrash() {
 
 // ---------- Start
 async function loadSettings() { Object.assign(S, DEFAULTS, Object.fromEntries(Object.entries(await store.allSettings()).filter(([k]) => k in DEFAULTS))); }
+store.onNotice((m) => banner(m));
 (async () => {
   if (!navigator.bluetooth) $('nobt').hidden = false;
-  try { await store.isEmpty(); } catch (e) { banner('Datenbank nicht verfügbar: ' + e.message); return; }
+  try { await store.isEmpty(); } catch (e) { banner('Datenbank nicht verfügbar: ' + e.message); show('home'); return; }
   for (const m of await store.allMeta()) if (m.status === 'recording') { m.status = 'interrupted'; m.warnings = [...(m.warnings || []), 'Seite wurde während der Aufnahme geschlossen']; await store.putMeta(m); }
   await loadSettings();
   navigator.storage?.persist?.().catch(() => {});
   await purgeTrash();
-  const known = await PolarH10.remembered();
-  if (known) handlers.status(`Gurt bekannt: ${known.name}. „Messung starten“ verbindet direkt.`);
   if ((await store.isEmpty()) && !(await store.getSetting('welcomed'))) show('welcome');
   else await route();
+  // gemerkten Gurt erst danach abfragen: getDevices() kann auf manchen Geräten lange dauern
+  PolarH10.remembered().then((known) => { if (known) handlers.status(`Gurt bekannt: ${known.name}. „Messung starten“ verbindet direkt.`); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
   // fehlende oder veraltete Auswertungen im Hintergrund nachholen
   analyzer.ensureAll((d, n) => { if (n) banner(d < n ? `Werte Aufnahmen aus (Auswertung ${ANALYSIS_VERSION}): ${d} von ${n} …` : ''); })

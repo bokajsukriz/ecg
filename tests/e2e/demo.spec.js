@@ -296,3 +296,25 @@ test('Gehen mit Demo-Gurt: Marker, Erholung, Geh-Auswertung, Taschenmodus', asyn
   await page.click('[data-protocol="gehen"]');
   await expect(page.locator('#route-chips [data-route="Parkrunde"]')).toBeVisible();
 });
+
+test('Datenbank von altem Tab blockiert: Hinweis statt stillem Hängen, danach geht es weiter', async ({ context }) => {
+  const old = await context.newPage();
+  await old.goto('./manifest.json');
+  await old.evaluate(() => new Promise((res) => {
+    const r = indexedDB.open('ekg-logger', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('recordings', { keyPath: 'id' }); r.result.createObjectStore('chunks', { keyPath: ['recId', 'n'] }); };
+    r.onsuccess = () => { window.__old = r.result; res(); };   // ältere Version ohne onversionchange: blockiert
+  }));
+  const page = await context.newPage();
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./');
+  await expect(page.locator('#banner')).toContainText('anderen Tab', { timeout: 10000 });
+  await old.evaluate(() => window.__old.close());
+  await expect(page.locator('[data-view="welcome"]')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('#banner')).toBeHidden();
+  await page.click('#welcome-empty');
+  await expect(page.locator('[data-view="home"]')).toBeVisible();
+  await page.click('nav [data-go="more"]');
+  await expect(page.locator('[data-view="more"]')).toBeVisible();
+  expect(errors).toEqual([]);
+});

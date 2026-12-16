@@ -2,6 +2,11 @@
 
 ## 2.0.0 – unveröffentlicht (erstes Deployment)
 
+### Robustheit
+- Blockiert ein anderer Tab die Datenbank, zeigt die App einen Hinweis und macht danach automatisch weiter
+  (vorher blieb sie still hängen). Fehler beim Aufbau einer Ansicht erscheinen als Meldung oben statt still.
+- Die Abfrage des gemerkten Gurts verzögert den Start nicht mehr.
+
 ### Ordner
 - App liegt jetzt in `docs/` (GitHub Pages aus `main` / `docs`), Dokumentation in `doku/`; kein Branch
   `gh-pages` und kein Veröffentlichungsskript mehr. Datenbankname und Cache-Präfix unverändert.

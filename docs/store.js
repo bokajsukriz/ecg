@@ -19,18 +19,28 @@ export function migrate(d, oldVersion) {
   }
 }
 
+// Hinweis-Funktion der App (Banner), z. B. wenn die Datenbank von einem anderen Tab blockiert wird
+let notify = () => {};
+export function onNotice(fn) { notify = fn; }
+
 function db() {
   return dbp ??= new Promise((res, rej) => {
     const r = indexedDB.open(DB_NAME, DB_VERSION);
+    // dauert das Öffnen ungewöhnlich lange, Hinweis zeigen (weiter warten, nicht aufgeben)
+    const slow = setTimeout(() => notify('Die Datenbank öffnet nicht. Bitte alle anderen Fenster und Tabs dieser App bzw. von bokajsukriz.github.io schließen.'), 5000);
     r.onupgradeneeded = (e) => migrate(r.result, e.oldVersion);
     r.onsuccess = () => {
+      clearTimeout(slow);
       const d = r.result;
       // eine neuere Version der App in einem anderen Tab will migrieren: Verbindung freigeben
       d.onversionchange = () => { d.close(); dbp = null; };
+      d.onclose = () => { dbp = null; };
+      notify('');
       res(d);
     };
-    r.onerror = () => rej(r.error);
-    r.onblocked = () => rej(new Error('Datenbank ist in einem anderen Tab geöffnet. Bitte andere Tabs der App schließen.'));
+    r.onerror = () => { clearTimeout(slow); dbp = null; rej(r.error); };
+    // Ein anderer Tab hält eine ältere Version offen: Hinweis zeigen und warten, bis er sie freigibt
+    r.onblocked = () => notify('Die Datenbank ist in einem anderen Tab oder Fenster geöffnet. Bitte dort schließen; die App macht dann automatisch weiter.');
   });
 }
 async function tx(store, mode, fn) {
