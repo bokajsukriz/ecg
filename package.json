@@ -1,0 +1,19 @@
+{
+  "name": "ekg-logger",
+  "version": "2.0.0",
+  "private": true,
+  "description": "EKG-/HRV-Logger als PWA (Polar H10). Nur Entwicklungswerkzeuge; die App selbst hat keinen Build-Schritt.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
+    "test": "vitest run",
+    "test:e2e": "playwright test --trace off",
+    "check:data": "python3 tools/check_no_real_data.py --all",
+    "serve": "python3 -m http.server 8000 --directory ekg-logger"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "vitest": "^3.2.4"
+  }
+}

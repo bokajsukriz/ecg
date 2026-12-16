@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Berechnet Sollwerte aller Kennzahlen mit dem Referenzskript.
-Aufruf: python tools/make_expected.py AUFNAHME.zip [...] > expected_values.json"""
+Aufruf: python tools/make_expected.py AUFNAHME.zip [...] > expected_values.json
+
+Ohne Dateiangabe und mit gesetzter Umgebungsvariable HRV_PRIVATE_DIR (Ordner AUSSERHALB des Repos,
+z. B. mit echten Aufnahmen): schreibt HRV_PRIVATE_DIR/expected_values.json fuer alle ZIPs dort.
+Danach laufen die Paritaetstests (npx vitest run tests/parity) zusaetzlich auf diesen Daten.
+Nichts davon gehoert ins Repository."""
 import sys, os, json, warnings, numpy as np
 warnings.filterwarnings("ignore")
 _here = os.path.dirname(os.path.abspath(__file__))
@@ -20,7 +25,18 @@ out = {"_info": {
                  "kohärenz": "±0.1", "qrs_ms": "±10 ms", "extraschlaege": "exakt", "p_welle_sichtbar": "exakt",
                  "stehtest": "±1 /min"}},
     "fixtures": {}}
-for fn in sys.argv[1:]:
+files = sys.argv[1:]
+target = None
+if not files and os.environ.get("HRV_PRIVATE_DIR"):
+    pdir = os.path.abspath(os.environ["HRV_PRIVATE_DIR"])
+    repo = os.path.abspath(os.path.join(_here, ".."))
+    if os.path.commonpath([pdir, repo]) == repo and not pdir.startswith(os.path.join(repo, "private")):
+        sys.exit("HRV_PRIVATE_DIR liegt im Repository. Bitte einen Ordner ausserhalb (oder unter private/) verwenden.")
+    files = sorted(os.path.join(pdir, f) for f in os.listdir(pdir) if f.lower().endswith(".zip"))
+    target = os.path.join(pdir, "expected_values.json")
+if not files:
+    sys.exit(__doc__)
+for fn in files:
     meta, rr_df, ecg = k.read_export(fn)
     rr = rr_df.rr_ms.to_numpy(float)
     art, rc = k.artifact_check(rr)
@@ -49,4 +65,10 @@ for fn in sys.argv[1:]:
         "p_welle_sichtbar": bool(er["p_visible"]), "startdrift": bool(er["start_drift"]),
         "stehtest": ({kk: r(v, 2) for kk, v in st.items()} if st else None),
     }
-print(json.dumps(out, ensure_ascii=False, indent=1))
+text = json.dumps(out, ensure_ascii=False, indent=1)
+if target:
+    with open(target, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    print(f"{target}: {len(files)} Aufnahmen", file=sys.stderr)
+else:
+    print(text)
