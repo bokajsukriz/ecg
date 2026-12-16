@@ -1,7 +1,7 @@
 # Parität der JS-Auswertung mit dem Referenzskript
 
 Quelle aller Definitionen: `reference/kardio_report.py` (Version 3) mit NeuroKit2 0.3.0, SciPy 1.18.1,
-NumPy 2.5, Pandas 3.1 (`tools/requirements-reference.txt`). Die JS-Portierung liegt in `ekg-logger/analysis/`.
+NumPy 2.5, Pandas 3.1 (`tools/requirements-reference.txt`). Die JS-Portierung liegt in `docs/analysis/`.
 
 ## Ergebnis
 

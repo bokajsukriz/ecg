@@ -1,9 +1,9 @@
 // Verlauf, Normalbereich, Exporte und summaries.csv – reine Funktionen, synthetische Werte.
 import { describe, it, expect } from 'vitest';
-import { buildRows, filterRows, comparable, normalRange, normalRangeText, mean7, meanLastDays, verlaufCsv, shortMarkdown, EXPORT_COLS, restRows, walkRows, walkRoutes, isWalkRow } from '../../ekg-logger/history.js';
-import { parseSummaries, SUMMARY_COLS } from '../../ekg-logger/importer.js';
-import { summariesCsv } from '../../ekg-logger/backup.js';
-import { HIST_COLS } from '../../ekg-logger/analysis/analyse.js';
+import { buildRows, filterRows, comparable, normalRange, normalRangeText, mean7, meanLastDays, verlaufCsv, shortMarkdown, EXPORT_COLS, restRows, walkRows, walkRoutes, isWalkRow } from '../../docs/history.js';
+import { parseSummaries, SUMMARY_COLS } from '../../docs/importer.js';
+import { summariesCsv } from '../../docs/backup.js';
+import { HIST_COLS } from '../../docs/analysis/analyse.js';
 
 const DAY = 86400000;
 const t0 = Date.parse('2027-01-01T06:30:00Z');

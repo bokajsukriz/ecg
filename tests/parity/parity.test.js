@@ -3,8 +3,8 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseRecordingZip } from '../../ekg-logger/analysis/parse.js';
-import { analyseRecording } from '../../ekg-logger/analysis/analyse.js';
+import { parseRecordingZip } from '../../docs/analysis/parse.js';
+import { analyseRecording } from '../../docs/analysis/analyse.js';
 import { loadExpected, actualValues, toleranceFor, walkToleranceFor, within, parseTolerance } from './expected.js';
 
 const dirs = [path.resolve('tests/fixtures/synthetic')];

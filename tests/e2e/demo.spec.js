@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseRecordingZip } from '../../ekg-logger/analysis/parse.js';
+import { parseRecordingZip } from '../../docs/analysis/parse.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIX = path.join(here, '..', 'fixtures', 'synthetic');
@@ -207,7 +207,7 @@ test('Vollbackup → leeres Profil → wiederherstellen: verlustfrei', async ({ 
 });
 
 test('Chat-Paket, Kurzfassung und Bericht', async ({ page, context }) => {
-  const { readZip } = await import('../../ekg-logger/zip.js');
+  const { readZip } = await import('../../docs/zip.js');
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('./');
   await page.setInputFiles('#welcome-file', path.join(FIX, 'synth_backup_beispiel.zip'));

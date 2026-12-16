@@ -10,7 +10,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test --trace off",
     "check:data": "python3 tools/check_no_real_data.py --all",
-    "serve": "python3 -m http.server 8000 --directory ekg-logger"
+    "serve": "python3 -m http.server 8000 --directory docs"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

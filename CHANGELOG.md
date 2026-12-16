@@ -2,6 +2,10 @@
 
 ## 2.0.0 – unveröffentlicht (erstes Deployment)
 
+### Ordner
+- App liegt jetzt in `docs/` (GitHub Pages aus `main` / `docs`), Dokumentation in `doku/`; kein Branch
+  `gh-pages` und kein Veröffentlichungsskript mehr. Datenbankname und Cache-Präfix unverändert.
+
 ### Gehen
 - Neue Messart „Gehen“: Start mit einem Tipp, Dauer offen/5/10/15/20 min, Marker „Stehen bleiben“ (automatisch
   mit Vibration bei fester Dauer), 2 min Erholung mit Countdown, automatisches Ende 125 s nach dem Marker.
@@ -19,10 +23,9 @@
 
 ### Phase E – Spike, Atemübung, Deployment
 - Pyodide-Spike durchgeführt und verworfen: gleiche Ergebnisse, aber ≈ 50 MB und 15–90 s Start
-  (`docs/SPIKE_PYODIDE.md`, reproduzierbar mit `tools/pyodide_spike/`).
+  (`doku/SPIKE_PYODIDE.md`, reproduzierbar mit `tools/pyodide_spike/`).
 - Atemübung geprüft: geführtes Atmen 4 s/6 s, nicht in Trends, Normalbereich und Mitteln.
-- Veröffentlichung ohne GitHub Actions über den Branch `gh-pages` (`tools/publish_pages.sh`, Anleitung
-  `docs/DEPLOYMENT.md`); Manifest mit fester `id`, damit die installierte App an die Adresse gebunden bleibt.
+- Veröffentlichung ohne GitHub Actions direkt aus `main`, Ordner `docs/` (Anleitung `doku/DEPLOYMENT.md`); Manifest mit fester `id`, damit die installierte App an die Adresse gebunden bleibt.
 - README vollständig.
 
 ### Phase D – Verlauf, Backup, Chat-Paket, Bericht
@@ -50,15 +53,15 @@
 - Abtastrate des Gurts wird geschätzt (`ecg_sampling_rate_estimated_hz`), Hintergrund-Ereignisse werden vermerkt
   (`background_events`).
 - Einordnung von Extraschlägen (Vorhof/Kammer) mit geschätzter Zuordnung RR-Zeitachse ↔ EKG
-  (`docs/PARITAET.md`).
+  (`doku/PARITAET.md`).
 - Demo-Gurt: Vorhof-/Kammer-Extraschläge, Pulsanstieg beim Aufstehen, langsame Atmung, Kontaktverlust,
   Verbindungsabbruch.
 - Fehler behoben: Lesen eines nicht vorhandenen Datensatzes lieferte ein Objekt statt „nichts“.
 
 ### Phase B – Auswertung
-- Auswertung in JavaScript im Web Worker (`ekg-logger/analysis/`, `worker.js`), Portierung von
+- Auswertung in JavaScript im Web Worker (`docs/analysis/`, `worker.js`), Portierung von
   `reference/kardio_report.py` inkl. NeuroKit2- und SciPy-Bausteinen. Parität: alle Sollwerte innerhalb der Toleranzen
-  (`docs/PARITAET.md`).
+  (`doku/PARITAET.md`).
 - Service Worker räumt nur noch eigene Caches auf (gemeinsamer Origin unter github.io).
 
 ### Phase A – Infrastruktur

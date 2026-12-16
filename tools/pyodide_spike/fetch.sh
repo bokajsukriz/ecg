@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Lädt Pyodide 314.0.8 (Kern + benötigte Pakete) und neurokit2 0.3.0 nach tools/pyodide_spike/web/ (ignoriert).
-# Nur für den Spike – die App nutzt Pyodide nicht (docs/SPIKE_PYODIDE.md).
+# Nur für den Spike – die App nutzt Pyodide nicht (doku/SPIKE_PYODIDE.md).
 set -euo pipefail
 V=314.0.8
 D="$(cd "$(dirname "$0")" && pwd)/web"

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
-import { butterSos, sosfiltfilt, welch, coherence, detrendLinear, findPeaks } from '../../ekg-logger/analysis/signal.js';
-import { rollingQuantile, uniformFilterNearest, roundHalfEven, percentile, median } from '../../ekg-logger/analysis/num.js';
+import { butterSos, sosfiltfilt, welch, coherence, detrendLinear, findPeaks } from '../../docs/analysis/signal.js';
+import { rollingQuantile, uniformFilterNearest, roundHalfEven, percentile, median } from '../../docs/analysis/num.js';
 
 const ref = JSON.parse(fs.readFileSync(new URL('./scipy_ref.json', import.meta.url)));
 const x = Float64Array.from(ref.x);

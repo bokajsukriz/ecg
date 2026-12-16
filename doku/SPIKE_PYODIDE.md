@@ -44,7 +44,7 @@ Die strenge CSP blieb im Spike bis auf `'wasm-unsafe-eval'` unverändert; `'unsa
 ## Begründung
 
 1. **Parität ist schon erreicht.** Die JS-Portierung liefert auf allen synthetischen Sollwerten dieselben Zahlen
-   (Abweichung unter der 3. Nachkommastelle, `docs/PARITAET.md`), geprüft in CI auch gegen frisch mit dem
+   (Abweichung unter der 3. Nachkommastelle, `doku/PARITAET.md`), geprüft in CI auch gegen frisch mit dem
    echten Python-Stack berechnete Härtefälle. Der Hauptvorteil von Pyodide – „garantiert gleich“ – bringt hier
    kaum noch etwas; Pyodide nutzt zudem andere Paketversionen (numpy 2.4, scipy 1.18.0, pandas 3.0) als die
    Referenzumgebung und wäre damit auch nur „sehr wahrscheinlich gleich“.

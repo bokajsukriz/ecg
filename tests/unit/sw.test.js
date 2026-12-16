@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 // Jede ausgelieferte Datei muss im Offline-Cache stehen, sonst fehlt sie ohne Netz.
 it('sw.js: SHELL enthält alle App-Dateien', () => {
-  const root = 'ekg-logger';
+  const root = 'docs';
   const src = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const shell = JSON.parse(src.match(/const SHELL = (\[[\s\S]*?\]);/)[1].replace(/'/g, '"'));
   const files = [];

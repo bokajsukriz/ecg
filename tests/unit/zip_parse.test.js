@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import { makeZip, makeZipAsync, readZip } from '../../ekg-logger/zip.js';
-import { parseCsv, parseRecordingZip, splitCsvLine } from '../../ekg-logger/analysis/parse.js';
+import { makeZip, makeZipAsync, readZip } from '../../docs/zip.js';
+import { parseCsv, parseRecordingZip, splitCsvLine } from '../../docs/analysis/parse.js';
 
 const bytes = async (blob) => new Uint8Array(await blob.arrayBuffer());
 const FIX = 'tests/fixtures/synthetic';

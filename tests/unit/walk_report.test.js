@@ -3,10 +3,10 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseRecordingZip } from '../../ekg-logger/analysis/parse.js';
-import { analyseRecording } from '../../ekg-logger/analysis/analyse.js';
-import { buildReport, reportName } from '../../ekg-logger/report.js';
-import { resultHtml } from '../../ekg-logger/views.js';
+import { parseRecordingZip } from '../../docs/analysis/parse.js';
+import { analyseRecording } from '../../docs/analysis/analyse.js';
+import { buildReport, reportName } from '../../docs/report.js';
+import { resultHtml } from '../../docs/views.js';
 
 const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'synthetic');
 

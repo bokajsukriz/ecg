@@ -6,7 +6,7 @@ Extraschläge, Stressindex, PNS-Index, Stehtest …).
 
 **Kein Medizinprodukt, keine Diagnosen. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.**
 
-Adresse: **https://bokajsukriz.github.io/ecg/** (Einrichtung: `docs/DEPLOYMENT.md`)
+Adresse: **https://bokajsukriz.github.io/ecg/** (Einrichtung: `doku/DEPLOYMENT.md`)
 
 Dieses Repository ist öffentlich und enthält **keine echten Daten**, nur Code, Dokumentation und synthetische
 Testdaten (siehe „Datenschutz im Repository“).
@@ -78,9 +78,9 @@ derselben Strecke.
 ## Auswertung
 
 JavaScript-Portierung von `reference/kardio_report.py` im Web Worker, ohne Bibliotheken. Parität mit dem
-Python-Referenzskript ist durch Tests gesichert (`docs/PARITAET.md`). Jede Auswertung wird mit
+Python-Referenzskript ist durch Tests gesichert (`doku/PARITAET.md`). Jede Auswertung wird mit
 `analysis_version` gespeichert und bei neuer Version automatisch neu berechnet; Rohdaten bleiben unverändert.
-Ein Spike mit Pyodide (Python im Browser) wurde verworfen (`docs/SPIKE_PYODIDE.md`).
+Ein Spike mit Pyodide (Python im Browser) wurde verworfen (`doku/SPIKE_PYODIDE.md`).
 
 Nicht ausgewertet: QT-Zeit, ST-Strecke, „Emotionen“ und ähnliche Profile.
 
@@ -101,8 +101,8 @@ npm run test:e2e       # Browsertests mit dem Demo-Gurt
 npm run serve          # App lokal unter http://localhost:8000
 ```
 
-Kein Build-Schritt: statische ES-Module in `ekg-logger/`. Bei jeder Änderung an ausgelieferten Dateien
-`VERSION` in `ekg-logger/sw.js` erhöhen.
+Kein Build-Schritt: statische ES-Module in `docs/`. Bei jeder Änderung an ausgelieferten Dateien
+`VERSION` in `docs/sw.js` erhöhen.
 
 Demo ohne Gurt: „Demo-Gurt“ auf der Startseite. URL-Parameter für Tests: `?speed=40` (Zeitraffer),
 `?demo=pac,pvc,slow,contact,drop` (Vorhof-/Kammer-Extraschläge, langsame Atmung, Kontaktverlust, Paketverluste),
@@ -113,4 +113,4 @@ Demo ohne Gurt: „Demo-Gurt“ auf der Startseite. URL-Parameter für Tests: `?
 - Echte Aufnahmen gehören nach `private/` (ignoriert) oder ganz außerhalb des Repos.
 - Der Pre-Commit-Hook (`.githooks/pre-commit`) und CI lehnen jede ZIP-Datei mit einer `study_meta.json` ohne
   `"synthetic": true` ab, auch verschachtelt in Backups.
-- Echte Aufnahmen lokal gegen das Referenzskript prüfen: `docs/PARITAET.md` (`HRV_PRIVATE_DIR`).
+- Echte Aufnahmen lokal gegen das Referenzskript prüfen: `doku/PARITAET.md` (`HRV_PRIVATE_DIR`).
