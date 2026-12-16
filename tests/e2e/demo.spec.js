@@ -318,3 +318,28 @@ test('Datenbank von altem Tab blockiert: Hinweis statt stillem Hängen, danach g
   await expect(page.locator('[data-view="more"]')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test.describe('ohne Service Worker (Netz-Umleitung im Test)', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('Startprüfung: gemischte Programmdateien → einmal reparieren, sonst sichtbare Meldung; Daten bleiben', async ({ page }) => {
+  await emptyStart(page);
+  await page.evaluate(() => window.__ekg.store.setSetting('probe', 42));
+  await expect(page.locator('#boot-error')).toHaveCount(0);
+  // alte store.js ohne die Funktion, die app.js erwartet (wie bei einem gemischten Cache)
+  let served = 0;
+  await page.route('**/store.js', async (route) => {
+    served++;
+    const r = await route.fetch();
+    route.fulfill({ response: r, headers: { ...r.headers(), 'cache-control': 'no-store' }, body: (await r.text()).replace('export function onNotice', 'function onNotice') });
+  });
+  await page.reload();
+  await expect(page.locator('#boot-error')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('#boot-error')).toContainText('onNotice');
+  expect(served).toBeGreaterThanOrEqual(2);          // automatische Reparatur wurde versucht
+  await page.unroute('**/store.js');
+  await page.click('#boot-error button');           // Programmdateien neu laden
+  await expect(page.locator('[data-view="home"]')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('#boot-error')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__ekg.store.getSetting('probe'))).toBe(42);
+});
+});

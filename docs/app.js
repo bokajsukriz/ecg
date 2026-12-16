@@ -806,3 +806,4 @@ store.onNotice((m) => banner(m));
 })();
 
 window.__ekg = { get rec() { return rec; }, get dev() { return dev; }, stopRecording, store, recordingZipBytes, analyzer, backup, importer, estimateFs, fmt };
+window.__ekgReady = true; // Startprüfung (boot-check.js): Programm vollständig geladen

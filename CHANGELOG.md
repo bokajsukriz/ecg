@@ -3,6 +3,9 @@
 ## 2.0.0 – unveröffentlicht (erstes Deployment)
 
 ### Robustheit
+- Offline-Cache lädt neue Versionen immer frisch (vorher konnten alte und neue Programmdateien gemischt werden,
+  dann startete die App nicht). Startprüfung `boot-check.js`: startet das Programm nicht, werden einmal
+  automatisch nur die Programmdateien neu geladen (Daten bleiben), sonst erscheint eine Fehlermeldung.
 - Blockiert ein anderer Tab die Datenbank, zeigt die App einen Hinweis und macht danach automatisch weiter
   (vorher blieb sie still hängen). Fehler beim Aufbau einer Ansicht erscheinen als Meldung oben statt still.
 - Die Abfrage des gemerkten Gurts verzögert den Start nicht mehr.
