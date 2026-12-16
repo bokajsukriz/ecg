@@ -6,8 +6,8 @@
 - Pyodide-Spike durchgeführt und verworfen: gleiche Ergebnisse, aber ≈ 50 MB und 15–90 s Start
   (`docs/SPIKE_PYODIDE.md`, reproduzierbar mit `tools/pyodide_spike/`).
 - Atemübung geprüft: geführtes Atmen 4 s/6 s, nicht in Trends, Normalbereich und Mitteln.
-- GitHub-Pages-Workflow (`.github/workflows/pages.yml`) und Anleitung (`docs/DEPLOYMENT.md`); Manifest mit
-  fester `id`, damit die installierte App an die Adresse gebunden bleibt.
+- Veröffentlichung ohne GitHub Actions über den Branch `gh-pages` (`tools/publish_pages.sh`, Anleitung
+  `docs/DEPLOYMENT.md`); Manifest mit fester `id`, damit die installierte App an die Adresse gebunden bleibt.
 - README vollständig.
 
 ### Phase D – Verlauf, Backup, Chat-Paket, Bericht
