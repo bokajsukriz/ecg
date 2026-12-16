@@ -342,4 +342,13 @@ test.describe('ohne Service Worker (Netz-Umleitung im Test)', () => {
   await expect(page.locator('#boot-error')).toHaveCount(0);
   expect(await page.evaluate(() => window.__ekg.store.getSetting('probe'))).toBe(42);
 });
+  test('Startprüfung nennt eine vom Blocker gesperrte Datei', async ({ page }) => {
+    await emptyStart(page);
+    await page.route('**/analysis/hrv.js', (r) => r.abort('blockedbyclient'));
+    await page.reload();
+    await expect(page.locator('#boot-error')).toContainText('Datei nicht geladen: app.js', { timeout: 15000 });
+    await expect(page.locator('#boot-error')).toContainText('analysis/hrv.js: gesperrt oder nicht erreichbar');
+    await expect(page.locator('#boot-error')).toContainText('Version v');
+    await expect(page.locator('#boot-error')).toContainText('Blocker');
+  });
 });

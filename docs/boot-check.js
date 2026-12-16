@@ -13,6 +13,21 @@
   }, true);
   window.addEventListener('unhandledrejection', function (e) { var r = e.reason; errs.push(String((r && r.message) || r)); });
 
+  // Programmdateien und Version aus sw.js (immer frisch vom Server)
+  function shell() {
+    return fetch('sw.js', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+      var m = t.match(/const SHELL = (\[[\s\S]*?\]);/), v = t.match(/PREFIX \+ '([^']+)'/);
+      return { files: m ? JSON.parse(m[1].replace(/'/g, '"')) : [], version: v ? v[1] : '?' };
+    }).catch(function () { return { files: [], version: 'sw.js nicht erreichbar' }; });
+  }
+  // jede Datei einzeln abrufen; was nicht ankommt, wird gemeldet
+  function probe(files) {
+    return Promise.all(files.filter(function (f) { return f !== './'; }).map(function (f) {
+      return fetch(f, { cache: 'no-store' }).then(function (r) { return r.ok ? null : f + ': HTTP ' + r.status; },
+        function () { return f + ': gesperrt oder nicht erreichbar'; });
+    })).then(function (rs) { return rs.filter(Boolean); });
+  }
+
   function repair() {
     var jobs = [];
     if ('serviceWorker' in navigator) {
@@ -26,7 +41,11 @@
         return Promise.all(ks.filter(function (k) { return k.indexOf('ekg-logger-') === 0; }).map(function (k) { return caches.delete(k); }));
       }));
     }
-    return Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+    return Promise.all(jobs).catch(function () {})
+      // HTTP-Cache des Browsers mit frischen Dateien überschreiben, sonst kommen bis zu 10 min alte Dateien zurück
+      .then(shell).then(function (s) {
+        return Promise.all(s.files.map(function (f) { return fetch(f, { cache: 'reload' }).catch(function () {}); }));
+      }).catch(function () {}).then(function () { location.reload(); });
   }
   window.__ekgRepair = repair;
 
@@ -44,8 +63,13 @@
     var pre = document.createElement('pre');
     pre.style.whiteSpace = 'pre-wrap'; pre.style.fontSize = '12px';
     var cv = navigator.userAgent.match(/Chrome\/[\d.]+/);
-    pre.textContent = (errs.length ? errs.join('\n') : 'keine Fehlermeldung (Programm nicht ausgeführt)') + '\n' + (cv ? cv[0] : navigator.userAgent);
+    pre.textContent = (errs.length ? errs.join('\n') : 'keine Fehlermeldung (Programm nicht ausgeführt)') + '\n' + (cv ? cv[0] : navigator.userAgent) + '\nprüfe Dateien …';
     d.appendChild(pre);
+    shell().then(function (s) {
+      return probe(s.files).then(function (bad) {
+        pre.textContent = pre.textContent.replace('prüfe Dateien …', 'Version ' + s.version + (bad.length ? '\nNicht angekommen:\n' + bad.join('\n') : '\nAlle Programmdateien erreichbar.'));
+      });
+    });
     var hint = document.createElement('p');
     hint.textContent = 'Häufige Ursache bei „Datei nicht geladen“: ein Werbe- oder Tracking-Blocker (z. B. in Brave, einer Blocker-App oder einem privaten DNS). Für diese Seite ausschalten und neu laden.';
     d.appendChild(hint);
