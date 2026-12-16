@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#b3261e">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'">
+<title>EKG-Logger</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <h1>EKG-Logger</h1>
+  <p class="small">Aufzeichnung für Brustgurte vom Typ Polar H10. <b>Kein Medizinprodukt</b> – nur zum Sammeln von Rohdaten, nicht zur Diagnose oder Überwachung.</p>
+</header>
+<main>
+  <section class="card">
+    <h2>Gurt</h2>
+    <p id="nobt" class="warn" hidden>Dieser Browser kann kein Web Bluetooth (z. B. Safari/iOS, Firefox). Bitte Chrome oder Edge auf Android, Windows, macOS oder Linux verwenden. Die Demo funktioniert trotzdem.</p>
+    <div class="btns">
+      <button id="connect">Mit Brustgurt verbinden</button>
+      <button id="demo" class="secondary">Demo</button>
+      <button id="disconnect" class="secondary" hidden>Trennen</button>
+    </div>
+    <p class="small"><span id="status">Nicht verbunden</span> · <span id="battery"></span> <span id="contact"></span></p>
+  </section>
+  <section class="card">
+    <div class="live"><div><span id="hr" class="big">–</span> <span class="muted">/min</span></div><div class="muted">RR <span id="rr">–</span></div></div>
+    <canvas id="ecg" aria-label="Live-EKG, letzte 6 Sekunden"></canvas>
+    <p class="small muted">Live-Ansicht: letzte 6 s, für die Anzeige gefiltert. Gespeichert wird ungefiltert.</p>
+  </section>
+  <section class="card">
+    <h2>Aufnahme</h2>
+    <div class="row">
+      <label>Dauer
+        <select id="duration">
+          <option value="60">1 min</option><option value="120">2 min</option><option value="300" selected>5 min</option>
+          <option value="600">10 min</option><option value="1800">30 min</option><option value="3600">60 min</option><option value="0">unbegrenzt</option>
+        </select></label>
+      <label class="grow">Notiz <input id="note" maxlength="200" placeholder="z. B. Ruhe, sitzend"></label>
+    </div>
+    <div class="btns">
+      <button id="start" disabled>Aufnahme starten</button>
+      <button id="stop" class="secondary" disabled>Stoppen</button>
+    </div>
+    <progress id="progress" max="1" value="0"></progress>
+    <p><span id="elapsed">–</span><br><span id="recinfo" class="small muted"></span></p>
+    <div class="row">
+      <input id="marklabel" class="grow" maxlength="80" placeholder="Markierung (optional, z. B. „Stolpern“)">
+      <button id="mark" disabled>Markierung setzen</button>
+    </div>
+    <p id="log" class="warn" hidden></p>
+  </section>
+  <section class="card">
+    <h2>Gespeicherte Aufnahmen</h2>
+    <ul id="list"></ul>
+    <p class="small muted">Daten bleiben nur auf diesem Gerät (IndexedDB). Export als ZIP: ecg_raw.tsv, rr_raw.csv, ecg_packets.csv, markers.csv, study_meta.json.</p>
+  </section>
+</main>
+</body>
+</html>

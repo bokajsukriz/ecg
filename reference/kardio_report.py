@@ -1,0 +1,951 @@
+#!/usr/bin/env python3
+"""
+kardio_report.py (Version 2) - HRV-Bericht aus KardioAS-Rohdaten (Polar H10)
+
+Liest den ZIP-Export von KardioAS (rr_raw.csv, ecg_raw.tsv, study_meta.json) und schreibt
+  * einen HTML-Bericht mit Kernwerten, Normvergleich, autonomen Indizes, Spektrum,
+    Atmung/Herz-Atem-Kopplung, nichtlinearen Massen, EKG-Form und Verlauf
+  * eine Zeile in verlauf.csv (fuer den Vergleich ueber Tage)
+
+Aufruf:
+  python kardio_report.py EXPORT.zip [EXPORT2.zip ...]
+        [--lage liegend|sitzend|stehend] [--kontext morgens|tagsueber|abends]
+        [--notiz "nach Abendessen"] [--aufstehen-bei SEKUNDEN]
+        [--out ORDNER] [--zeitzone Europe/Berlin]
+
+  --aufstehen-bei: nur fuer eine durchgehende Liegen->Stehen-Aufnahme; Sekunde ab Beginn.
+
+Aus study_meta.json werden, falls vorhanden, gelesen (Kommandozeile hat Vorrang):
+  posture (liegend|sitzend|stehend), context (morgens|tagsueber|abends), note,
+  stand_at_seconds, wellbeing_0_10, garmin_night_hrv_ms
+
+Benoetigt: pip install neurokit2 numpy scipy pandas matplotlib
+
+Bewusst NICHT enthalten: Ayurveda-, TCM-, "Emotions"- oder "Hirnwellen"-Profile (keine
+wissenschaftliche Grundlage) sowie QT-Zeit und ST-Strecke (mit einem Brustgurt-Kanal bei
+130 Hz und unbekannter Gerätefilterung nicht verlässlich messbar).
+
+Kein Medizinprodukt. Die Werte ersetzen keine aerztliche Untersuchung.
+"""
+import argparse, base64, io, json, os, warnings, zipfile
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import pandas as pd
+import neurokit2 as nk
+from scipy.signal import welch, detrend, coherence, butter, filtfilt, find_peaks
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+from matplotlib.patches import Ellipse
+
+warnings.filterwarnings("ignore")
+
+# Farben (Referenzpalette, helles Design)
+BLUE, ORANGE = "#257de0", "#f47230"
+SERIOUS = "#f18a59"
+TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
+BAND1, BAND2 = "#e9eef5", "#f4f6f9"
+
+ECG_FS_DEFAULT = 130
+SLOW_BREATH = 9.0       # /min; darunter liegt die Atmung im LF-Band
+POTS_HINT = 30          # Schlaege/min, Orientierungswert Stehtest
+
+# Normwerte gesunder Erwachsener fuer 5-min-Messungen (Nunan et al. 2010, PACE 33:1407)
+NUNAN = {"ibi": (926, 90), "sdnn": (50, 16), "rmssd": (42, 15), "lf": (519, 291),
+         "lfnu": (52, 10), "hfnu": (40, 10)}
+# Bezugswerte der Kubios-PNS/SNS-Indizes (Kubios-Konfiguration; Basis Nunan 2010)
+PNS_REF = {"mean_rr": (926, 90), "rmssd": (42, 15), "sd1n": (32, 16)}
+SNS_REF = {"mean_hr": (64.79, 6.36), "si_sqrt": (9.66, 2.59), "sd2n": (68, 16)}
+
+
+# ================================================================= Einlesen
+def read_export(path):
+    def find(names, base):
+        for n in names:
+            if os.path.basename(n) == base:
+                return n
+        raise FileNotFoundError(f"{base} fehlt im Export {path}")
+
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+            meta = json.loads(z.read(find(names, "study_meta.json")))
+            rr = pd.read_csv(io.BytesIO(z.read(find(names, "rr_raw.csv"))), comment="#")
+            ecg_name = os.path.basename(meta.get("ecg_raw_path", "ecg_raw.tsv"))
+            try:
+                ecg = pd.read_csv(io.BytesIO(z.read(find(names, ecg_name))), sep="\t")
+            except FileNotFoundError:
+                ecg = None
+    else:
+        meta = json.load(open(os.path.join(path, "study_meta.json")))
+        rr = pd.read_csv(os.path.join(path, "rr_raw.csv"), comment="#")
+        p = os.path.join(path, os.path.basename(meta.get("ecg_raw_path", "ecg_raw.tsv")))
+        ecg = pd.read_csv(p, sep="\t") if os.path.exists(p) else None
+    return meta, rr, ecg
+
+
+# ================================================================= RR / HRV
+def find_extrasystoles(rr, prem=0.80, pause=1.05):
+    """Extraschlag-Muster: normaler Schlag, dann deutlich zu frueh (< 80 % des lokalen
+    Medians), danach eine Pause (> 105 %). Gibt den Index des kurzen Intervalls zurueck."""
+    out = []
+    for i in range(1, len(rr) - 1):
+        ctx = np.r_[rr[max(0, i - 6):i - 1], rr[i + 2:i + 7]]
+        if len(ctx) < 4:
+            continue
+        med = np.median(ctx)
+        if rr[i - 1] > 0.9 * med and rr[i] < prem * med and rr[i + 1] > pause * med:
+            out.append(i)
+    return out
+
+
+def artifact_check(rr_ms):
+    """1) Extraschlaege finden und den vorzeitigen Schlag an seine erwartete Stelle schieben.
+    2) Restliche Fehler nach Kubios-Methode (Lipponen & Tarvainen 2019, NeuroKit2)."""
+    rr = np.asarray(rr_ms, float).copy()
+    ecto = find_extrasystoles(rr)
+    for i in ecto:
+        rr[i] = rr[i + 1] = (rr[i] + rr[i + 1]) / 2
+    peaks = np.concatenate([[0], np.cumsum(rr)]).round().astype(int)
+    # Erkennung im ersten Durchgang (der iterative Modus meldet nur die Reste der letzten Runde),
+    # Korrektur iterativ
+    art, _ = nk.signal_fixpeaks(peaks, sampling_rate=1000, iterative=False, method="Kubios")
+    _, clean = nk.signal_fixpeaks(peaks, sampling_rate=1000, iterative=True, method="Kubios")
+    to_rr = lambda idx: sorted({int(i) - 1 for i in idx if 1 <= int(i) <= len(rr)})
+    res = {k: to_rr(art.get(k, [])) for k in ("missed", "extra")}
+    # Als Extraschlag zählt nur das feste Muster (zu früh, danach Pause). Was die Kubios-Methode
+    # zusätzlich als "ectopic" oder "longshort" markiert, wird geglättet und als ungewöhnlicher
+    # Abstand gemeldet (am Aufnahmerand oft nur Randeffekte).
+    res["ectopic"] = sorted(ecto)
+    odd = set(to_rr(art.get("longshort", []))) | set(to_rr(art.get("ectopic", [])))
+    near = {j for i in res["missed"] + res["extra"] + res["ectopic"] for j in (i - 1, i, i + 1, i + 2)}
+    res["longshort"] = sorted(i for i in odd if i not in near)
+    return res, np.diff(clean).astype(float)
+
+
+def time_domain(rr):
+    d = np.diff(rr)
+    rmssd = float(np.sqrt(np.mean(d ** 2)))
+    sdnn = float(rr.std(ddof=1))
+    sd1 = float(np.sqrt(0.5) * np.std(d, ddof=1))
+    sd2 = float(np.sqrt(max(2 * sdnn ** 2 - sd1 ** 2, 0)))
+    return dict(mean_rr=float(rr.mean()), puls=60000 / rr.mean(), rmssd=rmssd, ln_rmssd=float(np.log(rmssd)),
+                sdnn=sdnn, pnn50=float(np.mean(np.abs(d) > 50) * 100), sd1=sd1, sd2=sd2, sd_ratio=sd1 / sd2)
+
+
+def spectrum(rr, fs=4.0):
+    t = np.cumsum(rr) / 1000.0
+    ti = np.arange(t[0], t[-1], 1 / fs)
+    ri = np.interp(ti, t, rr)
+    nper = min(512, len(ri))
+    f, p = welch(detrend(ri), fs=fs, nperseg=nper, noverlap=nper * 3 // 4)
+    df = f[1] - f[0]
+    band = lambda lo, hi: float(p[(f >= lo) & (f < hi)].sum() * df)
+    vlf, lf, hf = band(0.0033, 0.04), band(0.04, 0.15), band(0.15, 0.40)
+    pk = lambda lo, hi: float(f[(f >= lo) & (f < hi)][np.argmax(p[(f >= lo) & (f < hi)])])
+    return dict(vlf=vlf, lf=lf, hf=hf, tp=vlf + lf + hf, lf_hf=lf / hf if hf > 0 else np.nan,
+                lfnu=100 * lf / (lf + hf), hfnu=100 * hf / (lf + hf),
+                lf_peak=pk(0.04, 0.15) * 60, hf_peak=pk(0.15, 0.40) * 60,
+                rr_peak_min=pk(0.04, 0.40) * 60), (f, p)
+
+
+def baevsky(rr):
+    """Stressindex nach Baevsky: AMo / (2 * Mo * MxDMn), Histogramm mit 50-ms-Klassen."""
+    edges = np.arange(np.floor(rr.min() / 50) * 50, rr.max() + 50.0001, 50)
+    cnt, e = np.histogram(rr, bins=edges)
+    k = int(np.argmax(cnt))
+    mo = (e[k] + e[k + 1]) / 2 / 1000.0
+    amo = cnt[k] / len(rr) * 100
+    mxdmn = (rr.max() - rr.min()) / 1000.0
+    si = amo / (2 * mo * mxdmn)
+    return dict(si=float(si), si_sqrt=float(np.sqrt(si)), amo=float(amo), mo=float(mo * 1000), mxdmn=float(mxdmn * 1000))
+
+
+def pns_sns(td, si_sqrt):
+    z = lambda v, ref: (v - ref[0]) / ref[1]
+    sd1n = td["sd1"] / td["mean_rr"] * 1000
+    sd2n = td["sd2"] / td["mean_rr"] * 1000
+    pns = np.mean([z(td["mean_rr"], PNS_REF["mean_rr"]), z(td["rmssd"], PNS_REF["rmssd"]), z(sd1n, PNS_REF["sd1n"])])
+    sns = np.mean([z(td["puls"], SNS_REF["mean_hr"]), z(si_sqrt, SNS_REF["si_sqrt"]), z(sd2n, SNS_REF["sd2n"])])
+    return float(pns), float(sns)
+
+
+def dfa_alpha1(rr, nmin=4, nmax=16):
+    y = np.cumsum(rr - rr.mean())
+    ns, fs = [], []
+    for n in range(nmin, nmax + 1):
+        nb = len(y) // n
+        if nb < 4:
+            continue
+        res = []
+        for b in range(nb):
+            seg = y[b * n:(b + 1) * n]
+            x = np.arange(n)
+            c = np.polyfit(x, seg, 1)
+            res.append(np.mean((seg - np.polyval(c, x)) ** 2))
+        ns.append(n)
+        fs.append(np.sqrt(np.mean(res)))
+    return float(np.polyfit(np.log(ns), np.log(fs), 1)[0])
+
+
+def deceleration_capacity(rr):
+    """Phase-rectified signal averaging (Bauer et al. 2006), T=1, s=2."""
+    anchors = [i for i in range(2, len(rr) - 1) if rr[i] > rr[i - 1] and rr[i] / rr[i - 1] < 1.05]
+    if len(anchors) < 20:
+        return np.nan
+    X = np.array([[rr[i + k] for k in (-2, -1, 0, 1)] for i in anchors]).mean(axis=0)
+    return float((X[2] + X[3] - X[1] - X[0]) / 4)
+
+
+def hr_trend(rr_df):
+    t = rr_df.t_ms.to_numpy() / 60000.0
+    hr = 60000 / rr_df.rr_ms.to_numpy()
+    return float(np.polyfit(t, hr, 1)[0])          # Schlaege/min pro Minute
+
+
+def analysis_window(meta, rr_df, rr_clean, stand_at=None):
+    """Auswertefenster: nach der Einschwingphase (settle_seconds) und, beim Stehtest, bis 5 s vor
+    dem Aufstehen. Gibt (Beginn s, Ende s, bereinigte RR im Fenster, Roh-RR-Tabelle im Fenster) zurueck."""
+    settle = float(meta.get("settle_seconds") or 0)
+    end = (stand_at - 5) if stand_at is not None else np.inf
+    t_clean = np.cumsum(rr_clean) / 1000
+    seg = rr_clean[(t_clean > settle) & (t_clean < end)]
+    t_raw = rr_df.t_ms.to_numpy() / 1000
+    raw_df = rr_df[(t_raw > settle) & (t_raw < end)]
+    return settle, end, seg, raw_df
+
+
+# ================================================================= EKG
+def ecg_analysis(ecg, fs):
+    x = ecg["ecg_uV"].to_numpy(float)
+    cl = nk.ecg_clean(x, sampling_rate=fs, method="neurokit")
+    _, info = nk.ecg_peaks(cl, sampling_rate=fs, method="neurokit", correct_artifacts=False)
+    rp = np.asarray(info["ECG_R_Peaks"])
+    out = dict(n_beats=len(rp), clean=cl, rpeaks=rp)
+
+    # Morphologie mit diagnostischer Filterung (0,05 Hz Hochpass, 35 Hz Tiefpass, phasenfrei)
+    b, a = butter(1, 0.05 / (fs / 2), "high")
+    xm = filtfilt(b, a, x)
+    b, a = butter(2, 35 / (fs / 2), "low")
+    xm = filtfilt(b, a, xm)
+    win = np.arange(int(-0.35 * fs), int(0.75 * fs))
+    tw = win / fs * 1000
+    beats = []
+    for p in rp:
+        if p + win[0] < 0 or p + win[-1] >= len(xm):
+            continue
+        seg = xm[p + win]
+        beats.append(seg - np.median(seg[(tw > -90) & (tw < -50)]))
+    B = np.array(beats)
+    mb = np.median(B, axis=0)
+    # Rauschen: TP-Strecke vor der P-Welle, falls der Puls langsam genug ist; sonst Standardfehler
+    rr_med = float(np.median(np.diff(rp)) / fs * 1000)
+    if rr_med > 650:
+        a0 = -(rr_med - 470)
+        tp = (tw > max(a0, tw[0])) & (tw < max(a0, tw[0]) + 70)
+        noise = max(float(np.std(mb[tp])), 3.0)
+    else:
+        noise = max(float(np.median(B[:, (tw > -90) & (tw < -50)].std(axis=0)) / np.sqrt(len(B)) * 1.25), 3.0)
+    pr = (tw > -260) & (tw < -70)
+    p_amp = float(mb[pr].max())
+    # QRS-Beginn/-Ende ueber die Steigung (5 % der steilsten Flanke), zwischen zwei Abtastpunkten gemittelt
+    d = np.abs(np.gradient(mb))
+    r0 = int(np.argmin(np.abs(tw)))
+    dmax = d[r0 - 6:r0 + 6].max()
+    thr = 0.05 * dmax
+    j = r0 - 6 + int(np.argmax(d[r0 - 6:r0]))
+    while j > 0 and d[j] >= thr:
+        j -= 1
+    qrs_on = (tw[j] + tw[j + 1]) / 2
+    s_idx = r0 + int(np.argmin(mb[r0:r0 + int(0.08 * fs)]))
+    k = s_idx + 1
+    while k < len(mb) - 2 and not (d[k] < thr and d[k + 1] < thr):
+        k += 1
+    qrs_off = (tw[k - 1] + tw[k]) / 2
+    out.update(median_t=tw, median=mb, p_amp=p_amp, p_ms=float(tw[pr][np.argmax(mb[pr])]),
+               p_visible=bool(p_amp > 4 * noise and p_amp > 15), p_snr=p_amp / noise, r_amp=float(mb[r0]),
+               qrs_on=float(qrs_on), qrs_off=float(qrs_off), qrs_ms=float(qrs_off - qrs_on))
+    q = (tw > -60) & (tw < 100)
+    out["template"] = mb[q]
+    out["qwin"] = win[q]
+    out["xm"] = xm
+
+    # Anfangsdrift (Gurt noch nicht eingeschwungen): Grundlinie (gleitender Median 0,6 s) der
+    # ersten 5 s weicht deutlich von der späteren Grundlinie ab
+    base = pd.Series(x).rolling(int(0.6 * fs), center=True, min_periods=1).median().to_numpy()
+    later = base[int(10 * fs):]
+    if len(later) > fs * 20:
+        dev = float(np.max(np.abs(base[: int(5 * fs)] - np.median(later))))
+        spread = float(np.subtract(*np.percentile(later, [75, 25])))
+        out["start_drift"] = bool(dev > max(500.0, 6 * spread))
+    else:
+        out["start_drift"] = False
+
+    # Atmung aus dem EKG (R-S-Amplitude schwankt mit der Brustbewegung)
+    s_amp = np.array([cl[p:p + int(0.06 * fs)].min() for p in rp])
+    edr = cl[rp] - s_amp
+    tE = rp / fs
+    tg = np.arange(tE[1], tE[-1], 0.25)
+    eg = np.interp(tg, tE, edr)
+    rre = np.diff(rp) / fs * 1000
+    hr_g = np.interp(tg, tE[1:], 60000 / rre)
+    rg = np.interp(tg, tE[1:], rre)
+    nper = min(512, len(eg))
+    fe, pe = welch(detrend(eg), fs=4, nperseg=nper, noverlap=nper * 3 // 4)
+    m = (fe >= 0.1) & (fe <= 0.5)
+    k = np.argmax(pe[m])
+    prominence = pe[m][k] / np.median(pe[m])
+    breath = float(fe[m][k] * 60)
+    fc, C = coherence(detrend(rg), detrend(eg), fs=4, nperseg=min(256, len(eg)))
+    coh = float(C[np.argmin(abs(fc - breath / 60))])
+    # einzelne Atemzuege
+    b, a = butter(2, [0.08 / 2, 0.6 / 2], "band")
+    ef = filtfilt(b, a, eg - eg.mean())
+    pk, _ = find_peaks(ef, distance=int(4 * 1.5), prominence=0.3 * np.std(ef))
+    rsa, rates = [], []
+    for i in range(len(pk) - 1):
+        seg = hr_g[pk[i]:pk[i + 1]]
+        dur = (pk[i + 1] - pk[i]) / 4
+        if 1.5 <= dur <= 15 and len(seg) > 3:
+            rsa.append(seg.max() - seg.min())
+            rates.append(60 / dur)
+    valid = prominence >= 5
+    out.update(breath_min=breath if valid else np.nan, breath_prom=float(prominence), breath_coh=coh,
+               breath_cv=float(np.std(rates) / np.mean(rates) * 100) if valid and len(rates) > 5 else np.nan,
+               rsa_bpm=float(np.median(rsa)) if valid and len(rsa) > 5 else np.nan,
+               n_breaths=len(rates), edr_t=tg, edr=ef, hr_g=hr_g, breath_peaks=pk)
+    return out
+
+
+def classify_ectopic(rr_df, idx_list, ecgres, fs):
+    rows = []
+    if ecgres is None:
+        return [dict(t=rr_df.t_ms.iloc[i] / 1000, form="EKG fehlt") for i in idx_list]
+    rp, cl, tpl = ecgres["rpeaks"], ecgres["xm"], ecgres["template"]
+    for i in idx_list:
+        t = rr_df.t_ms.iloc[i] / 1000.0
+        off = ecgres.get("offset_s", 0.0)
+        j = int(np.argmin(abs(rp / fs + off - t)))
+        form = "unklar"
+        if abs(rp[j] / fs + off - t) < 1.0 and rp[j] + ecgres["qwin"][-1] < len(cl) and rp[j] + ecgres["qwin"][0] >= 0:
+            seg = cl[rp[j] + ecgres["qwin"]]
+            c = np.corrcoef(seg, tpl)[0, 1]
+            form = "QRS normal geformt (eher Vorhof)" if c >= 0.9 else "QRS anders geformt (eher Kammer)"
+        rows.append(dict(t=t, form=form))
+    return rows
+
+
+# ================================================================= Stehtest
+def stand_test(rr_df, stand_s):
+    t = rr_df.t_ms.to_numpy() / 1000.0
+    hr = 60000 / rr_df.rr_ms.to_numpy()
+    mean_at = lambda a, b: float(np.mean(hr[(t >= a) & (t < b)])) if np.any((t >= a) & (t < b)) else np.nan
+    base = mean_at(stand_s - 60, stand_s - 5)
+    res = dict(puls_liegend=base)
+    for mnt in (1, 3, 5, 10):
+        c = stand_s + mnt * 60
+        res[f"puls_{mnt}min"] = mean_at(c - 15, c + 15)
+        res[f"anstieg_{mnt}min"] = res[f"puls_{mnt}min"] - base
+    return res
+
+
+# ================================================================= Grafiken
+def _style(ax, ygrid=True):
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.spines[["left", "bottom"]].set_color(GRID)
+    ax.tick_params(colors=TEXT2, labelsize=10)
+    if ygrid:
+        ax.grid(axis="y", color=GRID, lw=0.8)
+    ax.set_axisbelow(True)
+
+
+def _lab(ax, x=None, y=None):
+    if x:
+        ax.set_xlabel(x, fontsize=10, color=TEXT2)
+    if y:
+        ax.set_ylabel(y, fontsize=10, color=TEXT2)
+
+
+def fig_to_b64(fig):
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=150, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+    return base64.b64encode(buf.getvalue()).decode()
+
+
+def plot_hr(rr_df, flagged, stand_s=None):
+    t = rr_df.t_ms.to_numpy() / 1000.0
+    hr = 60000 / rr_df.rr_ms.to_numpy()
+    fig, ax = plt.subplots(figsize=(5.4, 2.3))
+    _style(ax)
+    if stand_s is not None:
+        ax.axvspan(stand_s / 60, t[-1] / 60, color="#efefef", lw=0)
+        ax.text(stand_s / 60 + 0.05, 0.97, "stehend", transform=ax.get_xaxis_transform(), va="top", fontsize=9, color=TEXT2)
+    ax.plot(t / 60, hr, color=BLUE, lw=1.6)
+    for lab, idx in flagged:
+        if idx:
+            ax.plot(t[idx] / 60, hr[idx], "o", ms=7, color=SERIOUS, mec="white", mew=1.5, zorder=3)
+            for i in idx:
+                ax.annotate(lab, (t[i] / 60, hr[i]), xytext=(4, 6), textcoords="offset points", fontsize=9, color=TEXT)
+    _lab(ax, "Minuten", "Schläge/min")
+    ax.set_xlim(0, t[-1] / 60)
+    return fig_to_b64(fig)
+
+
+def plot_norms(vals):
+    """Abweichung vom Mittel Gesunder in Standardabweichungen (Nunan 2010)."""
+    rows = [("Puls (aus RR-Abstand)", "ibi", lambda v: f"{60000 / v:.0f} /min", True),
+            ("RMSSD", "rmssd", lambda v: f"{v:.0f} ms", False),
+            ("SDNN", "sdnn", lambda v: f"{v:.0f} ms", False),
+            ("LF-Power", "lf", lambda v: f"{v:.0f} ms²", False),
+            ("LF-Anteil (nu)", "lfnu", lambda v: f"{v:.0f} %", False),
+            ("HF-Anteil (nu)", "hfnu", lambda v: f"{v:.0f} %", False)]
+    fig, ax = plt.subplots(figsize=(5.4, 2.8))
+    _style(ax, ygrid=False)
+    ax.spines["left"].set_visible(False)
+    ax.axvspan(-2, 2, color=BAND2, lw=0)
+    ax.axvspan(-1, 1, color=BAND1, lw=0)
+    ax.axvline(0, color="#c9cfd8", lw=1)
+    for i, (lab, key, fmt_, invert) in enumerate(rows):
+        m, s = NUNAN[key]
+        v = vals[key]
+        z = (v - m) / s
+        if invert:      # langer RR-Abstand = niedriger Puls; Achse in "Puls"-Richtung
+            z = -z
+        zc = float(np.clip(z, -3.2, 3.2))
+        y = len(rows) - 1 - i
+        ax.plot([zc], [y], "o", ms=9, color=BLUE, mec="white", mew=1.5, zorder=3)
+        ax.text(3.45, y, fmt_(v), va="center", fontsize=10, color=TEXT)
+    ax.set_yticks(range(len(rows)))
+    ax.set_yticklabels([r[0] for r in rows][::-1], fontsize=10, color=TEXT)
+    ax.tick_params(axis="y", length=0)
+    ax.set_xlim(-3.4, 3.4)
+    ax.set_xticks([-3, -2, -1, 0, 1, 2, 3])
+    ax.set_xticklabels(["−3", "−2", "−1", "Mittel", "+1", "+2", "+3"])
+    _lab(ax, "Abstand zum Mittel Gesunder (in Standardabweichungen)")
+    ax.set_ylim(-0.6, len(rows) - 0.4)
+    return fig_to_b64(fig)
+
+
+def plot_spectrum(fp, breath):
+    f, p = fp
+    m = (f >= 0.033) & (f <= 0.45)
+    fig, ax = plt.subplots(figsize=(5.4, 2.3))
+    _style(ax)
+    ax.axvspan(0.04 * 60, 0.15 * 60, color=BAND1, lw=0)
+    ax.axvspan(0.15 * 60, 0.40 * 60, color=BAND2, lw=0)
+    ax.fill_between(f[m] * 60, p[m], color=BLUE, alpha=0.15, lw=0)
+    ax.plot(f[m] * 60, p[m], color=BLUE, lw=1.6)
+    ymax = p[m].max() * 1.15
+    ax.text(0.095 * 60, ymax * 0.97, "LF", ha="center", va="top", fontsize=10, color=TEXT2)
+    ax.text(0.275 * 60, ymax * 0.97, "HF", ha="center", va="top", fontsize=10, color=TEXT2)
+    if breath and not np.isnan(breath):
+        ax.axvline(breath, color=ORANGE, lw=1.5, ls="--")
+        ax.text(breath + 0.3, ymax * 0.80, f"Atmung\n{breath:.0f}/min", fontsize=9, color=TEXT)
+    ax.set_xlim(2, 27)
+    ax.set_ylim(0, ymax)
+    _lab(ax, "Schwankungen pro Minute", "ms²/Hz")
+    return fig_to_b64(fig)
+
+
+def plot_rsa(ecgres, seconds=40):
+    tg, ef, hr = ecgres["edr_t"], ecgres["edr"], ecgres["hr_g"]
+    t0 = tg[0] + 60 if tg[-1] - tg[0] > 120 else tg[0]
+    m = (tg >= t0) & (tg < t0 + seconds)
+    fig, axes = plt.subplots(2, 1, figsize=(5.4, 2.9), sharex=True, gridspec_kw=dict(hspace=0.45))
+    for ax in axes:
+        _style(ax)
+    axes[0].plot(tg[m] - t0, ef[m] / np.std(ef), color=TEXT2, lw=1.4)
+    axes[0].set_yticks([])
+    axes[0].set_title("Atmung (aus dem EKG)", fontsize=9.5, color=TEXT2, loc="left")
+    axes[1].plot(tg[m] - t0, hr[m], color=BLUE, lw=1.6)
+    axes[1].set_title("Puls (Schläge/min)", fontsize=9.5, color=TEXT2, loc="left")
+    _lab(axes[1], f"Sekunden (Ausschnitt ab Minute {int(round((t0 - tg[0]) / 60 + tg[0] / 60))})")
+    return fig_to_b64(fig)
+
+
+def plot_poincare(rr, td):
+    fig, ax = plt.subplots(figsize=(3.3, 3.3))
+    _style(ax, ygrid=False)
+    ax.grid(color=GRID, lw=0.8)
+    x, y = rr[:-1], rr[1:]
+    ax.plot(x, y, "o", ms=4, color=BLUE, alpha=0.55, mec="none")
+    lo, hi = rr.min() - 20, rr.max() + 20
+    ax.plot([lo, hi], [lo, hi], color="#c9cfd8", lw=1)
+    c = rr.mean()
+    e = Ellipse((c, c), width=2 * 2 * td["sd2"], height=2 * 2 * td["sd1"], angle=45, fill=False, ec=TEXT, lw=1.2)
+    ax.add_patch(e)
+    ax.set_xlim(lo, hi)
+    ax.set_ylim(lo, hi)
+    ax.set_aspect("equal")
+    _lab(ax, "RR-Abstand n (ms)", "RR-Abstand n+1 (ms)")
+    return fig_to_b64(fig)
+
+
+def plot_median(ecgres):
+    tw, mb = ecgres["median_t"], ecgres["median"]
+    fig, ax = plt.subplots(figsize=(5.4, 2.3))
+    _style(ax)
+    ax.axvspan(ecgres["qrs_on"], ecgres["qrs_off"], color=BAND1, lw=0)
+    ax.plot(tw, mb, color=BLUE, lw=1.6)
+    ax.annotate("R", (0, ecgres["r_amp"]), xytext=(5, -4), textcoords="offset points", fontsize=10, color=TEXT)
+    if ecgres["p_visible"]:
+        ax.annotate("P", (ecgres["p_ms"], ecgres["p_amp"]), xytext=(-3, 8), textcoords="offset points", fontsize=10, color=TEXT)
+    tm = (tw > 120) & (tw < 300)
+    ti = int(np.argmax(mb[tm]))
+    ax.annotate("T", (tw[tm][ti], mb[tm][ti]), xytext=(4, 6), textcoords="offset points", fontsize=10, color=TEXT)
+    ax.text((ecgres["qrs_on"] + ecgres["qrs_off"]) / 2, 0.02, "QRS", transform=ax.get_xaxis_transform(),
+            ha="center", fontsize=9, color=TEXT2)
+    _lab(ax, "ms um die R-Zacke", "µV")
+    ax.set_xlim(tw[0], tw[-1])
+    return fig_to_b64(fig)
+
+
+def plot_trend(hist, cur_id):
+    """Vier kleine Verlaufsgrafiken mit gemeinsamer Zeitachse: Puls, RMSSD,
+    Stressindex nach Baevsky (mit klassischem Ruhebereich) und PNS-Index (mit Normbereich)."""
+    h = hist.copy()
+    h["zeit"] = pd.to_datetime(h["datum"] + " " + h["uhrzeit"])
+    h = h.sort_values("zeit")
+    span = h.zeit.max() - h.zeit.min()
+    pad = max(span * 0.08, pd.Timedelta(minutes=30))
+    panels = [("puls", "Puls (Schläge/min)", 10, None, None),
+              ("rmssd", "RMSSD (ms) · höher = mehr Vagus", 10, None, None),
+              ("stressindex", "Stressindex nach Baevsky · höher = aktivierter", 40, (80, 150), "Ruhebereich nach Baevsky"),
+              ("pns_index", "PNS-Index · höher = mehr Vagus", 1.0, (-2, 2), "Normbereich Gesunder")]
+    fig, axes = plt.subplots(2, 2, figsize=(5.8, 4.4), sharex=True)
+    for ax, (col, lab, minspan, band, band_lab) in zip(axes.flat, panels):
+        _style(ax)
+        y = pd.to_numeric(h[col], errors="coerce")
+        lo, hi = np.nanmin(y), np.nanmax(y)
+        if hi - lo < minspan:
+            c = (hi + lo) / 2
+            lo, hi = c - minspan / 2, c + minspan / 2
+        if band:
+            ax.axhspan(band[0], band[1], color=BAND1, lw=0, zorder=0)
+            if col == "pns_index":
+                ax.axhline(0, color="#c9cfd8", lw=1, zorder=0)
+            # Band nur so weit einbeziehen, dass die Daten lesbar bleiben
+            lo, hi = min(lo, band[0]) if band[0] > lo - 2 * minspan else lo, max(hi, band[1]) if band[1] < hi + 2 * minspan else hi
+        ax.plot(h.zeit, y, color=BLUE, lw=1.6, marker="o", ms=5.5, mec="white", mew=1.4, zorder=2)
+        cur = h[h.study_id == cur_id]
+        ax.plot(cur.zeit, pd.to_numeric(cur[col], errors="coerce"), "o", ms=7.5, color=BLUE, mec=TEXT, mew=1.2, zorder=3)
+        ax.set_title(lab, fontsize=8.5, color=TEXT2, loc="left")
+        rng = hi - lo
+        ax.set_ylim(lo - rng * 0.12, hi + rng * 0.12)
+        if band:
+            yb = min(band[1], hi + rng * 0.12)
+            ax.text(0.02, yb, band_lab, transform=ax.get_yaxis_transform(), fontsize=7.5, color=TEXT2,
+                    va="top" if band[1] <= hi + rng * 0.12 else "bottom")
+        ax.tick_params(labelsize=8.5)
+        ax.set_xlim(h.zeit.min() - pad, h.zeit.max() + pad)
+        ax.xaxis.set_major_locator(mdates.AutoDateLocator(minticks=2, maxticks=4))
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m." if span.days >= 3 else "%d.%m.\n%H:%M"))
+    fig.tight_layout(h_pad=1.2, w_pad=1.5)
+    return fig_to_b64(fig)
+
+
+# ================================================================= Verlauf
+HIST_COLS = ["study_id", "datum", "uhrzeit", "lage", "kontext", "notiz", "dauer_s", "puls", "rmssd", "ln_rmssd",
+             "sdnn", "pnn50", "lf", "hf", "lf_hf", "atmung_min", "extraschlaege", "messfehler", "pns_index",
+             "sns_index", "stressindex", "dfa_a1", "rsa_bpm", "puls_liegend", "anstieg_1min", "anstieg_3min",
+             "anstieg_5min", "anstieg_10min", "befinden", "garmin_nacht_hrv"]
+
+
+def update_history(path, row):
+    hist = pd.read_csv(path) if os.path.exists(path) else pd.DataFrame(columns=HIST_COLS)
+    hist = hist.reindex(columns=HIST_COLS)
+    hist = hist[hist.study_id != row["study_id"]]
+    hist = pd.concat([hist, pd.DataFrame([row])], ignore_index=True)[HIST_COLS]
+    for c in HIST_COLS[6:]:
+        hist[c] = pd.to_numeric(hist[c], errors="coerce").round(2)
+    hist = hist.sort_values(["datum", "uhrzeit"]).reset_index(drop=True)
+    hist.to_csv(path, index=False)
+    return hist
+
+
+def baseline_note(hist, row):
+    prev = hist[(hist.study_id != row["study_id"]) & (hist.lage == row["lage"]) & (hist.kontext == row["kontext"])]
+    prev = prev.dropna(subset=["ln_rmssd"])
+    if len(prev) < 5:
+        n = 5 - len(prev)
+        return (f"Noch {n} Messung{'en' if n > 1 else ''} mit gleicher Lage und Tageszeit, "
+                "dann zeigt der Bericht deinen persönlichen Normalbereich.")
+    last = prev.tail(30)
+    mu, sd = last.ln_rmssd.mean(), last.ln_rmssd.std(ddof=1)
+    lo, hi = np.exp(mu - sd), np.exp(mu + sd)
+    rec7 = pd.concat([prev.tail(6), pd.DataFrame([row])]).ln_rmssd.mean()
+    lage = "im" if lo <= row["rmssd"] <= hi else ("unter dem" if row["rmssd"] < lo else "über dem")
+    return (f"Dein persönlicher Normalbereich ({len(last)} Messungen, gleiche Lage und Tageszeit): RMSSD {lo:.0f}–{hi:.0f} ms. "
+            f"Heute liegst du {lage} Bereich. Mittel der letzten 7 Messungen: {np.exp(rec7):.0f} ms.")
+
+
+# ================================================================= Bericht
+def fmt(x, n=0, unit=""):
+    if x is None or (isinstance(x, (float, np.floating)) and np.isnan(x)):
+        return "–"
+    return f"{x:.{n}f}{unit}".replace(".", ",").replace("-", "−")
+
+
+def signed(v, n=1):
+    if round(abs(v), n) == 0:
+        return fmt(0.0, n)
+    return ("+" if v > 0 else "−") + fmt(abs(v), n)
+
+
+def zword(z):
+    a = abs(z)
+    if a < 1:
+        return "im Mittelfeld"
+    if a < 2:
+        return "etwas über dem Mittel" if z > 0 else "etwas unter dem Mittel"
+    return "deutlich über dem Mittel" if z > 0 else "deutlich unter dem Mittel"
+
+
+CSS = f"""
+:root{{color-scheme:light}}
+body{{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:{TEXT};background:#fff;max-width:780px;margin:0 auto;padding:20px 16px 48px;line-height:1.5}}
+h1{{font-size:21px;margin:0 0 2px}} h2{{font-size:16px;margin:30px 0 6px;padding-top:12px;border-top:1px solid {GRID}}}
+h3{{font-size:14px;margin:16px 0 4px}}
+.sub{{color:{TEXT2};font-size:13px}}
+.tiles{{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 4px}}
+.tile{{border:1px solid {GRID};border-radius:8px;padding:9px 10px}}
+.k{{font-size:12px;color:{TEXT2}}} .v{{font-size:25px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.25}} .u{{font-size:11px;color:{TEXT2}}}
+ul{{padding-left:18px;margin:6px 0}} li{{margin:4px 0}}
+img{{width:100%;height:auto;display:block;margin:6px 0}}
+.two{{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}}
+table{{border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;width:100%;margin:6px 0}}
+td,th{{padding:5px 10px 5px 0;text-align:left;border-bottom:1px solid {GRID};vertical-align:top}}
+th{{color:{TEXT2};font-weight:500;font-size:12px}}
+td.n{{text-align:right;white-space:nowrap}}
+.expl{{font-size:13.5px;color:#333;margin:4px 0 8px}}
+.small{{font-size:12px;color:{TEXT2}}}
+.note{{background:#f6f7f9;border-radius:8px;padding:9px 12px;font-size:13px;margin:8px 0}}
+.scroll{{overflow-x:auto}}
+@media (max-width:600px){{.tiles{{grid-template-columns:repeat(2,1fr)}} .two{{grid-template-columns:1fr}}
+ table{{font-size:13px}} td,th{{padding:5px 6px 5px 0}}}}
+"""
+
+
+def img(b64, alt):
+    return f'<img src="data:image/png;base64,{b64}" alt="{alt}">' if b64 else ""
+
+
+def table(rows, head=("Wert", "", "Bedeutung")):
+    h = "".join(f"<th>{x}</th>" for x in head)
+    body = "".join("<tr>" + "".join(f'<td{" class=n" if j == 1 else ""}>{c}</td>' for j, c in enumerate(r)) + "</tr>" for r in rows)
+    return f"<table><tr>{h}</tr>{body}</table>"
+
+
+def build_html(R):
+    row, meta = R["row"], R["meta"]
+    td, fd, bv, ecg = R["td"], R["fd"], R["bv"], R["ecg"]
+    datum = datetime.strptime(row["datum"], "%Y-%m-%d").strftime("%d.%m.%Y")
+    tiles = [("Puls", fmt(td["puls"]), "Schläge/min"),
+             ("RMSSD", fmt(td["rmssd"]), "ms, bereinigt"),
+             ("Atmung", fmt(row["atmung_min"], 1), "Züge/min, aus EKG"),
+             ("Extraschläge", str(row["extraschlaege"]), "in dieser Messung"),
+             ("PNS-Index", signed(R["pns"], 1), "Vagus-Seite, 0 = Mittel"),
+             ("SNS-Index", signed(R["sns"], 1), "Aktivierung, 0 = Mittel"),
+             ("Stressindex", fmt(bv["si"]), "nach Baevsky"),
+             ("DFA α1", fmt(R["dfa"], 2), "Regelmuster")]
+    tile_html = "".join(f'<div class="tile"><div class="k">{k}</div><div class="v">{v}</div><div class="u">{u}</div></div>' for k, v, u in tiles)
+    msgs = "".join(f"<li>{m}</li>" for m in R["msgs"])
+
+    # --- Normvergleich
+    z_rmssd = (td["rmssd"] - NUNAN["rmssd"][0]) / NUNAN["rmssd"][1]
+    norm_sec = f"""<h2>Einordnung gegenüber Gesunden</h2>
+<p class="expl">Jeder Punkt zeigt, wo dein Wert im Vergleich zu gesunden Erwachsenen liegt. Grundlage ist eine Auswertung
+von 44 Studien mit über 21 000 Teilnehmenden (Nunan et al. 2010). Die Werte dort sind nicht nach Alter getrennt; mit dem Alter
+sinkt die HRV. Deine RMSSD liegt {zword(z_rmssd)}. Dunkles Band: ±1 Standardabweichung (etwa zwei Drittel aller
+Gesunden), helles Band: ±2 (etwa 95 %).</p>
+{img(R['imgs']['norms'], 'Vergleich mit Normwerten')}
+{'<div class="note">Du hast in dieser Messung langsamer als 9-mal pro Minute geatmet. Dadurch landet die Atemschwankung im '
+ 'LF-Band: LF-Power und LF-Anteil wirken erhöht, der HF-Anteil erniedrigt. Das ist ein Effekt der Atmung, kein Zeichen von Stress.</div>'
+ if not np.isnan(row['atmung_min']) and row['atmung_min'] < SLOW_BREATH else ''}"""
+
+    # --- Autonome Indizes
+    si_word = ("unter dem klassischen Ruhebereich, also viel Variabilität" if bv["si"] < 80 else
+               ("im klassischen Ruhebereich" if bv["si"] <= 150 else "über dem Ruhebereich, also eher aktiviert"))
+    sg = lambda v: signed(v, 2)
+    auto_sec = f"""<h2>Autonomes Profil</h2>
+<p class="expl">Drei zusammengesetzte Kennzahlen, wie sie auch die Forschungssoftware Kubios ausgibt. Sie fassen mehrere
+Einzelwerte zusammen und eignen sich vor allem für den Vergleich deiner eigenen Messungen untereinander.</p>
+{table([
+    ("PNS-Index", sg(R['pns']), "Ruhenerv-Seite. Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils gemessen in "
+     "Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = mehr Vagus-Aktivität. Zwischen −2 und +2 gilt als normal."),
+    ("SNS-Index", sg(R['sns']), "Aktivierungs-Seite. Mittelwert aus Puls, Stressindex und SD2. Positiv = höherer Puls und "
+     "weniger Schwankung. <b>Umstritten:</b> Die HRV kann den Sympathikus nur indirekt abbilden."),
+    ("Stressindex (Baevsky)", fmt(bv['si']), f"Wie schmal die Verteilung der Herzschlag-Abstände ist. Nach Baevsky gelten 80–150 "
+     f"in Ruhe als normal; Stress erhöht ihn auf das 1,5- bis 2-Fache. Feste Normwerte gibt es für moderne Messungen aber nicht. Dein Wert: {si_word}. Kubios zeigt die Wurzel davon: {fmt(bv['si_sqrt'], 1)}."),
+])}
+<p class="small">Bausteine Stressindex: häufigster RR-Abstand {fmt(bv['mo'])} ms, Anteil in dieser 50-ms-Klasse {fmt(bv['amo'])} %,
+Spannweite {fmt(bv['mxdmn'])} ms.</p>"""
+
+    # --- Spektrum
+    br = row["atmung_min"]
+    mayer = (not np.isnan(br) and br >= 10.5 and fd["lf"] >= fd["hf"] * 0.8 and fd["lf_peak"] < SLOW_BREATH)
+    border = (not np.isnan(br) and SLOW_BREATH <= br < 10.5)
+    spec_sec = f"""<h2>Frequenzanalyse</h2>
+<p class="expl">Der Puls schwankt in mehreren Tempi gleichzeitig. Das Spektrum zeigt, wie stark welches Tempo vertreten ist.
+<b>HF</b> (9–24 pro Minute) entsteht durch die Atmung und wird fast nur vom Vagus gesteuert. <b>LF</b> (2–9 pro Minute) stammt
+vor allem aus der Blutdruckregelung (Mayer-Wellen), Sympathikus und Vagus wirken beide mit. Die gestrichelte Linie zeigt deine
+Atemfrequenz aus dem EKG.</p>
+{img(R['imgs']['spec'], 'Frequenzspektrum')}
+{table([
+    ("LF-Power", fmt(fd['lf']) + " ms²", f"Gipfel bei {fmt(fd['lf_peak'], 1)} Wellen/min"),
+    ("HF-Power", fmt(fd['hf']) + " ms²", f"Gipfel bei {fmt(fd['hf_peak'], 1)} Wellen/min"),
+    ("LF / HF (normiert)", f"{fmt(fd['lfnu'])} % / {fmt(fd['hfnu'])} %", "Anteile an LF+HF"),
+    ("LF/HF", fmt(fd['lf_hf'], 2), "nur bei Atmung über 9/min sinnvoll deutbar; als Stressmaß umstritten"),
+    ("VLF-Power", fmt(fd['vlf']) + " ms²", "sehr langsame Schwankungen; in 5 Minuten kaum verlässlich"),
+])}
+{'<div class="note">Der LF-Gipfel liegt nicht bei deiner Atemfrequenz. Das sind Blutdruck-Regelwellen (Mayer-Wellen), '
+ 'die bei Kreislaufbelastung, im Stehen oder nach dem Essen stärker werden.</div>' if mayer else ''}
+{'<div class="note">Du hast nur knapp schneller als 9-mal pro Minute geatmet. Ein Teil der Atemschwankung kann deshalb '
+ 'ins LF-Band rutschen; LF und LF/HF fallen dann etwas zu hoch aus.</div>' if border else ''}"""
+
+    # --- Atmung
+    resp_sec = ""
+    if ecg is not None:
+        coh_word = "eng" if ecg["breath_coh"] >= 0.7 else ("mäßig" if ecg["breath_coh"] >= 0.4 else "schwach")
+        resp_sec = f"""<h2>Atmung und Herz-Atem-Kopplung</h2>
+<p class="expl">Beim Einatmen wird der Puls schneller, beim Ausatmen langsamer (respiratorische Sinusarrhythmie, RSA). Wie stark der
+Puls im Atemtakt schwankt, ist ein direktes Zeichen für die Vagus-Aktivität. Die Atmung wird hier aus der Formänderung des
+EKG bestimmt, nicht aus dem Puls.</p>
+{img(R['imgs'].get('rsa'), 'Atmung und Puls im Vergleich')}
+{table([
+    ("Atemfrequenz", fmt(ecg['breath_min'], 1) + " /min", "Ruhe-Normalbereich etwa 10–20/min"),
+    ("Gleichmäßigkeit", fmt(ecg['breath_cv']) + " %", "Schwankung der Atemzug-Dauer (Variationskoeffizient); niedrig = gleichmäßig"),
+    ("Puls-Hub pro Atemzug", fmt(ecg['rsa_bpm'], 1) + " /min", "Median von höchstem minus niedrigstem Puls je Atemzug; größer = stärkere Vagus-Antwort"),
+    ("Kopplung Herz–Atmung", fmt(ecg['breath_coh'], 2), f"Kohärenz bei der Atemfrequenz (0–1): {coh_word}"),
+])}"""
+
+    # --- Nichtlinear
+    dfa = R["dfa"]
+    dfa_word = ("typisch für Ruhe" if 0.75 <= dfa <= 1.5 else ("sehr glatt, langsame Wellen überwiegen" if dfa > 1.5
+                else "eher zufällig, wie bei Belastung oder vielen Störungen"))
+    nl_sec = f"""<h2>Muster der Herzschlagfolge</h2>
+<div class="two"><div>{img(R['imgs']['poinc'], 'Poincaré-Diagramm')}</div><div>
+<p class="expl">Im <b>Poincaré-Diagramm</b> steht jeder Punkt für zwei aufeinanderfolgende Herzschlag-Abstände. Die Breite der
+Wolke quer zur Diagonale (SD1) zeigt die schnellen Schwankungen von Schlag zu Schlag, die Länge entlang der Diagonale (SD2)
+die langsamen. Die Ellipse umfasst etwa 95 % der Punkte.</p></div></div>
+{table([
+    ("SD1", fmt(td['sd1']) + " ms", "schnelle Schwankung; rechnerisch RMSSD ÷ √2"),
+    ("SD2", fmt(td['sd2']) + " ms", "langsame Schwankung"),
+    ("SD1/SD2", fmt(td['sd_ratio'], 2), "Verhältnis kurz zu lang"),
+    ("DFA α1", fmt(dfa, 2), f"Selbstähnlichkeit über 4–16 Schläge. In Ruhe meist um 1–1,5, bei intensiver Belastung unter 0,75. Dein Wert: {dfa_word}."),
+    ("Bremsfähigkeit (DC)", fmt(R['dc'], 1) + " ms", "Wie stark das Herz von Schlag zu Schlag abbremst (Bauer et al. 2006). "
+     "Die Referenzwerte stammen aus 24-h-EKGs; hier nur für deinen eigenen Verlauf geeignet."),
+])}"""
+
+    # --- EKG
+    ecg_sec = ""
+    if ecg is not None:
+        ecto_rows = "".join(f"<tr><td>{int(r['t'] // 60)}:{int(r['t'] % 60):02d}</td><td>{r['form']}</td></tr>" for r in R["ecto_rows"])
+        ecg_sec = f"""<h2>EKG: durchschnittlicher Herzschlag</h2>
+<p class="expl">Median aus allen {ecg['n_beats']} Schlägen, gefiltert wie ein diagnostisches EKG (0,05–35 Hz).</p>
+{img(R['imgs']['median'], 'Durchschnittlicher Herzschlag')}
+{table([
+    ("Rhythmus", "Sinus" if ecg['p_visible'] and not row['extraschlaege'] else ("Sinus mit Extraschlägen" if ecg['p_visible'] else "unklar"),
+     f"P-Welle vor dem QRS erkennbar (etwa {fmt(ecg['p_amp'])} µV, {fmt(ecg['p_snr'])}-fach über dem Grundrauschen)" if ecg['p_visible'] else "P-Welle nicht sicher erkennbar (oft nur Gurtlage oder Signalstärke)"),
+    ("QRS-Dauer", f"≈ {fmt(round(ecg['qrs_ms'] / 5) * 5)} ms", "Orientierung, ±10 ms (130 Messpunkte pro Sekunde); normal unter 120 ms"),
+    ("Extraschläge", str(row['extraschlaege']), "nach Muster: zu früh, danach Pause"),
+], head=("", "", ""))}
+{'<table><tr><th>Zeitpunkt</th><th>Form im EKG</th></tr>' + ecto_rows + '</table>' if R['ecto_rows'] else ''}
+<div class="note">QT-Zeit und ST-Strecke werden bewusst nicht ausgewertet. Ein einzelner Brustgurt-Kanal mit 130 Hz und
+unbekannter Gerätefilterung kann sie nicht verlässlich messen. Dafür braucht es ein 12-Kanal-EKG.</div>"""
+
+    # --- Stehtest
+    stand_sec = ""
+    if R["stand"]:
+        st = R["stand"]
+        cells = "".join(f"<tr><td>nach {m} min</td><td class=n>{fmt(st[f'puls_{m}min'])}</td><td class=n>{fmt(st[f'anstieg_{m}min'])}</td></tr>" for m in (1, 3, 5, 10))
+        stand_sec = (f"<h2>Stehtest</h2><table><tr><th></th><th>Puls</th><th>Anstieg</th></tr>"
+                     f"<tr><td>liegend</td><td class=n>{fmt(st['puls_liegend'])}</td><td></td></tr>{cells}</table>"
+                     f"<p class='small'>Orientierung: Ein dauerhafter Anstieg ab {POTS_HINT} Schlägen/min innerhalb von 10 Minuten "
+                     f"gehört ärztlich abgeklärt. Das ist keine Diagnose.</p>")
+
+    # --- Verlauf
+    hist = R["hist"]
+    trend_sec = ""
+    if len(hist) >= 2:
+        hh = hist.tail(10).iloc[::-1]
+        trs = "".join(f"<tr><td>{datetime.strptime(r.datum, '%Y-%m-%d').strftime('%d.%m.')} {r.uhrzeit}</td><td>{r.lage}</td>"
+                      f"<td class=n>{fmt(r.puls)}</td><td class=n>{fmt(r.rmssd)}</td><td class=n>{fmt(r.atmung_min)}</td>"
+                      f"<td class=n>{fmt(r.lf_hf, 1)}</td><td class=n>{fmt(r.pns_index, 1)}</td><td class=n>{fmt(r.stressindex)}</td><td class=n>{fmt(r.befinden)}</td></tr>"
+                      for r in hh.itertuples())
+        trend_sec = f"""<h2>Verlauf</h2>
+<p class="expl">Oben Puls und RMSSD, die verlässlichsten Werte für deinen Alltag. Unten die zwei aussagekräftigsten
+zusammengesetzten Indizes: der <b>Stressindex nach Baevsky</b> (steigt, wenn der Körper aktiviert ist; hellblau der klassische
+Ruhebereich 80–150) und der <b>PNS-Index</b> (steigt mit der Vagus-Aktivität; hellblau der Normbereich −2 bis +2). Beide
+reagieren in entgegengesetzte Richtung: Aktivierung zeigt sich als Stressindex hoch, PNS-Index runter. Der umstrittene
+SNS-Index und LF/HF fehlen hier bewusst.</p>
+{img(R['imgs'].get('trend'), 'Verlauf von Puls, RMSSD, Stressindex und PNS-Index')}
+<div class="scroll"><table><tr><th>Messung</th><th>Lage</th><th>Puls</th><th>RMSSD</th><th>Atmung</th><th>LF/HF</th><th>PNS</th><th>Stress</th><th>Befinden</th></tr>{trs}</table></div>
+<p class="small">{R['base_txt']}</p>"""
+
+    # --- Qualitaet
+    q = R["quality"]
+    qual_sec = f"""<h2>Datenqualität</h2>{table([
+    ("Herzschläge", str(q['n']), f"{q['gaps']} Lücken im EKG; {q['err']} Erkennungsfehler korrigiert"),
+    ("Pulstrend", ("+" if q['trend'] >= 0 else "−") + fmt(abs(q['trend']), 1), "Schläge/min je Minute: " + q['trend_txt']),
+    ("Start", "unruhig" if q['drift'] else "ruhig", "Signal in den ersten Sekunden stark verschoben: Gurt vor dem Start 1–2 Minuten einschwingen lassen"
+     if q['drift'] else "Signal von Beginn an stabil"),
+], head=("", "", ""))}"""
+
+    methods = f"""<h2>Methode und Grenzen</h2>
+<p class="small">RR-Abstände vom Polar H10. Extraschläge nach festem Muster (zu früh, danach Pause) erkannt und rechnerisch
+verschoben; übrige Fehler nach Lipponen &amp; Tarvainen (2019) über NeuroKit2. Spektrum nach Welch (4 Hz, Fenster 128 s).
+Atmung aus der R-S-Amplitude des EKG. DFA α1 mit nicht überlappenden Fenstern. PNS-/SNS-Index angelehnt an Kubios (Bezugswerte nach Nunan et al. 2010; SD1/SD2 auf
+den mittleren RR-Abstand normiert). Stressindex nach Baevsky mit 50-ms-Klassen. DFA α1 über 4–16 Schläge. Bremsfähigkeit
+durch phasengleichgerichtete Mittelung (Bauer et al. 2006). Nicht enthalten: Ayurveda-, TCM-, Emotions- und
+„Hirnwellen“-Profile, weil sie keine wissenschaftliche Grundlage haben, sowie QT und ST. Kein Medizinprodukt; ersetzt keine
+ärztliche Untersuchung. Studie {meta.get('study_id', '')}</p>"""
+
+    return f"""<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>HRV-Bericht {datum} {row['uhrzeit']}</title>
+<style>{CSS}</style></head><body>
+<h1>HRV-Bericht</h1>
+<div class="sub">{datum} · {row['uhrzeit']} Uhr · {row['lage']} · {row['kontext'].replace('ue', 'ü')}{(' · ' + row['notiz']) if row['notiz'] else ''} · {fmt(row['dauer_s'])} s</div>
+<div class="tiles">{tile_html}</div>
+<h2>Auf einen Blick</h2><ul>{msgs}</ul>
+<h2>Puls während der Messung</h2>{img(R['imgs']['hr'], 'Pulsverlauf')}
+{norm_sec}{auto_sec}{spec_sec}{resp_sec}{nl_sec}{ecg_sec}{stand_sec}{trend_sec}{qual_sec}{methods}
+</body></html>"""
+
+
+# ================================================================= Ablauf
+def analyse(path, args):
+    meta, rr_df, ecg = read_export(path)
+    rr = rr_df["rr_ms"].to_numpy(float)
+    tz = ZoneInfo(args.zeitzone)
+    when = datetime.fromisoformat(meta["study_datetime"].replace("Z", "+00:00")).astimezone(tz)
+    # Kontext: Kommandozeile > Angaben aus der App (study_meta.json) > Voreinstellung
+    lage = args.lage or meta.get("posture") or "liegend"
+    kontext = (args.kontext or meta.get("context")
+               or ("morgens" if when.hour < 11 else "abends" if when.hour >= 18 else "tagsueber"))
+    notiz = args.notiz or meta.get("note") or ""
+    stand_at = args.aufstehen_bei if args.aufstehen_bei is not None else meta.get("stand_at_seconds")
+    befinden = meta.get("wellbeing_0_10")
+    garmin = meta.get("garmin_night_hrv_ms")
+
+    art, rr_clean = artifact_check(rr)
+    stand = stand_test(rr_df, stand_at) if stand_at is not None else None
+    settle, end, seg_rr, raw_win = analysis_window(meta, rr_df, rr_clean, stand_at)
+    td_raw = time_domain(raw_win.rr_ms.to_numpy(float))
+    td = time_domain(seg_rr)
+    fd, fp = spectrum(seg_rr)
+    bv = baevsky(seg_rr)
+    pns, sns = pns_sns(td, bv["si_sqrt"])
+    dfa = dfa_alpha1(seg_rr)
+    dc = deceleration_capacity(seg_rr)
+    trend = hr_trend(raw_win)
+
+    fs = float(meta.get("ecg_sampling_rate_estimated_hz") or meta.get("ecg_sampling_rate_hz", ECG_FS_DEFAULT))
+    ecgres = None
+    if ecg is not None:
+        i0 = int(settle * fs)
+        i1 = len(ecg) if not np.isfinite(end) else min(len(ecg), int(end * fs))
+        ecg_win = ecg.iloc[i0:i1].reset_index(drop=True)
+        if len(ecg_win) > fs * 60:
+            ecgres = ecg_analysis(ecg_win, fs)
+            ecgres["offset_s"] = i0 / fs
+    ecto_rows = classify_ectopic(rr_df, art["ectopic"], ecgres, fs)
+    breath = ecgres["breath_min"] if ecgres else np.nan
+    n_ecto = len(art["ectopic"])
+    n_err = len(art["missed"]) + len(art["extra"])
+
+    # ---------------- Klartext
+    msgs = []
+    msgs.append(("Keine Extraschläge." if not n_ecto else
+                 (("1 Extraschlag" if n_ecto == 1 else f"{n_ecto} Extraschläge") +
+                  f" erkannt und herausgerechnet (ohne Korrektur: RMSSD {td_raw['rmssd']:.0f} statt {td['rmssd']:.0f} ms).")) +
+                (" P-Welle sichtbar, das passt zu normalem Sinusrhythmus." if ecgres and ecgres["p_visible"] else ""))
+    sign = lambda v: signed(v, 1)
+    msgs.append(f"Vagus-Aktivität: RMSSD {td['rmssd']:.0f} ms liegt {zword((td['rmssd'] - 42) / 15)} gesunder Erwachsener; "
+                f"PNS-Index {sign(pns)}, Stressindex {bv['si']:.0f}.")
+    if np.isnan(breath):
+        msgs.append("Atmung aus dem EKG nicht sicher bestimmbar; LF/HF daher nur eingeschränkt deutbar.")
+    elif breath < SLOW_BREATH:
+        msgs.append(f"Atmung etwa {breath:.0f}/min, also langsamer als 9/min. Die Atemschwankung fällt ins LF-Band; "
+                    "LF/HF ist in dieser Messung nicht als Stressmaß deutbar.")
+    elif breath < 10.5:
+        msgs.append(f"Atmung etwa {fmt(breath, 1)}/min, knapp über der Grenze von 9/min. Ein Teil der Atemschwankung "
+                    f"rutscht ins LF-Band; LF/HF ({fmt(fd['lf_hf'], 1)}) fällt dadurch zu hoch aus.")
+    else:
+        msgs.append(f"Atmung etwa {breath:.0f}/min, im normalen Bereich; LF/HF {fmt(fd['lf_hf'], 1)}.")
+    if ecgres and not np.isnan(ecgres["rsa_bpm"]):
+        msgs.append(f"Im Atemtakt schwankt dein Puls um etwa {ecgres['rsa_bpm']:.0f} Schläge/min.")
+    if abs(trend) >= 1:
+        msgs.append(f"Der Puls {'sank' if trend < 0 else 'stieg'} während der Messung um etwa {abs(trend):.0f} Schläge pro Minute "
+                    f"und Minute – du warst {'noch nicht ganz zur Ruhe gekommen' if trend < 0 else 'eher unruhiger werdend'}.")
+    if stand:
+        rises = [stand[f"anstieg_{m}min"] for m in (3, 5, 10) if not np.isnan(stand[f"anstieg_{m}min"])]
+        if rises:
+            msgs.append(f"Stehtest: Anstieg {min(rises):.0f}–{max(rises):.0f} Schläge/min zwischen Minute 3 und 10.")
+
+    trend_txt = ("stabil, du warst zur Ruhe gekommen" if abs(trend) < 1 else
+                 ("fallend: am Anfang noch nicht ganz ruhig; nächstes Mal 1–2 Minuten länger warten" if trend < 0
+                  else "steigend: unruhiger werdend oder Bewegung"))
+
+    row = dict(study_id=meta.get("study_id"), datum=when.strftime("%Y-%m-%d"), uhrzeit=when.strftime("%H:%M"),
+               lage=lage, kontext=kontext, notiz=notiz, dauer_s=meta.get("actual_duration_seconds"),
+               puls=td["puls"], rmssd=td["rmssd"], ln_rmssd=td["ln_rmssd"], sdnn=td["sdnn"], pnn50=td["pnn50"],
+               lf=fd["lf"], hf=fd["hf"], lf_hf=fd["lf_hf"], atmung_min=breath, extraschlaege=n_ecto, messfehler=n_err,
+               pns_index=pns, sns_index=sns, stressindex=bv["si"], dfa_a1=dfa,
+               rsa_bpm=ecgres["rsa_bpm"] if ecgres else np.nan)
+    row["befinden"] = befinden if befinden is not None else np.nan
+    row["garmin_nacht_hrv"] = garmin if garmin is not None else np.nan
+    for k in ("puls_liegend", "anstieg_1min", "anstieg_3min", "anstieg_5min", "anstieg_10min"):
+        row[k] = stand.get(k) if stand else np.nan
+
+    os.makedirs(args.out, exist_ok=True)
+    hist = update_history(os.path.join(args.out, "verlauf.csv"), row)
+
+    flagged = [("Extraschlag", art["ectopic"]), ("Fehler", sorted(art["missed"] + art["extra"]))]
+    imgs = dict(hr=plot_hr(rr_df, flagged, stand_at),
+                norms=plot_norms(dict(ibi=td["mean_rr"], rmssd=td["rmssd"], sdnn=td["sdnn"], lf=fd["lf"],
+                                      lfnu=fd["lfnu"], hfnu=fd["hfnu"])),
+                spec=plot_spectrum(fp, breath),
+                poinc=plot_poincare(seg_rr, td))
+    if ecgres:
+        imgs["median"] = plot_median(ecgres)
+        if not np.isnan(breath):
+            imgs["rsa"] = plot_rsa(ecgres)
+    same = hist[hist.lage == lage]
+    if len(same) >= 2:
+        imgs["trend"] = plot_trend(same, row["study_id"])
+
+    q = dict(n=len(rr), gaps=meta.get("ble_ecg_sequence_gaps", 0), err=n_err, trend=trend, trend_txt=trend_txt,
+             drift=bool(ecgres["start_drift"]) if ecgres else False)
+    R = dict(row=row, meta=meta, td=td, fd=fd, bv=bv, ecg=ecgres, pns=pns, sns=sns, dfa=dfa, dc=dc, msgs=msgs,
+             imgs=imgs, ecto_rows=ecto_rows, stand=stand, hist=hist, base_txt=baseline_note(hist, row), quality=q)
+    html = build_html(R)
+    fn = os.path.join(args.out, f"HRV-Bericht {when.strftime('%Y-%m-%d %H%M')}.html")
+    with open(fn, "w", encoding="utf-8") as fh:
+        fh.write(html)
+    return fn, row, R
+
+
+def main():
+    ap = argparse.ArgumentParser(description="HRV-Bericht aus KardioAS-Rohdaten")
+    ap.add_argument("exports", nargs="+", help="KardioAS-ZIP-Export(e) oder entpackte Ordner")
+    ap.add_argument("--lage", choices=["liegend", "sitzend", "stehend"], help="Voreinstellung: aus der App, sonst liegend")
+    ap.add_argument("--kontext", choices=["morgens", "tagsueber", "abends"])
+    ap.add_argument("--notiz", default="")
+    ap.add_argument("--aufstehen-bei", type=float, dest="aufstehen_bei")
+    ap.add_argument("--out", default="hrv_berichte")
+    ap.add_argument("--zeitzone", default="Europe/Berlin")
+    args = ap.parse_args()
+    for p in args.exports:
+        fn, row, _ = analyse(p, args)
+        print(f"{fn}: Puls {row['puls']:.0f}, RMSSD {row['rmssd']:.0f} ms, Atmung {fmt(row['atmung_min'])}/min, "
+              f"PNS {row['pns_index']:+.1f}, Stressindex {row['stressindex']:.0f}, Extraschläge {row['extraschlaege']}")
+
+
+if __name__ == "__main__":
+    main()

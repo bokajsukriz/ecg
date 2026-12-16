@@ -1,0 +1,23 @@
+:root { color-scheme: light dark; --acc: #b3261e; --bg: #fafafa; --card: #fff; --fg: #1b1b1b; --mut: #666; }
+@media (prefers-color-scheme: dark) { :root { --bg: #121212; --card: #1e1e1e; --fg: #eee; --mut: #aaa; --acc: #ff6b5e; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--fg); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+header, main { max-width: 760px; margin: 0 auto; padding: 0 14px; }
+h1 { margin: 16px 0 4px; font-size: 1.5rem; } h2 { margin: 0 0 10px; font-size: 1.1rem; }
+.card { background: var(--card); border-radius: 12px; padding: 14px; margin: 12px 0; box-shadow: 0 1px 3px #0002; }
+.btns, .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; margin: 8px 0; }
+.grow { flex: 1; min-width: 160px; }
+label { display: flex; flex-direction: column; font-size: .85rem; color: var(--mut); gap: 2px; }
+input, select { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid #8886; background: transparent; color: var(--fg); }
+button { font: inherit; padding: 10px 16px; border-radius: 8px; border: 0; background: var(--acc); color: #fff; cursor: pointer; }
+button.secondary { background: transparent; color: var(--acc); border: 1px solid var(--acc); }
+button:disabled { opacity: .4; cursor: default; }
+canvas { width: 100%; height: 180px; display: block; background: #fff; border-radius: 6px; }
+progress { width: 100%; height: 10px; accent-color: var(--acc); }
+.live { display: flex; justify-content: space-between; align-items: baseline; }
+.big { font-size: 2.4rem; font-weight: 700; color: var(--acc); }
+.small { font-size: .85rem; } .muted { color: var(--mut); }
+.warn { color: #c62828; font-weight: 600; }
+ul#list { list-style: none; padding: 0; margin: 0; }
+ul#list li { display: flex; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid #8883; align-items: center; }
+ul#list .btns { margin: 0; flex-wrap: nowrap; } ul#list button { padding: 6px 10px; }

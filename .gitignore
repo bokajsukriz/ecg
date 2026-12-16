@@ -1,0 +1,15 @@
+# Echte Daten gehören nie ins Repository
+private/
+*Erstbestand*
+*.local.*
+*.local
+# Python / Node / Test-Artefakte
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+test-results/
+playwright-report/
+coverage/
+.DS_Store

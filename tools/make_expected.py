@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Berechnet Sollwerte aller Kennzahlen mit dem Referenzskript.
+Aufruf: python tools/make_expected.py AUFNAHME.zip [...] > expected_values.json"""
+import sys, os, json, warnings, numpy as np
+warnings.filterwarnings("ignore")
+_here = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [_here, os.path.join(_here, "..", "reference")]
+import kardio_report as k
+
+def r(x, n=3):
+    return None if x is None or (isinstance(x, float) and np.isnan(x)) else round(float(x), n)
+
+out = {"_info": {
+    "erzeugt_mit": "reference/kardio_report.py (Python, NeuroKit2) über tools/make_expected.py",
+    "hinweis": "Sollwerte fuer Paritaetstests der JS-Implementierung. Toleranzen siehe 'toleranz'.",
+    "toleranz": {"puls": "±0.2 /min", "mean_rr": "±1 ms", "rmssd": "±1 %", "sdnn": "±1 %", "sd1": "±1 %", "sd2": "±1 %",
+                 "pnn50": "±1 Prozentpunkt", "lf": "±10 %", "hf": "±10 %", "lf_hf": "±10 %", "lf_peak_min": "±0.5",
+                 "hf_peak_min": "±0.5", "stressindex": "±5 %", "pns_index": "±0.05", "sns_index": "±0.05",
+                 "dfa_a1": "±0.03", "deceleration_capacity": "±5 %", "atmung_min": "±0.5", "rsa_bpm": "±0.5",
+                 "kohärenz": "±0.1", "qrs_ms": "±10 ms", "extraschlaege": "exakt", "p_welle_sichtbar": "exakt",
+                 "stehtest": "±1 /min"}},
+    "fixtures": {}}
+for fn in sys.argv[1:]:
+    meta, rr_df, ecg = k.read_export(fn)
+    rr = rr_df.rr_ms.to_numpy(float)
+    art, rc = k.artifact_check(rr)
+    stand_at = meta.get("stand_at_seconds")
+    settle, end, seg, raw_win = k.analysis_window(meta, rr_df, rc, stand_at)
+    td = k.time_domain(seg); fd, _ = k.spectrum(seg); bv = k.baevsky(seg); pns, sns = k.pns_sns(td, bv["si_sqrt"])
+    fs = float(meta.get("ecg_sampling_rate_estimated_hz") or meta.get("ecg_sampling_rate_hz", 130))
+    i0 = int(settle * fs); i1 = len(ecg) if not np.isfinite(end) else min(len(ecg), int(end * fs))
+    er = k.ecg_analysis(ecg.iloc[i0:i1].reset_index(drop=True), fs)
+    st = k.stand_test(rr_df, stand_at) if stand_at is not None else None
+    out["fixtures"][os.path.basename(fn)] = {
+        "study_id": meta.get("study_id"), "study_datetime": meta.get("study_datetime"),
+        "anzahl_rr": int(len(rr)), "extraschlaege": len(art["ectopic"]),
+        "extraschlag_rr_indizes": art["ectopic"], "messfehler": len(art["missed"]) + len(art["extra"]),
+        "auswertefenster_s": [r(settle, 1), (None if not np.isfinite(end) else r(end, 1))],
+        "rmssd_unkorrigiert": r(k.time_domain(raw_win.rr_ms.to_numpy(float))["rmssd"]),
+        "puls": r(td["puls"]), "mean_rr": r(td["mean_rr"]), "rmssd": r(td["rmssd"]), "ln_rmssd": r(td["ln_rmssd"]),
+        "sdnn": r(td["sdnn"]), "pnn50": r(td["pnn50"]), "sd1": r(td["sd1"]), "sd2": r(td["sd2"]),
+        "vlf": r(fd["vlf"]), "lf": r(fd["lf"]), "hf": r(fd["hf"]), "lf_hf": r(fd["lf_hf"]), "lfnu": r(fd["lfnu"]),
+        "hfnu": r(fd["hfnu"]), "lf_peak_min": r(fd["lf_peak"]), "hf_peak_min": r(fd["hf_peak"]),
+        "stressindex": r(bv["si"]), "stressindex_wurzel": r(bv["si_sqrt"]), "pns_index": r(pns), "sns_index": r(sns),
+        "dfa_a1": r(k.dfa_alpha1(seg)), "deceleration_capacity": r(k.deceleration_capacity(seg)),
+        "pulstrend_pro_min": r(k.hr_trend(raw_win)),
+        "atmung_min": r(er["breath_min"]), "atmung_cv_prozent": r(er["breath_cv"]), "rsa_bpm": r(er["rsa_bpm"]),
+        "kohärenz": r(er["breath_coh"]), "ekg_r_zacken": int(er["n_beats"]), "qrs_ms": r(er["qrs_ms"], 1),
+        "p_welle_sichtbar": bool(er["p_visible"]), "startdrift": bool(er["start_drift"]),
+        "stehtest": ({kk: r(v, 2) for kk, v in st.items()} if st else None),
+    }
+print(json.dumps(out, ensure_ascii=False, indent=1))
