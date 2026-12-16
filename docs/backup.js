@@ -3,7 +3,7 @@ import * as store from './store.js';
 import { recordingZipBytes, exportName, APP, APP_VERSION } from './recfiles.js';
 import { makeZipAsync, sha256Hex } from './zip.js';
 import { SUMMARY_COLS } from './importer.js';
-import { buildRows, verlaufCsv, meanLastDays, PROTOCOLS, restRows, walkRows, walkRoutes } from './history.js';
+import { buildRows, verlaufCsv, meanLastDays, modeLabel, restRows, walkRows, walkRoutes } from './history.js';
 import { ANALYSIS_VERSION } from './analysis/auswertung.js';
 
 const csvCell = (v) => {
@@ -69,27 +69,53 @@ export async function shareOrDownload(blob, name, title = name) {
   return 'heruntergeladen';
 }
 
-/** In einen gewählten Ordner schreiben (File System Access, wo verfügbar und erlaubt), ohne Nutzergeste */
+export const AUTO_BACKUP_NAME = 'hrv-backup.zip';
+
+/** Zustand des Backup-Ordners: 'none' (keiner gewählt), 'granted' oder 'prompt' (Erlaubnis nötig, braucht einen Tipp) */
+export async function dirState() {
+  const dir = await store.getSetting('backupDir');
+  if (!dir?.getFileHandle) return 'none';
+  try { return (await dir.queryPermission?.({ mode: 'readwrite' })) === 'granted' ? 'granted' : 'prompt'; } catch { return 'prompt'; }
+}
+/** Erlaubnis für den Ordner erneut erfragen – nur aus einem Tipp heraus aufrufen */
+export async function requestDir() {
+  const dir = await store.getSetting('backupDir');
+  if (!dir?.requestPermission) return false;
+  try { return (await dir.requestPermission({ mode: 'readwrite' })) === 'granted'; } catch { return false; }
+}
+
+/** In den gewählten Ordner schreiben (File System Access, wo verfügbar und erlaubt), ohne Nutzergeste */
 export async function writeToDir(blob, name) {
   const dir = await store.getSetting('backupDir');
   if (!dir?.getFileHandle) return false;
   try {
     if ((await dir.queryPermission?.({ mode: 'readwrite' })) !== 'granted') return false;
+    // erst vollständig in eine Zwischendatei schreiben, dann ersetzen: ein abgebrochener Schreibvorgang zerstört das letzte Backup nicht
     const fh = await dir.getFileHandle(name, { create: true });
-    const w = await fh.createWritable(); await w.write(blob); await w.close();
+    const w = await fh.createWritable({ keepExistingData: false }); await w.write(blob); await w.close();
     return true;
   } catch { return false; }
 }
 
-/** Automatisches Backup nach einer Messung. Ergebnis: Text für die Anzeige. */
-export async function autoBackup(meta) {
-  const { blob } = await buildBackup({ ids: [meta.id] });
-  const name = recBackupName(meta);
-  let how;
-  if (await writeToDir(blob, name)) how = 'im gewählten Backup-Ordner gespeichert';
-  else { download(blob, name); how = 'als Download angestoßen (Ordner „Downloads“)'; }
-  await store.setSetting('lastAutoBackup', { at: new Date().toISOString(), name, how });
-  return { name, how, blob };
+let running = null;
+/**
+ * Laufendes Vollbackup: immer dieselbe Datei (hrv-backup.zip) im Backup-Ordner, enthält alles.
+ * Ergebnis { ok, state, text }; ohne Ordner oder ohne Erlaubnis wird nichts heruntergeladen.
+ */
+export async function autoBackup() {
+  if (running) return running;
+  running = (async () => {
+    const state = await dirState();
+    if (state === 'none') return { ok: false, state, text: 'Kein Backup-Ordner gewählt: unter „Mehr → Sichern“ einmal einrichten, dann sichert die App automatisch.' };
+    if (state !== 'granted') return { ok: false, state, text: 'Der Backup-Ordner braucht wieder deine Erlaubnis: „Jetzt sichern“ tippen.' };
+    const { blob, count, entries } = await buildBackup();
+    if (!(await writeToDir(blob, AUTO_BACKUP_NAME))) return { ok: false, state: 'prompt', text: 'Backup konnte nicht geschrieben werden: „Jetzt sichern“ tippen.' };
+    const at = new Date().toISOString();
+    await store.setSetting('lastAutoBackup', { at, name: AUTO_BACKUP_NAME, how: 'Backup-Ordner', count, entries, size: blob.size });
+    await store.setSetting('lastFullBackup', at);
+    return { ok: true, state, text: `Vollbackup aktualisiert: ${AUTO_BACKUP_NAME} (${count} Aufnahmen, ${entries} Einträge, ${(blob.size / 1048576).toFixed(1)} MB).` };
+  })();
+  try { return await running; } finally { running = null; }
 }
 
 // ------------------------------------------------------------------ Chat-Paket
@@ -101,7 +127,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
   const t0 = rows.length ? rows[0].time : now, t1 = rows.length ? rows[rows.length - 1].time : now;
   const d = (t) => new Date(t).toLocaleDateString('de-DE');
   const count = {};
-  for (const r of rows) { const k = r.kind === 'rec' ? (PROTOCOLS[r.protocol] || r.protocol) : r.kind === 'day' ? 'Tageseintrag' : 'ohne Rohdaten'; count[k] = (count[k] || 0) + 1; }
+  for (const r of rows) { const k = r.kind === 'rec' ? modeLabel(r) : r.kind === 'day' ? 'Tagebuch' : 'ohne Rohdaten'; count[k] = (count[k] || 0) + 1; }
   const rest = restRows(rows).filter((r) => r.rohdaten === 1);
   const m7 = (k) => meanLastDays(rest, k, 7, now);
   const p7 = (k) => meanLastDays(rest, k, 7, now - 7 * 86400000);
@@ -110,7 +136,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
   lines.push(`Erstellt ${new Date(now).toLocaleString('de-DE')} mit ${APP} ${APP_VERSION}, Auswertung ${ANALYSIS_VERSION}. **Kein Medizinprodukt, keine Diagnose.**`, '');
   lines.push(`- Zeitraum: ${d(t0)} bis ${d(t1)}`);
   lines.push(`- Einträge: ${Object.entries(count).map(([k, v]) => `${k} ${v}`).join(', ') || 'keine'}`);
-  lines.push('', '## 7-Tage-Mittel (Ruhemessungen mit Rohdaten, ohne Atemübung und Gehen)', '', '| Kennzahl | letzte 7 Tage | 7 Tage davor |', '|---|---|---|');
+  lines.push('', '## 7-Tage-Mittel (Ruhemessungen mit Rohdaten, ohne Atemübung und Aktivität)', '', '| Kennzahl | letzte 7 Tage | 7 Tage davor |', '|---|---|---|');
   for (const [k, lab, dd] of [['puls', 'Puls (/min)', 0], ['rmssd', 'RMSSD (ms)', 0], ['stressindex', 'Stressindex', 0], ['pns_index', 'PNS-Index', 2], ['atmung_min', 'Atmung (/min)', 1], ['befinden', 'Befinden (0–10)', 1], ['garmin_nacht_hrv', 'Garmin-Nacht-HRV (ms)', 0]]) {
     const a = k === 'befinden' || k === 'garmin_nacht_hrv' ? meanLastDays(rows, k, 7, now) : m7(k);
     const b = k === 'befinden' || k === 'garmin_nacht_hrv' ? meanLastDays(rows, k, 7, now - 7 * 86400000) : p7(k);
@@ -142,11 +168,11 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
     if (Math.abs(r.pulstrend) >= 1) bits.push(`Pulstrend ${r1(r.pulstrend, 1)}/min je Minute`);
     if (Number.isFinite(r.gehen_zeit_ueber_grenze_s) && r.gehen_zeit_ueber_grenze_s > 0) bits.push(`${r1(r.gehen_zeit_ueber_grenze_s)} s über der Pulsgrenze`);
     if (Number.isFinite(r.anstieg_stehtest)) bits.push(`Stehtest-Anstieg ${r1(r.anstieg_stehtest)}/min`);
-    if (bits.length) auff.push(`- ${r.datum} ${r.uhrzeit} (${PROTOCOLS[r.protocol] || r.protocol}): ${bits.join('; ')}`);
+    if (bits.length) auff.push(`- ${r.datum} ${r.uhrzeit} (${modeLabel(r)}): ${bits.join('; ')}`);
   }
   lines.push(...(auff.length ? auff : ['- keine']));
-  lines.push('', '## Notizen und Symptome', '');
-  const notes = rows.filter((r) => r.notiz || r.symptome).map((r) => `- ${r.datum} ${r.uhrzeit}: ${[r.notiz, r.symptome ? `Symptome: ${r.symptome}` : ''].filter(Boolean).join(' – ')}`);
+  lines.push('', '## Tagebuch, Notizen und Symptome', '');
+  const notes = rows.filter((r) => r.notiz || r.symptome || r.aktivitaeten).map((r) => `- ${r.datum} ${r.uhrzeit || ''}: ${[r.notiz, r.symptome ? `Symptome: ${r.symptome}` : '', r.aktivitaeten ? `Aktivitäten: ${r.aktivitaeten}` : ''].filter(Boolean).join(' – ')}`);
   lines.push(...(notes.length ? notes : ['- keine']));
   lines.push('', '## Methoden (kurz)', '',
     '- RR-Abstände vom Polar H10 (Bluetooth Heart Rate), Roh-EKG 130 Hz (geschätzte echte Abtastrate wird verwendet).',

@@ -56,13 +56,19 @@ endete; danach folgt die Erholung), `hr_limit_bpm` (Pulsgrenze, falls eingestell
 (Name der Strecke), `recovery_posture` (stehend, sitzend), `planned_walk_seconds` (bei fester Dauer).
 Fehlt `walk_end_seconds`, nimmt das Referenzskript die Aufnahmedauer minus 120 s an.
 
+Ab App 2.1 (nur ergänzt, ältere Dateien bleiben gültig): `mode` (Messmodus der App: morgen, ruhe,
+aktivitaet, atemuebung), `activity` (spaziergang, arztbesuch, haushalt, sonstiges), `breathing_pattern`
+(4-6, 4-8, seufzen), `settle_skipped` (true, wenn das Einschwingen übersprungen wurde). Neues Protokoll
+`aktivitaet`: Aufnahme läuft bis „Fertig“, ohne Erholungsphase; `hr_limit_bpm` wie beim Gehen. Das
+Referenzskript kennt dieses Protokoll nicht und wertet solche Aufnahmen wie eine Ruhemessung aus.
+
 Exporte aus KardioAS haben dasselbe Format und lassen sich auch einzeln importieren.
 
 ## summaries.csv (Messungen ohne Rohdaten)
 
 Für Werte aus anderen Apps, aus PDF-Berichten oder von Hand, z. B. der Garmin-Nachtwert.
 UTF-8, Komma als Trennzeichen, Punkt als Dezimaltrennzeichen, leere Zelle = unbekannt.
-Fehlende Spalten gelten ebenfalls als unbekannt (ältere Dateien haben die Geh-Spalten noch nicht).
+Fehlende Spalten gelten ebenfalls als unbekannt (ältere Dateien haben z. B. die Geh- oder Tagebuch-Spalten noch nicht).
 
 | Spalte | Bedeutung |
 |---|---|
@@ -76,6 +82,7 @@ Fehlende Spalten gelten ebenfalls als unbekannt (ältere Dateien haben die Geh-S
 | `walk_hr_steady_bpm`, `walk_hrr60_bpm`, `route` | beim Gehen: Puls im gleichmäßigen Abschnitt, Abfall in 1 min, Strecke |
 | `garmin_night_hrv_ms`, `wellbeing_0_10` | Tageswerte |
 | `note` | freier Text |
+| `symptoms`, `activities` | Tagebuch: `Name:Stufe` mit `; ` getrennt, Stufe 1 = leicht, 2 = mittel, 3 = stark (z. B. `Schwindel:2; Haushalt:1`) |
 
 ## Regeln für den Import
 

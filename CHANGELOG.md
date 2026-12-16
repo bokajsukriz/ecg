@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.1.0
+
+### Messmodi
+- Vier Modi statt fünf Messarten: **Morgen** (liegend, Stehtest optional), **Ruhe** (Lage und Dauer wählbar),
+  **Aktivität** (Spaziergang wie bisher; Arztbesuch, Haushalt, Sonstiges laufen einfach mit: Live-Puls,
+  Pulsgrenze, Taschenmodus, Ende mit „Fertig“; Auswertung Pulsverlauf, Mittel, Spitze, Zeit über der Grenze) und
+  **Atemübung**. „Stehtest“ und „Frei“ als eigene Messarten entfallen; alte Aufnahmen bleiben und werden den
+  Modi zugeordnet.
+- „Einschwingen überspringen“ während der Messung (`settle_skipped` in `study_meta.json`).
+- Atemübungen 4/6, 4/8 und zyklisches Seufzen, 3/5/10/15/20 min oder offen, Klangschale (im Gerät erzeugt,
+  keine Audiodateien) für Ein-, Weiter-Ein- und Ausatmen.
+
+### Tagebuch
+- Neuer Reiter: ein Tag pro Seite, Wischen oder Pfeile zum Nachtragen, Befinden, Aktivitäten und Symptome mit
+  Stufen, eigene Einträge, Garmin-Nacht-HRV, Notiz; ersetzt den Tageseintrag. `summaries.csv` um `symptoms` und
+  `activities` ergänzt.
+
+### Verlauf, Sichern, Aufräumen
+- Verlauf mit Tabs je Modus statt Auswahlliste; eigener Verlauf für Atemübungen und für Aktivitäten je Art.
+- Automatisches Sichern schreibt jetzt immer ein Vollbackup in dieselbe Datei `hrv-backup.zip` im gewählten
+  Backup-Ordner (vorher einzelne Dateien je Messung bzw. Downloads).
+- Demo-Gurt aus der Oberfläche entfernt (nur noch per `?demo` für Tests). Auswertung 3.1.0 (ergänzte Spalten
+  `modus`, `aktivitaet`, `aktiv_*`, `atemuebung`; Ruhe- und Geh-Werte unverändert).
+
 ## 2.0.0 – unveröffentlicht (erstes Deployment)
 
 ### Robustheit

@@ -6,7 +6,7 @@ import { fmt, signed, zword, f0 } from './format.js';
 import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk } from './walk.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
-export const ANALYSIS_VERSION = '3.0.0';
+export const ANALYSIS_VERSION = '3.1.0';
 export const REFERENCE = 'kardio_report.py Version 3';
 export const SLOW_BREATH = 9.0;
 export const POTS_HINT = 30;
@@ -20,7 +20,16 @@ export const HIST_COLS = ['study_id', 'datum', 'uhrzeit', 'lage', 'kontext', 'no
 /** Neue Spalten, hinten angehängt */
 export const EXTRA_COLS = ['quelle', 'qualitaet', 'rohdaten', 'symptome', 'mahlzeit_2h', 'koffein', 'einschwingen_s',
   'stressindex_wurzel', 'bremsfaehigkeit', 'pulstrend', 'kohaerenz', 'atmung_cv', 'qrs_ms', 'p_welle', 'unruhiger_start',
-  'kontaktverlust', 'luecken', 'hintergrund', 'erholung_haltung', 'pulsgrenze', 'analysis_version'];
+  'kontaktverlust', 'luecken', 'hintergrund', 'erholung_haltung', 'pulsgrenze', 'analysis_version',
+  // ab 3.1: Messmodus der App, Aktivität, Atemübung
+  'modus', 'aktivitaet', 'aktiv_dauer_s', 'aktiv_puls_spitze', 'aktiv_zeit_ueber_grenze_s', 'atemuebung'];
+
+/** Messmodus aus study_meta (mode), für ältere Aufnahmen aus dem Protokoll abgeleitet */
+export function modeOf(meta) {
+  if (meta.mode) return meta.mode;
+  const p = meta.protocol;
+  return p === 'gehen' || p === 'aktivitaet' ? 'aktivitaet' : p === 'uebung' ? 'atemuebung' : p === 'stehtest' ? 'morgen' : 'ruhe';
+}
 
 /** Ortszeit-Teile für ein ISO-Datum */
 export function localParts(iso, timeZone) {
@@ -49,6 +58,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
   if (rr.rr_ms.length < 30) throw new Error('Zu wenige Herzschläge für eine Auswertung');
   const { art, rrClean } = artifactCheck(rr.rr_ms);
   if (isWalk(meta)) return analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz });
+  if (meta.protocol === 'aktivitaet') return analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz });
   const stand = standAt != null ? standTest(rr, standAt) : null;
   const win = analysisWindow(meta, rr, rrClean, standAt);
   if (win.seg.length < 30) throw new Error('Auswertefenster zu kurz (weniger als 30 Schläge)');
@@ -134,6 +144,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
     gehen_dfa_a1_median: null, gehen_dfa_a1_min: null, gehen_schwellenpuls: null, erholung_60s: null, erholung_120s: null,
     quelle: meta.source || meta.app || '', qualitaet: '', rohdaten: 1,
     symptome: Array.isArray(meta.symptoms) ? meta.symptoms.join('; ') : '', mahlzeit_2h: meta.meal_last_2h ?? null, koffein: meta.caffeine ?? null,
+    modus: modeOf(meta), atemuebung: meta.breathing_pattern || null,
     einschwingen_s: win.settle, stressindex_wurzel: bv.si_sqrt, bremsfaehigkeit: nz(dc), pulstrend: trend,
     kohaerenz: ecgres ? nz(ecgres.breath_coh) : null, atmung_cv: ecgres ? nz(ecgres.breath_cv) : null,
     qrs_ms: ecgres ? nz(ecgres.qrs_ms) : null, p_welle: ecgres ? (ecgres.p_visible ? 1 : 0) : null,
@@ -214,6 +225,7 @@ function analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz }) {
     symptome: Array.isArray(meta.symptoms) ? meta.symptoms.join('; ') : '', mahlzeit_2h: meta.meal_last_2h ?? null, koffein: meta.caffeine ?? null,
     kontaktverlust: notes.contactLost, luecken: notes.gaps, hintergrund: notes.bg,
     erholung_haltung: meta.recovery_posture || null, pulsgrenze: hrLimit, analysis_version: ANALYSIS_VERSION,
+    modus: 'aktivitaet', aktivitaet: meta.activity || 'spaziergang',
   });
   const hrT = F(rr.t_ms).map((v) => v / 1000), hrV = F(rr.rr_ms).map((v) => 60000 / v);
   return {
@@ -224,3 +236,41 @@ function analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz }) {
     plot: { hr: { t: Array.from(hrT), hr: Array.from(hrV) }, hr_range: [min(hrV), max(hrV)] },
   };
 }
+
+const ACTIVITY_LABEL = { arztbesuch: 'Arztbesuch', haushalt: 'Haushalt', sonstiges: 'Sonstiges', spaziergang: 'Spaziergang' };
+/** Aktivität ohne Erholungsphase (Arztbesuch, Haushalt, Sonstiges): Pulsverlauf, Mittel, Spitze, Zeit über der Grenze.
+ *  Eigene Auswertung der App, nicht Teil von kardio_report.py (dort würde die Aufnahme wie eine Ruhemessung gelesen). */
+function analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz }) {
+  const { meta, rr } = rec;
+  const total = rrClean.reduce((a, b) => a + b, 0) / 1000;
+  const hrLimit = isNum(Number(meta.hr_limit_bpm)) && Number(meta.hr_limit_bpm) > 0 ? Number(meta.hr_limit_bpm) : null;
+  const W = walkAnalysis(rr, rrClean, art, total, hrLimit);
+  const nEcto = art.ectopic.length, nErr = art.missed.length + art.extra.length;
+  const nz = (v) => (isNum(v) ? v : null);
+  const label = ACTIVITY_LABEL[meta.activity] || 'Aktivität';
+  const msgs = [`${label}: ${fmtMin(W.walk_s)}, Puls im Mittel ${Math.round(W.hr_mean)}, Spitze ${Math.round(W.hr_peak10)} (10-s-Mittel).`];
+  if (hrLimit) msgs.push(W.time_above_s === 0 ? `Die ganze Zeit unter deiner Grenze von ${hrLimit}.` : `Etwa ${(W.time_above_s / 60).toFixed(1).replace('.', ',')} Minuten über deiner Grenze von ${hrLimit}.`);
+  msgs.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto} Extraschlag/-schläge erkannt und herausgerechnet.`);
+  if (nErr) msgs.push(`${nErr} Erkennungsfehler korrigiert.`);
+  const notes = qualityNotes(meta, rr, Array.from({ length: rr.rr_ms.length }, (_, i) => i));
+  const row = Object.fromEntries([...HIST_COLS, ...EXTRA_COLS].map((c) => [c, null]));
+  Object.assign(row, {
+    study_id: meta.study_id, datum: when.datum, uhrzeit: when.uhrzeit, lage: 'aktiv', kontext, notiz, dauer_s: nz(meta.actual_duration_seconds),
+    puls: nz(W.hr_mean), extraschlaege: nEcto, messfehler: nErr, protokoll: 'aktivitaet', strecke: '',
+    befinden: nz(meta.wellbeing_0_10), garmin_nacht_hrv: nz(meta.garmin_night_hrv_ms),
+    quelle: meta.source || meta.app || '', qualitaet: '', rohdaten: 1,
+    symptome: Array.isArray(meta.symptoms) ? meta.symptoms.join('; ') : '', mahlzeit_2h: meta.meal_last_2h ?? null, koffein: meta.caffeine ?? null,
+    kontaktverlust: notes.contactLost, luecken: notes.gaps, hintergrund: notes.bg, pulsgrenze: hrLimit, analysis_version: ANALYSIS_VERSION,
+    modus: 'aktivitaet', aktivitaet: meta.activity || 'sonstiges', aktiv_dauer_s: W.walk_s, aktiv_puls_spitze: nz(W.hr_peak10),
+    aktiv_zeit_ueber_grenze_s: nz(W.time_above_s),
+  });
+  const hrT = F(rr.t_ms).map((v) => v / 1000), hrV = F(rr.rr_ms).map((v) => 60000 / v);
+  return {
+    analysis_version: ANALYSIS_VERSION, reference: REFERENCE + ' (Aktivität: eigene Auswertung der App)', computed: new Date().toISOString(), timeZone: tz,
+    kind: 'activity', study_id: meta.study_id, row, walk: walkSummary(W), art, ecto_rows: art.ectopic.map((i) => ({ t: rr.t_ms[i] / 1000, form: '', kind: null })),
+    n_rr: rr.rr_ms.length, msgs, notes: [...notes], fs: null, window: [0, W.walk_s],
+    quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: nErr, contact_lost: notes.contactLost },
+    plot: { hr: { t: Array.from(hrT), hr: Array.from(hrV) }, hr_range: [min(hrV), max(hrV)] },
+  };
+}
+const fmtMin = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')} min`;

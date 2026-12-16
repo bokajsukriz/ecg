@@ -78,13 +78,13 @@ describe('summaries.csv', () => {
     const entries = [
       { entry_id: 'kardio-1', datetime: '2027-01-02T06:00:00+01:00', source: 'KardioAS', quality: 'Zusammenfassung', protocol: 'ruhe', posture: 'liegend', context: 'morgens',
         hr_bpm: 61, rmssd_ms: 38.5, sdnn_ms: 44, lf_ms2: 500, hf_ms2: 700, lf_hf: 0.71, stressindex: 120, extra_beats: 0, stand_rise_bpm: null,
-        garmin_night_hrv_ms: null, wellbeing_0_10: null, note: 'Notiz, mit "Komma"', walk_hr_steady_bpm: null, walk_hrr60_bpm: null, route: null, kind: 'summary' },
+        garmin_night_hrv_ms: null, wellbeing_0_10: null, note: 'Notiz, mit "Komma"', walk_hr_steady_bpm: null, walk_hrr60_bpm: null, route: null, symptoms: null, activities: null, kind: 'summary' },
       { entry_id: 'walk-1', datetime: '2027-01-02T16:00:00+01:00', source: 'Garmin', quality: 'Herstellerwert', protocol: 'gehen', posture: 'gehend', context: 'tagsueber',
         hr_bpm: 96, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null, extra_beats: null, stand_rise_bpm: null,
-        garmin_night_hrv_ms: null, wellbeing_0_10: null, note: null, walk_hr_steady_bpm: 98, walk_hrr60_bpm: 17, route: 'Parkrunde', kind: 'summary' },
+        garmin_night_hrv_ms: null, wellbeing_0_10: null, note: null, walk_hr_steady_bpm: 98, walk_hrr60_bpm: 17, route: 'Parkrunde', symptoms: null, activities: null, kind: 'summary' },
       { entry_id: 'day-1', datetime: '2027-01-03T20:00:00+01:00', source: 'EKG-Logger (Tageseintrag)', quality: 'eigene Angabe', protocol: null, posture: null, context: null,
         hr_bpm: null, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null, extra_beats: null, stand_rise_bpm: null,
-        garmin_night_hrv_ms: 45, wellbeing_0_10: 6, note: null, walk_hr_steady_bpm: null, walk_hrr60_bpm: null, route: null, kind: 'day' },
+        garmin_night_hrv_ms: 45, wellbeing_0_10: 6, note: null, walk_hr_steady_bpm: null, walk_hrr60_bpm: null, route: null, symptoms: 'Schwindel:2; Erschöpfung:1', activities: 'Haushalt:1', kind: 'day' },
     ];
     const csv = summariesCsv(entries);
     expect(csv.split('\n')[0].split(',')).toEqual([...SUMMARY_COLS, 'entry_kind']);
@@ -126,5 +126,28 @@ describe('Gehen im Verlauf', () => {
     const r = buildRows([], [], [{ entry_id: 'e1', kind: 'summary', datetime: '2027-01-02T16:00:00+01:00', protocol: 'gehen', posture: 'gehend', walk_hr_steady_bpm: 98, walk_hrr60_bpm: 17, route: 'Park' }]);
     expect(r[0]).toMatchObject({ strecke: 'Park', gehen_puls_gleichmaessig: 98, erholung_60s: 17 });
     expect(isWalkRow(r[0])).toBe(true);
+  });
+});
+
+describe('Messmodi und Tagebuch-Stufen', async () => {
+  const { rowMode, modeLabel, parseLevels, levelsString, levelsText } = await import('../../docs/history.js');
+  it('ältere Aufnahmen bekommen einen Modus', () => {
+    expect(rowMode({ kind: 'rec', protocol: 'stehtest' })).toBe('morgen');
+    expect(rowMode({ kind: 'rec', protocol: 'gehen' })).toBe('aktivitaet');
+    expect(rowMode({ kind: 'rec', protocol: 'uebung' })).toBe('atemuebung');
+    expect(rowMode({ kind: 'rec', protocol: 'frei' })).toBe('ruhe');
+    expect(rowMode({ kind: 'day' })).toBe('tag');
+  });
+  it('Anzeigenamen', () => {
+    expect(modeLabel({ kind: 'rec', modus: 'morgen', protocol: 'stehtest' })).toBe('Morgen + Stehtest');
+    expect(modeLabel({ kind: 'rec', modus: 'aktivitaet', aktivitaet: 'haushalt' })).toBe('Haushalt');
+    expect(modeLabel({ kind: 'rec', modus: 'atemuebung', atemuebung: '4-8' })).toMatch(/Atemübung 4\/8/);
+  });
+  it('Stufen hin und zurück', () => {
+    const o = parseLevels('Schwindel:2; Haushalt:1');
+    expect(o).toEqual({ Schwindel: 2, Haushalt: 1 });
+    expect(parseLevels(levelsString(o))).toEqual(o);
+    expect(levelsString({ A: 0 })).toBeNull();
+    expect(levelsText('Schwindel:3')).toMatch(/Schwindel.*stark/);
   });
 });

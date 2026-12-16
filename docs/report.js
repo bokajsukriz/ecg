@@ -4,7 +4,7 @@ import { fmt, signed, zword, esc } from './analysis/format.js';
 import { NUNAN } from './analysis/hrv.js';
 import { SLOW_BREATH, POTS_HINT } from './analysis/auswertung.js';
 import { hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts } from './charts.js';
-import { normalRange, normalRangeText, PROTOCOLS, isWalkRow, walkRows } from './history.js';
+import { normalRange, normalRangeText, modeLabel, isWalkRow, walkRows } from './history.js';
 import { APP, APP_VERSION } from './recfiles.js';
 
 const CSS = `:root{color-scheme:light}body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#191919;background:#fff;max-width:780px;margin:0 auto;padding:20px 16px 48px;line-height:1.5}
@@ -27,6 +27,7 @@ const nan = (v) => v === null || v === undefined || !Number.isFinite(v);
 /** a: Auswertung, rows: Verlaufszeilen (buildRows), meta: Aufnahme-Metadaten */
 export function buildReport(a, rows, meta = {}) {
   if (a.kind === 'walk') return buildWalkReport(a, rows, meta);
+  if (a.kind === 'activity') return buildActivityReport(a, rows, meta);
   const row = a.row, td = a.td, fd = a.fd, bv = a.bv, ecg = a.ecg;
   const [y, mo, d] = row.datum.split('-');
   const datum = `${d}.${mo}.${y}`;
@@ -47,7 +48,7 @@ export function buildReport(a, rows, meta = {}) {
   let html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HRV-Bericht ${datum} ${row.uhrzeit}</title><style>${CSS}</style></head><body>
 <h1>HRV-Bericht</h1>
-<div class="sub">${datum} · ${row.uhrzeit} Uhr · ${esc(PROTOCOLS[row.protokoll] || row.protokoll || '')} · ${esc(row.lage)} · ${esc(String(row.kontext).replace('ue', 'ü'))}${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
+<div class="sub">${datum} · ${row.uhrzeit} Uhr · ${esc(modeLabel({ ...row, protocol: row.protokoll }))} · ${esc(row.lage)} · ${esc(String(row.kontext).replace('ue', 'ü'))}${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
 <p class="warn">Kein Medizinprodukt, keine Diagnose. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.</p>
 <div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>
 <h2>Auf einen Blick</h2><ul>${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
@@ -132,7 +133,7 @@ Erstellt mit ${APP} ${APP_VERSION}, Auswertung ${esc(a.analysis_version)} (${esc
 </body></html>`;
   return html;
 }
-export const reportName = (a) => `${a.kind === 'walk' ? 'Geh-Bericht' : 'HRV-Bericht'} ${a.row.datum} ${a.row.uhrzeit.replace(':', '')}.html`;
+export const reportName = (a) => `${a.kind === 'walk' ? 'Geh-Bericht' : a.kind === 'activity' ? 'Aktivitaets-Bericht' : 'HRV-Bericht'} ${a.row.datum} ${a.row.uhrzeit.replace(':', '')}.html`;
 
 /** Geh-Bericht wie build_walk_html in kardio_report.py (Version 3); keine Ruhekennzahlen */
 export function buildWalkReport(a, rows, meta = {}) {
@@ -162,5 +163,26 @@ ${trend}
 <h2>Methode und Grenzen</h2>
 <p class="small">RR-Abstände vom Polar H10, Extraschläge und Messfehler wie im Ruhebericht korrigiert. Puls auf 1 s interpoliert, Spitze als höchstes 10-s-Mittel. DFA α1 über 4–16 Schläge in 2-min-Fenstern alle 30 s (Rogers et al. 2021). Der Bezug von α1 = 0,75 zu VT1 ist an Gesunden und Sportlern gezeigt und gilt nur ohne Ermüdung; für Menschen nach Virusinfekten ist er nicht geprüft. Erholung = Puls der letzten 10 s vor dem Stehenbleiben minus Puls 50–60 s (bzw. 110–120 s) danach; nur mit den eigenen Werten vergleichen. Kein Medizinprodukt. Bei Brustschmerz, Schwindel oder ungewöhnlicher Atemnot sofort anhalten, im Notfall 112.
 Erstellt mit ${APP} ${APP_VERSION}, Auswertung ${esc(a.analysis_version)} (${esc(a.reference)}). Studie ${esc(a.id)}.</p>
+</body></html>`;
+}
+
+/** Aktivität ohne Erholungsphase (Arztbesuch, Haushalt, Sonstiges): nur Pulsverlauf */
+export function buildActivityReport(a, rows, meta = {}) {
+  const row = a.row, W = a.walk;
+  const [y, mo, d] = row.datum.split('-');
+  const datum = `${d}.${mo}.${y}`;
+  const label = modeLabel({ ...row, protocol: row.protokoll });
+  const tiles = [['Dauer', fmt(W.walk_s / 60, 1), 'Minuten'], ['Puls', fmt(row.puls), 'Mittel'], ['Puls Spitze', fmt(W.hr_peak10), 'höchstes 10-s-Mittel'],
+    ['Über der Grenze', W.hr_limit ? fmt((W.time_above_s || 0) / 60, 1) : '–', W.hr_limit ? `Minuten über ${Math.round(W.hr_limit)}` : 'keine Grenze eingestellt']];
+  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(label)} ${datum} ${row.uhrzeit}</title><style>${CSS}</style></head><body>
+<h1>${esc(label)}</h1>
+<div class="sub">${datum} · ${row.uhrzeit} Uhr${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
+<p class="warn">Kein Medizinprodukt, keine Diagnose. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.</p>
+<div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>
+<h2>Auf einen Blick</h2><ul>${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+<h2>Puls</h2>${walkCharts(W, 560, { alpha: false })}
+<h2>Puls je Minute</h2><table><tr><th></th><th>Puls</th></tr>${W.minutes.map((m) => `<tr><td>Minute ${m.minute}</td><td class=n>${fmt(m.hr)}</td></tr>`).join('')}</table>
+<p class="small">RR-Abstände vom Polar H10, Extraschläge und Messfehler korrigiert, Puls auf 1 s interpoliert. Erstellt mit ${APP} ${APP_VERSION}, Auswertung ${esc(a.analysis_version)}. Studie ${esc(a.id)}.</p>
 </body></html>`;
 }

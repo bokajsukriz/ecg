@@ -4,8 +4,9 @@ import { recordingZipBytes, exportName, APP_VERSION, PATCH_KEYS, effectiveContex
 import * as analyzer from './analyzer.js';
 import * as importer from './importer.js';
 import * as backup from './backup.js';
-import { buildRows, filterRows, shortMarkdown, PROTOCOLS } from './history.js';
-import { ctxForm, readCtx, resultHtml, listItem, historyHtml, trashHtml } from './views.js';
+import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, ACTIVITIES } from './history.js';
+import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary } from './views.js';
+import { BREATH, BREATH_WORD, phaseAt as breathPhase, perMin, bowl } from './breath.js';
 import { buildReport, reportName } from './report.js';
 import { ANALYSIS_VERSION } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
@@ -13,14 +14,19 @@ import { fmtDur, esc, fmt } from './analysis/format.js';
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
-const DEFAULTS = { settle: 60, blind: true, autoBackup: true, protocol: 'ruhe', standMin: 10, freeDuration: 300, chatN: 3, lastCtx: {}, demoOpts: {},
-  walkMin: 0, recoveryPosture: 'stehend', hrLimit: null, age: null, routes: [], route: '' };
+const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
+  mode: 'morgen', morningStand: false, standMin: 10, restPosture: 'liegend', restMin: 5,
+  activity: 'spaziergang', walkMin: 0, recoveryPosture: 'stehend', hrLimit: null, age: null, routes: [], route: '',
+  breath: '4-6', breathMin: 5, sound: true, histTab: 'morgen', histLage: '', histSummaries: true,
+  customSymptoms: [], customActivities: [] };
+// Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
+const DEMO = params.has('demo');
 const RECOVERY_S = 125; // Erholung nach dem Stehenbleiben, danach automatisches Ende
 const S = { ...DEFAULTS };
 const TRASH_DAYS = 30;
 
 // ---------- Navigation
-const VIEWS = ['welcome', 'home', 'measure', 'result', 'history', 'day', 'import', 'more', 'trash'];
+const VIEWS = ['welcome', 'home', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash'];
 function show(view) {
   for (const v of VIEWS) document.querySelector(`[data-view="${v}"]`).hidden = v !== view;
   for (const b of document.querySelectorAll('button.nav')) b.classList.toggle('active', b.dataset.go === view);
@@ -51,7 +57,7 @@ async function routeInner() {
     case 'history': await renderHistory(); return show('history');
     case 'more': await renderMore(); return show('more');
     case 'trash': await renderTrash(); return show('trash');
-    case 'day': renderDay(); return show('day');
+    case 'diary': await renderDiary(arg ? decodeURIComponent(arg) : today()); return show('diary');
     case 'result': if (arg) { await openResult(decodeURIComponent(arg)); return show('result'); } break;
     case 'entry': if (arg) { await openEntry(decodeURIComponent(arg)); return show('result'); } break;
     case 'welcome': return show('welcome');
@@ -130,9 +136,7 @@ const handlers = {
     }
   },
 };
-function setConnected(on) {
-  $('demo').hidden = on; $('disconnect').hidden = !on;
-}
+function setConnected(on) { $('disconnect').hidden = !on; }
 
 async function connectReal() {
   const d = new PolarH10(handlers);
@@ -154,9 +158,8 @@ async function connectReal() {
   catch (e) { handlers.status(e.name === 'NotFoundError' ? 'Keine Auswahl getroffen.' : `Fehler: ${e.message}`); return false; }
 }
 function demoOptions() {
-  const o = { ...S.demoOpts };
   const p = (params.get('demo') || '').split(',');
-  for (const k of ['pac', 'pvc', 'slow', 'contact', 'drop']) if (p.includes(k)) o[k] = true;
+  const o = Object.fromEntries(['pac', 'pvc', 'slow', 'contact', 'drop'].map((k) => [k, p.includes(k)]));
   return {
     dropFrameEvery: +params.get('demoDrop') || 0, speed: Math.max(1, +params.get('speed') || 1),
     pac: !!o.pac, pvc: !!o.pvc, slowBreath: !!o.slow, contactLoss: o.contact ? 40 : null, disconnectAt: o.drop ? 50 : null,
@@ -164,32 +167,47 @@ function demoOptions() {
 }
 async function connectDemo() { dev = new DemoH10(handlers, demoOptions()); await dev.connect(); }
 
-$('demo').onclick = () => connectDemo();
 $('disconnect').onclick = async () => { await dev?.disconnect(); dev = null; setConnected(false); handlers.status('Getrennt'); };
 $('start').onclick = async () => {
   unlockAudio();
-  if (!dev) { const ok = await connectReal(); if (!ok) return; }
+  if (!dev) {
+    if (DEMO) await connectDemo();
+    else if (!(await connectReal())) return;
+  }
   await startRecording();
 };
 
-// ---------- Messprotokolle
-function plan(protocol) {
+// ---------- Messmodi
+const VERB = { liegend: 'liegen', sitzend: 'sitzen', stehend: 'stehen' };
+/** Protokoll in study_meta (kompatibel zu kardio_report.py) */
+function protocolOf(mode) {
+  if (mode === 'morgen') return S.morningStand ? 'stehtest' : 'ruhe';
+  if (mode === 'aktivitaet') return S.activity === 'spaziergang' ? 'gehen' : 'aktivitaet';
+  if (mode === 'atemuebung') return 'uebung';
+  return 'ruhe';
+}
+function plan(mode) {
   const settle = Math.max(0, Math.min(120, Number(S.settle) || 0));
-  const settleP = settle ? [{ key: 'settle', dur: settle, label: 'Einschwingen – ruhig liegen, normal atmen' }] : [];
-  switch (protocol) {
-    case 'stehtest': return [...settleP, { key: 'lie', dur: 300, label: 'Liegend messen' }, { key: 'stand', dur: (Number(S.standMin) || 10) * 60, label: 'Ruhig stehen', stand: true }];
-    case 'frei': return [{ key: 'measure', dur: Number(S.freeDuration) || 0, label: 'Aufnahme' }];
-    case 'uebung': return [{ key: 'measure', dur: 600, label: 'Resonanzatmung: 4 s ein, 6 s aus', pacer: true }];
-    case 'gehen': return [{ key: 'walk', dur: (Number(S.walkMin) || 0) * 60, label: 'Gehen', walk: true },
-      { key: 'recovery', dur: RECOVERY_S, label: `Erholung – ruhig ${S.recoveryPosture === 'sitzend' ? 'sitzen' : 'stehen'}` }];
-    default: return [...settleP, { key: 'measure', dur: 300, label: 'Messung – ruhig liegen' }];
+  const posture = mode === 'morgen' ? 'liegend' : S.restPosture;
+  const settleP = settle ? [{ key: 'settle', dur: settle, label: `Einschwingen – ruhig ${VERB[posture] || 'liegen'}, normal atmen` }] : [];
+  switch (mode) {
+    case 'morgen': return [...settleP, { key: 'lie', dur: 300, label: 'Liegend messen' },
+      ...(S.morningStand ? [{ key: 'stand', dur: (Number(S.standMin) || 10) * 60, label: 'Ruhig stehen', stand: true }] : [])];
+    case 'aktivitaet':
+      if (S.activity === 'spaziergang') return [{ key: 'walk', dur: (Number(S.walkMin) || 0) * 60, label: 'Gehen', walk: true },
+        { key: 'recovery', dur: RECOVERY_S, label: `Erholung – ruhig ${S.recoveryPosture === 'sitzend' ? 'sitzen' : 'stehen'}` }];
+      return [{ key: 'activity', dur: 0, label: ACTIVITIES[S.activity] || 'Aktivität', activity: true }];
+    case 'atemuebung': return [{ key: 'measure', dur: (Number(S.breathMin) || 0) * 60, label: BREATH[S.breath].title, pacer: true }];
+    default: return [...settleP, { key: 'measure', dur: (Number(S.restMin) || 0) * 60, label: `Messung – ruhig ${VERB[posture] || 'liegen'}` }];
   }
 }
-function planText(protocol) {
-  const p = plan(protocol), total = p.reduce((a, x) => a + x.dur, 0);
-  if (protocol === 'gehen') return `Gehen ${p[0].dur ? fmtDur(p[0].dur) + ' min' : 'bis „Stehen bleiben“'} + Erholung 2 min · keine Einschwingphase`;
-  const parts = p.map((x) => `${x.key === 'settle' ? 'Einschwingen' : x.key === 'lie' ? 'liegend' : x.key === 'stand' ? 'stehend' : 'Messung'} ${x.dur ? fmtDur(x.dur) : 'unbegrenzt'}`);
-  return `${parts.join(' + ')}${total && p.length > 1 ? ` = ${fmtDur(total)} min` : ''}`;
+function planText(mode) {
+  const p = plan(mode), total = p.reduce((a, x) => a + x.dur, 0);
+  if (mode === 'aktivitaet' && S.activity === 'spaziergang') return `Gehen ${p[0].dur ? fmtDur(p[0].dur) + ' min' : 'bis „Stehen bleiben“'} + Erholung 2 min · sofort losgehen`;
+  if (mode === 'aktivitaet') return 'Läuft bis „Fertig“ · Puls sichtbar, Pulsgrenze und Taschenmodus wie beim Spaziergang';
+  if (mode === 'atemuebung') return `${BREATH[S.breath].title} (${perMin(S.breath).toFixed(1).replace('.', ',')} Atemzüge/min) · ${p[0].dur ? fmtDur(p[0].dur) + ' min' : 'offen'}${S.sound ? ' · mit Klangschale' : ''} · nicht in den Ruhe-Trends`;
+  const parts = p.map((x) => `${x.key === 'settle' ? 'Einschwingen' : x.key === 'lie' ? 'liegend' : x.key === 'stand' ? 'stehend' : 'Messung'} ${x.dur ? fmtDur(x.dur) : 'offen'}`);
+  return `${parts.join(' + ')}${total && p.length > 1 && p.every((x) => x.dur) ? ` = ${fmtDur(total)} min` : ''}${mode === 'morgen' ? ' · liegend, morgens' : ''}`;
 }
 
 // ---------- Aufnahme
@@ -198,15 +216,18 @@ const elapsedS = () => (performance.now() - rec.t0) * (rec.speed || 1) / 1000;
 
 async function startRecording() {
   if (rec) return;
-  const protocol = S.protocol;
-  const phases = plan(protocol);
+  const mode = S.mode, protocol = protocolOf(mode);
+  const phases = plan(mode);
   const planned = phases.every((p) => p.dur) ? phases.reduce((a, p) => a + p.dur, 0) : 0;
   const now = new Date();
   const ctx = readCtx($('ctx-form'), 'home');
-  const walk = protocol === 'gehen';
+  const walk = protocol === 'gehen', activity = protocol === 'aktivitaet';
+  if (mode === 'morgen') { ctx.posture = 'liegend'; ctx.context ||= 'morgens'; }
+  else if (mode === 'ruhe' || mode === 'atemuebung') ctx.posture = S.restPosture;
+  else if (activity) ctx.posture = 'aktiv';
   if (walk) {
     ctx.posture = 'gehend';
-    const route = $('route').value.trim();
+    const route = ($('route')?.value ?? S.route ?? '').trim();
     if (route) ctx.route = route;
     S.route = route;
     S.routes = [route, ...S.routes.filter((r) => r !== route)].filter(Boolean).slice(0, 6);
@@ -220,24 +241,29 @@ async function startRecording() {
       id: crypto.randomUUID(), started: now.toISOString(), planned, status: 'recording', device: dev.name, appVersion: APP_VERSION,
       note: ctx.note || '', samples: 0, rrCount: 0, gaps: 0, missingSamples: 0, duplicates: 0,
       disconnects: 0, reconnects: 0, markers: 0, duration: 0, battery: $('battery').textContent.replace(/^· /, ''), warnings: [],
-      protocol, settle: phases[0]?.key === 'settle' ? phases[0].dur : 0, standAt: null, background: [], patch: ctx, demo: !!dev.isDemo,
-      ...(walk ? { walkEnd: null, hrLimit: Number(S.hrLimit) > 0 ? Number(S.hrLimit) : null, recoveryPosture: S.recoveryPosture,
-        plannedWalk: phases[0].dur || null } : {}),
+      protocol, mode, settle: phases[0]?.key === 'settle' ? phases[0].dur : 0, standAt: null, background: [], patch: ctx, demo: !!dev.isDemo,
+      ...(mode === 'aktivitaet' ? { activity: S.activity, hrLimit: Number(S.hrLimit) > 0 ? Number(S.hrLimit) : null } : {}),
+      ...(mode === 'atemuebung' ? { breathing: S.breath } : {}),
+      ...(walk ? { walkEnd: null, recoveryPosture: S.recoveryPosture, plannedWalk: phases[0].dur || null } : {}),
     },
-    walk: walk ? { endEl: null, lastVib: -Infinity, recent: [] } : null,
+    walk: walk || activity ? { endEl: null, lastVib: -Infinity, recent: [], activity } : null,
+    breath: mode === 'atemuebung' ? { key: S.breath, last: null } : null,
   };
-  if (!walk) S.lastCtx = { posture: ctx.posture || S.lastCtx.posture };
-  await store.setSetting('lastCtx', S.lastCtx);
   await store.putMeta(rec.meta);
   $('ctx-form').dataset.ready = ''; // nach der Messung leer mit gemerkter Lage neu aufbauen
   await requestWakeLock();
   document.body.classList.add('recording');
-  $('live').hidden = S.blind || walk; $('toggle-live').textContent = $('live').hidden ? 'Live anzeigen' : 'Live ausblenden';
-  $('toggle-live').hidden = walk;
-  $('pacer').hidden = !phases.some((p) => p.pacer);
-  $('walk-panel').hidden = !walk; $('walk-stop').hidden = false; $('walk-hr').textContent = '–'; $('walk-hr').classList.remove('over');
-  $('walk-limit').textContent = walk ? (rec.meta.hrLimit ? `Pulsgrenze ${rec.meta.hrLimit}/min` : 'Keine Pulsgrenze eingestellt') + (ctx.route ? ` · ${ctx.route}` : '') : '';
-  if (walk) dev.notify?.('walk-start');
+  const live = !!rec.walk;
+  $('live').hidden = S.blind || live; $('toggle-live').textContent = $('live').hidden ? 'Live anzeigen' : 'Live ausblenden';
+  $('toggle-live').hidden = live;
+  $('pacer').hidden = !rec.breath; $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = 'gleich geht es los';
+  $('sound-toggle').hidden = !rec.breath; $('sound-toggle').textContent = S.sound ? 'Klang aus' : 'Klang an';
+  $('skip-settle').hidden = phases[0]?.key !== 'settle';
+  $('walk-panel').hidden = !live; $('walk-stop').hidden = false; $('walk-hr').textContent = '–'; $('walk-hr').classList.remove('over');
+  $('walk-stop').textContent = activity ? 'Fertig' : 'Stehen bleiben';
+  $('pocket-stop-txt').textContent = `${activity ? 'Fertig' : 'Stehen bleiben'}: 2 s halten`;
+  $('walk-limit').textContent = live ? (rec.meta.hrLimit ? `Pulsgrenze ${rec.meta.hrLimit}/min` : 'Keine Pulsgrenze eingestellt') + (ctx.route ? ` · ${ctx.route}` : '') : '';
+  if (walk || activity) dev.notify?.('walk-start');
   alertMsg(''); $('stand-signal').hidden = true;
   await go('measure');
   rec.timer = setInterval(tickRecording, 200);
@@ -317,7 +343,8 @@ function hr10() {
 async function tickWalk(el) {
   const w = rec.walk, walkDur = rec.phases[0].dur;
   let label, left;
-  if (w.endEl == null) {
+  if (w.activity) { label = rec.phases[0].label; left = null; }
+  else if (w.endEl == null) {
     if (walkDur && el >= walkDur) { walkStop(true); return; }
     label = 'Gehen'; left = walkDur ? walkDur - el : null;
   } else {
@@ -339,6 +366,7 @@ async function tickWalk(el) {
 }
 function walkStop(auto) {
   if (!rec?.walk || rec.walk.endEl != null) return;
+  if (rec.walk.activity) { navigator.vibrate?.(150); stopRecording('completed'); return; }
   rec.walk.endEl = elapsedS();
   rec.meta.walkEnd = rrAxisNow();
   rec.markers.push({ t_ms: Math.round(performance.now() - rec.t0), ecg_sample: rec.seq, label: 'Stehen bleiben' });
@@ -370,6 +398,7 @@ async function tickRecording() {
   $('countdown').textContent = ph.left != null ? fmtDur(Math.ceil(ph.left)) : fmtDur(el);
   $('progress').value = rec.meta.planned ? Math.min(1, el / rec.meta.planned) : 0;
   $('recinfo').textContent = `${fmtDur(el)}${rec.meta.planned ? ' / ' + fmtDur(rec.meta.planned) : ''} · ${rec.meta.rrCount} Herzschläge · Lücken ${rec.meta.gaps}`;
+  $('skip-settle').hidden = ph.p.key !== 'settle';
   if (ph.p.pacer) pacer(el - ph.start);
   return flushIfDue();
 }
@@ -380,12 +409,35 @@ async function flushIfDue() {
   }
 }
 
+/** Atem-Taktgeber: Kreis wächst beim Einatmen, schrumpft beim Ausatmen; Klangschale bei jedem Wechsel */
 function pacer(t) {
-  const c = t % 10, inhale = c < 4;
-  const p = $('pacer');
-  p.classList.toggle('in', inhale); p.classList.toggle('out', !inhale);
-  $('pacer-txt').textContent = inhale ? 'einatmen' : 'ausatmen';
+  const b = rec.breath, ph = breathPhase(b.key, t), id = `${ph.cycle}-${ph.i}`;
+  if (id === b.last) return;
+  b.last = id;
+  const dot = $('pacer-dot');
+  dot.style.transitionDuration = `${ph.dur / (rec.speed || 1)}s`;
+  dot.className = `pacer-dot ${ph.kind}`;
+  $('pacer-txt').textContent = BREATH_WORD[ph.kind];
+  if (S.sound) bowl(audio, ph.kind);
 }
+$('sound-toggle').onclick = async () => {
+  S.sound = !S.sound; $('sound-toggle').textContent = S.sound ? 'Klang aus' : 'Klang an';
+  await store.setSetting('sound', S.sound);
+};
+/** Einschwingen überspringen: Phase endet jetzt, das Auswertefenster beginnt ab hier */
+$('skip-settle').onclick = () => {
+  if (!rec || rec.phases[0]?.key !== 'settle') return;
+  const el = elapsedS();
+  if (el >= rec.phases[0].dur) return;
+  rec.phases[0].dur = Math.max(1, Math.floor(el));
+  rec.meta.settle = rec.phases[0].dur;
+  rec.meta.settleSkipped = true;
+  if (rec.meta.planned) rec.meta.planned = rec.phases.reduce((a, p) => a + p.dur, 0);
+  rec.markers.push({ t_ms: Math.round(performance.now() - rec.t0), ecg_sample: rec.seq, label: 'Einschwingen übersprungen' });
+  rec.meta.markers++;
+  $('skip-settle').hidden = true;
+  navigator.vibrate?.(60);
+};
 
 function standSignal() {
   // Aufstehzeitpunkt auf der RR-Zeitachse t_ms: letzter Schlag + seitdem vergangene Zeit
@@ -416,7 +468,7 @@ function beep() {
 async function stopRecording(reason) {
   if (!rec) return;
   const r = rec; clearInterval(r.timer);
-  if (r.walk && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // vorzeitig beendet: Gehen endet hier, keine Erholung
+  if (r.walk && !r.walk.activity && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // vorzeitig beendet: Gehen endet hier, keine Erholung
   pocket(false);
   while (r.flushing) await new Promise((res) => setTimeout(res, 50));
   r.meta.duration = elapsedS();
@@ -435,12 +487,11 @@ async function afterRecording(meta) {
   $('result').innerHTML = '<div class="card"><p>Auswertung läuft …</p></div>';
   show('result');
   try { await analyzer.analyse(meta); } catch (e) { log('Auswertung fehlgeschlagen: ' + e.message); }
-  await openResult(meta.id, { fresh: true, backupInfo: S.autoBackup ? 'Backup wird erstellt …' : '' });
+  await openResult(meta.id, { fresh: true, backupInfo: S.autoBackup ? { text: 'Vollbackup wird aktualisiert …' } : null });
   if (S.autoBackup) {
-    try {
-      const b = await backup.autoBackup(meta);
-      await openResult(meta.id, { fresh: true, backupInfo: `Backup ${b.how}: ${b.name}. Mit „Backup teilen“ z. B. nach Google Drive.` });
-    } catch (e) { await openResult(meta.id, { fresh: true, backupInfo: 'Automatisches Backup fehlgeschlagen: ' + e.message }); }
+    let b;
+    try { b = await backup.autoBackup(); } catch (e) { b = { ok: false, state: 'prompt', text: 'Automatisches Backup fehlgeschlagen: ' + e.message }; }
+    if (location.hash.startsWith('#result/' + encodeURIComponent(meta.id))) await openResult(meta.id, { fresh: true, backupInfo: b });
   }
 }
 
@@ -494,45 +545,72 @@ async function requestWakeLock() {
 window.addEventListener('beforeunload', (e) => { if (rec) { e.preventDefault(); e.returnValue = ''; } });
 
 // ---------- Startseite
+/** Auswahlknöpfe statt Dropdowns: data-set = Einstellung, data-val = Wert */
+const segBtns = (key, opts, cur) => `<div class="seg" role="radiogroup">${opts.map(([v, l]) =>
+  `<button type="button" role="radio" data-set="${key}" data-val="${esc(String(v))}" aria-checked="${String(cur) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
+const optRow = (label, html) => `<div class="opt"><span class="small muted">${label}</span>${html}</div>`;
+const NUM_KEYS = new Set(['standMin', 'restMin', 'walkMin', 'breathMin']), BOOL_KEYS = new Set(['morningStand', 'sound']);
+function renderOpts() {
+  const m = S.mode;
+  let h = '';
+  if (m === 'morgen') {
+    h += optRow('Aufstehen', segBtns('morningStand', [[false, 'nur liegend'], [true, 'mit Stehtest']], S.morningStand));
+    if (S.morningStand) h += optRow('Stehen', segBtns('standMin', [[3, '3 min'], [5, '5 min'], [10, '10 min']], S.standMin));
+  } else if (m === 'ruhe') {
+    h += optRow('Lage', segBtns('restPosture', [['liegend', 'liegend'], ['sitzend', 'sitzend'], ['stehend', 'stehend']], S.restPosture));
+    h += optRow('Dauer', segBtns('restMin', [[3, '3'], [5, '5'], [10, '10'], [15, '15'], [0, 'offen']], S.restMin));
+  } else if (m === 'aktivitaet') {
+    h += optRow('Art', segBtns('activity', Object.entries(ACTIVITIES), S.activity));
+    if (S.activity === 'spaziergang') {
+      h += optRow('Gehdauer', segBtns('walkMin', [[0, 'offen'], [5, '5'], [10, '10'], [15, '15'], [20, '20']], S.walkMin));
+      h += optRow('Erholung danach', segBtns('recoveryPosture', [['stehend', 'stehend'], ['sitzend', 'sitzend']], S.recoveryPosture));
+      h += `<div class="opt"><span class="small muted">Strecke (optional)</span><input id="route" type="text" maxlength="40" placeholder="z. B. Runde A" autocomplete="off" value="${esc(S.route || '')}">
+        <div id="route-chips" class="chips">${S.routes.map((r) => `<button type="button" data-route="${esc(r)}" aria-pressed="${r === S.route}">${esc(r)}</button>`).join('')}</div></div>`;
+    }
+    h += `<p class="small muted">${Number(S.hrLimit) > 0 ? `Pulsgrenze ${S.hrLimit}/min` : 'Keine Pulsgrenze'} (unter „Mehr“). Puls ist sichtbar; Taschenmodus während der Messung.</p>`;
+  } else {
+    h += optRow('Übung', segBtns('breath', Object.entries(BREATH).map(([k, b]) => [k, b.label]), S.breath));
+    h += optRow('Minuten', segBtns('breathMin', [[3, '3'], [5, '5'], [10, '10'], [15, '15'], [20, '20'], [0, 'offen']], S.breathMin));
+    h += optRow('Lage', segBtns('restPosture', [['liegend', 'liegend'], ['sitzend', 'sitzend']], S.restPosture === 'stehend' ? 'sitzend' : S.restPosture));
+    h += optRow('Klangschale', segBtns('sound', [[true, 'an'], [false, 'aus']], S.sound));
+  }
+  $('opts').innerHTML = h;
+}
 async function renderHome() {
-  for (const b of document.querySelectorAll('[data-protocol]')) b.setAttribute('aria-checked', String(b.dataset.protocol === S.protocol));
-  $('protocol-info').textContent = planText(S.protocol) + (S.protocol === 'uebung' ? ' · wird nicht in Trends eingerechnet' : '');
-  $('stand-opts').hidden = S.protocol !== 'stehtest';
-  $('free-opts').hidden = S.protocol !== 'frei';
-  $('walk-opts').hidden = S.protocol !== 'gehen';
-  $('ctx-form').classList.toggle('walk', S.protocol === 'gehen');
-  $('walk-min').value = String(S.walkMin); $('recovery-posture').value = S.recoveryPosture;
-  if (document.activeElement !== $('route')) $('route').value = S.route || '';
-  $('route-chips').innerHTML = S.routes.map((r) => `<button type="button" data-route="${esc(r)}" aria-pressed="${r === $('route').value}">${esc(r)}</button>`).join('');
-  $('walk-info').textContent = (Number(S.hrLimit) > 0 ? `Pulsgrenze ${S.hrLimit}/min` : 'Keine Pulsgrenze') + ' (unter „Mehr“ einstellbar). Puls ist beim Gehen sichtbar; Taschenmodus während der Messung.';
-  $('stand-min').value = String(S.standMin); $('duration').value = String(S.freeDuration);
-  if (!$('ctx-form').dataset.ready) { ctxForm($('ctx-form'), 'home', { posture: S.lastCtx.posture }); $('ctx-form').dataset.ready = '1'; }
+  for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-checked', String(b.dataset.mode === S.mode));
+  renderOpts();
+  $('protocol-info').textContent = planText(S.mode);
+  if (!$('ctx-form').dataset.ready) { ctxForm($('ctx-form'), 'home', {}, { posture: false }); $('ctx-form').dataset.ready = '1'; }
   const [metas, analyses, entries] = await Promise.all([store.allMeta(), store.allAnalyses(), store.allEntries()]);
-  const rows = buildRows(metas, analyses, entries).reverse().slice(0, 5);
+  const rows = buildRows(metas, analyses, entries).filter((r) => r.kind !== 'day').reverse().slice(0, 5);
   $('recent-card').hidden = !rows.length;
   $('recent').innerHTML = rows.map((r) => listItem(r, metas.find((m) => m.id === r.id))).join('');
-  const last = await store.getSetting('lastFullBackup');
-  const days = last ? (Date.now() - Date.parse(last)) / 86400000 : Infinity;
+  const st = S.autoBackup ? await backup.dirState() : 'off';
   const hasData = metas.length + entries.length > 0;
-  $('backup-hint').hidden = !(hasData && days > 7);
-  $('backup-hint').textContent = last ? `Letztes Vollbackup vor ${Math.floor(days)} Tagen. Unter „Mehr“ sichern.` : 'Noch kein Vollbackup. Unter „Mehr“ sichern.';
+  $('backup-hint').hidden = !hasData || st === 'granted';
+  $('backup-hint').textContent = st === 'none' ? 'Noch kein Backup-Ordner: unter „Mehr → Sichern“ einmal wählen, dann sichert die App automatisch.'
+    : st === 'prompt' ? 'Der Backup-Ordner braucht wieder deine Erlaubnis: unter „Mehr → Sichern“ auf „Jetzt sichern“ tippen.' : 'Automatisches Sichern ist aus.';
 }
 document.querySelector('#protocols').onclick = async (e) => {
-  const b = e.target.closest('[data-protocol]'); if (!b) return;
-  S.protocol = b.dataset.protocol; await store.setSetting('protocol', S.protocol); renderHome();
+  const b = e.target.closest('[data-mode]'); if (!b) return;
+  S.mode = b.dataset.mode; await store.setSetting('mode', S.mode); renderHome();
 };
-$('walk-min').onchange = async () => { S.walkMin = +$('walk-min').value; await store.setSetting('walkMin', S.walkMin); renderHome(); };
-$('recovery-posture').onchange = async () => { S.recoveryPosture = $('recovery-posture').value; await store.setSetting('recoveryPosture', S.recoveryPosture); };
-$('route-chips').onclick = async (e) => {
-  const b = e.target.closest('[data-route]'); if (!b) return;
-  $('route').value = $('route').value === b.dataset.route ? '' : b.dataset.route;
-  S.route = $('route').value; await store.setSetting('route', S.route); renderHome();
+$('opts').onclick = async (e) => {
+  const r = e.target.closest('[data-route]');
+  if (r) { S.route = S.route === r.dataset.route ? '' : r.dataset.route; await store.setSetting('route', S.route); return renderHome(); }
+  const b = e.target.closest('[data-set]'); if (!b) return;
+  const k = b.dataset.set, v = b.dataset.val;
+  S[k] = NUM_KEYS.has(k) ? Number(v) : BOOL_KEYS.has(k) ? v === 'true' : v;
+  await store.setSetting(k, S[k]);
+  renderHome();
 };
-$('route').onchange = async () => { S.route = $('route').value.trim(); await store.setSetting('route', S.route); renderHome(); };
-$('stand-min').onchange = async () => { S.standMin = +$('stand-min').value; await store.setSetting('standMin', S.standMin); renderHome(); };
-$('duration').onchange = async () => { S.freeDuration = +$('duration').value; await store.setSetting('freeDuration', S.freeDuration); renderHome(); };
+$('opts').onchange = async (e) => {
+  if (e.target.id !== 'route') return;
+  S.route = e.target.value.trim(); await store.setSetting('route', S.route); renderHome();
+};
 function openFromList(e) {
   const li = e.target.closest('[data-id]'); if (!li) return;
+  if (li.dataset.kind === 'day') return go('diary', li.dataset.date);
   go(li.dataset.kind === 'rec' ? 'result' : 'entry', li.dataset.id);
 }
 $('recent').onclick = openFromList;
@@ -561,6 +639,9 @@ async function openResult(id, { fresh = false, backupInfo = '' } = {}) {
         const html = buildReport(await store.getAnalysis(id), (await loadRows()).rows, meta);
         const blob = new Blob([html], { type: 'text/html' });
         if (act === 'report') await offerShare(blob, reportName(a)); else backup.download(blob, reportName(a));
+      } else if (act === 'backup-now') {
+        await backupNow();
+        await openResult(id, { fresh, backupInfo: await lastBackupInfo() });
       } else if (act === 'backup') {
         const { blob } = await backup.buildBackup({ ids: [id] });
         await offerShare(blob, backup.recBackupName(meta));
@@ -595,6 +676,7 @@ async function offerShare(blob, name) {
 async function openEntry(id) {
   const e = await store.getEntry(id);
   if (!e) { $('result').innerHTML = '<div class="card"><p>Eintrag nicht gefunden.</p></div>'; return; }
+  if (e.kind === 'day') { history.replaceState(null, '', `#diary/${dateKey(new Date(e.datetime))}`); return route(); }
   const f = (k, l, u = '') => (e[k] !== null && e[k] !== undefined && e[k] !== '' ? `<tr><td>${l}</td><td>${esc(String(e[k]))}${u}</td></tr>` : '');
   $('result').innerHTML = `<div class="card"><h2>${e.kind === 'day' ? 'Tageseintrag' : 'Eintrag ohne Rohdaten'} · ${esc(new Date(e.datetime).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }))}</h2>
     <table>${f('source', 'Herkunft')}${f('quality', 'Qualität')}${f('protocol', 'Protokoll')}${f('posture', 'Lage')}${f('context', 'Kontext')}${f('hr_bpm', 'Puls', ' /min')}${f('rmssd_ms', 'RMSSD', ' ms')}${f('sdnn_ms', 'SDNN', ' ms')}
@@ -608,30 +690,111 @@ async function openEntry(id) {
   };
 }
 
-// ---------- Tageseintrag
-function renderDay() { for (const id of ['day-garmin', 'day-wellbeing', 'day-note']) $(id).value = ''; }
-$('day-entry').onclick = () => go('day');
-$('day-save').onclick = async () => {
-  const num = (v) => (v === '' ? null : Number(v));
-  const e = {
-    entry_id: 'day-' + crypto.randomUUID(), datetime: new Date().toISOString(), source: 'EKG-Logger (Tageseintrag)', quality: 'eigene Angabe', kind: 'day',
-    protocol: null, posture: null, context: null, hr_bpm: null, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null,
-    extra_beats: null, stand_rise_bpm: null, garmin_night_hrv_ms: num($('day-garmin').value), wellbeing_0_10: num($('day-wellbeing').value), note: $('day-note').value.trim() || null,
-  };
-  if (e.garmin_night_hrv_ms === null && e.wellbeing_0_10 === null && !e.note) { banner('Bitte mindestens einen Wert eintragen.'); return; }
-  await store.putEntry(e);
-  banner('Tageseintrag gespeichert.');
-  await go('home');
-};
+// ---------- Tagebuch: ein Eintrag je Tag (Aktivitäten, Symptome, Befinden, Notiz), durch die Tage wischen
+const pad2 = (n) => String(n).padStart(2, '0');
+const dateKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const today = () => dateKey(new Date());
+const shiftDay = (key, n) => { const [y, m, d] = key.split('-').map(Number); return dateKey(new Date(y, m - 1, d + n)); };
+let diaryDate = null, diarySaveTimer = null, backupTimer = null;
+async function dayEntry(key) {
+  const all = (await store.allEntries()).filter((e) => e.kind === 'day' && !e.deleted_at && dateKey(new Date(e.datetime)) === key);
+  return all.find((e) => e.entry_id === 'day-' + key) || all[0] || null;
+}
+async function renderDiary(key) {
+  if (key > today()) key = today();
+  diaryDate = key;
+  const [y, m, d] = key.split('-').map(Number), dt = new Date(y, m - 1, d);
+  $('day-title').textContent = dt.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  const diff = Math.round((new Date(today()) - new Date(key)) / 86400000);
+  $('day-sub').textContent = diff === 0 ? 'heute' : diff === 1 ? 'gestern' : `vor ${diff} Tagen`;
+  $('day-next').disabled = key >= today();
+  const e = await dayEntry(key);
+  const { rows, metas } = await loadRows();
+  const recs = rows.filter((r) => r.kind === 'rec' && r.datum === key);
+  $('diary').innerHTML = diaryHtml(e, { symptoms: S.customSymptoms, activities: S.customActivities },
+    recs.map((r) => listItem(r, metas.find((x) => x.id === r.id))).join(''));
+  history.replaceState(null, '', `#diary/${key}`);
+}
+async function saveDiary() {
+  clearTimeout(diarySaveTimer); diarySaveTimer = null;
+  const key = diaryDate, v = readDiary($('diary'));
+  const prev = await dayEntry(key);
+  const empty = v.wellbeing_0_10 === null && v.garmin_night_hrv_ms === null && !v.note && !v.symptoms && !v.activities;
+  if (empty) { if (prev) await store.deleteEntryForever(prev.entry_id); }
+  else {
+    const [y, m, d] = key.split('-').map(Number);
+    await store.putEntry({
+      entry_id: prev?.entry_id || 'day-' + key, datetime: prev?.datetime || new Date(y, m - 1, d, 12).toISOString(),
+      source: 'EKG-Logger (Tagebuch)', quality: 'eigene Angabe', kind: 'day',
+      protocol: null, posture: null, context: null, hr_bpm: null, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null,
+      extra_beats: null, stand_rise_bpm: null, ...v,
+    });
+  }
+  $('diary-saved').textContent = 'gespeichert';
+  scheduleBackup();
+}
+const queueDiarySave = () => { $('diary-saved').textContent = '…'; clearTimeout(diarySaveTimer); diarySaveTimer = setTimeout(() => saveDiary().catch(showError), 600); };
+$('diary').addEventListener('click', async (e) => {
+  const lv = e.target.closest('[data-level]');
+  if (lv) { const n = (Number(lv.dataset.level) + 1) % 4; lv.dataset.level = n; lv.setAttribute('aria-pressed', String(n > 0)); lv.querySelector('i').textContent = ['', 'leicht', 'mittel', 'stark'][n]; queueDiarySave(); return; }
+  const wb = e.target.closest('[data-wb]');
+  if (wb) { for (const b of $('diary').querySelectorAll('[data-wb]')) b.setAttribute('aria-checked', String(b === wb && wb.getAttribute('aria-checked') !== 'true')); queueDiarySave(); return; }
+  const add = e.target.closest('[data-add]');
+  if (add) {
+    const kind = add.dataset.add, inp = $('diary').querySelector(`[data-new="${kind}"]`), name = inp.value.trim();
+    if (!name) return;
+    const key = kind === 'sym' ? 'customSymptoms' : 'customActivities';
+    S[key] = [...new Set([...S[key], name])]; await store.setSetting(key, S[key]);
+    await saveDiary(); await renderDiary(diaryDate);
+    const chip = [...$('diary').querySelectorAll(`[data-kind="${kind}"]`)].find((c) => c.dataset.name === name);
+    chip?.click();
+    return;
+  }
+  const li = e.target.closest('li[data-id]');
+  if (li) { await flushDiary(); go('result', li.dataset.id); }
+});
+$('diary').addEventListener('input', (e) => { if (!e.target.dataset.new) queueDiarySave(); });
+async function flushDiary() { if (diarySaveTimer) await saveDiary(); }
+async function goDay(n) { await flushDiary(); const k = shiftDay(diaryDate, n); if (k > today()) return; await renderDiary(k); }
+$('day-prev').onclick = () => goDay(-1);
+$('day-next').onclick = () => goDay(1);
+// Wischen: nach rechts = Vortag, nach links = Folgetag
+{
+  let x0 = null, y0 = null;
+  const card = $('diary-card');
+  card.addEventListener('touchstart', (e) => { if (e.target.closest('input, textarea')) { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  card.addEventListener('touchend', (e) => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > 1.5 * Math.abs(dy)) goDay(dx > 0 ? -1 : 1);
+  }, { passive: true });
+}
+/** Laufendes Vollbackup nach Änderungen gebündelt (still, nur mit erlaubtem Backup-Ordner) */
+function scheduleBackup() {
+  if (!S.autoBackup) return;
+  clearTimeout(backupTimer);
+  backupTimer = setTimeout(() => backup.autoBackup().catch(() => {}), 20000);
+}
 
 // ---------- Verlauf
 async function renderHistory() {
   const { rows } = await loadRows();
-  const pr = $('f-protocol').value;
-  const sel = pr === 'tag' ? rows.filter((r) => r.kind === 'day') : filterRows(rows, { protocol: pr, lage: $('f-lage').value, kontext: $('f-kontext').value, withSummaries: $('f-summaries').checked });
-  $('history').innerHTML = historyHtml(sel, { includeSummaries: $('f-summaries').checked });
+  for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === S.histTab));
+  const out = historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries });
+  $('hist-filter').innerHTML = out.filter;
+  $('history').innerHTML = out.body;
 }
-for (const id of ['f-protocol', 'f-lage', 'f-kontext', 'f-summaries']) $(id).onchange = renderHistory;
+$('hist-tabs').onclick = async (e) => {
+  const b = e.target.closest('[data-tab]'); if (!b) return;
+  S.histTab = b.dataset.tab; await store.setSetting('histTab', S.histTab); renderHistory();
+};
+$('hist-filter').onclick = async (e) => {
+  const b = e.target.closest('[data-hlage]');
+  if (b) { S.histLage = b.dataset.hlage; await store.setSetting('histLage', S.histLage); return renderHistory(); }
+};
+$('hist-filter').onchange = async (e) => {
+  if (e.target.id === 'f-summaries') { S.histSummaries = e.target.checked; await store.setSetting('histSummaries', S.histSummaries); renderHistory(); }
+};
 
 // ---------- Import
 async function startImport(files, { firstStart = false } = {}) {
@@ -672,16 +835,18 @@ $('welcome-empty').onclick = async () => { await store.setSetting('welcomed', tr
 // ---------- Mehr
 async function renderMore() {
   $('set-settle').value = S.settle; $('set-blind').checked = !!S.blind; $('set-autobackup').checked = !!S.autoBackup;
+  const ds = await backup.dirState();
+  $('backup-dir').hidden = !('showDirectoryPicker' in window);
+  $('backup-dir').textContent = ds === 'none' ? 'Backup-Ordner wählen' : 'Anderen Ordner wählen';
+  $('backup-dir').className = ds === 'none' ? '' : 'secondary';
+  $('backup-now').hidden = ds === 'none';
   $('chat-n').value = String(S.chatN);
   $('set-hrlimit').value = S.hrLimit ?? ''; $('set-age').value = S.age ?? '';
   await renderHrRules();
   $('app-version').textContent = APP_VERSION; $('analysis-version').textContent = ANALYSIS_VERSION;
-  for (const k of ['pac', 'pvc', 'slow', 'contact', 'drop']) $('demo-' + k).checked = !!S.demoOpts[k];
-  $('backup-dir').hidden = !('showDirectoryPicker' in window);
-  const last = await store.getSetting('lastFullBackup'), auto = await store.getSetting('lastAutoBackup');
-  $('backup-status').textContent = `Letztes Vollbackup: ${last ? new Date(last).toLocaleString('de-DE') : 'noch keins'}. ` +
-    (auto ? `Letztes automatisches Backup: ${new Date(auto.at).toLocaleString('de-DE')} (${auto.how}).` : '') +
-    ((await store.getSetting('backupDir')) ? ' Backup-Ordner gewählt.' : '');
+  const auto = await store.getSetting('lastAutoBackup');
+  $('backup-status').textContent = (ds === 'none' ? 'Noch kein Backup-Ordner gewählt. ' : `Backup-Ordner: ${(await store.getSetting('backupDir'))?.name || 'gewählt'}${ds === 'granted' ? '' : ' (Erlaubnis nötig: „Jetzt sichern“)'}. `) +
+    (auto?.at ? `Zuletzt gesichert: ${new Date(auto.at).toLocaleString('de-DE')}${auto.size ? `, ${(auto.size / 1048576).toFixed(1)} MB` : ''}.` : 'Noch nicht gesichert.');
   let st = '';
   try {
     const persisted = await navigator.storage?.persisted?.();
@@ -698,7 +863,7 @@ $('set-blind').onchange = async () => { S.blind = $('set-blind').checked; await 
 /** Zwei Faustregeln als Hilfe, keine davon vorgewählt */
 async function renderHrRules() {
   const { rows } = await loadRows();
-  const rest = rows.filter((r) => r.kind === 'rec' && r.protocol === 'ruhe' && r.lage === 'liegend' && Number.isFinite(r.puls)).slice(-5);
+  const rest = rows.filter((r) => r.kind === 'rec' && ['morgen', 'ruhe'].includes(rowMode(r)) && r.lage === 'liegend' && Number.isFinite(r.puls)).slice(-5);
   const rhr = rest.length ? rest.reduce((a, r) => a + r.puls, 0) / rest.length : null;
   const age = Number(S.age) > 0 ? Number(S.age) : null;
   const a = rhr ? Math.round(rhr + 15) : null, b = age ? Math.round(0.55 * (220 - age)) : null;
@@ -716,23 +881,37 @@ $('hrlimit-rules').onclick = (e) => { const b = e.target.closest('[data-hr]'); i
 $('set-age').onchange = async () => { const n = Math.round(+$('set-age').value); S.age = n >= 10 && n <= 110 ? n : null; $('set-age').value = S.age ?? ''; await store.setSetting('age', S.age); renderHrRules(); };
 $('set-autobackup').onchange = async () => { S.autoBackup = $('set-autobackup').checked; await store.setSetting('autoBackup', S.autoBackup); };
 $('chat-n').onchange = async () => { S.chatN = +$('chat-n').value; await store.setSetting('chatN', S.chatN); };
-for (const k of ['pac', 'pvc', 'slow', 'contact', 'drop']) $('demo-' + k).onchange = async () => { S.demoOpts = { ...S.demoOpts, [k]: $('demo-' + k).checked }; await store.setSetting('demoOpts', S.demoOpts); };
 
 async function fullBackup(share) {
   banner('Vollbackup wird erstellt …');
   const { blob, count, entries } = await backup.buildBackup();
   const name = backup.fullBackupName();
   if (share) await offerShare(blob, name); else backup.download(blob, name);
-  await store.setSetting('lastFullBackup', new Date().toISOString());
   banner(`Vollbackup mit ${count} Aufnahmen und ${entries} Einträgen (${(blob.size / 1048576).toFixed(1)} MB) erstellt.`);
   renderMore();
 }
 $('full-backup').onclick = () => fullBackup(true).catch((e) => log(e.message));
-$('full-backup-dl').onclick = () => fullBackup(false).catch((e) => log(e.message));
 $('backup-dir').onclick = async () => {
-  try { const h = await window.showDirectoryPicker({ id: 'hrv-backup', mode: 'readwrite' }); await store.setSetting('backupDir', h); renderMore(); }
-  catch (e) { if (e.name !== 'AbortError') log(e.message); }
+  try {
+    const h = await window.showDirectoryPicker({ id: 'hrv-backup', mode: 'readwrite' });
+    await store.setSetting('backupDir', h);
+    await backupNow();
+  } catch (e) { if (e.name !== 'AbortError') log(e.message); }
+  renderMore();
 };
+/** Vollbackup jetzt in den Ordner schreiben (aus einem Tipp: fragt bei Bedarf die Erlaubnis neu an) */
+async function backupNow() {
+  if ((await backup.dirState()) === 'prompt' && !(await backup.requestDir())) { banner('Ohne Erlaubnis kann die App nicht in den Ordner schreiben.'); return; }
+  banner('Vollbackup wird geschrieben …');
+  const b = await backup.autoBackup();
+  banner(b.text);
+}
+$('backup-now').onclick = () => backupNow().then(renderMore).catch((e) => log(e.message));
+async function lastBackupInfo() {
+  const st = await backup.dirState(), auto = await store.getSetting('lastAutoBackup');
+  if (st === 'granted' && auto?.at) return { ok: true, text: `Vollbackup aktualisiert: ${auto.name} (${new Date(auto.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}).` };
+  return { ok: false, state: st, text: st === 'none' ? 'Kein Backup-Ordner gewählt.' : 'Backup-Ordner braucht Erlaubnis.' };
+}
 async function chatPack(share) {
   $('chat-status').textContent = 'Chat-Paket wird erstellt …';
   const p = await backup.buildChatPackage(S.chatN);
@@ -744,7 +923,7 @@ $('chat-pack').onclick = () => chatPack(true).catch((e) => log(e.message));
 $('chat-pack-dl').onclick = () => chatPack(false).catch((e) => log(e.message));
 $('copy-short').onclick = async () => {
   const { rows } = await loadRows();
-  const md = shortMarkdown(rows.filter((r) => r.protocol !== 'uebung'));
+  const md = shortMarkdown(rows.filter((r) => rowMode(r) !== 'atemuebung'));
   try { await navigator.clipboard.writeText(md); $('chat-status').textContent = 'Kurzfassung (letzte 14 Tage) in die Zwischenablage kopiert.'; }
   catch { $('chat-status').textContent = 'Kopieren nicht möglich. Text unten markieren und kopieren.'; const pre = document.createElement('textarea'); pre.value = md; pre.rows = 8; pre.className = 'grow'; $('chat-status').after(pre); }
 };
@@ -761,8 +940,8 @@ $('reanalyse').onclick = async () => {
 async function renderTrash() {
   const metas = (await store.allMeta()).filter((m) => m.deleted_at);
   const entries = (await store.allEntries()).filter((e) => e.deleted_at);
-  const items = [...metas.map((m) => ({ id: m.id, kind: 'rec', time: Date.parse(m.started), label: PROTOCOLS[m.protocol] || 'Aufnahme', deleted_at: m.deleted_at })),
-    ...entries.map((e) => ({ id: e.entry_id, kind: 'entry', time: Date.parse(e.datetime), label: e.kind === 'day' ? 'Tageseintrag' : 'Eintrag ohne Rohdaten', deleted_at: e.deleted_at }))]
+  const items = [...metas.map((m) => ({ id: m.id, kind: 'rec', time: Date.parse(m.started), label: modeLabel({ modus: m.mode, protocol: m.protocol, aktivitaet: m.activity, atemuebung: m.breathing }), deleted_at: m.deleted_at })),
+    ...entries.map((e) => ({ id: e.entry_id, kind: 'entry', time: Date.parse(e.datetime), label: e.kind === 'day' ? 'Tagebuch' : 'Eintrag ohne Rohdaten', deleted_at: e.deleted_at }))]
     .sort((a, b) => b.time - a.time);
   $('trash').innerHTML = trashHtml(items);
 }

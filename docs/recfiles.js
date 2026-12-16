@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { ECG_FS } from './ble.js';
 import { makeZipAsync, readZip } from './zip.js';
 
-export const APP = 'EKG-Logger', APP_VERSION = '2.0.0';
+export const APP = 'EKG-Logger', APP_VERSION = '2.1.0';
 /** Felder, die nachträglich änderbar sind (Schlüssel wie in study_meta.json) */
 export const PATCH_KEYS = ['posture', 'context', 'note', 'wellbeing_0_10', 'garmin_night_hrv_ms', 'symptoms', 'meal_last_2h', 'caffeine', 'route'];
 
@@ -56,6 +56,12 @@ function ownFiles(meta, chunks) {
       walk_end_seconds: meta.walkEnd ?? null, recovery_posture: meta.recoveryPosture || null,
       ...(meta.hrLimit ? { hr_limit_bpm: meta.hrLimit } : {}), ...(meta.plannedWalk ? { planned_walk_seconds: meta.plannedWalk } : {}),
     } : {}),
+    ...(meta.protocol === 'aktivitaet' && meta.hrLimit ? { hr_limit_bpm: meta.hrLimit } : {}),
+    // ab App 2.1 (nur ergänzt): Messmodus der App, Art der Aktivität, Atemmuster
+    ...(meta.mode ? { mode: meta.mode } : {}),
+    ...(meta.activity ? { activity: meta.activity } : {}),
+    ...(meta.breathing ? { breathing_pattern: meta.breathing } : {}),
+    ...(meta.settleSkipped ? { settle_skipped: true } : {}),
     ...(meta.demo ? { synthetic: true, demo: true } : {}),
   };
   for (const k of PATCH_KEYS) if (k !== 'note' && p[k] !== undefined && p[k] !== null && p[k] !== '') study[k] = p[k];

@@ -149,7 +149,7 @@ export function normsChart(rows, w = 560) {
  * Gehen: Puls (10-s-Mittel) mit Grenzlinie und markierter Erholung; darunter DFA α1 je 2-min-Fenster mit Linie bei 0,75.
  * Zwei getrennte Grafiken mit gemeinsamer Zeitachse (Minuten), nie zwei y-Achsen in einer.
  */
-export function walkCharts(W, w = 560) {
+export function walkCharts(W, w = 560, { alpha = true } = {}) {
   const t = W.grid.t.map((v) => v / 60), roll = W.grid.roll10, x1 = Math.max(t[t.length - 1] || 1, 1), we = W.walk_s / 60;
   const m = { l: 36, r: 8, t: 16, b: 22 }, xt = niceTicks(0, x1, 6);
   // Puls
@@ -160,7 +160,8 @@ export function walkCharts(W, w = 560) {
   if (x1 > we) s += `<text x="${f1(fr.X(we) + 3)}" y="${h - m.b - 4}" font-size="9" fill="${COL.text2}">Erholung</text>`;
   if (W.hr_limit) s += `<line x1="${m.l}" x2="${w - m.r}" y1="${f1(fr.Y(W.hr_limit))}" y2="${f1(fr.Y(W.hr_limit))}" stroke="${COL.serious}" stroke-width="1.2" stroke-dasharray="5 3"/><text x="${m.l + 3}" y="${f1(fr.Y(W.hr_limit) - 3)}" font-size="9" fill="${COL.text}">Grenze ${Math.round(W.hr_limit)}</text>`;
   s += `<path d="${path(t.map((v, i) => [fr.X(v), fr.Y(roll[i])]))}" fill="none" stroke="${COL.blue}" stroke-width="1.6"/>`;
-  const a = svg(w, h, s, 'Puls beim Gehen');
+  const a = svg(w, h, s, alpha ? 'Puls beim Gehen' : 'Puls');
+  if (!alpha) return a;
   // α1
   h = 150;
   const ws = W.windows.filter((x) => Number.isFinite(x.alpha));

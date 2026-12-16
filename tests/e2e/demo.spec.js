@@ -51,15 +51,20 @@ test('Erster Start: Backup einspielen, auswerten, Verlauf zeigen', async ({ page
   await expect(page.locator('#import-go')).toBeDisabled();
 });
 
+const opt = (page, key, val) => page.click(`[data-set="${key}"][data-val="${val}"]`);
+
 test('Ruhemessung mit Demo-Gurt (PAC/PVC): Ergebniskarte, Einordnung, Abtastrate', async ({ page }) => {
   await emptyStart(page, '?speed=40&demo=pac,pvc');
-  await page.click('#demo');
+  await page.click('[data-mode="ruhe"]');
+  await opt(page, 'restPosture', 'liegend');
+  await opt(page, 'restMin', '5');
   await page.click('#start');
   await expect(page.locator('#phase')).toContainText('Einschwingen');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   await expect(page.locator('#result')).toContainText('Extraschl');
   const [m] = await metas(page);
   expect(m.protocol).toBe('ruhe');
+  expect(m.mode).toBe('ruhe');
   expect(m.status).not.toBe('recording');
   expect(m.fsEst).toBeGreaterThan(129.5);
   expect(m.fsEst).toBeLessThan(130);
@@ -67,6 +72,7 @@ test('Ruhemessung mit Demo-Gurt (PAC/PVC): Ergebniskarte, Einordnung, Abtastrate
   const kinds = a.ecto_rows.map((r) => r.kind).filter(Boolean);
   expect(kinds).toContain('vorhof');
   expect(kinds).toContain('kammer');
+  expect(a.row.modus).toBe('ruhe');
   // Einzelexport enthält die ergänzten Felder
   const study = await page.evaluate(async (id) => {
     const { recordingFiles } = await import('/recfiles.js');
@@ -75,38 +81,49 @@ test('Ruhemessung mit Demo-Gurt (PAC/PVC): Ergebniskarte, Einordnung, Abtastrate
     return JSON.parse(typeof f.data === 'string' ? f.data : new TextDecoder().decode(f.data));
   }, m.id);
   expect(study.protocol).toBe('ruhe');
+  expect(study.mode).toBe('ruhe');
+  expect(study.posture).toBe('liegend');
   expect(study.settle_seconds).toBe(60);
   expect(study.synthetic).toBe(true);
   expect(study.ecg_sampling_rate_hz).toBe(130);
   expect(study.ecg_sampling_rate_estimated_hz).toBeCloseTo(129.75, 1);
 });
 
-test('Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ page }) => {
-  await emptyStart(page, '?speed=40');
-  await page.click('[data-protocol="stehtest"]');
-  await page.selectOption('#stand-min', '3');
-  await page.click('#demo');
+test('Morgen mit Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=40');
+  await page.click('[data-mode="morgen"]');
+  await opt(page, 'morningStand', 'true');
+  await opt(page, 'standMin', '3');
   await page.click('#start');
   await expect(page.locator('#stand-signal')).toBeVisible({ timeout: 30000 });
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   await expect(page.locator('#result')).toContainText('Anstieg im Stehtest');
   const [m] = await metas(page);
   expect(m.protocol).toBe('stehtest');
+  expect(m.mode).toBe('morgen');
+  expect(m.patch.posture).toBe('liegend');
   // 60 s Einschwingen + 5 min Liegen; RR-Achse beginnt etwas später als die Aufnahme
   expect(m.standAt).toBeGreaterThan(340);
   expect(m.standAt).toBeLessThan(365);
   const a = await analysis(page, m.id);
   expect(a.stand).toBeTruthy();
+  // Verlauf: Tab „Morgen“ zeigt die Messung, Tab „Ruhe“ nicht
+  await page.goto('./#history');
+  await page.click('[data-tab="morgen"]');
+  await expect(page.locator('#history table')).toContainText('Morgen + Stehtest');
+  await page.click('[data-tab="ruhe"]');
+  await expect(page.locator('#history')).toContainText('Noch keine Messungen');
 });
 
-test('Hintergrund-Ereignis wird in den Metadaten vermerkt', async ({ page }) => {
-  await emptyStart(page, '?speed=20');
-  await page.click('[data-protocol="frei"]');
-  await page.selectOption('#duration', '120');
-  await page.click('#demo');
+test('Einschwingen überspringen und Hintergrund-Ereignis', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=20');
+  await page.click('[data-mode="ruhe"]');
+  await opt(page, 'restMin', '3');
   await page.click('#start');
-  await expect(page.locator('#phase')).toBeVisible();
-  await page.waitForTimeout(1000);
+  await expect(page.locator('#skip-settle')).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.click('#skip-settle');
+  await expect(page.locator('#phase')).not.toContainText('Einschwingen', { timeout: 5000 });
   await page.evaluate(() => {
     const set = (v) => Object.defineProperty(document, 'visibilityState', { get: () => v, configurable: true });
     set('hidden'); document.dispatchEvent(new Event('visibilitychange'));
@@ -116,17 +133,69 @@ test('Hintergrund-Ereignis wird in den Metadaten vermerkt', async ({ page }) => 
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   const [m] = await metas(page);
   expect(m.background.length).toBeGreaterThan(0);
+  expect(m.settleSkipped).toBe(true);
+  expect(m.settle).toBeLessThan(30);
+  const rec = await parseRecordingZip(new Uint8Array(await page.evaluate(async (id) => Array.from(await window.__ekg.recordingZipBytes(await window.__ekg.store.getMeta(id))), m.id)));
+  expect(rec.meta.settle_skipped).toBe(true);
 });
 
-test('Tageseintrag ohne Messung', async ({ page }) => {
+test('Atemübung 4/8 mit Minutenauswahl: Taktgeber, eigener Verlauf', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=40');
+  await page.click('[data-mode="atemuebung"]');
+  await opt(page, 'breath', '4-8');
+  await opt(page, 'breathMin', '3');
+  await opt(page, 'sound', 'false');
+  await page.click('#start');
+  await expect(page.locator('#pacer')).toBeVisible();
+  await expect(page.locator('#pacer-txt')).toHaveText(/einatmen|ausatmen/, { timeout: 10000 });
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('#result')).toContainText('Puls-Hub');
+  const [m] = await metas(page);
+  expect(m.mode).toBe('atemuebung');
+  expect(m.breathing).toBe('4-8');
+  expect(m.duration).toBeGreaterThan(170);
+  await page.goto('./#history');
+  await page.click('[data-tab="atemuebung"]');
+  await expect(page.locator('#history')).toContainText('4 s ein, 8 s aus');
+});
+
+test('Tagebuch: Symptome und Aktivitäten in Stufen, Tage nachtragen per Wischen', async ({ page }) => {
   await emptyStart(page);
-  await page.click('#day-entry');
-  await page.fill('#day-garmin', '41');
-  await page.fill('#day-wellbeing', '6');
-  await page.click('#day-save');
+  await page.click('nav [data-go="diary"]');
+  await expect(page.locator('#day-sub')).toContainText('heute');
+  await expect(page.locator('#day-next')).toBeDisabled();
+  // Vortag per Wischen nach rechts
+  const box = await page.locator('#diary-card').boundingBox();
+  await page.locator('#diary-card').dispatchEvent('touchstart', { touches: [{ identifier: 1, clientX: box.x + 40, clientY: box.y + 60 }], changedTouches: [{ identifier: 1, clientX: box.x + 40, clientY: box.y + 60 }] });
+  await page.locator('#diary-card').dispatchEvent('touchend', { touches: [], changedTouches: [{ identifier: 1, clientX: box.x + 240, clientY: box.y + 70 }] });
+  await expect(page.locator('#day-sub')).toContainText('gestern');
+  await page.click('[data-wb="6"]');
+  const sym = page.locator('[data-kind="sym"][data-name="Schwindel"]');
+  await sym.click(); await sym.click();
+  await expect(sym).toHaveAttribute('data-level', '2');
+  await page.click('[data-kind="act"][data-name="Haushalt"]');
+  await page.fill('[data-new="sym"]', 'Kribbeln');
+  await page.click('[data-add="sym"]');
+  await expect(page.locator('[data-kind="sym"][data-name="Kribbeln"]')).toHaveAttribute('data-level', '1');
+  await page.fill('[data-d="garmin"]', '41');
+  await expect(page.locator('#diary-saved')).toContainText('gespeichert', { timeout: 5000 });
+  await page.waitForTimeout(800);
   const es = await page.evaluate(() => window.__ekg.store.allEntries());
   expect(es).toHaveLength(1);
+  const y = new Date(Date.now() - 86400000);
+  const key = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+  expect(es[0].entry_id).toBe('day-' + key);
+  expect(es[0].wellbeing_0_10).toBe(6);
   expect(es[0].garmin_night_hrv_ms).toBe(41);
+  expect(es[0].symptoms).toContain('Schwindel:2');
+  expect(es[0].symptoms).toContain('Kribbeln:1');
+  expect(es[0].activities).toBe('Haushalt:1');
+  // Pfeile: zurück zu heute, dann wieder gestern – Werte sind noch da
+  await page.click('#day-next');
+  await expect(page.locator('#day-sub')).toContainText('heute');
+  await expect(page.locator('[data-kind="sym"][data-name="Schwindel"]')).toHaveAttribute('data-level', '0');
+  await page.click('#day-prev');
+  await expect(page.locator('[data-kind="sym"][data-name="Schwindel"]')).toHaveAttribute('data-level', '2');
 });
 
 test('Migration: Aufnahme aus Datenbank-Version 1 bleibt erhalten und wird ausgewertet', async ({ page }) => {
@@ -186,7 +255,7 @@ test('Vollbackup → leeres Profil → wiederherstellen: verlustfrei', async ({ 
   });
   await page.goto('./#more');
   const dl = page.waitForEvent('download');
-  await page.click('#full-backup-dl');
+  await page.click('#full-backup');
   const file = await (await dl).path();
 
   const ctx2 = await browser.newContext();
@@ -246,12 +315,11 @@ test('Chat-Paket, Kurzfassung und Bericht', async ({ page, context }) => {
 });
 
 test('Gehen mit Demo-Gurt: Marker, Erholung, Geh-Auswertung, Taschenmodus', async ({ page }) => {
-  await emptyStart(page, '?speed=40');
-  await page.click('[data-protocol="gehen"]');
-  await expect(page.locator('#walk-opts')).toBeVisible();
-  await page.selectOption('#walk-min', '10');
+  await emptyStart(page, '?demo&speed=40');
+  await page.click('[data-mode="aktivitaet"]');
+  await opt(page, 'activity', 'spaziergang');
+  await opt(page, 'walkMin', '10');
   await page.fill('#route', 'Parkrunde');
-  await page.click('#demo');
   await page.click('#start');
   await expect(page.locator('#walk-panel')).toBeVisible();
   await expect(page.locator('#walk-hr')).not.toBeEmpty({ timeout: 10000 });
@@ -290,11 +358,40 @@ test('Gehen mit Demo-Gurt: Marker, Erholung, Geh-Auswertung, Taschenmodus', asyn
   expect(rec.meta.walk_end_seconds).toBeGreaterThan(590);
   // Verlauf: Gehen nicht in den Ruhe-Trends, eigener Abschnitt; Strecke als Chip
   await page.goto('./#history');
+  await page.click('[data-tab="aktivitaet"]');
   await expect(page.locator('#history')).toContainText('Gehen');
   await expect(page.locator('#history')).toContainText('Parkrunde');
   await page.goto('./#home');
-  await page.click('[data-protocol="gehen"]');
+  await page.click('[data-mode="aktivitaet"]');
   await expect(page.locator('#route-chips [data-route="Parkrunde"]')).toBeVisible();
+});
+
+test('Aktivität Haushalt: nur mitlaufen, Pulsgrenze, Ende per „Fertig“', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=40');
+  await page.click('nav [data-go="more"]');
+  await page.fill('#set-hrlimit', '95');
+  await page.locator('#set-hrlimit').dispatchEvent('change');
+  await page.click('nav [data-go="home"]');
+  await page.click('[data-mode="aktivitaet"]');
+  await opt(page, 'activity', 'haushalt');
+  await page.click('#start');
+  await expect(page.locator('#walk-stop')).toHaveText('Fertig');
+  await expect(page.locator('#walk-limit')).toContainText('95');
+  await expect(page.locator('#walk-hr')).not.toHaveText('–', { timeout: 10000 });
+  await page.waitForTimeout(8000);
+  await page.click('#walk-stop');
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('#result')).toContainText('Haushalt');
+  const [m] = await metas(page);
+  expect(m.protocol).toBe('aktivitaet');
+  expect(m.activity).toBe('haushalt');
+  expect(m.hrLimit).toBe(95);
+  const a = await analysis(page, m.id);
+  expect(a.kind).toBe('activity');
+  expect(a.row.aktiv_puls_spitze).toBeGreaterThan(70);
+  await page.goto('./#history');
+  await page.click('[data-tab="aktivitaet"]');
+  await expect(page.locator('#history')).toContainText('Haushalt');
 });
 
 test('Datenbank von altem Tab blockiert: Hinweis statt stillem Hängen, danach geht es weiter', async ({ context }) => {
@@ -329,14 +426,16 @@ test.describe('ohne Service Worker (Netz-Umleitung im Test)', () => {
   let served = 0;
   await page.route('**/store.js', async (route) => {
     served++;
-    const r = await route.fetch();
-    route.fulfill({ response: r, headers: { ...r.headers(), 'cache-control': 'no-store' }, body: (await r.text()).replace('export function onNotice', 'function onNotice') });
+    try {
+      const r = await route.fetch();
+      await route.fulfill({ response: r, headers: { ...r.headers(), 'cache-control': 'no-store' }, body: (await r.text()).replace('export function onNotice', 'function onNotice') });
+    } catch { /* Anfrage nach unroute schon erledigt */ }
   });
   await page.reload();
   await expect(page.locator('#boot-error')).toBeVisible({ timeout: 15000 });
   await expect(page.locator('#boot-error')).toContainText('onNotice');
   expect(served).toBeGreaterThanOrEqual(2);          // automatische Reparatur wurde versucht
-  await page.unroute('**/store.js');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
   await page.click('#boot-error button');           // Programmdateien neu laden
   await expect(page.locator('[data-view="home"]')).toBeVisible({ timeout: 15000 });
   await expect(page.locator('#boot-error')).toHaveCount(0);

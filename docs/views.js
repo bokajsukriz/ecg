@@ -2,18 +2,19 @@
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
 import { hrChart, spectrumChart, poincareChart, medianChart, trendChart, walkCharts, walkTrendCharts } from './charts.js';
-import { normalRange, normalRangeText, mean7, PROTOCOLS, CONTEXTS, isWalkRow, walkRows, walkRoutes } from './history.js';
+import { normalRange, normalRangeText, mean7, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, ACTIVITIES, parseLevels, levelsString, LEVELS } from './history.js';
+import { BREATH } from './breath.js';
 
 export const SYMPTOMS = ['Erschöpfung', 'Schwindel', 'Herzstolpern', 'Kurzatmigkeit', 'Kopfschmerz', 'Konzentration', 'Sonstiges'];
 
 // ------------------------------------------------------------------ Kontextfelder (alle optional)
-export function ctxForm(el, prefix, v = {}) {
+export function ctxForm(el, prefix, v = {}, { posture = true } = {}) {
   const radio = (name, opts, cur) => `<div class="chips" role="radiogroup">${opts.map(([val, lab]) =>
     `<label><input type="radio" name="${prefix}-${name}" value="${esc(val)}"${String(cur ?? '') === String(val) ? ' checked' : ''}>${esc(lab)}</label>`).join('')}</div>`;
   el.innerHTML = `
     ${v.posture === 'gehend'
     ? `<input type="hidden" data-k="posture" value="gehend"><label>Strecke<input data-k="route" maxlength="40" value="${esc(v.route ?? '')}"></label>`
-    : `<label class="posture-field">Lage<select data-k="posture"><option value="">–</option>${['liegend', 'sitzend', 'stehend'].map((p) => `<option${v.posture === p ? ' selected' : ''}>${p}</option>`).join('')}</select></label>`}
+    : !posture || v.posture === 'aktiv' ? '' : `<label class="posture-field">Lage<select data-k="posture"><option value="">–</option>${['liegend', 'sitzend', 'stehend'].map((p) => `<option${v.posture === p ? ' selected' : ''}>${p}</option>`).join('')}</select></label>`}
     <label>Kontext<select data-k="context"><option value="">automatisch</option>${Object.entries(CONTEXTS).map(([k, l]) => `<option value="${k}"${v.context === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     <label>Garmin-Nacht-HRV (ms)<input data-k="garmin_night_hrv_ms" type="number" inputmode="numeric" min="5" max="250" value="${esc(v.garmin_night_hrv_ms ?? '')}"></label>
     <div class="field wide"><span>Befinden (0 = sehr schlecht, 10 = sehr gut)</span>${radio('wellbeing', [['', '–'], ...Array.from({ length: 11 }, (_, i) => [i, i])], v.wellbeing_0_10)}</div>
@@ -47,27 +48,32 @@ const tile = (k, v, u) => `<div class="tile"><div class="k">${k}</div><div class
 
 export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
   const head = `<div class="card"><h2>${fresh ? 'Ergebnis' : 'Messung'} · ${esc(new Date(meta.started).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }))}</h2>
-    <p class="small muted">${esc(PROTOCOLS[meta.protocol] || meta.protocol || 'Aufnahme')} · ${fmtDur(meta.duration || 0)} · ${meta.kind === 'import' ? 'importiert (' + esc(meta.source || '') + ')' : esc(meta.device || '')}${meta.demo && meta.kind !== 'import' ? '' : meta.demo ? ' · Demo' : ''}${meta.status === 'stopped' ? ' · vorzeitig beendet' : meta.status === 'interrupted' ? ' · unterbrochen' : ''}</p>`;
+    <p class="small muted">${esc(modeLabel({ modus: a?.row?.modus || meta.mode, protocol: meta.protocol, aktivitaet: meta.activity || a?.row?.aktivitaet, atemuebung: meta.breathing || a?.row?.atemuebung }))} · ${fmtDur(meta.duration || 0)} · ${meta.kind === 'import' ? 'importiert (' + esc(meta.source || '') + ')' : esc(meta.device || '')}${meta.demo && meta.kind !== 'import' ? '' : meta.demo ? ' · Demo' : ''}${meta.status === 'stopped' ? ' · vorzeitig beendet' : meta.status === 'interrupted' ? ' · unterbrochen' : ''}</p>`;
   if (!a || a.error) {
     return `${head}<p class="warn">Keine Auswertung möglich: ${esc(a?.error || 'noch nicht ausgewertet')}</p>
       <p class="small">Die Rohdaten sind gespeichert und können exportiert werden.</p>${actions(meta, false)}</div>${ctxCard(meta)}`;
   }
   if (a.kind === 'walk') return walkResultHtml({ a, meta, rows, head, backupInfo });
+  if (a.kind === 'activity') return activityResultHtml({ a, meta, head, backupInfo });
   const r = a.row, td = a.td;
   const cur = rows.find((x) => x.id === a.id) || { ...r, id: a.id, time: Date.parse(meta.started) };
-  const nr = normalRange(rows, cur);
-  const tiles = [tile('Puls', fmt(td.puls), 'Schläge/min'), tile('RMSSD', fmt(td.rmssd), 'ms, bereinigt'),
+  const breathing = rowMode(cur) === 'atemuebung';
+  const nr = breathing ? null : normalRange(rows, cur);
+  const tiles = breathing ? [tile('Puls', fmt(td.puls), 'Schläge/min'), tile('RMSSD', fmt(td.rmssd), 'ms, bereinigt'),
+    tile('Atmung', fmt(r.atmung_min, 1), `Züge/min${BREATH[r.atemuebung] ? ', Vorgabe ' + (60 / BREATH[r.atemuebung].phases.reduce((x, p) => x + p.s, 0)).toFixed(1).replace('.', ',') : ''}`),
+    tile('Puls-Hub', fmt(r.rsa_bpm, 1), '/min je Atemzug (RSA)'), tile('Kopplung', fmt(r.kohaerenz, 2), 'Herz–Atmung, 0–1'), tile('Extraschläge', String(r.extraschlaege), 'in dieser Messung')]
+    : [tile('Puls', fmt(td.puls), 'Schläge/min'), tile('RMSSD', fmt(td.rmssd), 'ms, bereinigt'),
     tile('Atmung', fmt(r.atmung_min, 1), 'Züge/min, aus EKG'), tile('Extraschläge', String(r.extraschlaege), a.ecto_rows.map((x) => x.kind === 'vorhof' ? 'Vorhof' : x.kind === 'kammer' ? 'Kammer' : '').filter(Boolean).join(', ') || 'in dieser Messung'),
     tile('Stressindex', fmt(a.bv.si), 'nach Baevsky'), tile('PNS-Index', signed(a.pns, 1), 'Vagus-Seite, 0 = Mittel')];
-  if (a.stand) {
+  if (a.stand && !breathing) {
     const rise = [10, 5, 3, 1].map((m) => [m, a.stand[`anstieg_${m}min`]]).find(([, v]) => Number.isFinite(v));
     if (rise) tiles.push(tile('Anstieg im Stehtest', '+' + fmt(rise[1]), `/min nach ${rise[0]} min`));
   }
   return `${head}<div class="tiles">${tiles.join('')}</div>
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
-    <p class="small">${esc(normalRangeText(nr))}</p>
+    ${breathing ? '<p class="small muted">Atemübungen zählen nicht zu den Ruhe-Trends und zum Normalbereich; eigener Verlauf unter „Verlauf → Atemübung“.</p>' : `<p class="small">${esc(normalRangeText(nr))}</p>`}
     <p class="small muted">SNS-Index ${signed(a.sns, 1)} (umstritten: die HRV bildet den Sympathikus nur indirekt ab) · DFA α1 ${fmt(a.dfa, 2)} · Bremsfähigkeit ${fmt(a.dc, 1)} ms · Auswertung ${esc(a.analysis_version)}</p>
-    ${backupInfo ? `<p class="small">${esc(backupInfo)}</p>` : ''}
+    ${backupLine(backupInfo)}
     ${actions(meta, true)}</div>
     ${ctxCard(meta)}
     <div class="card"><h2>Details</h2>
@@ -100,7 +106,7 @@ function walkResultHtml({ a, meta, rows, head, backupInfo }) {
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
     <p class="small">${esc(ROGERS_NOTE)}</p>
     <p class="small muted">${W.hr_at_thr != null ? `Puls bei α1 = 0,75 (Regression): ${fmt(W.hr_at_thr)}/min · ` : ''}${W.alpha_min != null ? `α1 Minimum ${fmt(W.alpha_min, 2)} · ` : ''}Gehen ist keine Ruhemessung und erscheint nicht in den Ruhe-Trends. Auswertung ${esc(a.analysis_version)}</p>
-    ${backupInfo ? `<p class="small">${esc(backupInfo)}</p>` : ''}
+    ${backupLine(backupInfo)}
     ${actions(meta, true)}</div>
     ${ctxCard(meta)}
     <div class="card"><h2>Verlauf der Messung</h2>${walkCharts(W)}
@@ -108,6 +114,30 @@ function walkResultHtml({ a, meta, rows, head, backupInfo }) {
       ${mins ? `<h3>Puls je Minute</h3><div class="scroll"><table><tr>${W.minutes.map((m) => `<th class=n>${m.minute}</th>`).join('')}</tr><tr>${mins}</tr></table></div>` : ''}
     </div>
     ${same.length > 1 ? `<div class="card"><h2>Verlauf auf „${esc(route || 'ohne Strecke')}“</h2>${walkTrendCharts(same)}</div>` : ''}`;
+}
+
+/** Hinweis zum laufenden Vollbackup; braucht der Ordner eine Erlaubnis, ein Knopf dafür */
+function backupLine(b) {
+  if (!b) return '';
+  if (typeof b === 'string') return `<p class="small">${esc(b)}</p>`;
+  return `<p class="small ${b.ok ? 'muted' : ''}">${esc(b.text)}${!b.ok && b.state === 'prompt' ? ' <button data-act="backup-now" class="secondary small-btn">Jetzt sichern</button>' : ''}</p>`;
+}
+
+/** Aktivität (Arztbesuch, Haushalt, Sonstiges): Dauer, Puls, Spitze, Zeit über der Grenze, Pulsverlauf */
+function activityResultHtml({ a, meta, head, backupInfo }) {
+  const W = a.walk, r = a.row, lim = W.hr_limit;
+  const tiles = [tile('Dauer', fmtDur(W.walk_s), esc(ACTIVITIES[r.aktivitaet] || 'Aktivität')), tile('Puls Mittel', fmt(W.hr_mean), 'Schläge/min'),
+    tile('Spitze', fmt(W.hr_peak10), '/min, 10-s-Mittel'), tile('Über der Grenze', lim ? fmtDur(W.time_above_s || 0) : '–', lim ? `Grenze ${fmt(lim)}/min` : 'keine Grenze gesetzt'),
+    tile('Extraschläge', String(r.extraschlaege), 'erkannt'), tile('Puls am Ende', fmt(W.hr_end), '/min, letzte 10 s')];
+  return `${head}<div class="tiles">${tiles.join('')}</div>
+    <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+    <p class="small muted">Aktivitäten sind keine Ruhemessungen und erscheinen nicht in den Ruhe-Trends. Auswertung ${esc(a.analysis_version)}</p>
+    ${backupLine(backupInfo)}
+    ${actions(meta, true)}</div>
+    ${ctxCard(meta)}
+    <div class="card"><h2>Pulsverlauf</h2>${walkCharts(W, 560, { alpha: false })}
+      ${W.minutes?.length ? `<h3>Puls je Minute</h3><div class="scroll"><table><tr>${W.minutes.map((m) => `<th class=n>${m.minute}</th>`).join('')}</tr><tr>${W.minutes.map((m) => `<td class=n>${fmt(m.hr)}</td>`).join('')}</tr></table></div>` : ''}
+    </div>`;
 }
 
 function actions(meta, ok) {
@@ -125,21 +155,39 @@ function ctxCard(meta) {
 // ------------------------------------------------------------------ Liste
 export function listItem(row, meta) {
   const t = new Date(row.time);
-  const what = row.kind === 'rec' ? (PROTOCOLS[row.protocol] || row.protocol) : row.kind === 'day' ? 'Tageseintrag' : 'ohne Rohdaten';
+  const what = row.kind === 'summary' ? 'ohne Rohdaten' : modeLabel(row);
   const vals = row.kind === 'rec'
-    ? (row.error ? `<span class="warn small">${esc(row.error)}</span>` : isWalkRow(row) ? `${row.strecke ? esc(row.strecke) + ' · ' : ''}${fmt((row.gehen_dauer_s || 0) / 60)} min · Puls ${fmt(row.gehen_puls_gleichmaessig)}${Number.isFinite(row.erholung_60s) ? ` · Erholung −${fmt(row.erholung_60s)}` : ''}` : `Puls ${fmt(row.puls)} · RMSSD ${fmt(row.rmssd)} ms${row.extraschlaege ? ` · ${row.extraschlaege} Extra` : ''}${Number.isFinite(row.anstieg_stehtest) ? ` · Anstieg +${fmt(row.anstieg_stehtest)}` : ''}`)
+    ? (row.error ? `<span class="warn small">${esc(row.error)}</span>` : rowMode(row) === 'aktivitaet' && !isWalkRow(row) ? `${fmt((row.aktiv_dauer_s || 0) / 60)} min · Puls ${fmt(row.puls)} · Spitze ${fmt(row.aktiv_puls_spitze)}` : isWalkRow(row) ? `${row.strecke ? esc(row.strecke) + ' · ' : ''}${fmt((row.gehen_dauer_s || 0) / 60)} min · Puls ${fmt(row.gehen_puls_gleichmaessig)}${Number.isFinite(row.erholung_60s) ? ` · Erholung −${fmt(row.erholung_60s)}` : ''}` : `Puls ${fmt(row.puls)} · RMSSD ${fmt(row.rmssd)} ms${row.extraschlaege ? ` · ${row.extraschlaege} Extra` : ''}${Number.isFinite(row.anstieg_stehtest) ? ` · Anstieg +${fmt(row.anstieg_stehtest)}` : ''}`)
     : isWalkRow(row) ? [row.strecke ? esc(row.strecke) : '', row.gehen_puls_gleichmaessig != null ? `Puls ${fmt(row.gehen_puls_gleichmaessig)}` : '', row.erholung_60s != null ? `Erholung −${fmt(row.erholung_60s)}` : ''].filter(Boolean).join(' · ')
     : [row.puls != null ? `Puls ${fmt(row.puls)}` : '', row.rmssd != null ? `RMSSD ${fmt(row.rmssd)} ms` : '', row.garmin_nacht_hrv != null ? `Garmin ${fmt(row.garmin_nacht_hrv)} ms` : '', row.befinden != null ? `Befinden ${row.befinden}` : ''].filter(Boolean).join(' · ');
-  return `<li data-id="${esc(row.id)}" data-kind="${row.kind}"><button class="open"><b>${t.toLocaleDateString('de-DE')} ${t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</b>
+  return `<li data-id="${esc(row.id)}" data-kind="${row.kind}" data-date="${esc(row.datum || '')}"><button class="open"><b>${t.toLocaleDateString('de-DE')} ${t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</b>
     <span class="tag${row.rohdaten ? '' : ' hollow'}">${esc(what)}</span>${meta?.demo || row.demo ? ' <span class="tag">Demo</span>' : ''}<br><span class="small muted">${vals}${row.notiz ? ' · ' + esc(row.notiz) : ''}</span></button></li>`;
 }
 
 // ------------------------------------------------------------------ Verlauf
-export function historyHtml(rows, { includeSummaries = true } = {}) {
-  const shown = rows.filter((r) => r.protocol !== 'uebung' && !isWalkRow(r));
-  const walkPart = walkHistoryHtml(rows);
-  if (!shown.length) return walkPart || '<div class="card"><p class="muted">Noch keine Einträge.</p></div>';
-  const t0 = shown[0].time, t1 = shown[shown.length - 1].time, pad = Math.max((t1 - t0) * 0.04, 6 * 3600000);
+/** Verlauf je Tab: { filter, body } */
+export function historyTabHtml(tab, rows, { lage = '', includeSummaries = true } = {}) {
+  if (tab === 'aktivitaet') {
+    const body = walkHistoryHtml(rows) + activityHistoryHtml(rows);
+    return { filter: '', body: body || '<div class="card"><p class="muted">Noch keine Aktivitäten. Unter „Messen → Aktivität“ starten.</p></div>' };
+  }
+  if (tab === 'atemuebung') return { filter: '', body: breathingHistoryHtml(rows) };
+  const lagen = tab === 'ruhe' ? [['', 'alle'], ['liegend', 'liegend'], ['sitzend', 'sitzend'], ['stehend', 'stehend']] : [];
+  const filter = `<div class="card filter">${lagen.length ? `<div class="seg">${lagen.map(([v, l]) => `<button type="button" data-hlage="${v}" aria-checked="${lage === v}">${l}</button>`).join('')}</div>` : ''}
+    <label class="check"><input type="checkbox" id="f-summaries"${includeSummaries ? ' checked' : ''}> Einträge ohne Rohdaten zeigen (hohl)</label>
+    <p class="small muted">Gestrichelt: 7-Tage-Mittel. Grün: persönlicher Normalbereich. Befinden und Garmin-Nacht-HRV kommen aus dem Tagebuch.</p></div>`;
+  const sel = rows.filter((r) => (rowMode(r) === tab && (!lage || tab !== 'ruhe' || r.lage === lage) && (includeSummaries || r.rohdaten === 1)) || r.kind === 'day');
+  return { filter, body: historyHtml(sel, rows, { includeSummaries, standChart: tab === 'morgen' }) };
+}
+
+function historyHtml(shown, allRows, { includeSummaries = true, standChart = false } = {}) {
+  const rows = allRows;
+  const meas = shown.filter((r) => r.kind !== 'day');
+  if (!meas.length) return '<div class="card"><p class="muted">Noch keine Messungen in diesem Modus.</p></div>';
+  // Zeitachse aus den Messungen; Tagebuch-Werte (Befinden, Garmin) nur in diesem Zeitraum
+  const t0 = meas[0].time, t1 = Math.max(meas[meas.length - 1].time, Math.min(Date.now(), meas[meas.length - 1].time + 7 * 86400000));
+  shown = shown.filter((r) => r.kind !== 'day' || (r.time >= t0 - 86400000 && r.time <= t1));
+  const pad = Math.max((t1 - t0) * 0.04, 6 * 3600000);
   const recRows = shown.filter((r) => r.rohdaten === 1);
   const last = recRows[recRows.length - 1];
   const nr = last ? normalRange(rows, { ...last, time: last.time + 1, id: '__neu__' }) : null;
@@ -152,15 +200,15 @@ export function historyHtml(rows, { includeSummaries = true } = {}) {
     c('RMSSD (ms) · höher = mehr Vagus', 'rmssd', { minSpan: 10, normal: nr && !nr.missing ? [nr.lo, nr.hi] : null }),
     c('Stressindex nach Baevsky · höher = aktivierter', 'stressindex', { minSpan: 40, band: [80, 150], bandLabel: 'klassischer Ruhebereich' }),
     c('PNS-Index · höher = mehr Vagus', 'pns_index', { minSpan: 1, band: [-2, 2], bandLabel: 'Normbereich Gesunder' }),
-    c('Anstieg im Stehtest (/min)', 'anstieg_stehtest', { minSpan: 10, no7: true }),
+    standChart ? c('Anstieg im Stehtest (/min)', 'anstieg_stehtest', { minSpan: 10, no7: true }) : '',
     c('Befinden (0–10)', 'befinden', { minSpan: 4 }),
     c('Garmin-Nacht-HRV (ms)', 'garmin_nacht_hrv', { minSpan: 10 }),
   ];
   const n = (v, d = 0) => fmt(v, d);
-  const table = `<div class="scroll"><table><tr><th>Datum</th><th>Art</th><th>Lage</th><th>Kontext</th><th>Puls</th><th>RMSSD</th><th>Atmung</th><th>Extra</th><th>Stress</th><th>PNS</th><th>Anstieg</th><th>Befinden</th><th>Garmin</th><th>Notiz</th></tr>
-    ${[...shown].reverse().map((r) => `<tr data-id="${esc(r.id)}" data-kind="${r.kind}"><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}</td><td>${r.kind === 'rec' ? esc(PROTOCOLS[r.protocol] || r.protocol) : r.kind === 'day' ? 'Tag' : '<span class="tag hollow">' + esc(r.quelle) + '</span>'}</td><td>${esc(r.lage)}</td><td>${esc(CONTEXTS[r.kontext] || r.kontext)}</td>
-      <td class=n>${n(r.puls)}</td><td class=n>${n(r.rmssd)}</td><td class=n>${n(r.atmung_min, 1)}</td><td class=n>${r.extraschlaege ?? ''}</td><td class=n>${n(r.stressindex)}</td><td class=n>${n(r.pns_index, 1)}</td><td class=n>${n(r.anstieg_stehtest)}</td><td class=n>${r.befinden ?? ''}</td><td class=n>${r.garmin_nacht_hrv ?? ''}</td><td>${esc(r.notiz || '')}</td></tr>`).join('')}</table></div>`;
-  return `<div class="card charts2">${charts.join('')}<p class="small">${esc(normalRangeText(nr))}</p></div><div class="card"><h2>Werte</h2>${table}</div>${walkPart}`;
+  const table = `<div class="scroll"><table><tr><th>Datum</th><th>Art</th><th>Lage</th><th>Kontext</th><th>Puls</th><th>RMSSD</th><th>Atmung</th><th>Extra</th><th>Stress</th><th>PNS</th><th>Anstieg</th><th>Notiz</th></tr>
+    ${[...meas].reverse().map((r) => `<tr data-id="${esc(r.id)}" data-kind="${r.kind}"><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}</td><td>${r.kind === 'summary' ? '<span class="tag hollow">' + esc(r.quelle) + '</span>' : esc(modeLabel(r))}</td><td>${esc(r.lage)}</td><td>${esc(CONTEXTS[r.kontext] || r.kontext)}</td>
+      <td class=n>${n(r.puls)}</td><td class=n>${n(r.rmssd)}</td><td class=n>${n(r.atmung_min, 1)}</td><td class=n>${r.extraschlaege ?? ''}</td><td class=n>${n(r.stressindex)}</td><td class=n>${n(r.pns_index, 1)}</td><td class=n>${n(r.anstieg_stehtest)}</td><td>${esc(r.notiz || '')}</td></tr>`).join('')}</table></div>`;
+  return `<div class="card charts2">${charts.join('')}<p class="small">${esc(normalRangeText(nr))}</p></div><div class="card"><h2>Werte</h2>${table}</div>`;
 }
 
 /** Gehen: je Strecke eigene Verlaufsgrafiken und eine kleine Tabelle */
@@ -181,4 +229,80 @@ export function trashHtml(items) {
   if (!items.length) return '<li class="muted">Papierkorb ist leer.</li>';
   return items.map((it) => `<li data-id="${esc(it.id)}" data-kind="${it.kind}"><span>${esc(new Date(it.time).toLocaleString('de-DE'))} · ${esc(it.label)}<br><span class="small muted">gelöscht am ${esc(new Date(it.deleted_at).toLocaleDateString('de-DE'))}</span></span>
     <span class="btns"><button data-act="restore" class="secondary">Zurückholen</button><button data-act="purge" class="secondary">Endgültig löschen</button></span></li>`).join('');
+}
+
+/** Aktivitäten ohne Erholungsphase (Arztbesuch, Haushalt, Sonstiges) je Art */
+function activityHistoryHtml(rows) {
+  const acts = rows.filter((r) => rowMode(r) === 'aktivitaet' && !isWalkRow(r) && r.kind === 'rec');
+  if (!acts.length) return '';
+  const kinds = [...new Set(acts.map((r) => r.aktivitaet || 'sonstiges'))];
+  const parts = kinds.map((k) => {
+    const sel = acts.filter((r) => (r.aktivitaet || 'sonstiges') === k);
+    const t0 = sel[0].time, t1 = sel[sel.length - 1].time, pad = Math.max((t1 - t0) * 0.04, 6 * 3600000);
+    const pts = (key) => sel.filter((r) => Number.isFinite(r[key])).map((r) => ({ time: r.time, v: r[key], title: `${r.datum} ${r.uhrzeit}: ${fmt(r[key])}` }));
+    return `<h3>${esc(ACTIVITIES[k] || k)} (${sel.length})</h3>
+      ${sel.length > 1 ? trendChart({ title: 'Puls im Mittel (/min)', points: pts('puls'), t0: t0 - pad, t1: t1 + pad, minSpan: 10 }) + trendChart({ title: 'Spitze, 10-s-Mittel (/min)', points: pts('aktiv_puls_spitze'), t0: t0 - pad, t1: t1 + pad, minSpan: 10 }) : ''}
+      <div class="scroll"><table><tr><th>Datum</th><th>Dauer</th><th>Puls</th><th>Spitze</th><th>Über Grenze</th><th>Notiz</th></tr>
+      ${[...sel].reverse().map((r) => `<tr data-id="${esc(r.id)}" data-kind="rec"><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}</td><td class=n>${fmt((r.aktiv_dauer_s || 0) / 60)} min</td><td class=n>${fmt(r.puls)}</td><td class=n>${fmt(r.aktiv_puls_spitze)}</td><td class=n>${Number.isFinite(r.aktiv_zeit_ueber_grenze_s) ? fmt(r.aktiv_zeit_ueber_grenze_s) + ' s' : ''}</td><td>${esc(r.notiz || '')}</td></tr>`).join('')}</table></div>`;
+  });
+  return `<div class="card"><h2>Weitere Aktivitäten</h2>${parts.join('')}</div>`;
+}
+
+/** Atemübungen je Muster: Puls, RMSSD, Puls-Hub (RSA) und Kopplung Herz–Atmung */
+function breathingHistoryHtml(rows) {
+  const ex = rows.filter((r) => rowMode(r) === 'atemuebung' && r.kind === 'rec' && !r.error);
+  if (!ex.length) return '<div class="card"><p class="muted">Noch keine Atemübungen. Unter „Messen → Atemübung“ starten.</p></div>';
+  const keys = [...new Set(ex.map((r) => r.atemuebung || ''))];
+  const parts = keys.map((k) => {
+    const sel = ex.filter((r) => (r.atemuebung || '') === k);
+    const t0 = sel[0].time, t1 = sel[sel.length - 1].time, pad = Math.max((t1 - t0) * 0.04, 6 * 3600000);
+    const pts = (key, d = 0) => sel.filter((r) => Number.isFinite(r[key])).map((r) => ({ time: r.time, v: r[key], title: `${r.datum} ${r.uhrzeit}: ${fmt(r[key], d)}` }));
+    const c = (title, key, minSpan, d) => trendChart({ title, points: pts(key, d), t0: t0 - pad, t1: t1 + pad, minSpan });
+    return `<h3>${esc(BREATH[k]?.title || 'Atemübung (ältere Aufnahmen: 4/6)')} (${sel.length})</h3>
+      ${sel.length > 1 ? c('RMSSD (ms)', 'rmssd', 10, 0) + c('Puls-Hub je Atemzug (/min) · höher = stärkere Herz-Atem-Kopplung', 'rsa_bpm', 4, 1) + c('Puls (/min)', 'puls', 10, 0) : ''}
+      <div class="scroll"><table><tr><th>Datum</th><th>Dauer</th><th>Puls</th><th>RMSSD</th><th>Atmung</th><th>Puls-Hub</th><th>Kopplung</th></tr>
+      ${[...sel].reverse().map((r) => `<tr data-id="${esc(r.id)}" data-kind="rec"><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}</td><td class=n>${fmt((r.dauer_s || 0) / 60)} min</td><td class=n>${fmt(r.puls)}</td><td class=n>${fmt(r.rmssd)}</td><td class=n>${fmt(r.atmung_min, 1)}</td><td class=n>${fmt(r.rsa_bpm, 1)}</td><td class=n>${fmt(r.kohaerenz, 2)}</td></tr>`).join('')}</table></div>`;
+  });
+  return `<div class="card"><h2>Atemübungen</h2><p class="small muted">Vergleiche innerhalb derselben Übung. Ein größerer Puls-Hub und eine engere Kopplung zeigen, dass Herz und Atmung im Takt schwingen.</p>${parts.join('')}</div>`;
+}
+
+// ------------------------------------------------------------------ Tagebuch
+export const DIARY_SYMPTOMS = ['Erschöpfung', 'Crash/PEM', 'Schwindel', 'Herzstolpern', 'Herzrasen', 'Kurzatmigkeit', 'Kopfschmerz', 'Konzentration', 'Schlafprobleme', 'Muskelschmerz', 'Übelkeit'];
+export const DIARY_ACTIVITIES = ['Spaziergang', 'Haushalt', 'Einkaufen', 'Arbeit', 'Arzttermin', 'Besuch/Treffen', 'Bildschirm', 'Autofahren', 'Sport', 'Hinlegen/Pause'];
+const levelChips = (kind, names, cur) => `<div class="chips levels">${names.map((n) => {
+  const v = cur[n] || 0;
+  return `<button type="button" data-kind="${kind}" data-name="${esc(n)}" data-level="${v}" aria-pressed="${v > 0}">${esc(n)} <i>${LEVELS[v]}</i></button>`;
+}).join('')}</div>`;
+export function diaryHtml(e, custom, recsHtml) {
+  const sym = parseLevels(e?.symptoms), act = parseLevels(e?.activities);
+  const symNames = [...new Set([...DIARY_SYMPTOMS, ...custom.symptoms, ...Object.keys(sym)])];
+  const actNames = [...new Set([...DIARY_ACTIVITIES, ...custom.activities, ...Object.keys(act)])];
+  const wb = e?.wellbeing_0_10;
+  return `
+    <h3>Befinden <span class="small muted">0 = sehr schlecht, 10 = sehr gut</span></h3>
+    <div class="seg wb">${Array.from({ length: 11 }, (_, i) => `<button type="button" data-wb="${i}" aria-checked="${wb === i}">${i}</button>`).join('')}</div>
+    <h3>Aktivitäten <span class="small muted">tippen: leicht → mittel → stark → aus</span></h3>
+    ${levelChips('act', actNames, act)}
+    <div class="add"><input data-new="act" maxlength="30" placeholder="eigene Aktivität"><button type="button" data-add="act" class="secondary small-btn">+</button></div>
+    <h3>Symptome</h3>
+    ${levelChips('sym', symNames, sym)}
+    <div class="add"><input data-new="sym" maxlength="30" placeholder="eigenes Symptom"><button type="button" data-add="sym" class="secondary small-btn">+</button></div>
+    <p class="small warn">Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.</p>
+    <div class="ctx">
+      <label>Garmin-Nacht-HRV (ms)<input data-d="garmin" type="number" inputmode="numeric" min="5" max="250" value="${esc(e?.garmin_night_hrv_ms ?? '')}"></label>
+      <label class="wide">Notiz<textarea data-d="note" rows="3" maxlength="1000">${esc(e?.note ?? '')}</textarea></label>
+    </div>
+    <p class="small muted right" id="diary-saved">${e ? 'gespeichert' : ''}</p>
+    ${recsHtml ? `<h3>Messungen an diesem Tag</h3><ul class="list">${recsHtml}</ul>` : ''}`;
+}
+export function readDiary(el) {
+  const lv = (kind) => levelsString(Object.fromEntries([...el.querySelectorAll(`[data-kind="${kind}"]`)].map((b) => [b.dataset.name, Number(b.dataset.level)])));
+  const wbBtn = el.querySelector('[data-wb][aria-checked="true"]');
+  const g = el.querySelector('[data-d="garmin"]').value;
+  return {
+    wellbeing_0_10: wbBtn ? Number(wbBtn.dataset.wb) : null,
+    garmin_night_hrv_ms: g === '' || !Number.isFinite(Number(g)) ? null : Number(g),
+    note: el.querySelector('[data-d="note"]').value.trim() || null,
+    symptoms: lv('sym'), activities: lv('act'),
+  };
 }

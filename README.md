@@ -17,55 +17,59 @@ Testdaten (siehe „Datenschutz im Repository“).
 Aufnahme-ZIPs oder `summaries.csv`; Mehrfachauswahl) oder „Leer starten“. Vor dem Import zeigt die App, was neu
 ist und was schon vorhanden ist; vorhandene Daten werden nie überschrieben.
 
-**Messen (2 Tipps):** Messart wählen (sie bleibt gespeichert) → „Messung starten“. Beim ersten Mal Polar H10
-auswählen, danach verbindet die App den gemerkten Gurt direkt.
+**Messen (2 Tipps):** Messmodus wählen (er bleibt mit seinen Optionen gespeichert) → „Messung starten“. Beim
+ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt direkt.
 
-| Messart | Ablauf |
+| Modus | Ablauf |
 |---|---|
-| Ruhe | Einschwingen (Standard 60 s, 0–120 s einstellbar) + 5 min |
-| Stehtest | Einschwingen + 5 min liegen, dann Signal „Jetzt aufstehen“ (Vibration, Ton, Vollbild), 3/5/10 min stehen. Übliche Kriterien beziehen sich auf 10 min |
-| Frei | Dauer frei wählbar |
-| Atemübung | 10 min geführtes Atmen (4 s ein, 6 s aus); zählt nicht in Trends und Normalbereich |
-| Gehen | Start mit einem Tipp, sofort losgehen. Dauer offen, 5, 10, 15 oder 20 min; bei fester Dauer vibriert das Handy zum Stehenbleiben, sonst großer Knopf „Stehen bleiben“. Danach 2 min Erholung (stehend oder sitzend), automatisches Ende 125 s nach dem Marker |
+| Morgen | liegend, Einschwingen (Standard 60 s) + 5 min; optional mit Stehtest: danach Signal „Jetzt aufstehen“ (Vibration, Ton, Vollbild), 3/5/10 min stehen. Übliche Kriterien beziehen sich auf 10 min |
+| Ruhe | Lage liegend/sitzend/stehend, Dauer 3/5/10/15 min oder offen |
+| Aktivität · Spaziergang | Start mit einem Tipp, sofort losgehen. Dauer offen/5/10/15/20 min; bei fester Dauer vibriert das Handy zum Stehenbleiben, sonst großer Knopf „Stehen bleiben“. Danach 2 min Erholung (stehend oder sitzend), automatisches Ende 125 s nach dem Marker |
+| Aktivität · Arztbesuch, Haushalt, Sonstiges | läuft einfach mit: Live-Puls, Pulsgrenze, Taschenmodus, Ende mit „Fertig“; ausgewertet werden Pulsverlauf, Mittel, Spitze (10-s-Mittel) und Zeit über der Grenze |
+| Atemübung | 4/6 (Resonanzatmung), 4/8 oder zyklisches Seufzen (2 s ein, 1 s weiter ein, 6 s aus); 3/5/10/15/20 min oder offen; Klangschale zum Ein-, Weiter-Ein- und Ausatmen (abschaltbar) |
 
-- Blindmodus (Standard): Puls und EKG sind während der Messung ausgeblendet, damit das Hinschauen die Messung nicht beeinflusst.
+- Das Einschwingen lässt sich während der Messung mit „Einschwingen überspringen“ abkürzen (wird in der Aufnahme vermerkt).
+- Blindmodus (Standard): Puls und EKG sind bei Morgen, Ruhe und Atemübung ausgeblendet.
 - Hinweise bei Kontaktverlust, Verbindungsabbruch und wenn die App in den Hintergrund geht (wird in der Aufnahme vermerkt).
-- „Angaben (optional)“: Lage, Tageszeit (sonst automatisch), Befinden 0–10, Symptome, Mahlzeit, Koffein, Notiz,
-  Garmin-Nacht-HRV. Alles lässt sich auch später in der Einzelansicht ergänzen.
-- „Tageseintrag ohne Messung“: z. B. nur Garmin-Nacht-HRV und Befinden.
+- „Angaben zur Messung (optional)“: Tageszeit (sonst automatisch), Befinden, Symptome, Mahlzeit, Koffein, Notiz.
+  Alles lässt sich auch später in der Einzelansicht ergänzen.
+- Ältere Aufnahmen der früheren Messarten „Stehtest“, „Frei“ und „Gehen“ bleiben erhalten und erscheinen unter
+  Morgen, Ruhe bzw. Aktivität.
 
-**Gehen:** Live-Puls groß sichtbar (der Blindmodus gilt hier nicht). Optionale Pulsgrenze unter „Mehr“
+**Pulsgrenze und Taschenmodus (Aktivität):** Live-Puls groß sichtbar. Optionale Pulsgrenze unter „Mehr“
 (Standard aus); als Hilfe zeigt die App zwei Faustregeln, ohne eine vorzuwählen: Ruhepuls + 15 (Mittel der
 letzten liegenden Ruhemessungen) und 55 % von (220 − Alter). Liegt das 10-s-Mittel über der Grenze, vibriert das
 Handy kurz, höchstens einmal pro Minute. **Taschenmodus:** schwarzer Vollbild-Overlay mit Touch-Sperre, der
-Bildschirm bleibt an; Entsperren und „Stehen bleiben“ per 2-s-Druck. Strecke optional, als Chips aus den zuletzt
-genutzten Strecken. Keine Ziele, keine Belohnung für längeres oder schnelleres Gehen. Gespeichert werden
-`walk_end_seconds`, `recovery_posture`, `route`, `hr_limit_bpm` und `planned_walk_seconds` in `study_meta.json`.
+Bildschirm bleibt an; Entsperren und Beenden per 2-s-Druck. Strecke beim Spaziergang optional, als Chips. Keine
+Ziele, keine Belohnung für längeres oder schnelleres Gehen.
+
+**Tagebuch:** ein Tag pro Seite, mit Wischen (oder ‹ ›) durch die Tage, um auch vergangene Tage nachzutragen.
+Befinden 0–10, Aktivitäten und Symptome als Chips mit Stufen (Tippen: leicht → mittel → stark → aus), eigene
+Einträge ergänzbar, Garmin-Nacht-HRV und Notiz. Wird sofort gespeichert; darunter die Messungen des Tages.
 
 **Ergebnis:** direkt nach der Messung eine Karte mit Kennzahlen, Klartext und – ab 5 vergleichbaren Messungen
 (gleiche Lage und Tageszeit) – dem persönlichen Normalbereich. Darunter Details (Puls mit markierten
 Extraschlägen, Spektrum mit Atemfrequenz, Poincaré-Diagramm, Medianschlag) und ein eigenständiger HTML-Bericht.
+Atemübung: Puls, RMSSD, Atmung gegen Vorgabe, Puls-Hub je Atemzug und Kopplung Herz–Atmung.
 
-Beim **Gehen** eine eigene Karte (Gehdauer, Puls gleichmäßig, Spitze, Zeit über der Grenze, DFA-α1-Median,
+Beim **Spaziergang** eine eigene Karte (Gehdauer, Puls gleichmäßig, Spitze, Zeit über der Grenze, DFA-α1-Median,
 Erholung 1 min), Pulsverlauf mit Grenzlinie und markierter Erholung, darunter α1 je 2-min-Fenster mit Linie bei
 0,75, und ein eigener Geh-Bericht. α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et
 al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten
 vergleichen.
 
-**Verlauf:** kleine Diagramme mit gemeinsamer Zeitachse, 7-Tage-Mittel, Normalbereich, Filter, Tabelle.
-Spaziergänge erscheinen nie in den Ruhe-Trends, im Normalbereich oder in der Ruhetabelle, sondern in einem eigenen
-Abschnitt je Strecke (Puls im gleichmäßigen Abschnitt, Erholung 1 min, α1-Median); verglichen wird nur innerhalb
-derselben Strecke.
+**Verlauf:** oben Tabs je Modus. Morgen und Ruhe: kleine Diagramme mit gemeinsamer Zeitachse, 7-Tage-Mittel,
+Normalbereich, Befinden und Garmin-Wert aus dem Tagebuch, Tabelle (Ruhe mit Lage-Filter). Aktivität: je Strecke
+(Puls gleichmäßig, Erholung 1 min, α1-Median) und je Art. Atemübung: eigener Verlauf je Übung (RMSSD, Puls-Hub,
+Puls). Aktivitäten und Atemübungen zählen nie zu Ruhe-Trends, Normalbereich oder Ruhe-Mitteln.
 
 ## Daten sichern
 
-- Nach jeder Messung legt die App automatisch ein Backup der Messung an (abschaltbar unter „Mehr“):
-  - Mit gewähltem **Backup-Ordner** (Chrome auf dem Desktop; auf Android meist nicht verfügbar) wird still dorthin geschrieben.
-  - Sonst als **Download**. Android fragt beim zweiten automatischen Download evtl. nach der Berechtigung
-    „Automatische Downloads“ – erlauben.
-  - „Backup teilen“ in der Ergebniskarte schickt die Datei mit einem Tipp z. B. an Google Drive (Teilen braucht immer einen Tipp).
-- **Vollbackup** unter „Mehr“ (teilen oder speichern). Ist das letzte Vollbackup älter als 7 Tage, zeigt die
-  Startseite einen dezenten Hinweis.
+- **Automatisches Vollbackup:** Unter „Mehr → Sichern“ einmal einen **Backup-Ordner** wählen (z. B. einen
+  synchronisierten Ordner). Danach schreibt die App nach jeder Messung und Tagebuch-Änderung still ein
+  vollständiges Backup in immer dieselbe Datei `hrv-backup.zip` – sie wächst mit. Fragt der Browser nach einem
+  Neustart wieder nach der Erlaubnis, genügt ein Tipp auf „Jetzt sichern“.
+- **Vollbackup teilen** unter „Mehr“ schickt die Datei z. B. an Google Drive (Teilen braucht immer einen Tipp).
 - Gelöschte Messungen liegen 30 Tage im Papierkorb.
 - **Achtung:** „Website-Daten löschen“ im Browser oder Deinstallieren mit Daten entfernt alle Messungen.
 
@@ -104,7 +108,7 @@ npm run serve          # App lokal unter http://localhost:8000
 Kein Build-Schritt: statische ES-Module in `docs/`. Bei jeder Änderung an ausgelieferten Dateien
 `VERSION` in `docs/sw.js` erhöhen.
 
-Demo ohne Gurt: „Demo-Gurt“ auf der Startseite. URL-Parameter für Tests: `?speed=40` (Zeitraffer),
+Demo ohne Gurt (nur für Entwicklung und Tests): `?demo` in der Adresse. Weitere URL-Parameter: `&speed=40` (Zeitraffer),
 `?demo=pac,pvc,slow,contact,drop` (Vorhof-/Kammer-Extraschläge, langsame Atmung, Kontaktverlust, Paketverluste),
 `?demoDrop=15`.
 

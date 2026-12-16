@@ -8,7 +8,7 @@ const dec = new TextDecoder();
 const text = (u8) => dec.decode(u8).replace(/^﻿/, '');
 export const SUMMARY_COLS = ['entry_id', 'datetime', 'source', 'quality', 'protocol', 'posture', 'context', 'hr_bpm',
   'rmssd_ms', 'sdnn_ms', 'lf_ms2', 'hf_ms2', 'lf_hf', 'stressindex', 'extra_beats', 'stand_rise_bpm', 'garmin_night_hrv_ms',
-  'wellbeing_0_10', 'note', 'walk_hr_steady_bpm', 'walk_hrr60_bpm', 'route'];
+  'wellbeing_0_10', 'note', 'walk_hr_steady_bpm', 'walk_hrr60_bpm', 'route', 'symptoms', 'activities'];
 const NUM_COLS = new Set(['hr_bpm', 'rmssd_ms', 'sdnn_ms', 'lf_ms2', 'hf_ms2', 'lf_hf', 'stressindex', 'extra_beats', 'stand_rise_bpm', 'garmin_night_hrv_ms', 'wellbeing_0_10', 'walk_hr_steady_bpm', 'walk_hrr60_bpm']);
 
 /** summaries.csv → Einträge */
@@ -109,7 +109,7 @@ export async function apply(preview, { applySettings = false } = {}) {
     await store.putMeta({
       id: r.study_id, kind: 'import', source: r.source, started: new Date(r.datetime).toISOString(), status: m.recording_reason || 'completed',
       duration: Number(m.actual_duration_seconds) || 0, planned: Number(m.planned_duration_seconds) || 0, note: m.note || '',
-      protocol: m.protocol || null, device: m.device_name || '', synthetic: m.synthetic === true, imported: new Date().toISOString(),
+      protocol: m.protocol || null, mode: m.mode || undefined, activity: m.activity || undefined, breathing: m.breathing_pattern || undefined, device: m.device_name || '', synthetic: m.synthetic === true, imported: new Date().toISOString(),
       gaps: m.ble_ecg_sequence_gaps || 0, rrCount: m.rr_count ?? null, samples: m.ecg_sample_count ?? null, warnings: m.warnings || [],
       patch: {},
     });

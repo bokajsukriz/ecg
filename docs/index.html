@@ -20,6 +20,7 @@
     <h1>EKG-Logger</h1>
     <nav>
       <button data-go="home" class="nav">Messen</button>
+      <button data-go="diary" class="nav">Tagebuch</button>
       <button data-go="history" class="nav">Verlauf</button>
       <button data-go="more" class="nav">Mehr</button>
     </nav>
@@ -45,49 +46,22 @@
   <!-- Startseite: Messen -->
   <section data-view="home" hidden>
     <div class="card">
-      <div class="seg" id="protocols" role="radiogroup" aria-label="Messart">
-        <button data-protocol="ruhe" role="radio">Ruhe</button>
-        <button data-protocol="stehtest" role="radio">Stehtest</button>
-        <button data-protocol="frei" role="radio">Frei</button>
-        <button data-protocol="gehen" role="radio">Gehen</button>
-        <button data-protocol="uebung" role="radio">Atemübung</button>
+      <div class="seg" id="protocols" role="radiogroup" aria-label="Messmodus">
+        <button data-mode="morgen" role="radio">Morgen</button>
+        <button data-mode="ruhe" role="radio">Ruhe</button>
+        <button data-mode="aktivitaet" role="radio">Aktivität</button>
+        <button data-mode="atemuebung" role="radio">Atemübung</button>
       </div>
+      <div id="opts" class="opts"></div>
       <p id="protocol-info" class="small muted"></p>
-      <div id="stand-opts" class="row" hidden>
-        <label>Stehen
-          <select id="stand-min"><option value="3">3 min</option><option value="5">5 min</option><option value="10">10 min</option></select></label>
-        <p class="small muted grow">Übliche Kriterien beziehen sich auf 10 Minuten Stehen. Abbruch jederzeit möglich.</p>
-      </div>
-      <div id="free-opts" class="row" hidden>
-        <label>Dauer
-          <select id="duration">
-            <option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option>
-            <option value="600">10 min</option><option value="1800">30 min</option><option value="3600">60 min</option><option value="0">unbegrenzt</option>
-          </select></label>
-      </div>
-      <div id="walk-opts" hidden>
-        <div class="row">
-          <label>Gehdauer
-            <select id="walk-min"><option value="0">offen</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option></select></label>
-          <label>Erholung danach
-            <select id="recovery-posture"><option value="stehend">stehend</option><option value="sitzend">sitzend</option></select></label>
-        </div>
-        <label>Strecke (optional)<input id="route" type="text" maxlength="40" placeholder="z. B. Runde A" autocomplete="off"></label>
-        <div id="route-chips" class="chips"></div>
-        <p id="walk-info" class="small muted"></p>
-      </div>
       <button id="start" class="big">Messung starten</button>
-      <p class="small"><span id="status">Nicht verbunden</span> <span id="battery"></span> <span id="contact"></span></p>
-      <p id="nobt" class="warn" hidden>Dieser Browser kann kein Web Bluetooth (z. B. iOS, Firefox). Bitte Chrome auf Android verwenden. Die Demo funktioniert trotzdem.</p>
+      <p class="small status"><span id="status">Nicht verbunden</span> <span id="battery"></span> <span id="contact"></span>
+        <button id="disconnect" class="link" hidden>trennen</button></p>
+      <p id="nobt" class="warn" hidden>Dieser Browser kann kein Web Bluetooth (z. B. iOS, Firefox). Bitte Chrome auf Android verwenden.</p>
       <details id="ctx-details">
-        <summary>Angaben (optional)</summary>
+        <summary>Angaben zur Messung (optional)</summary>
         <div id="ctx-form" class="ctx"></div>
       </details>
-    </div>
-    <div class="btns">
-      <button id="day-entry" class="secondary">Tageseintrag ohne Messung</button>
-      <button id="demo" class="secondary small-btn">Demo-Gurt</button>
-      <button id="disconnect" class="secondary small-btn" hidden>Gurt trennen</button>
     </div>
     <p id="backup-hint" class="hint" hidden></p>
     <div class="card" id="recent-card" hidden>
@@ -103,6 +77,7 @@
       <div id="phase" class="phase">–</div>
       <div id="countdown" class="countdown">–</div>
       <progress id="progress" max="1" value="0"></progress>
+      <button id="skip-settle" class="secondary" hidden>Einschwingen überspringen</button>
       <div id="stand-signal" class="stand-signal" hidden>Jetzt aufstehen</div>
       <div id="walk-panel" hidden>
         <div class="walk-hr"><span id="walk-hr">–</span><span class="muted"> /min</span></div>
@@ -110,7 +85,8 @@
         <button id="walk-stop" class="big">Stehen bleiben</button>
         <button id="pocket-on" class="secondary">Taschenmodus</button>
       </div>
-      <div id="pacer" class="pacer" hidden><div class="pacer-dot"></div><span id="pacer-txt">ein</span></div>
+      <div id="pacer" class="pacer" hidden><div class="pacer-dot" id="pacer-dot"></div><span id="pacer-txt">ein</span></div>
+      <button id="sound-toggle" class="secondary small-btn" hidden>Klang aus</button>
       <div id="alert" class="alert" hidden></div>
       <div id="live" hidden>
         <div class="live"><div><span id="hr" class="big">–</span> <span class="muted">/min</span></div><div class="muted">RR <span id="rr">–</span></div></div>
@@ -132,28 +108,26 @@
 
   <!-- Verlauf -->
   <section data-view="history" hidden>
-    <div class="card">
-      <div class="row">
-        <label>Art <select id="f-protocol"><option value="">alle</option><option value="ruhe">Ruhe</option><option value="stehtest">Stehtest</option><option value="frei">Frei</option><option value="gehen">Gehen</option><option value="tag">Tageseinträge</option></select></label>
-        <label>Lage <select id="f-lage"><option value="">alle</option><option>liegend</option><option>sitzend</option><option>stehend</option></select></label>
-        <label>Kontext <select id="f-kontext"><option value="">alle</option><option value="morgens">morgens</option><option value="tagsueber">tagsüber</option><option value="abends">abends</option></select></label>
-        <label class="check"><input type="checkbox" id="f-summaries" checked> ohne Rohdaten zeigen</label>
-      </div>
-      <p class="small muted">Gefüllte Punkte: Messungen mit Rohdaten. Hohle Punkte: Einträge ohne Rohdaten (nicht im Normalbereich). Gestrichelt: 7-Tage-Mittel. Grün: persönlicher Normalbereich.</p>
+    <div class="tabs" id="hist-tabs" role="tablist">
+      <button data-tab="morgen" role="tab">Morgen</button>
+      <button data-tab="ruhe" role="tab">Ruhe</button>
+      <button data-tab="aktivitaet" role="tab">Aktivität</button>
+      <button data-tab="atemuebung" role="tab">Atemübung</button>
     </div>
+    <div id="hist-filter"></div>
     <div id="history"></div>
   </section>
 
-  <!-- Tageseintrag -->
-  <section data-view="day" hidden>
-    <div class="card">
-      <h2>Tageseintrag</h2>
-      <div class="ctx">
-        <label>Garmin-Nacht-HRV (ms)<input id="day-garmin" type="number" inputmode="numeric" min="5" max="250"></label>
-        <label>Befinden 0–10<input id="day-wellbeing" type="number" inputmode="numeric" min="0" max="10"></label>
-        <label class="wide">Notiz<input id="day-note" maxlength="300"></label>
+  <!-- Tagebuch -->
+  <section data-view="diary" hidden>
+    <div class="card diary" id="diary-card">
+      <div class="day-nav">
+        <button id="day-prev" class="secondary small-btn" aria-label="Vortag">‹</button>
+        <div class="day-title"><b id="day-title"></b><span id="day-sub" class="small muted"></span></div>
+        <button id="day-next" class="secondary small-btn" aria-label="Folgetag">›</button>
       </div>
-      <div class="btns"><button id="day-save">Speichern</button><button data-go="home" class="secondary">Abbrechen</button></div>
+      <p class="small muted center">Zum Nachtragen nach links oder rechts wischen. Alles wird sofort gespeichert.</p>
+      <div id="diary"></div>
     </div>
   </section>
 
@@ -172,10 +146,11 @@
       <h2>Sichern</h2>
       <p id="backup-status" class="small"></p>
       <div class="btns">
-        <button id="full-backup">Vollbackup teilen</button>
-        <button id="full-backup-dl" class="secondary">Vollbackup speichern</button>
-        <button id="backup-dir" class="secondary" hidden>Backup-Ordner wählen</button>
+        <button id="backup-dir" hidden>Backup-Ordner wählen</button>
+        <button id="backup-now" class="secondary" hidden>Jetzt sichern</button>
+        <button id="full-backup" class="secondary">Vollbackup teilen</button>
       </div>
+      <label class="check"><input id="set-autobackup" type="checkbox"> <span>Automatisch sichern: nach jeder Messung und Tagebuch-Änderung das Vollbackup im Backup-Ordner aktualisieren (immer dieselbe Datei hrv-backup.zip)</span></label>
       <div class="btns">
         <label class="button secondary">Backup einspielen<input type="file" id="import-file" accept=".zip,.csv,application/zip,text/csv" multiple hidden></label>
       </div>
@@ -192,12 +167,11 @@
       <h2>Einstellungen</h2>
       <div class="ctx">
         <label>Einschwingphase (s)<input id="set-settle" type="number" min="0" max="120" step="10"></label>
-        <label class="check"><input id="set-blind" type="checkbox"> Blindmodus (Puls und EKG während der Messung ausblenden)</label>
-        <label class="check"><input id="set-autobackup" type="checkbox"> Nach jeder Messung automatisch Backup herunterladen</label>
+        <label class="check"><input id="set-blind" type="checkbox"> Blindmodus bei Morgen, Ruhe und Atemübung (Puls und EKG während der Messung ausblenden)</label>
       </div>
-      <h3>Gehen</h3>
+      <h3>Aktivität</h3>
       <div class="row">
-        <label>Pulsgrenze beim Gehen (/min, leer = aus)<input id="set-hrlimit" type="number" min="60" max="200" step="1" inputmode="numeric"></label>
+        <label>Pulsgrenze (/min, leer = aus)<input id="set-hrlimit" type="number" min="60" max="200" step="1" inputmode="numeric"></label>
         <label>Alter (nur für die Faustregel)<input id="set-age" type="number" min="10" max="110" step="1" inputmode="numeric"></label>
       </div>
       <p id="hrlimit-rules" class="small muted"></p>
@@ -208,18 +182,6 @@
       <p id="storage-info" class="small"></p>
       <div class="btns"><button id="trash-open" class="secondary">Papierkorb</button><button id="reanalyse" class="secondary">Alle neu auswerten</button></div>
       <progress id="reanalyse-progress" max="1" value="0" hidden></progress>
-    </div>
-    <div class="card">
-      <h2>Demo-Gurt</h2>
-      <p class="small muted">Simuliert einen Gurt, um alles ohne Hardware auszuprobieren. Aufnahmen mit dem Demo-Gurt werden als synthetisch markiert.</p>
-      <div class="ctx">
-        <label class="check"><input type="checkbox" id="demo-pac"> Vorhof-Extraschläge</label>
-        <label class="check"><input type="checkbox" id="demo-pvc"> Kammer-Extraschläge</label>
-        <label class="check"><input type="checkbox" id="demo-slow"> langsame Atmung (6/min)</label>
-        <label class="check"><input type="checkbox" id="demo-contact"> Kontaktverlust nach 40 s</label>
-        <label class="check"><input type="checkbox" id="demo-drop"> Verbindungsabbruch nach 50 s</label>
-        <p class="small muted">Gehen: Der Demo-Gurt simuliert dann einen Spaziergang (Anlaufen, lockerer und zügiger Abschnitt, Erholung nach „Stehen bleiben“).</p>
-      </div>
     </div>
     <div class="card">
       <h2>Über</h2>
@@ -241,7 +203,7 @@
 <div id="pocket" class="pocket" hidden>
   <div class="pocket-zone" id="pocket-unlock"><span>Entsperren: 2 s halten</span><i></i></div>
   <div class="pocket-info" id="pocket-info"></div>
-  <div class="pocket-zone" id="pocket-stop"><span>Stehen bleiben: 2 s halten</span><i></i></div>
+  <div class="pocket-zone" id="pocket-stop"><span id="pocket-stop-txt">Stehen bleiben: 2 s halten</span><i></i></div>
 </div>
 <footer>Kein Medizinprodukt, keine Diagnose. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: <b>112</b>.</footer>
 </body>

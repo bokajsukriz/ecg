@@ -73,3 +73,10 @@ export HRV_PRIVATE_DIR=~/hrv-privat      # Ordner außerhalb des Repos mit Aufna
 python tools/make_expected.py            # schreibt $HRV_PRIVATE_DIR/expected_values.json
 npx vitest run tests/parity              # prüft zusätzlich diese Aufnahmen
 ```
+
+## Nicht in der Referenz
+
+Das Protokoll `aktivitaet` (Arztbesuch, Haushalt, Sonstiges; App 2.1) gibt es in `kardio_report.py` nicht.
+Die App wertet es mit derselben Pulsberechnung wie beim Gehen aus (10-s-Mittel, Spitze, Zeit über der Grenze),
+nur ohne Erholung und α1; dafür gibt es keinen Paritätstest. Das Referenzskript behandelt solche Aufnahmen wie
+eine Ruhemessung.

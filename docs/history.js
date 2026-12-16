@@ -1,15 +1,33 @@
 // Verlauf: Messungen (aus Auswertungen) und Einträge ohne Rohdaten als einheitliche Zeilen,
 // persönlicher Normalbereich, 7-Tage-Mittel, CSV und Markdown für den Chat.
-import { HIST_COLS, EXTRA_COLS, localParts, autoContext } from './analysis/auswertung.js';
+import { HIST_COLS, EXTRA_COLS, localParts, autoContext, modeOf } from './analysis/auswertung.js';
+import { BREATH } from './breath.js';
 import { fmt } from './analysis/format.js';
 
-export const EXPORT_COLS = [...HIST_COLS, ...EXTRA_COLS, 'anstieg_stehtest'];
-export const PROTOCOLS = { ruhe: 'Ruhe', stehtest: 'Stehtest', frei: 'Frei', uebung: 'Atemübung', gehen: 'Gehen' };
-export const POSTURES = { liegend: 'liegend', sitzend: 'sitzend', stehend: 'stehend', gehend: 'gehend' };
+export const EXPORT_COLS = [...HIST_COLS, ...EXTRA_COLS, 'anstieg_stehtest', 'aktivitaeten'];
+export const PROTOCOLS = { ruhe: 'Ruhe', stehtest: 'Stehtest', frei: 'Frei', uebung: 'Atemübung', gehen: 'Gehen', aktivitaet: 'Aktivität' };
+export const MODES = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: 'Aktivität', atemuebung: 'Atemübung' };
+export const ACTIVITIES = { spaziergang: 'Spaziergang', arztbesuch: 'Arztbesuch', haushalt: 'Haushalt', sonstiges: 'Sonstiges' };
+/** Messmodus einer Verlaufszeile; ältere Aufnahmen und Einträge ohne Rohdaten nach Protokoll */
+export function rowMode(r) {
+  if (r.modus) return r.modus;
+  if (r.kind === 'day') return 'tag';
+  return modeOf({ protocol: r.protocol });
+}
+/** Anzeigename, z. B. „Morgen + Stehtest“, „Haushalt“, „Atemübung 4/6“ */
+export function modeLabel(r) {
+  const m = rowMode(r);
+  if (m === 'tag') return 'Tagebuch';
+  if (m === 'morgen') return r.protocol === 'stehtest' ? 'Morgen + Stehtest' : 'Morgen';
+  if (m === 'aktivitaet') return ACTIVITIES[r.aktivitaet] || (r.protocol === 'gehen' ? 'Spaziergang' : 'Aktivität');
+  if (m === 'atemuebung') return 'Atemübung' + (BREATH[r.atemuebung] ? ' ' + BREATH[r.atemuebung].label : '');
+  return MODES[m] || PROTOCOLS[r.protocol] || r.protocol || 'Messung';
+}
+export const POSTURES = { liegend: 'liegend', sitzend: 'sitzend', stehend: 'stehend', gehend: 'gehend', aktiv: 'aktiv' };
 /** Gehen ist keine Ruhemessung: nie in Ruhe-Trends, Normalbereich oder Ruhetabelle */
 export const isWalkRow = (r) => r.protocol === 'gehen' || r.lage === 'gehend';
-/** Zeilen für Ruhe-Auswertungen (ohne Atemübung und ohne Gehen) */
-export const restRows = (rows) => rows.filter((r) => r.protocol !== 'uebung' && !isWalkRow(r));
+/** Zeilen für Ruhe-Auswertungen: Morgen, Ruhe und Tagebuch (ohne Atemübung und Aktivität) */
+export const restRows = (rows) => rows.filter((r) => ['morgen', 'ruhe', 'tag'].includes(rowMode(r)) && !isWalkRow(r));
 export const CONTEXTS = { morgens: 'morgens', tagsueber: 'tagsüber', abends: 'abends' };
 const DAY = 86400000;
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -32,9 +50,9 @@ export function buildRows(metas, analyses, entries) {
     const base = {
       id: m.id, kind: 'rec', time: Date.parse(m.started), protocol: m.protocol || (a?.row?.protokoll) || 'frei',
       datum: lp.datum, uhrzeit: lp.uhrzeit, rohdaten: 1, quelle: m.source || 'EKG-Logger', qualitaet: '', error: a?.error || (!a ? 'noch nicht ausgewertet' : null),
-      demo: !!m.demo, synthetic: !!m.synthetic,
+      demo: !!m.demo, synthetic: !!m.synthetic, modus: a?.row?.modus || m.mode || modeOf({ protocol: m.protocol || a?.row?.protokoll }),
     };
-    if (a && a.row) rows.push({ ...a.row, ...base, protokoll: base.protocol, quelle: base.quelle, anstieg_stehtest: standRise(a.row), msgs: a.msgs, notes: a.notes });
+    if (a && a.row) rows.push({ ...a.row, ...base, aktivitaet: a.row.aktivitaet ?? m.activity ?? null, atemuebung: a.row.atemuebung ?? m.breathing ?? null, protokoll: base.protocol, quelle: base.quelle, anstieg_stehtest: standRise(a.row), msgs: a.msgs, notes: a.notes });
     else rows.push({ ...base, study_id: m.id, lage: m.patch?.posture || 'liegend', kontext: m.patch?.context || autoContext(lp.hour), notiz: m.patch?.note ?? m.note ?? '' });
   }
   for (const e of entries) {
@@ -53,6 +71,7 @@ export function buildRows(metas, analyses, entries) {
       befinden: num(e.wellbeing_0_10), garmin_nacht_hrv: num(e.garmin_night_hrv_ms), anstieg_stehtest: num(e.stand_rise_bpm),
       rohdaten: 0, quelle: e.source || '', qualitaet: e.quality || '',
       strecke: e.route || '', gehen_puls_gleichmaessig: num(e.walk_hr_steady_bpm), erholung_60s: num(e.walk_hrr60_bpm),
+      symptome: levelsText(e.symptoms), aktivitaeten: levelsText(e.activities),
     });
   }
   return rows.sort((a, b) => a.time - b.time);
@@ -66,7 +85,7 @@ export function filterRows(rows, { protocol = '', lage = '', kontext = '', withS
 /** Vergleichbare frühere Messungen: gleiche Lage und gleicher Kontext, keine Atemübung, kein Gehen */
 export function comparable(rows, ref, { includeSummaries = false } = {}) {
   return rows.filter((r) => r.id !== ref.id && r.time < ref.time && r.lage === ref.lage && r.kontext === ref.kontext
-    && r.protocol !== 'uebung' && !isWalkRow(r) && !isWalkRow(ref) && Number.isFinite(r.ln_rmssd) && (includeSummaries || r.rohdaten === 1));
+    && ['morgen', 'ruhe'].includes(rowMode(r)) && !isWalkRow(r) && !isWalkRow(ref) && Number.isFinite(r.ln_rmssd) && (includeSummaries || r.rohdaten === 1));
 }
 
 /** Persönlicher Normalbereich ab 5 vergleichbaren Messungen: Mittel ± 1 SD von ln(RMSSD) der letzten 30 */
@@ -126,19 +145,43 @@ export function walkRoutes(rows) {
 /** Kompakte Markdown-Tabelle der letzten `days` Tage; Spaziergänge in einer eigenen kleinen Tabelle */
 export function shortMarkdown(rows, days = 14, now = Date.now()) {
   const all = rows.filter((r) => r.time > now - days * DAY);
-  const sel = all.filter((r) => !isWalkRow(r)), walks = all.filter(isWalkRow);
+  const sel = all.filter((r) => !isWalkRow(r) && rowMode(r) !== 'aktivitaet'), walks = all.filter(isWalkRow);
+  const acts = all.filter((r) => rowMode(r) === 'aktivitaet' && !isWalkRow(r));
   const head = '| Datum | Zeit | Art | Lage | Puls | RMSSD | Atmung | Extra | Stress | PNS | Anstieg | Befinden | Garmin | Notiz |';
   const sepOf = (h) => '|' + h.split('|').slice(1, -1).map(() => '---').join('|') + '|';
   const n = (v, d = 0) => (Number.isFinite(v) ? Number(v).toFixed(d) : '');
   const cell = (v) => String(v || '').replace(/\|/g, '/').replace(/\n/g, ' ');
   const dt = (r) => `${r.datum.slice(8, 10)}.${r.datum.slice(5, 7)}.`;
-  const art = (r) => (r.kind === 'day' ? 'Tag' : r.kind === 'summary' ? `ohne Rohdaten (${r.quelle})` : PROTOCOLS[r.protocol] || r.protocol);
-  const lines = sel.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${art(r)} | ${r.lage || ''} | ${n(r.puls)} | ${n(r.rmssd)} | ${n(r.atmung_min, 1)} | ${r.extraschlaege ?? ''} | ${n(r.stressindex)} | ${n(r.pns_index, 1)} | ${n(r.anstieg_stehtest)} | ${r.befinden ?? ''} | ${r.garmin_nacht_hrv ?? ''} | ${cell(r.notiz)} |`);
+  const art = (r) => (r.kind === 'summary' ? `ohne Rohdaten (${r.quelle})` : modeLabel(r));
+  const lines = sel.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${art(r)} | ${r.lage || ''} | ${n(r.puls)} | ${n(r.rmssd)} | ${n(r.atmung_min, 1)} | ${r.extraschlaege ?? ''} | ${n(r.stressindex)} | ${n(r.pns_index, 1)} | ${n(r.anstieg_stehtest)} | ${r.befinden ?? ''} | ${r.garmin_nacht_hrv ?? ''} | ${cell([r.notiz, r.symptome && 'Symptome: ' + r.symptome, r.aktivitaeten && 'Aktivitäten: ' + r.aktivitaeten].filter(Boolean).join(' – '))} |`);
   let out = `HRV-Verlauf, letzte ${days} Tage (${sel.length} Einträge; EKG-Logger, kein Medizinprodukt)\n\n${head}\n${sepOf(head)}\n${lines.join('\n')}\n`;
   if (walks.length) {
     const wh = '| Datum | Zeit | Strecke | Gehdauer (min) | Puls gleichmäßig | Spitze | über Grenze (s) | α1 Median | Erholung 1 min | Notiz |';
     const wl = walks.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${cell(r.strecke)} | ${n(r.gehen_dauer_s / 60, 1)} | ${n(r.gehen_puls_gleichmaessig)} | ${n(r.gehen_puls_spitze)} | ${n(r.gehen_zeit_ueber_grenze_s)} | ${n(r.gehen_dfa_a1_median, 2)} | ${n(r.erholung_60s)} | ${cell(r.notiz)} |`);
     out += `\nSpaziergänge (${walks.length}; nur innerhalb derselben Strecke vergleichen)\n\n${wh}\n${sepOf(wh)}\n${wl.join('\n')}\n`;
   }
+  if (acts.length) {
+    const ah = '| Datum | Zeit | Aktivität | Dauer (min) | Puls Mittel | Spitze | über Grenze (s) | Notiz |';
+    const al = acts.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${modeLabel(r)} | ${n(r.aktiv_dauer_s / 60, 1)} | ${n(r.puls)} | ${n(r.aktiv_puls_spitze)} | ${n(r.aktiv_zeit_ueber_grenze_s)} | ${cell(r.notiz)} |`);
+    out += `\nAktivitäten (${acts.length})\n\n${ah}\n${sepOf(ah)}\n${al.join('\n')}\n`;
+  }
   return out;
+}
+
+// ------------------------------------------------------------------ Tagebuch: Stufen als Text („Schwindel:2; Haushalt:1“)
+export const LEVELS = ['', 'leicht', 'mittel', 'stark'];
+export function parseLevels(t) {
+  const out = {};
+  if (!t) return out;
+  if (typeof t === 'object') return { ...t };
+  for (const part of String(t).split(';')) {
+    const [k, v] = part.split(':').map((x) => x.trim());
+    if (k) out[k] = Math.max(1, Math.min(3, Number(v) || 1));
+  }
+  return out;
+}
+export const levelsString = (o) => Object.entries(o).filter(([, v]) => v > 0).map(([k, v]) => `${k}:${v}`).join('; ') || null;
+export function levelsText(t) {
+  const o = parseLevels(t);
+  return Object.entries(o).map(([k, v]) => `${k} (${LEVELS[v]})`).join(', ') || '';
 }
