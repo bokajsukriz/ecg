@@ -9,7 +9,7 @@ it('sw.js: SHELL enthält alle App-Dateien', () => {
   const files = [];
   const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else files.push(path.relative(root, p)); } };
   walk(root);
-  const served = files.filter((f) => !/^(sw\.js|README\.md)$/.test(f));
+  const served = files.filter((f) => !/^(sw\.js|README\.md|\.nojekyll)$/.test(f));
   expect(served.filter((f) => !shell.includes(f))).toEqual([]);
   expect(shell.filter((f) => f !== './' && !files.includes(f))).toEqual([]);
 });
