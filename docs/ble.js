@@ -155,9 +155,10 @@ export class DemoH10 {
   }
   get name() { return 'Demo (simuliert)'; }
   get isDemo() { return true; }
-  now() { return (performance.now() - this.t0) * this.speed / 1000; }
+  // eigene Uhr nach Date.now(), damit ein stehendes performance.now() (Tiefschlaf) im Test nachgestellt werden kann
+  now() { return (Date.now() - this.t0) * this.speed / 1000; }
   async connect() {
-    this.fsTrue = 129.75; this.k = 0; this.frames = 0; this.t0 = performance.now();
+    this.fsTrue = 129.75; this.k = 0; this.frames = 0; this.t0 = Date.now();
     this.ts0 = 851000000000000000n; this.beats = [{ t: 0.35, kind: 'n', amp: 1 }]; this.seed = 12345; this.lastHr = 0;
     this.hr0 = 62; this.standAt = null; this.nextPac = 45; this.nextPvc = 70; this.down = false;
     this.h.battery?.(87);
@@ -167,6 +168,7 @@ export class DemoH10 {
   }
   notify(ev) {
     if (ev === 'stand') this.standAt = this.now();
+    if (ev && ev.type === 'pacer') { this.pacerAt = this.now(); this.pacerHz = 1 / ev.cycle_s; }
     if (ev === 'walk-start') { this.walkAt = this.now(); this.walkEndAt = null; this.ar = 0; }
     if (ev === 'walk-stop' && this.walkAt != null) { this.walkEndAt = this.now(); this.walkEndHr = this._walkHr(this.walkEndAt); }
   }
@@ -188,8 +190,15 @@ export class DemoH10 {
   _gauss() { let v = 0; for (let i = 0; i < 6; i++) v += this._rand(); return (v - 3) / Math.sqrt(0.5); }
   _rand() { this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff; return this.seed / 0x7fffffff; }
   _breathHz() { return (this.opts.slowBreath ? 6 : 12) / 60; }
+  /** Atemphase stetig: ab dem Taktstart atmet der Demogurt im Takt, mit größerer Atemschwankung */
+  _breathPhase(t) {
+    const f0 = this._breathHz();
+    if (this.pacerAt == null || t < this.pacerAt) return 2 * Math.PI * f0 * t;
+    return 2 * Math.PI * (f0 * this.pacerAt + this.pacerHz * (t - this.pacerAt));
+  }
   _params(t) {
     let hr = this.hr0, rsa = 0.045;
+    if (this.pacerAt != null && t >= this.pacerAt) rsa += 0.05 * Math.min(1, (t - this.pacerAt) / 20);
     if (this.standAt != null) { const w = Math.min(1, (t - this.standAt) / 20); hr += 22 * w; rsa -= 0.03 * w; }
     return { base: 60 / hr, rsa };
   }
@@ -204,7 +213,7 @@ export class DemoH10 {
         continue;
       }
       const { base, rsa } = this._params(b);
-      const br = 2 * Math.PI * this._breathHz() * b;
+      const br = this._breathPhase(b);
       const amp = 1 + 0.15 * Math.sin(br);
       if (this.opts.pac && b >= this.nextPac) {
         this.nextPac += 45;
@@ -237,6 +246,12 @@ export class DemoH10 {
   }
   _tick() {
     const now = this.now();
+    // Tiefschlaf nachstellen: ab Sekunde 60 werden 40 s lang keine Daten geliefert, danach alles auf einmal
+    if (this.opts.stall) {
+      const st = now >= 60 && now < 100;
+      globalThis.__demoStalled = st;
+      if (st) return;
+    }
     const da = this.opts.disconnectAt;
     if (da != null && !this.downDone && now >= da) {
       // Verbindungsabbruch wie beim echten Gurt: disconnected → (Daten fehlen) → reconnected

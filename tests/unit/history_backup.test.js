@@ -151,3 +151,34 @@ describe('Messmodi und Tagebuch-Stufen', async () => {
     expect(levelsText('Schwindel:3')).toMatch(/Schwindel.*stark/);
   });
 });
+
+describe('Bezug und Tageshinweis (erfundene Testwerte)', async () => {
+  const { dayHint, referenceFor, DAY_HINT } = await import('../../docs/history.js');
+  const R = { kind: 'settings', mu: 3.6, sd: 0.15, hr_mu: 62, hr_sd: 2 };
+  const h = (rmssd, puls, night) => dayHint({ rmssd, puls, night }, R, 40);
+  it('Fälle aus dem Auftrag', () => {
+    expect(h(38, 61, 48)).toMatchObject({ count: 0, text: DAY_HINT[0] });
+    expect(h(30, 63, null)).toMatchObject({ count: 1, names: ['RMSSD'], text: 'Ein Wert liegt außerhalb deines Bereichs (RMSSD). Achte heute auf dein Gefühl.' });
+    expect(h(30, 68, null)).toMatchObject({ count: 2, names: ['RMSSD', 'Puls'], text: 'Mehrere Werte liegen außerhalb deines Bereichs (RMSSD, Puls). Heute eher ein ruhiger Tag.' });
+    expect(h(31, 70, 35)).toMatchObject({ names: ['RMSSD', 'Puls', 'Nacht-HRV'], text: 'Mehrere Werte liegen außerhalb deines Bereichs (RMSSD, Puls, Nacht-HRV). Heute eher ein ruhiger Tag.' });
+    expect(h(null, 66, null)).toMatchObject({ count: 0 });
+    expect(h(null, null, null)).toBeNull();
+  });
+  it('Reihenfolge der Bezüge: Lage+Tageszeit → Lage → Einstellungen → keiner', () => {
+    const mk = (i, kontext, lage = 'liegend') => ({ id: 'r' + i, kind: 'rec', protocol: 'ruhe', modus: 'ruhe', rohdaten: 1, time: i * 86400000, lage, kontext, rmssd: 35, ln_rmssd: Math.log(35 + i), puls: 62 });
+    const ref = { id: 'x', time: 1e12, lage: 'liegend', kontext: 'morgens' };
+    const rest = { posture: 'liegend', ln_rmssd_mean: 3.6, ln_rmssd_sd: 0.15, hr_bpm: 62, hr_sd: 2 };
+    expect(referenceFor([], ref, { rest: null }).kind).toBe('none');
+    expect(referenceFor([], ref, { rest }).kind).toBe('settings');
+    expect(referenceFor([], { ...ref, lage: 'sitzend' }, { rest }).kind).toBe('none');
+    const five = [1, 2, 3, 4, 5].map((i) => mk(i, 'abends'));
+    expect(referenceFor(five, ref, { rest }).kind).toBe('lage');
+    const fiveM = [6, 7, 8, 9, 10].map((i) => mk(i, 'morgens'));
+    const R2 = referenceFor([...five, ...fiveM], ref, { rest });
+    expect(R2.kind).toBe('lage_tageszeit');
+    expect(R2.n).toBe(5);
+    expect(R2.hr_mu).toBe(62);
+    // frei (Ruhe ohne feste Dauer) zählt nie
+    expect(referenceFor([1, 2, 3, 4, 5].map((i) => ({ ...mk(i, 'morgens'), protocol: 'frei' })), ref, { rest: null }).kind).toBe('none');
+  });
+});

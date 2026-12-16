@@ -63,4 +63,26 @@ describe('Pre-Commit-Prüfung gegen echte Daten', () => {
     expect(run(path.join(dir, 'single.zip'))).toBe(1);
     expect(run(path.join(dir, 'backup.zip'))).toBe(1);
   });
+  it('lehnt settings.json und Backup-Container ohne "synthetic": true ab, auch verschachtelt', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chk-'));
+    const real = '{"format":"hrv-settings","format_version":1,"walk":{"hr_limit_bpm":100}}';
+    fs.writeFileSync(path.join(dir, 'settings.json'), real);
+    expect(run(path.join(dir, 'settings.json'))).toBe(1);
+    fs.writeFileSync(path.join(dir, 'settings-ok.json'), '{}'); // anderer Name: nicht geprüft
+    const synthSettings = '{"format":"hrv-settings","synthetic":true}';
+    const okMan = '{"format":"hrv-backup","format_version":1,"synthetic":true,"recordings":[]}';
+    const onlySettings = await bytes(makeZip([{ name: 'manifest.json', data: okMan }, { name: 'settings.json', data: real }]));
+    fs.writeFileSync(path.join(dir, 'nur-einstellungen.zip'), onlySettings);
+    expect(run(path.join(dir, 'nur-einstellungen.zip'))).toBe(1);
+    const noFlag = await bytes(makeZip([{ name: 'manifest.json', data: '{"format":"hrv-backup","format_version":1,"recordings":[]}' }, { name: 'settings.json', data: synthSettings }]));
+    fs.writeFileSync(path.join(dir, 'ohne-kennzeichen.zip'), noFlag);
+    expect(run(path.join(dir, 'ohne-kennzeichen.zip'))).toBe(1);
+    // verschachtelt: Backup in einem ZIP
+    fs.writeFileSync(path.join(dir, 'aussen.zip'), await bytes(makeZip([{ name: 'innen/backup.zip', data: noFlag }])));
+    expect(run(path.join(dir, 'aussen.zip'))).toBe(1);
+    const good = await bytes(makeZip([{ name: 'manifest.json', data: okMan }, { name: 'settings.json', data: synthSettings }]));
+    fs.writeFileSync(path.join(dir, 'gut.zip'), good);
+    expect(run(path.join(dir, 'gut.zip'))).toBe(0);
+    expect(run(path.join(FIX, 'settings_beispiel.json'))).toBe(0);
+  });
 });

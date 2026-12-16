@@ -23,6 +23,8 @@ def main():
     ap.add_argument("--summaries")
     ap.add_argument("--created-by", default="manuell")
     ap.add_argument("--note", default="")
+    ap.add_argument("--settings", help="settings.json (hrv-settings) mitpacken; muss \"synthetic\": true haben")
+    ap.add_argument("--synthetic", action="store_true", help='Container als synthetisch kennzeichnen ("synthetic": true im Manifest)')
     a = ap.parse_args()
     entries = []
     with zipfile.ZipFile(a.target, "w", zipfile.ZIP_DEFLATED) as out:
@@ -52,6 +54,14 @@ def main():
                         created=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                         created_by=a.created_by, note=a.note, recordings=entries,
                         summaries="summaries.csv" if a.summaries else None)
+        if a.synthetic:
+            manifest["synthetic"] = True
+        if a.settings:
+            st = json.load(open(a.settings, encoding="utf-8"))
+            if st.get("synthetic") is not True:
+                raise SystemExit("settings.json ohne \"synthetic\": true wird nicht in Testdaten gepackt")
+            out.writestr("settings.json", json.dumps(st, indent=2, ensure_ascii=False))
+            manifest["settings"] = "settings.json"
         if a.summaries:
             out.write(a.summaries, "summaries.csv")
         out.writestr("manifest.json", json.dumps(manifest, indent=1, ensure_ascii=False))

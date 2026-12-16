@@ -36,7 +36,11 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
     return k ? s / k : NaN;
   };
   const minutes = [];
-  for (let m = 0; m < Math.ceil(walkEnd / 60); m++) minutes.push({ minute: m + 1, hr: meanIn(60 * m, Math.min(60 * (m + 1), walkEnd)) });
+  // Eine angefangene letzte Minute zählt erst ab 30 s (App 2.2; kardio_report.py v3 zählt jede angefangene Minute)
+  for (let m = 0; m < Math.ceil(walkEnd / 60); m++) {
+    if (m > 0 && walkEnd - 60 * m < 30) break;
+    minutes.push({ minute: m + 1, hr: meanIn(60 * m, Math.min(60 * (m + 1), walkEnd)) });
+  }
   const steadyStart = walkEnd >= 420 ? 300 : walkEnd >= 180 ? 120 : 0;
   let peak = -Infinity, above = 0;
   for (let i = 0; i < nG; i++) if (tg[i] < walkEnd) { if (roll10[i] > peak) peak = roll10[i]; if (hrLimit && roll10[i] > hrLimit) above++; }
@@ -50,6 +54,17 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
   res.hr_end = endHr;
   res.hrr60 = have(60) ? endHr - meanIn(walkEnd + 50, walkEnd + 60) : NaN;
   res.hrr120 = have(120) ? endHr - meanIn(walkEnd + 110, walkEnd + 120) : NaN;
+  // Ende der Erholung: Puls und RMSSD der letzten 60 s, wenn sie frühestens 30 s nach dem Stehenbleiben beginnen
+  res.rec60 = null;
+  const tEndAll = t[t.length - 1];
+  if (tEndAll - 60 >= walkEnd + 30) {
+    const idx = []; for (let i = 0; i < t.length; i++) if (t[i] > tEndAll - 60) idx.push(i);
+    if (idx.length >= 20) {
+      const seg = idx.map((i) => rrClean[i]);
+      let ss = 0; for (let i = 1; i < seg.length; i++) ss += (seg[i] - seg[i - 1]) ** 2;
+      res.rec60 = { start_s: tEndAll - 60, hr: 60000 / mean(Float64Array.from(seg)), rmssd: Math.sqrt(ss / (seg.length - 1)) };
+    }
+  }
   // DFA α1 in 2-min-Fenstern alle 30 s; Fenster mit > 5 % markierten Schlägen gelten als unsicher
   const flagged = [...new Set([...art.ectopic, ...art.missed, ...art.extra, ...art.longshort])].sort((a, b) => a - b);
   const tFlag = flagged.filter((i) => i < rr.t_ms.length).map((i) => rr.t_ms[i] / 1000);
@@ -97,7 +112,7 @@ export function walkEndOf(meta, rrClean) {
 }
 
 /** Klartext wie analyse_walk() */
-export function walkMessages(W, hrLimit, nEcto, nErr) {
+export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null) {
   const msgs = [];
   msgs.push(`${f0(W.walk_s / 60)} Minuten gegangen, Puls im gleichmäßigen Abschnitt ${f0(W.hr_steady)}, Spitze ${f0(W.hr_peak10)}.`);
   if (hrLimit) {
@@ -111,6 +126,10 @@ export function walkMessages(W, hrLimit, nEcto, nErr) {
   }
   if (!Number.isNaN(W.hrr60)) {
     msgs.push(`Nach dem Stehenbleiben fiel der Puls in 1 Minute um ${f0(W.hrr60)}` + (!Number.isNaN(W.hrr120) ? `, in 2 Minuten um ${f0(W.hrr120)}.` : '.'));
+  }
+  if (W.rec60) msgs.push(`Letzte Minute der Erholung: Puls ${f0(W.rec60.hr)}, RMSSD ${f0(W.rec60.rmssd)} ms.`);
+  if (!Number.isNaN(W.hrr60) && (recoveryPosture === 'sitzend' || recoveryPosture === 'liegend')) {
+    msgs.push(`Erholung im ${recoveryPosture === 'sitzend' ? 'Sitzen' : 'Liegen'}: Der Pulsabfall enthält den Lagewechsel und ist nicht mit Erholung im Stehen vergleichbar.`);
   }
   msgs.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto} Extraschlag/-schläge erkannt und herausgerechnet.`);
   if (nErr) msgs.push(`${nErr} Erkennungsfehler korrigiert.`);
@@ -127,6 +146,7 @@ export function walkSummary(W) {
     windows: W.windows.map((w) => ({ t_mid: w.t_mid, alpha: nz(w.alpha), hr: nz(w.hr), artifact_pct: w.artifact_pct })),
     alpha_median: nz(W.alpha_median), alpha_min: nz(W.alpha_min), alpha_below_share: nz(W.alpha_below_share),
     hr_at_thr: nz(W.hr_at_thr), hr_at_thr_r2: nz(W.hr_at_thr_r2),
+    rec60: W.rec60 ? { start_s: W.rec60.start_s, hr: nz(W.rec60.hr), rmssd: nz(W.rec60.rmssd) } : null,
     grid: { t: Array.from(W.grid_t), roll10: Array.from(W.grid_roll10, (v) => Math.round(v * 100) / 100) },
   };
 }

@@ -19,6 +19,7 @@ export function modeLabel(r) {
   const m = rowMode(r);
   if (m === 'tag') return 'Tagebuch';
   if (m === 'morgen') return r.protocol === 'stehtest' ? 'Morgen + Stehtest' : 'Morgen';
+  if (m === 'ruhe' && r.protocol === 'frei') return 'Ruhe (offen)';
   if (m === 'aktivitaet') return ACTIVITIES[r.aktivitaet] || (r.protocol === 'gehen' ? 'Spaziergang' : 'Aktivität');
   if (m === 'atemuebung') return 'Atemübung' + (BREATH[r.atemuebung] ? ' ' + BREATH[r.atemuebung].label : '');
   return MODES[m] || PROTOCOLS[r.protocol] || r.protocol || 'Messung';
@@ -27,7 +28,9 @@ export const POSTURES = { liegend: 'liegend', sitzend: 'sitzend', stehend: 'steh
 /** Gehen ist keine Ruhemessung: nie in Ruhe-Trends, Normalbereich oder Ruhetabelle */
 export const isWalkRow = (r) => r.protocol === 'gehen' || r.lage === 'gehend';
 /** Zeilen für Ruhe-Auswertungen: Morgen, Ruhe und Tagebuch (ohne Atemübung und Aktivität) */
-export const restRows = (rows) => rows.filter((r) => ['morgen', 'ruhe', 'tag'].includes(rowMode(r)) && !isWalkRow(r));
+/** Ruhe-Verlauf, Normalbereich und Ruhe-Tabelle nur aus ruhe und stehtest (und älteren Einträgen ohne Protokoll) */
+export const isRestProtocol = (r) => !r.protocol || r.protocol === 'ruhe' || r.protocol === 'stehtest';
+export const restRows = (rows) => rows.filter((r) => rowMode(r) === 'tag' || (['morgen', 'ruhe'].includes(rowMode(r)) && isRestProtocol(r) && !isWalkRow(r)));
 export const CONTEXTS = { morgens: 'morgens', tagsueber: 'tagsüber', abends: 'abends' };
 const DAY = 86400000;
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -82,28 +85,98 @@ export function filterRows(rows, { protocol = '', lage = '', kontext = '', withS
     && (withSummaries || r.rohdaten === 1));
 }
 
-/** Vergleichbare frühere Messungen: gleiche Lage und gleicher Kontext, keine Atemübung, kein Gehen */
+/** Vergleichbare frühere Messungen (gleiche Lage und Tageszeit): gleiche Lage und gleicher Kontext, keine Atemübung, kein Gehen */
 export function comparable(rows, ref, { includeSummaries = false } = {}) {
   return rows.filter((r) => r.id !== ref.id && r.time < ref.time && r.lage === ref.lage && r.kontext === ref.kontext
-    && ['morgen', 'ruhe'].includes(rowMode(r)) && !isWalkRow(r) && !isWalkRow(ref) && Number.isFinite(r.ln_rmssd) && (includeSummaries || r.rohdaten === 1));
+    && ['morgen', 'ruhe'].includes(rowMode(r)) && isRestProtocol(r) && !isWalkRow(r) && !isWalkRow(ref) && Number.isFinite(r.ln_rmssd) && (includeSummaries || r.rohdaten === 1));
 }
 
-/** Persönlicher Normalbereich ab 5 vergleichbaren Messungen: Mittel ± 1 SD von ln(RMSSD) der letzten 30 */
+/** Mittel der letzten n Ruhemessungen (Rohdaten, ruhe/stehtest) in derselben Haltung vor einem Zeitpunkt */
+export function restMeanFor(rows, lage, before, n = 3) {
+  const sel = rows.filter((r) => r.kind === 'rec' && r.rohdaten === 1 && r.lage === lage && r.time < before && isRestProtocol(r)
+    && ['morgen', 'ruhe'].includes(rowMode(r)) && Number.isFinite(r.puls)).slice(-n);
+  if (!sel.length) return null;
+  const m = (k) => { const v = sel.map((r) => r[k]).filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  return { n: sel.length, puls: m('puls'), rmssd: m('rmssd') };
+}
+// Startwert aus den Einstellungen (rest_reference, night_hrv_reference); gesetzt von der App nach dem Laden
+let SETTINGS_REF = { rest: null, nightLow: null };
+export function setReferenceSettings({ rest = null, nightLow = null } = {}) { SETTINGS_REF = { rest, nightLow }; }
+
+const meanSd = (v) => {
+  const mu = v.reduce((a, b) => a + b, 0) / v.length;
+  return { mu, sd: v.length > 1 ? Math.sqrt(v.reduce((a, b) => a + (b - mu) ** 2, 0) / (v.length - 1)) : 0 };
+};
+/**
+ * Bezug für eine Ruhemessung, in dieser Reihenfolge:
+ * (1) ≥ 5 eigene Ruhemessungen gleicher Lage und Tageszeit, (2) ≥ 5 gleicher Lage,
+ * (3) Startwert aus den Einstellungen, wenn die Lage passt, (4) sonst keiner.
+ * Aus den letzten 30: Mittel ± SD von ln RMSSD, Puls als Mittel und SD.
+ */
+export function referenceFor(rows, ref, { includeSummaries = false, rest = SETTINGS_REF.rest } = {}) {
+  const base = rows.filter((r) => r.id !== ref.id && r.time < ref.time && r.lage === ref.lage
+    && ['morgen', 'ruhe'].includes(rowMode(r)) && isRestProtocol(r) && !isWalkRow(r) && Number.isFinite(r.ln_rmssd) && (includeSummaries || r.rohdaten === 1));
+  const sameCtx = base.filter((r) => r.kontext === ref.kontext);
+  const pick = (sel, kind, label) => {
+    const last = sel.slice(-30), ln = meanSd(last.map((r) => r.ln_rmssd)), hrs = last.map((r) => r.puls).filter(Number.isFinite);
+    const hr = hrs.length ? meanSd(hrs) : { mu: null, sd: null };
+    return { kind, label, n: last.length, mu: ln.mu, sd: ln.sd, hr_mu: hr.mu, hr_sd: hr.sd };
+  };
+  if (sameCtx.length >= 5) return pick(sameCtx, 'lage_tageszeit', `${sameCtx.slice(-30).length} Messungen, gleiche Lage und Tageszeit`);
+  if (base.length >= 5) return pick(base, 'lage', `${base.slice(-30).length} Messungen, gleiche Lage`);
+  if (rest && rest.posture === ref.lage && Number.isFinite(rest.ln_rmssd_mean) && Number.isFinite(rest.ln_rmssd_sd)) {
+    return { kind: 'settings', label: 'Startwert aus den Einstellungen', n: rest.n ?? null, mu: rest.ln_rmssd_mean, sd: rest.ln_rmssd_sd,
+      hr_mu: rest.hr_bpm ?? null, hr_sd: rest.hr_sd ?? null, source: rest.source ?? null };
+  }
+  return { kind: 'none', n: sameCtx.length, missing: 5 - sameCtx.length };
+}
+
+/** Persönlicher Normalbereich (für Grafiken und Ergebniskarte) */
 export function normalRange(rows, ref, opts) {
-  const prev = comparable(rows, ref, opts);
-  if (prev.length < 5) return { n: prev.length, missing: 5 - prev.length };
-  const last = prev.slice(-30).map((r) => r.ln_rmssd);
-  const mu = last.reduce((a, b) => a + b, 0) / last.length;
-  const sd = Math.sqrt(last.reduce((a, b) => a + (b - mu) ** 2, 0) / (last.length - 1));
-  const lo = Math.exp(mu - sd), hi = Math.exp(mu + sd);
+  const R = referenceFor(rows, ref, opts);
+  if (R.kind === 'none') return { n: R.n, missing: R.missing };
+  const lo = Math.exp(R.mu - R.sd), hi = Math.exp(R.mu + R.sd);
   const v = ref.rmssd;
-  return { n: last.length, mu, sd, lo, hi, pos: !Number.isFinite(v) ? null : v < lo ? 'unter' : v > hi ? 'über' : 'im' };
+  return { ...R, lo, hi, pos: !Number.isFinite(v) ? null : v < lo ? 'unter' : v > hi ? 'über' : 'im' };
 }
 export function normalRangeText(nr) {
   if (!nr) return '';
   if (nr.missing) return `Noch ${nr.missing} Messung${nr.missing > 1 ? 'en' : ''} mit gleicher Lage und Tageszeit, dann zeigt die App deinen persönlichen Normalbereich.`;
-  return `Persönlicher Normalbereich (${nr.n} Messungen, gleiche Lage und Tageszeit): RMSSD ${fmt(nr.lo)}–${fmt(nr.hi)} ms.` +
+  return `Persönlicher Normalbereich (${nr.label}): RMSSD ${fmt(nr.lo)}–${fmt(nr.hi)} ms.` +
     (nr.pos ? ` Diese Messung liegt ${nr.pos === 'im' ? 'im' : nr.pos === 'unter' ? 'unter dem' : 'über dem'} Bereich.` : '');
+}
+
+export const DAY_HINT = {
+  0: 'Deine Werte liegen in deinem üblichen Bereich.',
+  1: (n) => `Ein Wert liegt außerhalb deines Bereichs (${n}). Achte heute auf dein Gefühl.`,
+  2: (n) => `Mehrere Werte liegen außerhalb deines Bereichs (${n}). Heute eher ein ruhiger Tag.`,
+};
+/**
+ * Tageshinweis. v = { rmssd, puls, night } (fehlend = null), R = Bezug (referenceFor), nightLow = Untergrenze Nacht-HRV.
+ * Auffällig: ln RMSSD < Mittel − 1 SD; Puls > Mittel + max(5, 2·SD); Nacht-HRV < Untergrenze.
+ * Gibt null zurück, wenn nichts prüfbar ist.
+ */
+export function dayHint(v, R, nightLow = SETTINGS_REF.nightLow) {
+  const names = []; let checked = 0;
+  const hasR = R && R.kind !== 'none';
+  if (hasR && Number.isFinite(v.rmssd) && v.rmssd > 0 && Number.isFinite(R.mu) && Number.isFinite(R.sd)) {
+    checked++; if (Math.log(v.rmssd) < R.mu - R.sd) names.push('RMSSD');
+  }
+  if (hasR && Number.isFinite(v.puls) && Number.isFinite(R.hr_mu)) {
+    checked++; if (v.puls > R.hr_mu + Math.max(5, 2 * (Number.isFinite(R.hr_sd) ? R.hr_sd : 0))) names.push('Puls');
+  }
+  if (Number.isFinite(v.night) && Number.isFinite(nightLow)) { checked++; if (v.night < nightLow) names.push('Nacht-HRV'); }
+  if (!checked) return null;
+  const n = names.length;
+  return { count: n, names, text: n === 0 ? DAY_HINT[0] : n === 1 ? DAY_HINT[1](names[0]) : DAY_HINT[2](names.join(', ')) };
+}
+/** Tageshinweis zu einer Ruhemessung aus dem Verlauf (Nacht-HRV aus dem Tagebuch desselben Tages) */
+export function dayHintFor(rows, row) {
+  if (!row || row.kind !== 'rec' || !isRestProtocol(row) || !['morgen', 'ruhe'].includes(rowMode(row)) || isWalkRow(row)) return null;
+  const day = rows.find((r) => r.kind === 'day' && r.datum === row.datum && Number.isFinite(r.garmin_nacht_hrv));
+  const night = Number.isFinite(row.garmin_nacht_hrv) ? row.garmin_nacht_hrv : day ? day.garmin_nacht_hrv : null;
+  const h = dayHint({ rmssd: row.rmssd, puls: row.puls, night }, referenceFor(rows, row));
+  return h ? { ...h, datum: row.datum } : null;
 }
 
 /** 7-Tage-Mittel (gleitend, Kalenderzeit) für eine Spalte; gibt [{time, v}] zurück */

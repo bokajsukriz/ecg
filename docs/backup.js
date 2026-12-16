@@ -1,5 +1,6 @@
 // Backups (Format hrv-backup, IMPORT_FORMAT.md), Chat-Paket, Teilen/Herunterladen.
 import * as store from './store.js';
+import * as prefs from './prefs.js';
 import { recordingZipBytes, exportName, APP, APP_VERSION } from './recfiles.js';
 import { makeZipAsync, sha256Hex } from './zip.js';
 import { SUMMARY_COLS } from './importer.js';
@@ -20,7 +21,7 @@ const stamp = (d = new Date()) => {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
 };
-const SKIP_SETTINGS = new Set(['backupDir', 'lastFullBackup', 'lastAutoBackup', 'welcomed']);
+const SKIP_SETTINGS = new Set(['backupDir', 'lastFullBackup', 'lastAutoBackup', 'welcomed', 'prefs']);
 
 /** Backup-Container. ids: nur diese Aufnahmen (inkrementell); sonst alle (ohne Papierkorb). */
 export async function buildBackup({ ids = null, note = '' } = {}, progress = () => {}) {
@@ -39,11 +40,13 @@ export async function buildBackup({ ids = null, note = '' } = {}, progress = () 
   const ana = (await store.allAnalyses()).filter((a) => recs.some((r) => r.study_id === a.id));
   files.push({ name: 'analyses.json', data: JSON.stringify({ analysis_version: ANALYSIS_VERSION, analyses: ana }) });
   const settings = Object.fromEntries(Object.entries(await store.allSettings()).filter(([k, v]) => !SKIP_SETTINGS.has(k) && JSON.stringify(v) !== undefined));
-  files.push({ name: 'settings.json', data: JSON.stringify(settings, null, 1) });
+  // persönliche Einstellungen (hrv-settings) als settings.json; Bedienzustand der App getrennt
+  files.push({ name: 'settings.json', data: prefs.settingsJson(await prefs.load()) });
+  files.push({ name: 'app_settings.json', data: JSON.stringify(settings, null, 1) });
   const manifest = {
     format: 'hrv-backup', format_version: 1, created: new Date().toISOString(), created_by: `${APP} ${APP_VERSION}`,
     note: note || (ids ? 'Backup nach Messung (enthält diese Aufnahme und alle Einträge ohne Rohdaten)' : 'Vollbackup'),
-    recordings: recs, summaries: 'summaries.csv',
+    recordings: recs, summaries: 'summaries.csv', settings: 'settings.json', app_settings: 'app_settings.json',
   };
   files.push({ name: 'manifest.json', data: JSON.stringify(manifest, null, 1) });
   return { blob: await makeZipAsync(files), count: recs.length, entries: entries.length };

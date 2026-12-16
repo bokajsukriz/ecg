@@ -8,6 +8,19 @@ export const BREATH = {
   seufzen: { label: 'Zykl. Seufzen', title: 'Zyklisches Seufzen: 2 s ein, 1 s nachatmen, 6 s langsam aus',
     phases: [{ kind: 'in', s: 2 }, { kind: 'top', s: 1 }, { kind: 'out', s: 6 }] },
 };
+/** Eigener Takt aus den Einstellungen (breathing.inhale_s / exhale_s) */
+BREATH.eigen = { label: 'Eigener Takt', title: 'Eigener Takt 4 s ein, 6 s aus', phases: [{ kind: 'in', s: 4 }, { kind: 'out', s: 6 }] };
+export function setCustomBreath(inS, exS) {
+  const f = (v) => String(v).replace('.', ',');
+  BREATH.eigen.phases = [{ kind: 'in', s: inS }, { kind: 'out', s: exS }];
+  BREATH.eigen.label = `${f(inS)}/${f(exS)}`;
+  BREATH.eigen.title = `Eigener Takt ${f(inS)} s ein, ${f(exS)} s aus`;
+}
+/** Einatmen (inkl. Nachatmen) und Ausatmen in Sekunden, für study_meta */
+export const inhaleExhale = (key) => {
+  const P = BREATH[key].phases;
+  return { inhale: P.filter((p) => p.kind !== 'out').reduce((a, p) => a + p.s, 0), exhale: P.filter((p) => p.kind === 'out').reduce((a, p) => a + p.s, 0) };
+};
 export const BREATH_WORD = { in: 'einatmen', top: 'weiter einatmen', out: 'ausatmen' };
 
 export const cycleS = (key) => BREATH[key].phases.reduce((a, p) => a + p.s, 0);

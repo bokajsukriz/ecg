@@ -120,3 +120,17 @@ button.link { background: none; color: var(--acc); padding: 0 4px; text-decorati
 .add { display: flex; gap: 6px; margin-top: 6px; }
 .add input { flex: 1; }
 .right { text-align: right; }
+
+/* 2.2: Live-Werte, Tageshinweis, Einstellungen */
+.live-vals { display: grid; gap: 12px; margin: 10px 0; text-align: center; }
+.live-vals .big { font-size: 2.4rem; font-variant-numeric: tabular-nums; color: var(--fg); } /* keine Farbe für gut oder schlecht */
+.spark { display: inline-block; vertical-align: middle; color: var(--mut); }
+.stale { opacity: .4; }
+.day-hint { color: var(--fg); }
+.day-hint .small { color: var(--mut); }
+.setting { display: grid; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.setting .line { display: flex; gap: 8px; align-items: center; }
+.setting .line input, .setting .line select { flex: 1; }
+.setting .def { font-size: .8rem; color: var(--mut); }
+#settings-form h3 { margin: 18px 0 2px; }
+.note { background: #8881; border-radius: 8px; padding: 8px 10px; margin: 8px 0; }

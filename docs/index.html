@@ -64,6 +64,7 @@
       </details>
     </div>
     <p id="backup-hint" class="hint" hidden></p>
+    <div class="card day-hint" id="day-hint" hidden></div>
     <div class="card" id="recent-card" hidden>
       <h2>Letzte Messungen</h2>
       <ul id="recent" class="list"></ul>
@@ -81,10 +82,17 @@
       <div id="stand-signal" class="stand-signal" hidden>Jetzt aufstehen</div>
       <div id="walk-panel" hidden>
         <div class="walk-hr"><span id="walk-hr">–</span><span class="muted"> /min</span></div>
+        <p id="lv-alpha" class="small muted" hidden></p>
         <p id="walk-limit" class="small muted"></p>
         <button id="walk-stop" class="big">Stehen bleiben</button>
         <button id="pocket-on" class="secondary">Taschenmodus</button>
       </div>
+      <div id="live-vals" class="live-vals" hidden>
+        <div id="lv-rmssd-box"><div class="small muted">RMSSD live (ms)</div><div><span id="lv-rmssd" class="big">–</span> <span id="lv-spark" class="spark"></span></div>
+          <div class="small muted"><span id="lv-first"></span> <span id="lv-note"></span></div></div>
+        <div id="lv-hub-box"><div class="small muted">Puls-Hub je Atemzug (/min, Mittel der letzten 3)</div><div><span id="lv-hub" class="big">–</span> <span id="lv-hub-base" class="small muted"></span></div></div>
+      </div>
+      <p id="breath-hint" class="small muted" hidden>Bequem atmen, nicht pressen. Bei Schwindel normal weiteratmen.</p>
       <div id="pacer" class="pacer" hidden><div class="pacer-dot" id="pacer-dot"></div><span id="pacer-txt">ein</span></div>
       <button id="sound-toggle" class="secondary small-btn" hidden>Klang aus</button>
       <div id="alert" class="alert" hidden></div>
@@ -152,7 +160,7 @@
       </div>
       <label class="check"><input id="set-autobackup" type="checkbox"> <span>Automatisch sichern: nach jeder Messung und Tagebuch-Änderung das Vollbackup im Backup-Ordner aktualisieren (immer dieselbe Datei hrv-backup.zip)</span></label>
       <div class="btns">
-        <label class="button secondary">Backup einspielen<input type="file" id="import-file" accept=".zip,.csv,application/zip,text/csv" multiple hidden></label>
+        <label class="button secondary">Backup einspielen<input type="file" id="import-file" accept=".zip,.csv,.json,application/zip,text/csv,application/json" multiple hidden></label>
       </div>
     </div>
     <div class="card">
@@ -169,13 +177,8 @@
         <label>Einschwingphase (s)<input id="set-settle" type="number" min="0" max="120" step="10"></label>
         <label class="check"><input id="set-blind" type="checkbox"> Blindmodus bei Morgen, Ruhe und Atemübung (Puls und EKG während der Messung ausblenden)</label>
       </div>
-      <h3>Aktivität</h3>
-      <div class="row">
-        <label>Pulsgrenze (/min, leer = aus)<input id="set-hrlimit" type="number" min="60" max="200" step="1" inputmode="numeric"></label>
-        <label>Alter (nur für die Faustregel)<input id="set-age" type="number" min="10" max="110" step="1" inputmode="numeric"></label>
-      </div>
-      <p id="hrlimit-rules" class="small muted"></p>
-      <p class="small muted">Liegt das 10-s-Mittel des Pulses über der Grenze, vibriert das Handy kurz (höchstens einmal pro Minute). Die Grenze ist eine persönliche Vorgabe, keine Empfehlung der App.</p>
+      <div class="btns"><button id="open-settings" class="secondary" data-go="settings">Persönliche Einstellungen</button></div>
+      <p class="small muted">Pulsgrenze, α1-Hinweis, Atemübung, Startwerte für den Vergleich, Live-Anzeigen. Als settings.json im Vollbackup.</p>
     </div>
     <div class="card">
       <h2>Speicher</h2>
@@ -188,6 +191,22 @@
       <p class="small">EKG-Logger <span id="app-version"></span>, Auswertung <span id="analysis-version"></span> (Definitionen aus kardio_report.py). Alle Daten bleiben auf diesem Gerät; es gibt keinen Server und kein Tracking.
       Nicht ausgewertet werden QT-Zeit und ST-Strecke (ein Brustgurt-Kanal mit 130 Hz reicht dafür nicht) sowie „Emotions“-, Ayurveda- oder TCM-Profile.</p>
       <p class="small">Alle Website-Daten dieser Adresse zu löschen (Chrome-Einstellungen) löscht auch alle Messungen. Vorher ein Vollbackup sichern.</p>
+    </div>
+  </section>
+
+  <!-- Persönliche Einstellungen (settings.json) -->
+  <section data-view="settings" hidden>
+    <div class="card">
+      <h2>Persönliche Einstellungen</h2>
+      <p class="small muted">Leere Felder = Voreinstellung. Die Werte bleiben auf diesem Gerät und im Vollbackup (settings.json).</p>
+      <div id="ref-info" class="note small"></div>
+      <div id="settings-form"></div>
+      <p id="hrlimit-rules" class="small muted"></p>
+      <div class="btns">
+        <button id="settings-export" class="secondary">Einstellungen exportieren</button>
+        <label class="button secondary">Einstellungen einspielen<input type="file" id="settings-file" accept=".json,application/json" hidden></label>
+      </div>
+      <p id="settings-status" class="small muted"></p>
     </div>
   </section>
 

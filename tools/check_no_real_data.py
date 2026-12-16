@@ -8,6 +8,9 @@ Lehnt ab:
   * jede lose study_meta.json ohne "synthetic": true,
   * jede Backup-Datei (manifest.json mit "format": "hrv-backup") mit summaries.csv, deren Datei
     nicht ausdrücklich in tests/fixtures/synthetic/ liegt,
+  * jeden Backup-Container, dessen manifest.json kein "synthetic": true hat (auch verschachtelt),
+  * jede settings.json / app_settings.json ohne "synthetic": true (lose oder in ZIP-Dateien),
+    weil dort persönliche Werte stehen (Pulsgrenze, Startwerte, Alter, Strecken),
   * ZIP-Dateien, die sich nicht lesen lassen (lieber einmal zu viel ablehnen).
 
 Aufruf:
@@ -36,6 +39,30 @@ def meta_ok(raw):
     return False, 'study_meta.json ohne "synthetic": true'
 
 
+def json_synth_ok(raw, name):
+    try:
+        m = json.loads(raw.decode("utf-8-sig"))
+    except Exception:
+        return False, f"{name} nicht lesbar"
+    if isinstance(m, dict) and m.get("synthetic") is True:
+        return True, ""
+    return False, f'{name} ohne "synthetic": true'
+
+
+def manifest_ok(raw):
+    """Nur Backup-Container (format hrv-backup) brauchen das Kennzeichen; andere manifest.json bleiben unberührt."""
+    try:
+        m = json.loads(raw.decode("utf-8-sig"))
+    except Exception:
+        return True, ""
+    if isinstance(m, dict) and m.get("format") == "hrv-backup" and m.get("synthetic") is not True:
+        return False, 'Backup-Container (manifest.json) ohne "synthetic": true'
+    return True, ""
+
+
+SETTINGS_NAMES = ("settings.json", "app_settings.json")
+
+
 def check_zip(data, label, path, depth=0):
     problems = []
     if depth > MAX_DEPTH:
@@ -58,6 +85,14 @@ def check_zip(data, label, path, depth=0):
             ok, why = meta_ok(inner)
             if not ok:
                 problems.append(f"{label}!{n}: {why}")
+        elif base in SETTINGS_NAMES:
+            ok, why = json_synth_ok(inner, base)
+            if not ok:
+                problems.append(f"{label}!{n}: {why}")
+        elif base == "manifest.json":
+            ok, why = manifest_ok(inner)
+            if not ok:
+                problems.append(f"{label}!{n}: {why}")
         elif base.endswith(".zip") or inner[:4] == b"PK\x03\x04":
             problems += check_zip(inner, f"{label}!{n}", path, depth + 1)
         elif base == "summaries.csv" and not path.replace("\\", "/").startswith("tests/fixtures/synthetic/"):
@@ -70,8 +105,15 @@ def check_blob(path, data):
     low = p.lower()
     if low.endswith(".zip") or data[:4] == b"PK\x03\x04":
         return check_zip(data, p, p)
-    if low.rsplit("/", 1)[-1] == "study_meta.json":
+    base = low.rsplit("/", 1)[-1]
+    if base == "study_meta.json":
         ok, why = meta_ok(data)
+        return [] if ok else [f"{p}: {why}"]
+    if base in SETTINGS_NAMES:
+        ok, why = json_synth_ok(data, base)
+        return [] if ok else [f"{p}: {why}"]
+    if base == "manifest.json":
+        ok, why = manifest_ok(data)
         return [] if ok else [f"{p}: {why}"]
     return []
 
@@ -106,7 +148,7 @@ def main(argv):
         print("ABGELEHNT: mögliche echte Daten. Ins Repository gehören nur synthetische Testdaten.", file=sys.stderr)
         for p in problems:
             print("  - " + p, file=sys.stderr)
-        print('Testdaten brauchen "synthetic": true in study_meta.json. Echte Daten gehören nach private/.', file=sys.stderr)
+        print('Testdaten brauchen "synthetic": true (study_meta.json, settings.json, manifest.json). Echte Daten gehören nach private/.', file=sys.stderr)
         return 1
     return 0
 

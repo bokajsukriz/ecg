@@ -3,6 +3,7 @@
 import * as store from './store.js';
 import { readZip, findByBase, sha256Hex } from './zip.js';
 import { parseCsv } from './analysis/parse.js';
+import { SETTINGS_FORMAT, parseSettings } from './prefs.js';
 
 const dec = new TextDecoder();
 const text = (u8) => dec.decode(u8).replace(/^﻿/, '');
@@ -48,12 +49,13 @@ async function inspectRecordingZip(bytes, label, expectSha) {
  * → { recordings: [...], entries: [...], settings, errors: [], duplicates: {recordings, entries}, range: [von, bis] }
  */
 export async function inspect(files, onProgress = () => {}) {
-  const out = { recordings: [], entries: [], settings: null, errors: [], containers: 0, singles: 0 };
+  const out = { recordings: [], entries: [], settings: null, prefs: null, errors: [], containers: 0, singles: 0, settingsOnly: 0 };
   let i = 0;
   for (const file of files) {
     onProgress(++i, files.length, file.name);
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
+      if (/\.json$/i.test(file.name)) { out.prefs = parseSettings(text(bytes)); out.settingsOnly++; continue; }
       const z = await readZip(bytes);
       const man = z.get('manifest.json');
       if (man) {
@@ -72,8 +74,16 @@ export async function inspect(files, onProgress = () => {}) {
         }
         const sf = z.get(m.summaries || 'summaries.csv');
         if (sf) out.entries.push(...parseSummaries(await sf.read()));
-        const st = z.get('settings.json');
-        if (st) { try { out.settings = JSON.parse(text(await st.read())); } catch { out.errors.push(`${file.name}: settings.json nicht lesbar`); } }
+        // settings.json: ab App 2.2 persönliche Einstellungen (hrv-settings); in älteren Backups der Bedienzustand der App
+        const st = z.get(m.settings || 'settings.json');
+        if (st) {
+          try {
+            const o = JSON.parse(text(await st.read()));
+            if (o.format === SETTINGS_FORMAT) out.prefs = parseSettings(JSON.stringify(o)); else out.settings = o;
+          } catch (e) { out.errors.push(`${file.name}: settings.json nicht lesbar (${e.message})`); }
+        }
+        const ap = z.get(m.app_settings || 'app_settings.json');
+        if (ap) { try { out.settings = JSON.parse(text(await ap.read())); } catch { out.errors.push(`${file.name}: app_settings.json nicht lesbar`); } }
       } else if (findByBase(z, 'study_meta.json')) {
         out.singles++;
         out.recordings.push(await inspectRecordingZip(bytes, file.name));

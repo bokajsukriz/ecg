@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { ECG_FS } from './ble.js';
 import { makeZipAsync, readZip } from './zip.js';
 
-export const APP = 'EKG-Logger', APP_VERSION = '2.1.0';
+export const APP = 'EKG-Logger', APP_VERSION = '2.2.0';
 /** Felder, die nachträglich änderbar sind (Schlüssel wie in study_meta.json) */
 export const PATCH_KEYS = ['posture', 'context', 'note', 'wellbeing_0_10', 'garmin_night_hrv_ms', 'symptoms', 'meal_last_2h', 'caffeine', 'route'];
 
@@ -22,7 +22,7 @@ function ownFiles(meta, chunks) {
   const ecg = ['time_s\tecg_uV'], pk = ['first_sequence,frame_samples,saved_samples,polar_timestamp_ns,missing_before,arrival_ms'];
   const rr = [`# ${APP} ${APP_VERSION}`, `# generated=${meta.started}`, `# planned_duration_s=${meta.planned || 'unbegrenzt'}`,
     'index,t_ms,rr_raw,rr_ms,hr_bpm,flags,contact_supported,contact_detected,arrival_ms'];
-  const mk = ['t_ms,ecg_sample,ecg_time_s,label'];
+  const mk = ['t_ms,ecg_sample,ecg_time_s,label,uncertain'];
   let nS = 0, nRr = 0;
   for (const c of chunks) {
     for (const f of c.frames) {
@@ -31,7 +31,7 @@ function ownFiles(meta, chunks) {
       nS += f.s.length;
     }
     for (const r of c.rr) { rr.push(r.join(',')); nRr++; }
-    for (const m of c.markers) mk.push(`${m.t_ms},${m.ecg_sample},${(m.ecg_sample / ECG_FS).toFixed(3)},${csvq(m.label)}`);
+    for (const m of c.markers) mk.push(`${m.t_ms},${m.ecg_sample},${(m.ecg_sample / (meta.fsEst || ECG_FS)).toFixed(3)},${csvq(m.label)},${m.uncertain ? 1 : 0}`);
   }
   const p = meta.patch || {};
   const study = {
@@ -62,6 +62,10 @@ function ownFiles(meta, chunks) {
     ...(meta.activity ? { activity: meta.activity } : {}),
     ...(meta.breathing ? { breathing_pattern: meta.breathing } : {}),
     ...(meta.settleSkipped ? { settle_skipped: true } : {}),
+    // ab App 2.2: Wanduhr-Dauer (actual_duration_seconds ist Gurtzeit: EKG-Samples / geschätzte Rate)
+    ...(meta.wallDuration != null ? { wall_duration_seconds: Math.round(meta.wallDuration * 10) / 10, time_base: 'strap' } : {}),
+    ...(meta.pacerInhale ? { pacer_inhale_s: meta.pacerInhale, pacer_exhale_s: meta.pacerExhale, pacer_start_seconds: meta.pacerStart ?? null } : {}),
+    ...(meta.alpha1Threshold ? { alpha1_threshold: meta.alpha1Threshold, alpha1_alert: !!meta.alpha1Alert } : {}),
     ...(meta.demo ? { synthetic: true, demo: true } : {}),
   };
   for (const k of PATCH_KEYS) if (k !== 'note' && p[k] !== undefined && p[k] !== null && p[k] !== '') study[k] = p[k];

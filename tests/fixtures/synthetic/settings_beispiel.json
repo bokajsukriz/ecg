@@ -1,0 +1,42 @@
+{
+  "format": "hrv-settings",
+  "format_version": 1,
+  "synthetic": true,
+  "updated": "2027-01-10T08:00:00Z",
+  "note": "rein synthetisch, erfundene Testwerte",
+  "person": {
+    "age_years": 40
+  },
+  "walk": {
+    "hr_limit_bpm": 100,
+    "alpha1_alert": true,
+    "alpha1_threshold": 0.75
+  },
+  "breathing": {
+    "inhale_s": 4,
+    "exhale_s": 6,
+    "duration_min": 5,
+    "baseline_min": 1
+  },
+  "rest_reference": {
+    "posture": "liegend",
+    "hr_bpm": 62,
+    "hr_sd": 2,
+    "ln_rmssd_mean": 3.6,
+    "ln_rmssd_sd": 0.15,
+    "n": 6,
+    "source": "erfundene Testwerte"
+  },
+  "night_hrv_reference": {
+    "typical_ms": 48,
+    "low_ms": 40
+  },
+  "display": {
+    "live_rmssd_free": true,
+    "live_rmssd_exercise": true,
+    "live_alpha1_walk": true
+  },
+  "x_unbekannt": {
+    "bleibt": true
+  }
+}

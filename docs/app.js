@@ -4,11 +4,12 @@ import { recordingZipBytes, exportName, APP_VERSION, PATCH_KEYS, effectiveContex
 import * as analyzer from './analyzer.js';
 import * as importer from './importer.js';
 import * as backup from './backup.js';
-import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, ACTIVITIES } from './history.js';
+import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, ACTIVITIES, referenceFor, dayHintFor, setReferenceSettings, isRestProtocol } from './history.js';
 import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary } from './views.js';
-import { BREATH, BREATH_WORD, phaseAt as breathPhase, perMin, bowl } from './breath.js';
+import { BREATH, BREATH_WORD, phaseAt as breathPhase, perMin, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
+import * as prefs from './prefs.js';
 import { buildReport, reportName } from './report.js';
-import { ANALYSIS_VERSION } from './analysis/auswertung.js';
+import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,17 +18,23 @@ let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
 const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
   mode: 'morgen', morningStand: false, standMin: 10, restPosture: 'liegend', restMin: 5,
   activity: 'spaziergang', walkMin: 0, recoveryPosture: 'stehend', hrLimit: null, age: null, routes: [], route: '',
-  breath: '4-6', breathMin: 5, sound: true, histTab: 'morgen', histLage: '', histSummaries: true,
+  breath: '4-6', breathMin: null, sound: true, breathVibrate: false, histTab: 'morgen', histLage: '', histSummaries: true,
   customSymptoms: [], customActivities: [] };
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
 const RECOVERY_S = 125; // Erholung nach dem Stehenbleiben, danach automatisches Ende
 const S = { ...DEFAULTS };
+let P = prefs.emptySettings(); // persönliche Einstellungen (settings.json)
+const pv = (path) => prefs.eff(P, path);
+const hrLimit = () => (Number(pv('walk.hr_limit_bpm')) > 0 ? Number(pv('walk.hr_limit_bpm')) : null);
+const breathMin = () => (S.breathMin ?? pv('breathing.duration_min'));
 const TRASH_DAYS = 30;
 
 // ---------- Navigation
-const VIEWS = ['welcome', 'home', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash'];
-function show(view) {
+const VIEWS = ['welcome', 'home', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings'];
+let routeSeq = 0; // spätere Ansichtswechsel (auch der Import) gewinnen gegen noch laufende Aufbauten
+function show(view) { routeSeq++; showView(view); }
+function showView(view) {
   for (const v of VIEWS) document.querySelector(`[data-view="${v}"]`).hidden = v !== view;
   for (const b of document.querySelectorAll('button.nav')) b.classList.toggle('active', b.dataset.go === view);
   document.querySelector('nav').hidden = view === 'measure' || view === 'welcome';
@@ -41,7 +48,7 @@ async function go(view, arg) {
 }
 /** Ansicht wechseln; ein Fehler beim Aufbau wird sichtbar gemeldet statt still zu hängen */
 async function route() {
-  try { await routeInner(); } catch (e) { showError(e); }
+  try { await routeInner(++routeSeq); } catch (e) { showError(e); }
 }
 function showError(e) {
   const msg = e?.message || String(e);
@@ -50,13 +57,15 @@ function showError(e) {
 }
 window.addEventListener('error', (e) => showError(e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => showError(e.reason));
-async function routeInner() {
+async function routeInner(my) {
+  const show = (v) => { if (my === routeSeq) showView(v); };
   const [view, arg] = location.hash.slice(1).split('/');
   if (rec) return show('measure');
   switch (view) {
     case 'history': await renderHistory(); return show('history');
     case 'more': await renderMore(); return show('more');
     case 'trash': await renderTrash(); return show('trash');
+    case 'settings': await renderSettings(); return show('settings');
     case 'diary': await renderDiary(arg ? decodeURIComponent(arg) : today()); return show('diary');
     case 'result': if (arg) { await openResult(decodeURIComponent(arg)); return show('result'); } break;
     case 'entry': if (arg) { await openEntry(decodeURIComponent(arg)); return show('result'); } break;
@@ -159,10 +168,10 @@ async function connectReal() {
 }
 function demoOptions() {
   const p = (params.get('demo') || '').split(',');
-  const o = Object.fromEntries(['pac', 'pvc', 'slow', 'contact', 'drop'].map((k) => [k, p.includes(k)]));
+  const o = Object.fromEntries(['pac', 'pvc', 'slow', 'contact', 'drop', 'stall'].map((k) => [k, p.includes(k)]));
   return {
     dropFrameEvery: +params.get('demoDrop') || 0, speed: Math.max(1, +params.get('speed') || 1),
-    pac: !!o.pac, pvc: !!o.pvc, slowBreath: !!o.slow, contactLoss: o.contact ? 40 : null, disconnectAt: o.drop ? 50 : null,
+    pac: !!o.pac, pvc: !!o.pvc, slowBreath: !!o.slow, contactLoss: o.contact ? 40 : null, disconnectAt: o.drop ? 50 : null, stall: !!o.stall,
   };
 }
 async function connectDemo() { dev = new DemoH10(handlers, demoOptions()); await dev.connect(); }
@@ -184,7 +193,7 @@ function protocolOf(mode) {
   if (mode === 'morgen') return S.morningStand ? 'stehtest' : 'ruhe';
   if (mode === 'aktivitaet') return S.activity === 'spaziergang' ? 'gehen' : 'aktivitaet';
   if (mode === 'atemuebung') return 'uebung';
-  return 'ruhe';
+  return Number(S.restMin) ? 'ruhe' : 'frei'; // Ruhe ohne feste Dauer = früheres „Frei“: nicht im Ruhe-Verlauf
 }
 function plan(mode) {
   const settle = Math.max(0, Math.min(120, Number(S.settle) || 0));
@@ -197,7 +206,11 @@ function plan(mode) {
       if (S.activity === 'spaziergang') return [{ key: 'walk', dur: (Number(S.walkMin) || 0) * 60, label: 'Gehen', walk: true },
         { key: 'recovery', dur: RECOVERY_S, label: `Erholung – ruhig ${S.recoveryPosture === 'sitzend' ? 'sitzen' : 'stehen'}` }];
       return [{ key: 'activity', dur: 0, label: ACTIVITIES[S.activity] || 'Aktivität', activity: true }];
-    case 'atemuebung': return [{ key: 'measure', dur: (Number(S.breathMin) || 0) * 60, label: BREATH[S.breath].title, pacer: true }];
+    case 'atemuebung': {
+      const base = Math.round((Number(pv('breathing.baseline_min')) || 0) * 60);
+      return [...(base ? [{ key: 'baseline', dur: base, label: 'Normal atmen – Ausgangswert' }] : []),
+        { key: 'measure', dur: (Number(breathMin()) || 0) * 60, label: BREATH[S.breath].title, pacer: true }];
+    }
     default: return [...settleP, { key: 'measure', dur: (Number(S.restMin) || 0) * 60, label: `Messung – ruhig ${VERB[posture] || 'liegen'}` }];
   }
 }
@@ -205,14 +218,47 @@ function planText(mode) {
   const p = plan(mode), total = p.reduce((a, x) => a + x.dur, 0);
   if (mode === 'aktivitaet' && S.activity === 'spaziergang') return `Gehen ${p[0].dur ? fmtDur(p[0].dur) + ' min' : 'bis „Stehen bleiben“'} + Erholung 2 min · sofort losgehen`;
   if (mode === 'aktivitaet') return 'Läuft bis „Fertig“ · Puls sichtbar, Pulsgrenze und Taschenmodus wie beim Spaziergang';
-  if (mode === 'atemuebung') return `${BREATH[S.breath].title} (${perMin(S.breath).toFixed(1).replace('.', ',')} Atemzüge/min) · ${p[0].dur ? fmtDur(p[0].dur) + ' min' : 'offen'}${S.sound ? ' · mit Klangschale' : ''} · nicht in den Ruhe-Trends`;
+  if (mode === 'atemuebung') {
+    const m = p.at(-1), b = p.length > 1 ? `${fmtDur(p[0].dur)} min normal atmen, dann ` : '';
+    return `${b}${BREATH[S.breath].title} (${perMin(S.breath).toFixed(1).replace('.', ',')} Atemzüge/min) · ${m.dur ? fmtDur(m.dur) + ' min' : 'offen'}${S.sound ? ' · mit Klangschale' : ''} · nicht in den Ruhe-Trends`;
+  }
   const parts = p.map((x) => `${x.key === 'settle' ? 'Einschwingen' : x.key === 'lie' ? 'liegend' : x.key === 'stand' ? 'stehend' : 'Messung'} ${x.dur ? fmtDur(x.dur) : 'offen'}`);
   return `${parts.join(' + ')}${total && p.length > 1 && p.every((x) => x.dur) ? ` = ${fmtDur(total)} min` : ''}${mode === 'morgen' ? ' · liegend, morgens' : ''}`;
 }
 
 // ---------- Aufnahme
 const FLUSH_MS = 3000;
-const elapsedS = () => (performance.now() - rec.t0) * (rec.speed || 1) / 1000;
+/*
+ * Zeitbasis = Gurtzeit. Android zählt den Tiefschlaf in performance.now() nicht mit; die Daten des Gurts kommen danach
+ * gesammelt an. Deshalb beruhen Messdauer, Abläufe und Markierungen auf den Daten selbst:
+ *   strapS()   EKG-Sample-Index / geschätzte Abtastrate, ohne EKG die Summe der RR-Abstände
+ *   strapNow() strapS() plus die seit dem letzten Datenpaket vergangene Zeit nach Date.now(), höchstens 3 s (nur für Abläufe)
+ * performance.now() nur für kurze Abstände in der Oberfläche; Wanduhr Date.now() zusätzlich als wall_duration_seconds.
+ */
+const MAX_EXTRAP_S = 3;
+const wallS = (ms) => ms * (rec.speed || 1) / 1000; // Demo-Zeitraffer
+function strapS() {
+  if (rec.seq > 0) return rec.seq / (rec.fs || ECG_FS);
+  return rec.tCum / 1000;
+}
+const lastPacketWall = () => Math.max(rec.lastEcgWall ?? 0, rec.lastRrWall ?? 0) || rec.wall0;
+function strapNow() {
+  const v = strapS() + Math.min(MAX_EXTRAP_S, wallS(Date.now() - lastPacketWall()));
+  rec.lastNow = Math.max(rec.lastNow || 0, v);
+  return rec.lastNow;
+}
+/** Position für eine Markierung: RR-Achse (t_ms) und EKG-Sample, je letzter Wert plus höchstens 3 s */
+function markPos(label) {
+  const now = Date.now();
+  const dtRr = rec.lastRrWall != null ? wallS(now - rec.lastRrWall) : wallS(now - rec.wall0);
+  const dtEcg = rec.lastEcgWall != null ? wallS(now - rec.lastEcgWall) : dtRr;
+  const uncertain = rec.hiddenSincePacket || dtRr > MAX_EXTRAP_S || (rec.seq > 0 && dtEcg > MAX_EXTRAP_S) ? 1 : 0;
+  return {
+    t_ms: Math.round(rec.tCum + 1000 * Math.min(MAX_EXTRAP_S, dtRr)),
+    ecg_sample: Math.round(rec.seq + (rec.fs || ECG_FS) * Math.min(MAX_EXTRAP_S, dtEcg)), label, uncertain,
+  };
+}
+function addMarker(label) { const m = markPos(label); rec.markers.push(m); rec.meta.markers++; return m; }
 
 async function startRecording() {
   if (rec) return;
@@ -225,6 +271,7 @@ async function startRecording() {
   if (mode === 'morgen') { ctx.posture = 'liegend'; ctx.context ||= 'morgens'; }
   else if (mode === 'ruhe' || mode === 'atemuebung') ctx.posture = S.restPosture;
   else if (activity) ctx.posture = 'aktiv';
+  ctx.context ||= autoContext(now.getHours()); // Tageszeit immer speichern
   if (walk) {
     ctx.posture = 'gehend';
     const route = ($('route')?.value ?? S.route ?? '').trim();
@@ -234,16 +281,17 @@ async function startRecording() {
     await store.setSetting('routes', S.routes); await store.setSetting('route', S.route);
   }
   rec = {
-    t0: performance.now(), speed: dev.speed || 1, seq: 0, lastTs: null, chunkN: 0, frames: [], rr: [], markers: [],
+    t0: performance.now(), wall0: Date.now(), fs: null, lastEcgWall: null, lastRrWall: null, hiddenSincePacket: false, speed: dev.speed || 1, seq: 0, lastTs: null, chunkN: 0, frames: [], rr: [], markers: [],
     rrIndex: 0, tCum: 0, lastRrArr: null, skipFirstRr: true, lastFlush: performance.now(), phases, phaseIdx: -1,
     reg: { n: 0, sx: 0, sy: 0, sxx: 0, sxy: 0, ts0: null },
     meta: {
       id: crypto.randomUUID(), started: now.toISOString(), planned, status: 'recording', device: dev.name, appVersion: APP_VERSION,
       note: ctx.note || '', samples: 0, rrCount: 0, gaps: 0, missingSamples: 0, duplicates: 0,
       disconnects: 0, reconnects: 0, markers: 0, duration: 0, battery: $('battery').textContent.replace(/^· /, ''), warnings: [],
-      protocol, mode, settle: phases[0]?.key === 'settle' ? phases[0].dur : 0, standAt: null, background: [], patch: ctx, demo: !!dev.isDemo,
-      ...(mode === 'aktivitaet' ? { activity: S.activity, hrLimit: Number(S.hrLimit) > 0 ? Number(S.hrLimit) : null } : {}),
-      ...(mode === 'atemuebung' ? { breathing: S.breath } : {}),
+      protocol, mode, settle: ['settle', 'baseline'].includes(phases[0]?.key) ? phases[0].dur : 0, standAt: null, background: [], patch: ctx, demo: !!dev.isDemo,
+      ...(mode === 'aktivitaet' ? { activity: S.activity, hrLimit: hrLimit() } : {}),
+      ...(mode === 'atemuebung' ? { breathing: S.breath, pacerInhale: inhaleExhale(S.breath).inhale, pacerExhale: inhaleExhale(S.breath).exhale, pacerStart: null } : {}),
+      ...(walk && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
       ...(walk ? { walkEnd: null, recoveryPosture: S.recoveryPosture, plannedWalk: phases[0].dur || null } : {}),
     },
     walk: walk || activity ? { endEl: null, lastVib: -Infinity, recent: [], activity } : null,
@@ -256,7 +304,9 @@ async function startRecording() {
   const live = !!rec.walk;
   $('live').hidden = S.blind || live; $('toggle-live').textContent = $('live').hidden ? 'Live anzeigen' : 'Live ausblenden';
   $('toggle-live').hidden = live;
-  $('pacer').hidden = !rec.breath; $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = 'gleich geht es los';
+  $('pacer').hidden = !rec.breath; $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = phases[0].key === 'baseline' ? 'normal atmen' : 'gleich geht es los';
+  $('breath-hint').hidden = !rec.breath;
+  startLive({ protocol, mode });
   $('sound-toggle').hidden = !rec.breath; $('sound-toggle').textContent = S.sound ? 'Klang aus' : 'Klang an';
   $('skip-settle').hidden = phases[0]?.key !== 'settle';
   $('walk-panel').hidden = !live; $('walk-stop').hidden = false; $('walk-hr').textContent = '–'; $('walk-hr').classList.remove('over');
@@ -290,6 +340,8 @@ function recordEcg(f, arrival) {
   if (y >= 0) { g.n++; g.sx += x; g.sy += y; g.sxx += x * x; g.sxy += x * y; }
   rec.frames.push({ seq: rec.seq, ts: f.ts.toString(), miss, arr: +(arrival - rec.t0).toFixed(1), s: f.samples });
   rec.seq += n; rec.meta.samples += n;
+  rec.lastEcgWall = Date.now(); rec.hiddenSincePacket = false;
+  if (g.n % 20 === 0) rec.fs = estimateFs(g) || rec.fs;
 }
 export function estimateFs(g) {
   if (!g || g.n < 20) return null;
@@ -306,7 +358,7 @@ function recordHr(m, arrival) {
     rec.rr.push([rec.rrIndex++, Math.round(rec.tCum), raw, ms.toFixed(2), m.hr, '0x' + m.flags.toString(16).padStart(2, '0'),
       m.contactSupported, m.contactDetected, (arrival - rec.t0).toFixed(1)]);
   }
-  if (m.rr.length) rec.lastRrArr = arrival;
+  if (m.rr.length) { rec.lastRrArr = arrival; rec.lastRrWall = Date.now(); rec.hiddenSincePacket = false; rec.live?.postMessage({ type: 'rr', rr: m.rr.map((r) => r / 1.024) }); }
   rec.meta.rrCount = rec.rrIndex;
 }
 
@@ -314,8 +366,10 @@ async function flush() {
   if (!rec || (!rec.frames.length && !rec.rr.length && !rec.markers.length)) return;
   const c = { recId: rec.meta.id, n: rec.chunkN++, frames: rec.frames, rr: rec.rr, markers: rec.markers };
   rec.frames = []; rec.rr = []; rec.markers = [];
-  rec.meta.duration = elapsedS();
   rec.meta.fsEst = estimateFs(rec.reg);
+  rec.fs = rec.meta.fsEst || rec.fs;
+  rec.meta.duration = strapS();
+  rec.meta.wallDuration = wallS(Date.now() - rec.wall0);
   await store.putChunk(c); await store.putMeta(rec.meta);
 }
 
@@ -331,8 +385,7 @@ function phaseAt(el) {
 
 /** Sekunde ab Aufnahmebeginn auf der RR-Zeitachse t_ms: letzter Schlag + seitdem vergangene Zeit */
 function rrAxisNow() {
-  const since = rec.lastRrArr != null ? (performance.now() - rec.lastRrArr) * (rec.speed || 1) : 0;
-  return Math.round((rec.tCum + since) / 100) / 10;
+  return Math.round(markPos('').t_ms / 100) / 10;
 }
 /** Mittel des Pulses über die letzten 10 s (RR-Zeitachse) */
 function hr10() {
@@ -345,11 +398,11 @@ async function tickWalk(el) {
   let label, left;
   if (w.activity) { label = rec.phases[0].label; left = null; }
   else if (w.endEl == null) {
-    if (walkDur && el >= walkDur) { walkStop(true); return; }
+    if (walkDur && strapS() >= walkDur) { walkStop(true); return; }
     label = 'Gehen'; left = walkDur ? walkDur - el : null;
   } else {
-    left = RECOVERY_S - (el - w.endEl);
-    if (left <= 0) { await stopRecording('completed'); return; }
+    left = Math.max(0, RECOVERY_S - (el - w.endEl));
+    if (strapS() - w.endEl >= RECOVERY_S) { await stopRecording('completed'); return; }
     label = rec.phases[1].label;
   }
   if ($('phase').textContent !== label) $('phase').textContent = label;
@@ -362,15 +415,15 @@ async function tickWalk(el) {
   $('walk-hr').textContent = h ? Math.round(h) : '–';
   const over = !!(lim && h && h > lim && w.endEl == null);
   $('walk-hr').classList.toggle('over', over);
-  if (over && el - w.lastVib >= 60) { w.lastVib = el; navigator.vibrate?.(250); }
+  if (over && el - w.lastVib >= 60) { w.lastVib = el; navigator.vibrate?.(250); addMarker('alarm_puls'); }
 }
 function walkStop(auto) {
   if (!rec?.walk || rec.walk.endEl != null) return;
   if (rec.walk.activity) { navigator.vibrate?.(150); stopRecording('completed'); return; }
-  rec.walk.endEl = elapsedS();
+  rec.walk.endEl = strapNow();
   rec.meta.walkEnd = rrAxisNow();
-  rec.markers.push({ t_ms: Math.round(performance.now() - rec.t0), ecg_sample: rec.seq, label: 'Stehen bleiben' });
-  rec.meta.markers++;
+  addMarker('Stehen bleiben');
+  rec.live?.postMessage({ type: 'set', opts: { walkEnd: rec.meta.walkEnd } });
   dev?.notify?.('walk-stop');
   navigator.vibrate?.(auto ? [500, 200, 500, 200, 500] : 150);
   if (auto) beep();
@@ -380,14 +433,16 @@ function walkStop(auto) {
 
 async function tickRecording() {
   if (!rec) return;
-  const el = elapsedS();
+  const el = strapNow();
   if (rec.walk) {
     await tickWalk(el);
     if (!rec) return;
     $('recinfo').textContent = `${fmtDur(el)} · ${rec.meta.rrCount} Herzschläge · Lücken ${rec.meta.gaps}`;
     return flushIfDue();
   }
-  const ph = phaseAt(el);
+  // feste Dauer endet, wenn die Gurtzeit (ohne Hochrechnung) sie erreicht
+  if (rec.meta.planned && strapS() >= rec.meta.planned) { await stopRecording('completed'); return; }
+  const ph = phaseAt(Math.min(el, rec.meta.planned ? rec.meta.planned - 0.01 : el));
   if (!ph) { await stopRecording('completed'); return; }
   if (ph.i !== rec.phaseIdx) {
     rec.phaseIdx = ph.i;
@@ -409,11 +464,74 @@ async function flushIfDue() {
   }
 }
 
+// ---------- Live-Werte (Worker live-worker.js, nur Anzeige)
+function startLive({ protocol }) {
+  const rmssd = (protocol === 'frei' && !!pv('display.live_rmssd_free')) || (protocol === 'uebung' && !!pv('display.live_rmssd_exercise'));
+  const alpha = protocol === 'gehen' && !!pv('display.live_alpha1_walk');
+  const breathing = protocol === 'uebung';
+  $('live-vals').hidden = !rmssd && !breathing; $('lv-rmssd-box').hidden = !rmssd; $('lv-hub-box').hidden = !breathing;
+  $('lv-alpha').hidden = !alpha;
+  $('lv-rmssd').textContent = '–'; $('lv-rmssd').classList.remove('stale'); $('lv-note').textContent = rmssd ? 'sammelt …' : '';
+  $('lv-first').textContent = ''; $('lv-spark').innerHTML = ''; $('lv-hub').textContent = '–'; $('lv-hub-base').textContent = '';
+  $('lv-alpha').textContent = alpha ? 'α1 sammelt …' : ''; $('lv-alpha').className = 'small muted';
+  if (!rmssd && !alpha && !breathing) return;
+  const w = new Worker(new URL('./live-worker.js', import.meta.url), { type: 'module' });
+  rec.live = w; rec.liveR = [];
+  w.onmessage = (e) => onLive(e.data);
+  w.postMessage({ type: 'start', opts: { rmssd, alpha, alphaThreshold: Number(pv('walk.alpha1_threshold')), alphaAlert: !!pv('walk.alpha1_alert'), walkEnd: null, pacer: null } });
+}
+const f1 = (v) => (v == null || !Number.isFinite(v) ? '–' : v.toFixed(1).replace('.', ','));
+const f2 = (v) => (v == null || !Number.isFinite(v) ? '–' : v.toFixed(2).replace('.', ','));
+function onLive(d) {
+  if (!rec) return;
+  if (d.type === 'baseline') { rec.hubBase = d.value; $('lv-hub-base').textContent = d.value != null ? `vorher ${f1(d.value)}` : ''; return; }
+  for (const e of d.events) {
+    if (e.type === 'collect') {
+      if (e.what === 'rmssd') $('lv-note').textContent = `sammelt … noch ${e.left} s`;
+      else $('lv-alpha').textContent = `α1 sammelt … noch ${e.left} s`;
+    } else if (e.type === 'rmssd') {
+      $('lv-rmssd').textContent = e.value != null ? Math.round(e.value) : '–';
+      $('lv-rmssd').classList.toggle('stale', !e.valid);
+      $('lv-note').textContent = e.checkStrap ? 'Gurt prüfen (anfeuchten, Sitz)' : e.valid ? '' : 'zu viele Störungen in dieser Minute';
+      if (e.first) $('lv-first').textContent = `zu Beginn ${Math.round(e.first.value)} ms`;
+      rec.liveR.push({ T: e.T, v: e.valid ? e.value : null });
+      $('lv-spark').innerHTML = sparkline(rec.liveR.filter((x) => x.T > e.T - 300));
+    } else if (e.type === 'alpha') {
+      const el = $('lv-alpha');
+      if (!e.valid) { el.textContent = `α1 ${f2(e.value)} · ungültig (Störungen)`; el.className = 'small stale'; }
+      else { el.textContent = `α1 ${f2(e.value)} · ${e.below ? 'unter der Schwelle' : 'locker'}`; el.className = 'small'; }
+      if (e.alert) { navigator.vibrate?.([90, 110, 90, 110, 90]); addMarker('alarm_alpha1'); }
+    } else if (e.type === 'hub') {
+      if (e.mean3 != null) $('lv-hub').textContent = f1(e.mean3);
+    }
+  }
+}
+/** kleiner Verlauf der letzten 5 Minuten, ohne Farbe für gut oder schlecht */
+function sparkline(pts) {
+  const v = pts.filter((p) => p.v != null);
+  if (v.length < 2) return '';
+  const w = 160, h = 36, t0 = pts[0].T, t1 = Math.max(pts.at(-1).T, t0 + 60);
+  const lo = Math.min(...v.map((p) => p.v)), hi = Math.max(...v.map((p) => p.v)), span = Math.max(hi - lo, 5);
+  const X = (t) => ((t - t0) / (t1 - t0)) * (w - 4) + 2, Y = (x) => h - 3 - ((x - lo) / span) * (h - 6);
+  const d = v.map((p, i) => `${i ? 'L' : 'M'}${X(p.T).toFixed(1)},${Y(p.v).toFixed(1)}`).join('');
+  return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-label="RMSSD der letzten 5 Minuten"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
+}
+
 /** Atem-Taktgeber: Kreis wächst beim Einatmen, schrumpft beim Ausatmen; Klangschale bei jedem Wechsel */
 function pacer(t) {
-  const b = rec.breath, ph = breathPhase(b.key, t), id = `${ph.cycle}-${ph.i}`;
+  const b = rec.breath;
+  if (rec.meta.pacerStart == null) {
+    // Taktgeber startet: Gurtzeit auf der RR-Achse, Marker takt_start, Live-Puls-Hub ab hier
+    const m = addMarker('takt_start');
+    rec.meta.pacerStart = Math.round(m.t_ms) / 1000;
+    rec.live?.postMessage({ type: 'set', opts: { pacer: { start_s: rec.meta.pacerStart, cycle_s: cycleS(b.key) } } });
+    if (rec.meta.settle) rec.live?.postMessage({ type: 'baseline', from: Math.max(0, rec.meta.pacerStart - rec.meta.settle), to: rec.meta.pacerStart });
+    dev?.notify?.({ type: 'pacer', cycle_s: cycleS(b.key) });
+  }
+  const ph = breathPhase(b.key, t), id = `${ph.cycle}-${ph.i}`;
   if (id === b.last) return;
   b.last = id;
+  if (S.breathVibrate) navigator.vibrate?.(30);
   const dot = $('pacer-dot');
   dot.style.transitionDuration = `${ph.dur / (rec.speed || 1)}s`;
   dot.className = `pacer-dot ${ph.kind}`;
@@ -427,14 +545,13 @@ $('sound-toggle').onclick = async () => {
 /** Einschwingen überspringen: Phase endet jetzt, das Auswertefenster beginnt ab hier */
 $('skip-settle').onclick = () => {
   if (!rec || rec.phases[0]?.key !== 'settle') return;
-  const el = elapsedS();
+  const el = strapNow();
   if (el >= rec.phases[0].dur) return;
   rec.phases[0].dur = Math.max(1, Math.floor(el));
   rec.meta.settle = rec.phases[0].dur;
   rec.meta.settleSkipped = true;
   if (rec.meta.planned) rec.meta.planned = rec.phases.reduce((a, p) => a + p.dur, 0);
-  rec.markers.push({ t_ms: Math.round(performance.now() - rec.t0), ecg_sample: rec.seq, label: 'Einschwingen übersprungen' });
-  rec.meta.markers++;
+  addMarker('Einschwingen übersprungen');
   $('skip-settle').hidden = true;
   navigator.vibrate?.(60);
 };
@@ -442,8 +559,7 @@ $('skip-settle').onclick = () => {
 function standSignal() {
   // Aufstehzeitpunkt auf der RR-Zeitachse t_ms: letzter Schlag + seitdem vergangene Zeit
   rec.meta.standAt = rrAxisNow();
-  rec.markers.push({ t_ms: Math.round(performance.now() - rec.t0), ecg_sample: rec.seq, label: 'Aufstehen' });
-  rec.meta.markers++;
+  addMarker('Aufstehen');
   dev?.notify?.('stand');
   navigator.vibrate?.([500, 200, 500, 200, 500]);
   beep();
@@ -468,12 +584,14 @@ function beep() {
 async function stopRecording(reason) {
   if (!rec) return;
   const r = rec; clearInterval(r.timer);
+  r.live?.terminate(); r.live = null;
   if (r.walk && !r.walk.activity && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // vorzeitig beendet: Gehen endet hier, keine Erholung
   pocket(false);
   while (r.flushing) await new Promise((res) => setTimeout(res, 50));
-  r.meta.duration = elapsedS();
+  r.meta.fsEst = estimateFs(r.reg); r.fs = r.meta.fsEst || r.fs;
+  r.meta.duration = strapS();
+  r.meta.wallDuration = wallS(Date.now() - r.wall0);
   r.meta.status = reason;
-  r.meta.fsEst = estimateFs(r.reg);
   if (r.hiddenAt) noteVisible();
   await flush(); await store.putMeta(r.meta);
   rec = null;
@@ -498,8 +616,7 @@ async function afterRecording(meta) {
 $('stop').onclick = () => { if (rec && confirm('Messung beenden? Die bisher aufgezeichneten Daten bleiben gespeichert.')) stopRecording('stopped'); };
 $('mark').onclick = () => {
   if (!rec) return;
-  rec.markers.push({ t_ms: Math.round(performance.now() - rec.t0), ecg_sample: rec.seq, label: 'Markierung' });
-  rec.meta.markers++;
+  addMarker('Markierung');
   navigator.vibrate?.(60);
 };
 $('walk-stop').onclick = () => walkStop(false);
@@ -522,7 +639,7 @@ $('toggle-live').onclick = () => { const l = $('live'); l.hidden = !l.hidden; $(
 
 // App muss im Vordergrund bleiben
 function noteVisible() {
-  const dur = (Date.now() - rec.hiddenAt) / 1000;
+  const dur = wallS(Date.now() - rec.hiddenAt);
   rec.meta.background.push({ at_s: Math.round(rec.hiddenEl * 10) / 10, duration_s: Math.round(dur * 10) / 10 });
   rec.meta.warnings.push(`App ${dur.toFixed(0)} s im Hintergrund (ab ${rec.hiddenEl.toFixed(0)} s)`);
   rec.hiddenAt = null;
@@ -530,7 +647,7 @@ function noteVisible() {
 }
 document.addEventListener('visibilitychange', () => {
   if (!rec) return;
-  if (document.visibilityState === 'hidden') { rec.hiddenAt = Date.now(); rec.hiddenEl = elapsedS(); }
+  if (document.visibilityState === 'hidden') { rec.hiddenAt = Date.now(); rec.hiddenEl = strapS(); rec.hiddenSincePacket = true; }
   else {
     if (rec.hiddenAt) { const d = noteVisible(); alertMsg(`Die App war ${d.toFixed(0)} s im Hintergrund. Android drosselt dann Bluetooth – bitte im Vordergrund lassen.`); }
     if (!wakeLock) requestWakeLock();
@@ -549,7 +666,7 @@ window.addEventListener('beforeunload', (e) => { if (rec) { e.preventDefault(); 
 const segBtns = (key, opts, cur) => `<div class="seg" role="radiogroup">${opts.map(([v, l]) =>
   `<button type="button" role="radio" data-set="${key}" data-val="${esc(String(v))}" aria-checked="${String(cur) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
 const optRow = (label, html) => `<div class="opt"><span class="small muted">${label}</span>${html}</div>`;
-const NUM_KEYS = new Set(['standMin', 'restMin', 'walkMin', 'breathMin']), BOOL_KEYS = new Set(['morningStand', 'sound']);
+const NUM_KEYS = new Set(['standMin', 'restMin', 'walkMin', 'breathMin']), BOOL_KEYS = new Set(['morningStand', 'sound', 'breathVibrate']);
 function renderOpts() {
   const m = S.mode;
   let h = '';
@@ -567,12 +684,13 @@ function renderOpts() {
       h += `<div class="opt"><span class="small muted">Strecke (optional)</span><input id="route" type="text" maxlength="40" placeholder="z. B. Runde A" autocomplete="off" value="${esc(S.route || '')}">
         <div id="route-chips" class="chips">${S.routes.map((r) => `<button type="button" data-route="${esc(r)}" aria-pressed="${r === S.route}">${esc(r)}</button>`).join('')}</div></div>`;
     }
-    h += `<p class="small muted">${Number(S.hrLimit) > 0 ? `Pulsgrenze ${S.hrLimit}/min` : 'Keine Pulsgrenze'} (unter „Mehr“). Puls ist sichtbar; Taschenmodus während der Messung.</p>`;
+    h += `<p class="small muted">${hrLimit() ? `Pulsgrenze ${hrLimit()}/min` : 'Keine Pulsgrenze'} (unter „Mehr → Einstellungen“). Puls ist sichtbar; Taschenmodus während der Messung.</p>`;
   } else {
-    h += optRow('Übung', segBtns('breath', Object.entries(BREATH).map(([k, b]) => [k, b.label]), S.breath));
-    h += optRow('Minuten', segBtns('breathMin', [[3, '3'], [5, '5'], [10, '10'], [15, '15'], [20, '20'], [0, 'offen']], S.breathMin));
+    h += optRow('Übung', segBtns('breath', Object.entries(BREATH).map(([k, b]) => [k, k === 'eigen' ? 'Eigen ' + b.label : b.label]), S.breath));
+    h += optRow('Minuten', segBtns('breathMin', [[3, '3'], [5, '5'], [10, '10'], [15, '15'], [20, '20'], [0, 'offen']], breathMin()));
     h += optRow('Lage', segBtns('restPosture', [['liegend', 'liegend'], ['sitzend', 'sitzend']], S.restPosture === 'stehend' ? 'sitzend' : S.restPosture));
     h += optRow('Klangschale', segBtns('sound', [[true, 'an'], [false, 'aus']], S.sound));
+    h += optRow('Vibration', segBtns('breathVibrate', [[true, 'an'], [false, 'aus']], S.breathVibrate));
   }
   $('opts').innerHTML = h;
 }
@@ -582,8 +700,17 @@ async function renderHome() {
   $('protocol-info').textContent = planText(S.mode);
   if (!$('ctx-form').dataset.ready) { ctxForm($('ctx-form'), 'home', {}, { posture: false }); $('ctx-form').dataset.ready = '1'; }
   const [metas, analyses, entries] = await Promise.all([store.allMeta(), store.allAnalyses(), store.allEntries()]);
-  const rows = buildRows(metas, analyses, entries).filter((r) => r.kind !== 'day').reverse().slice(0, 5);
+  const all = buildRows(metas, analyses, entries);
+  const rows = all.filter((r) => r.kind !== 'day').reverse().slice(0, 5);
   $('recent-card').hidden = !rows.length;
+  // Tageshinweis der letzten Ruhemessung (Morgen/Ruhe), ruhig dargestellt, mit Datum
+  let hint = null;
+  for (let i = all.length - 1; i >= 0 && !hint; i--) if (all[i].kind === 'rec' && !all[i].error) hint = dayHintFor(all, all[i]);
+  $('day-hint').hidden = !hint;
+  if (hint) {
+    const [y, mo, d] = hint.datum.split('-');
+    $('day-hint').innerHTML = `<h2>Tageshinweis vom ${d}.${mo}.${y}</h2><p>${esc(hint.text)}</p><p class="small">Kein Medizinprodukt, keine Diagnose.</p>`;
+  }
   $('recent').innerHTML = rows.map((r) => listItem(r, metas.find((m) => m.id === r.id))).join('');
   const st = S.autoBackup ? await backup.dirState() : 'off';
   const hasData = metas.length + entries.length > 0;
@@ -814,8 +941,22 @@ async function startImport(files, { firstStart = false } = {}) {
     <tr><td>Zeitraum</td><td colspan=2>${range}</td></tr></table>
     ${pv.errors.length ? `<p class="warn">Probleme (diese Teile werden nicht übernommen):</p><ul class="small">${pv.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
     <p class="small muted">Bestehende Daten werden nie überschrieben. Nach dem Import werden alle neuen Aufnahmen ausgewertet.</p>
-    <div class="btns"><button id="import-go"${pv.newRecordings.length + pv.newEntries.length ? '' : ' disabled'}>Importieren</button><button id="import-cancel" class="secondary">Abbrechen</button></div>`;
+    <div class="btns"><button id="import-go"${pv.newRecordings.length + pv.newEntries.length ? '' : ' disabled'}>Aufnahmen und Einträge importieren</button><button id="import-cancel" class="secondary">Abbrechen</button></div>
+    <div id="import-prefs"></div>`;
   $('import-cancel').onclick = () => go(firstStart ? 'welcome' : 'more');
+  // Einstellungen getrennt bestätigen: Unterschiede alt → neu
+  if (pv.prefs) {
+    const cur = await prefs.load(), next = prefs.mergeSettings(cur, pv.prefs), d = prefs.diffSettings(cur, next);
+    const sv = (v) => (v == null ? 'leer' : typeof v === 'boolean' ? (v ? 'an' : 'aus') : esc(String(v)));
+    $('import-prefs').innerHTML = `<h3>Persönliche Einstellungen</h3>${d.length
+      ? `<table><tr><th>Einstellung</th><th>bisher</th><th>neu</th></tr>${d.map((x) => `<tr><td>${esc(x.label)}</td><td>${sv(x.from)}</td><td>${sv(x.to)}</td></tr>`).join('')}</table>
+        <div class="btns"><button id="import-prefs-go" class="secondary">Einstellungen übernehmen</button></div>`
+      : '<p class="small muted">Gleich wie die aktuellen Einstellungen.</p>'}`;
+    if (d.length) $('import-prefs-go').onclick = async () => {
+      P = await prefs.save(next); applyPrefs(); scheduleBackup();
+      $('import-prefs').innerHTML = '<p class="small">Einstellungen übernommen.</p>';
+    };
+  }
   $('import-go').onclick = async () => {
     $('import-go').disabled = true;
     const res = await importer.apply(pv, { applySettings: firstStart });
@@ -841,8 +982,6 @@ async function renderMore() {
   $('backup-dir').className = ds === 'none' ? '' : 'secondary';
   $('backup-now').hidden = ds === 'none';
   $('chat-n').value = String(S.chatN);
-  $('set-hrlimit').value = S.hrLimit ?? ''; $('set-age').value = S.age ?? '';
-  await renderHrRules();
   $('app-version').textContent = APP_VERSION; $('analysis-version').textContent = ANALYSIS_VERSION;
   const auto = await store.getSetting('lastAutoBackup');
   $('backup-status').textContent = (ds === 'none' ? 'Noch kein Backup-Ordner gewählt. ' : `Backup-Ordner: ${(await store.getSetting('backupDir'))?.name || 'gewählt'}${ds === 'granted' ? '' : ' (Erlaubnis nötig: „Jetzt sichern“)'}. `) +
@@ -863,22 +1002,77 @@ $('set-blind').onchange = async () => { S.blind = $('set-blind').checked; await 
 /** Zwei Faustregeln als Hilfe, keine davon vorgewählt */
 async function renderHrRules() {
   const { rows } = await loadRows();
-  const rest = rows.filter((r) => r.kind === 'rec' && ['morgen', 'ruhe'].includes(rowMode(r)) && r.lage === 'liegend' && Number.isFinite(r.puls)).slice(-5);
+  const rest = rows.filter((r) => r.kind === 'rec' && ['morgen', 'ruhe'].includes(rowMode(r)) && isRestProtocol(r) && r.lage === 'liegend' && Number.isFinite(r.puls)).slice(-5);
   const rhr = rest.length ? rest.reduce((a, r) => a + r.puls, 0) / rest.length : null;
-  const age = Number(S.age) > 0 ? Number(S.age) : null;
+  const age = Number(pv('person.age_years')) > 0 ? Number(pv('person.age_years')) : null;
   const a = rhr ? Math.round(rhr + 15) : null, b = age ? Math.round(0.55 * (220 - age)) : null;
-  $('hrlimit-rules').innerHTML = 'Faustregeln zur Orientierung: ' +
+  $('hrlimit-rules').innerHTML = 'Faustregeln für die Pulsgrenze, zur Orientierung: ' +
     (a ? `Ruhepuls + 15 = <b>${a}</b> (Ruhepuls ${fmt(rhr)} aus ${rest.length} liegenden Ruhemessungen) <button type="button" class="secondary small-btn" data-hr="${a}">übernehmen</button>` : 'Ruhepuls + 15 (noch keine liegende Ruhemessung)') +
     ' · ' + (b ? `55 % von (220 − Alter) = <b>${b}</b> <button type="button" class="secondary small-btn" data-hr="${b}">übernehmen</button>` : '55 % von (220 − Alter) (Alter eintragen)');
 }
-async function setHrLimit(v) {
-  const n = Math.round(Number(v));
-  S.hrLimit = n >= 60 && n <= 200 ? n : null; $('set-hrlimit').value = S.hrLimit ?? '';
-  await store.setSetting('hrLimit', S.hrLimit);
+$('hrlimit-rules').onclick = async (e) => { const b = e.target.closest('[data-hr]'); if (b) { P = await prefs.setField('walk.hr_limit_bpm', b.dataset.hr); renderSettings(); } };
+
+// ---------- Persönliche Einstellungen (settings.json)
+const GROUPS = { person: 'Person', walk: 'Aktivität und Gehen', breathing: 'Atemübung', rest_reference: 'Startwert für den Vergleich (Ruhe)', night_hrv_reference: 'Nacht-HRV', display: 'Live-Anzeigen' };
+const showVal = (f, v) => (v == null ? 'leer' : f.type === 'bool' ? (v ? 'an' : 'aus') : String(v).replace('.', ','));
+async function renderSettings() {
+  P = await prefs.load();
+  let h = '', grp = '';
+  for (const f of prefs.FIELDS) {
+    const g = f.path.split('.')[0];
+    if (g !== grp) { grp = g; h += `<h3>${GROUPS[g]}</h3>`; }
+    const v = prefs.raw(P, f.path), id = 'pf-' + f.path.replace('.', '-');
+    let input;
+    if (f.type === 'bool') input = `<select id="${id}" data-path="${f.path}"><option value=""${v == null ? ' selected' : ''}>Voreinstellung (${showVal(f, f.def)})</option><option value="true"${v === true ? ' selected' : ''}>an</option><option value="false"${v === false ? ' selected' : ''}>aus</option></select>`;
+    else if (f.type === 'enum') input = `<select id="${id}" data-path="${f.path}"><option value="">–</option>${f.options.map((o) => `<option${v === o ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
+    else if (f.type === 'text') input = `<input id="${id}" data-path="${f.path}" type="text" maxlength="200" value="${esc(v ?? '')}">`;
+    else input = `<input id="${id}" data-path="${f.path}" type="number" inputmode="decimal" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${v ?? ''}" placeholder="${f.def ?? ''}">`;
+    h += `<div class="setting"><label for="${id}">${esc(f.label)}</label><div class="line">${input}<button type="button" class="secondary small-btn" data-reset="${f.path}" title="Zurück auf Voreinstellung"${v == null ? ' disabled' : ''}>Voreinstellung</button></div>
+      <span class="def">${f.help ? esc(f.help) + ' ' : ''}Voreinstellung: ${showVal(f, f.def)}</span></div>`;
+  }
+  $('settings-form').innerHTML = h;
+  $('settings-status').textContent = P.updated ? `Zuletzt geändert: ${new Date(P.updated).toLocaleString('de-DE')}` : 'Noch nichts geändert.';
+  await renderRefInfo();
+  await renderHrRules();
 }
-$('set-hrlimit').onchange = () => setHrLimit($('set-hrlimit').value);
-$('hrlimit-rules').onclick = (e) => { const b = e.target.closest('[data-hr]'); if (b) setHrLimit(b.dataset.hr); };
-$('set-age').onchange = async () => { const n = Math.round(+$('set-age').value); S.age = n >= 10 && n <= 110 ? n : null; $('set-age').value = S.age ?? ''; await store.setSetting('age', S.age); renderHrRules(); };
+/** Welcher Bezug gilt gerade, je Lage (Tageszeit von jetzt) */
+async function renderRefInfo() {
+  const { rows } = await loadRows();
+  const kontext = autoContext(new Date().getHours());
+  const parts = ['liegend', 'sitzend', 'stehend'].map((lage) => {
+    const R = referenceFor(rows, { id: '__jetzt__', time: Date.now(), lage, kontext });
+    const t = R.kind === 'lage_tageszeit' ? `eigene Messungen (${R.label})` : R.kind === 'lage' ? `eigene Messungen (${R.label})`
+      : R.kind === 'settings' ? `Startwert aus den Einstellungen${R.source ? ' – ' + R.source : ''}` : 'kein Vergleich (weniger als 5 Messungen, kein passender Startwert)';
+    return `<b>${lage}</b>: ${esc(t)}`;
+  });
+  $('ref-info').innerHTML = `Bezug für den Vergleich jetzt (${kontext === 'tagsueber' ? 'tagsüber' : kontext}):<br>${parts.join('<br>')}`;
+}
+$('settings-form').onchange = async (e) => {
+  const el = e.target.closest('[data-path]'); if (!el) return;
+  P = await prefs.setField(el.dataset.path, el.value);
+  applyPrefs();
+  const f = prefs.FIELDS.find((x) => x.path === el.dataset.path);
+  if (el.value !== '' && prefs.raw(P, f.path) == null) banner(`${f.label}: Wert außerhalb des erlaubten Bereichs, Voreinstellung gilt.`);
+  await renderSettings();
+  scheduleBackup();
+};
+$('settings-form').onclick = async (e) => {
+  const b = e.target.closest('[data-reset]'); if (!b) return;
+  P = await prefs.setField(b.dataset.reset, null); applyPrefs(); await renderSettings(); scheduleBackup();
+};
+$('settings-export').onclick = () => backup.download(new Blob([prefs.settingsJson(P)], { type: 'application/json' }), prefs.SETTINGS_FILE);
+$('settings-file').onchange = async (e) => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  try {
+    const incoming = prefs.parseSettings(await file.text());
+    const next = prefs.mergeSettings(P, incoming);
+    const d = prefs.diffSettings(P, next);
+    if (!d.length) { $('settings-status').textContent = 'Die Datei enthält dieselben Einstellungen.'; return; }
+    if (!confirm('Einstellungen übernehmen?\n\n' + d.map((x) => `${x.label}: ${x.from ?? 'leer'} → ${x.to ?? 'leer'}`).join('\n'))) return;
+    P = await prefs.save(next); applyPrefs(); await renderSettings(); scheduleBackup();
+  } catch (err) { $('settings-status').textContent = 'Nicht übernommen: ' + err.message; }
+};
 $('set-autobackup').onchange = async () => { S.autoBackup = $('set-autobackup').checked; await store.setSetting('autoBackup', S.autoBackup); };
 $('chat-n').onchange = async () => { S.chatN = +$('chat-n').value; await store.setSetting('chatN', S.chatN); };
 
@@ -965,7 +1159,19 @@ async function purgeTrash() {
 }
 
 // ---------- Start
-async function loadSettings() { Object.assign(S, DEFAULTS, Object.fromEntries(Object.entries(await store.allSettings()).filter(([k]) => k in DEFAULTS))); }
+async function loadSettings() {
+  Object.assign(S, DEFAULTS, Object.fromEntries(Object.entries(await store.allSettings()).filter(([k]) => k in DEFAULTS)));
+  await loadPrefs();
+}
+async function loadPrefs() {
+  prefs.resetCache();
+  P = await prefs.load();
+  applyPrefs();
+}
+function applyPrefs() {
+  setCustomBreath(Number(pv('breathing.inhale_s')), Number(pv('breathing.exhale_s')));
+  setReferenceSettings({ rest: P.rest_reference || null, nightLow: Number.isFinite(P.night_hrv_reference?.low_ms) ? P.night_hrv_reference.low_ms : null });
+}
 store.onNotice((m) => banner(m));
 (async () => {
   if (!navigator.bluetooth) $('nobt').hidden = false;

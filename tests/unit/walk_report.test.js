@@ -19,7 +19,9 @@ describe('Gehen: Bericht und Ergebniskarte', async () => {
     expect(html).toContain('<h1>Geh-Bericht</h1>');
     expect(html).toContain('Rogers et al. 2021');
     expect(html).toContain('112');
-    expect(html).not.toContain('RMSSD');
+    expect(html).not.toContain('Stressindex');
+    expect(html).not.toContain('PNS-Index');
+    expect(html).toContain('nicht zum Ruhe-Verlauf');
     expect(html).not.toMatch(/<script|<link|src=|https?:\/\/(?!www\.w3\.org)/);
     expect(reportName(a)).toMatch(/^Geh-Bericht /);
   });

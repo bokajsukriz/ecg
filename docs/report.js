@@ -2,10 +2,11 @@
 // Grafiken als SVG direkt in der Datei; keine externen Ressourcen.
 import { fmt, signed, zword, esc } from './analysis/format.js';
 import { NUNAN } from './analysis/hrv.js';
-import { SLOW_BREATH, POTS_HINT } from './analysis/auswertung.js';
+import { SLOW_BREATH, POTS_HINT, HUB_NOTE } from './analysis/auswertung.js';
 import { hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts } from './charts.js';
-import { normalRange, normalRangeText, modeLabel, isWalkRow, walkRows } from './history.js';
+import { normalRange, normalRangeText, modeLabel, isWalkRow, walkRows, isRestProtocol } from './history.js';
 import { APP, APP_VERSION } from './recfiles.js';
+import { recoveryVsRest } from './views.js';
 
 const CSS = `:root{color-scheme:light}body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#191919;background:#fff;max-width:780px;margin:0 auto;padding:20px 16px 48px;line-height:1.5}
 h1{font-size:21px;margin:0 0 2px}h2{font-size:16px;margin:30px 0 6px;padding-top:12px;border-top:1px solid #e6e6e6}
@@ -20,6 +21,7 @@ td.n{text-align:right;white-space:nowrap}.expl{font-size:13.5px;color:#333;margi
 .warn{background:#fdecea;border-radius:8px;padding:9px 12px;font-size:13px;margin:8px 0}
 @media (max-width:600px){.tiles{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}table{font-size:13px}td,th{padding:5px 6px 5px 0}}`;
 
+const NOT_REST = 'Diese Messung zählt nicht zum Ruhe-Verlauf, zum persönlichen Normalbereich und zur Ruhe-Tabelle (nur Ruhe und Stehtest).';
 const table = (rows, head = ['Wert', '', 'Bedeutung']) =>
   `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c, j) => `<td${j === 1 ? ' class=n' : ''}>${c}</td>`).join('')}</tr>`).join('')}</table>`;
 const nan = (v) => v === null || v === undefined || !Number.isFinite(v);
@@ -43,7 +45,8 @@ export function buildReport(a, rows, meta = {}) {
   const siWord = bv.si < 80 ? 'unter dem klassischen Ruhebereich, also viel Variabilität' : bv.si <= 150 ? 'im klassischen Ruhebereich' : 'über dem Ruhebereich, also eher aktiviert';
   const dfaWord = nan(a.dfa) ? '' : a.dfa >= 0.75 && a.dfa <= 1.5 ? 'typisch für Ruhe' : a.dfa > 1.5 ? 'sehr glatt, langsame Wellen überwiegen' : 'eher zufällig, wie bei Belastung oder vielen Störungen';
   const cur = rows.find((r) => r.id === a.id) || { ...row, id: a.id, time: Date.parse(meta.started || 0) };
-  const nr = normalRange(rows, cur);
+  const restOk = isRestProtocol({ protocol: row.protokoll });
+  const nr = restOk ? normalRange(rows, cur) : null;
 
   let html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HRV-Bericht ${datum} ${row.uhrzeit}</title><style>${CSS}</style></head><body>
@@ -52,7 +55,7 @@ export function buildReport(a, rows, meta = {}) {
 <p class="warn">Kein Medizinprodukt, keine Diagnose. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.</p>
 <div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>
 <h2>Auf einen Blick</h2><ul>${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
-${nr && !nr.missing ? `<p class="small">${esc(normalRangeText(nr))}</p>` : ''}
+${nr && !nr.missing ? `<p class="small">${esc(normalRangeText(nr))}</p>` : ''}${restOk ? '' : `<p class="small">${NOT_REST}</p>`}
 <h2>Puls während der Messung</h2>${hrChart({ t: a.plot.hr.t, hr: a.plot.hr.hr, marks: flaggedIdx, standAt: a.stand_at, settle: a.window[0] })}
 <h2>Einordnung gegenüber Gesunden</h2>
 <p class="expl">Jeder Punkt zeigt, wo dein Wert im Vergleich zu gesunden Erwachsenen liegt (Nunan et al. 2010, 44 Studien, über 21 000 Teilnehmende; nicht nach Alter getrennt, mit dem Alter sinkt die HRV). Deine RMSSD liegt ${zword(zr)}. Dunkles Band: ±1 Standardabweichung, helles Band: ±2.</p>
@@ -85,17 +88,23 @@ ${a.plot.rsa ? rsaChart(a.plot.rsa) : ''}
 ${table([['Atemfrequenz', fmt(ecg.breath_min, 1) + ' /min', 'Ruhe-Normalbereich etwa 10–20/min'], ['Gleichmäßigkeit', fmt(ecg.breath_cv) + ' %', 'Schwankung der Atemzug-Dauer; niedrig = gleichmäßig'],
       ['Puls-Hub pro Atemzug', fmt(ecg.rsa_bpm, 1) + ' /min', 'Median von höchstem minus niedrigstem Puls je Atemzug'], ['Kopplung Herz–Atmung', fmt(coh, 2), `Kohärenz bei der Atemfrequenz (0–1): ${cohWord}`]])}`;
   }
+  if (a.hub) {
+    html += `<h2>Puls-Hub im Atemtakt</h2>
+<p class="expl">Puls-Hub = höchster minus niedrigster Puls in einem Atemzyklus von ${fmt(a.hub.inhale_s, 0)} s ein und ${fmt(a.hub.exhale_s, 0)} s aus. „Vorher“: erste Minute ohne Takt, Median über 10-s-Abschnitte.</p>
+${table([['Im Takt (Median)', fmt(a.hub.during, 1) + ' /min', `${a.hub.cycles.length} Atemzyklen`], ['Vorher ohne Takt', fmt(a.hub.before, 1) + ' /min', 'Ausgangswert']])}
+<p class="note">${esc(HUB_NOTE)}</p>`;
+  }
   html += `<h2>Muster der Herzschlagfolge</h2>
 <div class="two"><div>${poincareChart({ rr: a.plot.poinc, sd1: td.sd1, sd2: td.sd2 })}</div><div><p class="expl">Im <b>Poincaré-Diagramm</b> steht jeder Punkt für zwei aufeinanderfolgende Herzschlag-Abstände. Die Breite quer zur Diagonale (SD1) zeigt schnelle Schwankungen, die Länge entlang der Diagonale (SD2) langsame.</p></div></div>
 ${table([['SD1', fmt(td.sd1) + ' ms', 'schnelle Schwankung'], ['SD2', fmt(td.sd2) + ' ms', 'langsame Schwankung'], ['SD1/SD2', fmt(td.sd_ratio, 2), 'Verhältnis kurz zu lang'],
     ['DFA α1', fmt(a.dfa, 2), `Selbstähnlichkeit über 4–16 Schläge. In Ruhe meist um 1–1,5. ${dfaWord ? 'Dein Wert: ' + dfaWord + '.' : ''}`],
     ['Bremsfähigkeit (DC)', fmt(a.dc, 1) + ' ms', 'Wie stark das Herz von Schlag zu Schlag abbremst (Bauer et al. 2006). Referenzwerte stammen aus 24-h-EKGs; hier nur für den eigenen Verlauf.']])}`;
   if (ecg) {
-    const rhythm = ecg.p_visible && !row.extraschlaege ? 'Sinus' : ecg.p_visible ? 'Sinus mit Extraschlägen' : 'unklar';
+    const rhythm = ecg.p_visible ? (row.extraschlaege ? 'Sinus mit Extraschlägen' : 'Sinus') : (row.extraschlaege ? 'mit Extraschlägen' : 'ohne Extraschläge');
     html += `<h2>EKG: durchschnittlicher Herzschlag</h2>
 <p class="expl">Median aus allen ${ecg.n_beats} Schlägen, gefiltert wie ein diagnostisches EKG (0,05–35 Hz).</p>
 ${medianChart({ t: ecg.median_t, v: ecg.median, qrsOn: ecg.qrs_on, qrsOff: ecg.qrs_off, pVisible: ecg.p_visible, pMs: ecg.p_ms, pAmp: ecg.p_amp })}
-${table([['Rhythmus', rhythm, ecg.p_visible ? `P-Welle vor dem QRS erkennbar (etwa ${fmt(ecg.p_amp)} µV, ${fmt(ecg.p_snr)}-fach über dem Grundrauschen)` : 'P-Welle nicht sicher erkennbar (oft nur Gurtlage oder Signalstärke)'],
+${table([['Rhythmus', rhythm, ecg.p_visible ? `P-Welle vor dem QRS erkennbar (etwa ${fmt(ecg.p_amp)} µV, ${fmt(ecg.p_snr)}-fach über dem Grundrauschen)` : 'P-Welle nicht sicher erkennbar: Sie ist je nach Gurtlage und Haltung, im Liegen oft, zu klein für eine sichere Erkennung.'],
       ['QRS-Dauer', `≈ ${fmt(Math.round(ecg.qrs_ms / 5) * 5)} ms`, 'Orientierung, ±10 ms; normal unter 120 ms'], ['Extraschläge', String(row.extraschlaege), 'nach Muster: zu früh, danach Pause']], ['', '', ''])}
 ${a.ecto_rows.length ? `<table><tr><th>Zeitpunkt</th><th>Form im EKG</th></tr>${a.ecto_rows.map((r) => `<tr><td>${Math.floor(r.t / 60)}:${String(Math.floor(r.t % 60)).padStart(2, '0')}</td><td>${esc(r.form)}</td></tr>`).join('')}</table>` : ''}
 <div class="note">QT-Zeit und ST-Strecke werden bewusst nicht ausgewertet. Ein einzelner Brustgurt-Kanal mit 130 Hz und unbekannter Gerätefilterung kann sie nicht verlässlich messen.</div>`;
@@ -154,10 +163,12 @@ export function buildWalkReport(a, rows, meta = {}) {
 <p class="warn">Kein Medizinprodukt, keine Diagnose. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.</p>
 <div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>
 <h2>Auf einen Blick</h2><ul>${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+${recoveryVsRest(W, row, rows, Date.parse(meta.started || row.datum))}
+<p class="small">${NOT_REST}</p>
 <p class="note">α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.</p>
 <h2>Puls und DFA α1</h2>
-<p class="expl">Oben der Puls, unten DFA α1. Der Wert sinkt mit steigender Anstrengung; bei etwa 0,75 liegt in Studien mit Gesunden die erste ventilatorische Schwelle (VT1), also grob die Grenze zwischen locker und anstrengend. Hohle Punkte: Fenster mit mehr als 5 % korrigierten Schlägen, unsicher. Grau: Erholung nach dem Stehenbleiben${row.erholung_haltung ? ' (' + esc(row.erholung_haltung) + ')' : ''}.</p>
-${walkCharts(W)}
+<p class="expl">Oben der Puls, unten DFA α1. Der Wert sinkt mit steigender Anstrengung; bei etwa 0,75 liegt in Studien mit Gesunden die erste ventilatorische Schwelle (VT1), also grob die Grenze zwischen locker und anstrengend. Hohle Punkte: Fenster mit mehr als 5 % korrigierten Schlägen, unsicher. Grau: Erholung nach dem Stehenbleiben${row.erholung_haltung ? ' (' + esc(row.erholung_haltung) + ')' : ''}.${a.alarms?.length ? ' Dreiecke: Hinweis „α1 unter der Schwelle“ während des Gehens, Rauten: Hinweis Pulsgrenze.' : ''}</p>
+${walkCharts(W, 560, { alarms: a.alarms })}
 <h2>Puls je Minute</h2><table><tr><th></th><th>Puls</th></tr>${W.minutes.map((m) => `<tr><td>Minute ${m.minute}</td><td class=n>${fmt(m.hr)}</td></tr>`).join('')}</table>
 ${trend}
 <h2>Methode und Grenzen</h2>
@@ -181,6 +192,7 @@ export function buildActivityReport(a, rows, meta = {}) {
 <p class="warn">Kein Medizinprodukt, keine Diagnose. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.</p>
 <div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>
 <h2>Auf einen Blick</h2><ul>${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+<p class="small">${NOT_REST}</p>
 <h2>Puls</h2>${walkCharts(W, 560, { alpha: false })}
 <h2>Puls je Minute</h2><table><tr><th></th><th>Puls</th></tr>${W.minutes.map((m) => `<tr><td>Minute ${m.minute}</td><td class=n>${fmt(m.hr)}</td></tr>`).join('')}</table>
 <p class="small">RR-Abstände vom Polar H10, Extraschläge und Messfehler korrigiert, Puls auf 1 s interpoliert. Erstellt mit ${APP} ${APP_VERSION}, Auswertung ${esc(a.analysis_version)}. Studie ${esc(a.id)}.</p>

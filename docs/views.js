@@ -2,8 +2,9 @@
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
 import { hrChart, spectrumChart, poincareChart, medianChart, trendChart, walkCharts, walkTrendCharts } from './charts.js';
-import { normalRange, normalRangeText, mean7, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, ACTIVITIES, parseLevels, levelsString, LEVELS } from './history.js';
+import { normalRange, normalRangeText, mean7, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, ACTIVITIES, parseLevels, levelsString, LEVELS } from './history.js';
 import { BREATH } from './breath.js';
+import { HUB_NOTE } from './analysis/auswertung.js';
 
 export const SYMPTOMS = ['Erschöpfung', 'Schwindel', 'Herzstolpern', 'Kurzatmigkeit', 'Kopfschmerz', 'Konzentration', 'Sonstiges'];
 
@@ -58,10 +59,12 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
   const r = a.row, td = a.td;
   const cur = rows.find((x) => x.id === a.id) || { ...r, id: a.id, time: Date.parse(meta.started) };
   const breathing = rowMode(cur) === 'atemuebung';
-  const nr = breathing ? null : normalRange(rows, cur);
+  const offen = !breathing && !isRestProtocol(cur);
+  const nr = breathing || offen ? null : normalRange(rows, cur);
   const tiles = breathing ? [tile('Puls', fmt(td.puls), 'Schläge/min'), tile('RMSSD', fmt(td.rmssd), 'ms, bereinigt'),
     tile('Atmung', fmt(r.atmung_min, 1), `Züge/min${BREATH[r.atemuebung] ? ', Vorgabe ' + (60 / BREATH[r.atemuebung].phases.reduce((x, p) => x + p.s, 0)).toFixed(1).replace('.', ',') : ''}`),
-    tile('Puls-Hub', fmt(r.rsa_bpm, 1), '/min je Atemzug (RSA)'), tile('Kopplung', fmt(r.kohaerenz, 2), 'Herz–Atmung, 0–1'), tile('Extraschläge', String(r.extraschlaege), 'in dieser Messung')]
+    ...(a.hub ? [tile('Puls-Hub im Takt', fmt(a.hub.during, 1), '/min je Atemzug, Median'), tile('Puls-Hub vorher', fmt(a.hub.before, 1), '/min, ohne Takt')]
+      : [tile('Puls-Hub', fmt(r.rsa_bpm, 1), '/min je Atemzug (RSA)')]), tile('Kopplung', fmt(r.kohaerenz, 2), 'Herz–Atmung, 0–1'), tile('Extraschläge', String(r.extraschlaege), 'in dieser Messung')]
     : [tile('Puls', fmt(td.puls), 'Schläge/min'), tile('RMSSD', fmt(td.rmssd), 'ms, bereinigt'),
     tile('Atmung', fmt(r.atmung_min, 1), 'Züge/min, aus EKG'), tile('Extraschläge', String(r.extraschlaege), a.ecto_rows.map((x) => x.kind === 'vorhof' ? 'Vorhof' : x.kind === 'kammer' ? 'Kammer' : '').filter(Boolean).join(', ') || 'in dieser Messung'),
     tile('Stressindex', fmt(a.bv.si), 'nach Baevsky'), tile('PNS-Index', signed(a.pns, 1), 'Vagus-Seite, 0 = Mittel')];
@@ -69,9 +72,12 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
     const rise = [10, 5, 3, 1].map((m) => [m, a.stand[`anstieg_${m}min`]]).find(([, v]) => Number.isFinite(v));
     if (rise) tiles.push(tile('Anstieg im Stehtest', '+' + fmt(rise[1]), `/min nach ${rise[0]} min`));
   }
+  const hint = breathing || offen ? null : dayHintFor(rows.some((x) => x.id === cur.id) ? rows : [...rows, cur], cur);
   return `${head}<div class="tiles">${tiles.join('')}</div>
+    ${hint ? `<p class="day-hint"><b>Tageshinweis:</b> ${esc(hint.text)}</p>` : ''}
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
-    ${breathing ? '<p class="small muted">Atemübungen zählen nicht zu den Ruhe-Trends und zum Normalbereich; eigener Verlauf unter „Verlauf → Atemübung“.</p>' : `<p class="small">${esc(normalRangeText(nr))}</p>`}
+    ${breathing ? '<p class="small muted">Atemübungen zählen nicht zu den Ruhe-Trends und zum Normalbereich; eigener Verlauf unter „Verlauf → Atemübung“.</p>'
+      : offen ? '<p class="small muted">Messungen ohne feste Dauer zählen nicht zum Ruhe-Verlauf und zum Normalbereich.</p>' : `<p class="small">${esc(normalRangeText(nr))}</p>`}
     <p class="small muted">SNS-Index ${signed(a.sns, 1)} (umstritten: die HRV bildet den Sympathikus nur indirekt ab) · DFA α1 ${fmt(a.dfa, 2)} · Bremsfähigkeit ${fmt(a.dc, 1)} ms · Auswertung ${esc(a.analysis_version)}</p>
     ${backupLine(backupInfo)}
     ${actions(meta, true)}</div>
@@ -82,10 +88,20 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
       <p class="small muted">LF ${fmt(a.fd.lf)} ms² · HF ${fmt(a.fd.hf)} ms² · LF/HF ${fmt(a.fd.lf_hf, 2)}${Number.isFinite(r.atmung_min) && r.atmung_min < 9 ? ' (bei Atmung unter 9/min nicht deutbar)' : ''}</p>
       <h3>Poincaré-Diagramm</h3>${poincareChart({ rr: a.plot.poinc, sd1: td.sd1, sd2: td.sd2 })}
       ${a.ecg ? `<h3>Medianschlag</h3>${medianChart({ t: a.ecg.median_t, v: a.ecg.median, qrsOn: a.ecg.qrs_on, qrsOff: a.ecg.qrs_off, pVisible: a.ecg.p_visible, pMs: a.ecg.p_ms, pAmp: a.ecg.p_amp })}
-        <p class="small muted">P-Welle ${a.ecg.p_visible ? 'sichtbar' : 'nicht sicher erkennbar'} · QRS ≈ ${fmt(Math.round(a.ecg.qrs_ms / 5) * 5)} ms (±10 ms)${a.ecto_rows.length ? ' · ' + a.ecto_rows.map((x) => `${fmtDur(x.t)} ${esc(x.form)}`).join(' · ') : ''}</p>` : '<p class="small muted">Kein EKG in dieser Aufnahme.</p>'}
+        <p class="small muted">${a.ecg.p_visible ? 'P-Welle sichtbar' : `${a.row.extraschlaege ? 'Mit Extraschlägen' : 'Ohne Extraschläge'}; P-Welle zu klein für eine sichere Erkennung (je nach Gurtlage und Haltung, im Liegen oft)`} · QRS ≈ ${fmt(Math.round(a.ecg.qrs_ms / 5) * 5)} ms (±10 ms)${a.ecto_rows.length ? ' · ' + a.ecto_rows.map((x) => `${fmtDur(x.t)} ${esc(x.form)}`).join(' · ') : ''}</p>` : '<p class="small muted">Kein EKG in dieser Aufnahme.</p>'}
     </div>`;
 }
 export const ROGERS_NOTE = 'α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.';
+
+/** Ende der Erholung neben dem Mittel der letzten 3 Ruhemessungen in derselben Haltung */
+export function recoveryVsRest(W, r, rows, time) {
+  if (!W.rec60) return '';
+  const lage = r.erholung_haltung || 'stehend';
+  const ref = restMeanFor(rows, lage, time || Infinity);
+  return `<p class="small">Letzte Minute der Erholung (${esc(lage)}): Puls ${fmt(W.rec60.hr)}, RMSSD ${fmt(W.rec60.rmssd)} ms. ${ref
+    ? `Zum Vergleich deine letzten ${ref.n} Ruhemessungen ${esc(lage)}: Puls ${fmt(ref.puls)}, RMSSD ${fmt(ref.rmssd)} ms.`
+    : `Noch keine Ruhemessung ${esc(lage)} zum Vergleich.`}</p>`;
+}
 
 function walkResultHtml({ a, meta, rows, head, backupInfo }) {
   const W = a.walk, r = a.row;
@@ -104,13 +120,14 @@ function walkResultHtml({ a, meta, rows, head, backupInfo }) {
   const same = walkRows(rows, route).filter((x) => x.rohdaten === 1 || Number.isFinite(x.gehen_puls_gleichmaessig));
   return `${head}<div class="tiles">${tiles.join('')}</div>
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+    ${recoveryVsRest(W, r, rows, Date.parse(meta.started))}
     <p class="small">${esc(ROGERS_NOTE)}</p>
     <p class="small muted">${W.hr_at_thr != null ? `Puls bei α1 = 0,75 (Regression): ${fmt(W.hr_at_thr)}/min · ` : ''}${W.alpha_min != null ? `α1 Minimum ${fmt(W.alpha_min, 2)} · ` : ''}Gehen ist keine Ruhemessung und erscheint nicht in den Ruhe-Trends. Auswertung ${esc(a.analysis_version)}</p>
     ${backupLine(backupInfo)}
     ${actions(meta, true)}</div>
     ${ctxCard(meta)}
-    <div class="card"><h2>Verlauf der Messung</h2>${walkCharts(W)}
-      <p class="small muted">Grau hinterlegt: Erholung nach dem Stehenbleiben. Hohle Punkte: Fenster mit mehr als 5 % korrigierten Schlägen (unsicher).</p>
+    <div class="card"><h2>Verlauf der Messung</h2>${walkCharts(W, 560, { alarms: a.alarms })}
+      <p class="small muted">Grau hinterlegt: Erholung nach dem Stehenbleiben.${a.alarms?.length ? ' Dreieck: Hinweis „α1 unter der Schwelle“, Raute: Hinweis Pulsgrenze.' : ''} Hohle Punkte: Fenster mit mehr als 5 % korrigierten Schlägen (unsicher).</p>
       ${mins ? `<h3>Puls je Minute</h3><div class="scroll"><table><tr>${W.minutes.map((m) => `<th class=n>${m.minute}</th>`).join('')}</tr><tr>${mins}</tr></table></div>` : ''}
     </div>
     ${same.length > 1 ? `<div class="card"><h2>Verlauf auf „${esc(route || 'ohne Strecke')}“</h2>${walkTrendCharts(same)}</div>` : ''}`;
@@ -188,12 +205,13 @@ function historyHtml(shown, allRows, { includeSummaries = true, standChart = fal
   const t0 = meas[0].time, t1 = Math.max(meas[meas.length - 1].time, Math.min(Date.now(), meas[meas.length - 1].time + 7 * 86400000));
   shown = shown.filter((r) => r.kind !== 'day' || (r.time >= t0 - 86400000 && r.time <= t1));
   const pad = Math.max((t1 - t0) * 0.04, 6 * 3600000);
-  const recRows = shown.filter((r) => r.rohdaten === 1);
+  const recRows = shown.filter((r) => r.rohdaten === 1 && isRestProtocol(r));
   const last = recRows[recRows.length - 1];
   const nr = last ? normalRange(rows, { ...last, time: last.time + 1, id: '__neu__' }) : null;
-  const pts = (k) => shown.filter((r) => Number.isFinite(r[k]) && (includeSummaries || r.rohdaten === 1))
+  // Grafiken nur aus ruhe/stehtest (Ruhe offen = „frei“ nur in der Tabelle)
+  const pts = (k) => shown.filter((r) => Number.isFinite(r[k]) && (includeSummaries || r.rohdaten === 1) && (r.kind === 'day' || isRestProtocol(r)))
     .map((r) => ({ time: r.time, v: r[k], hollow: r.rohdaten !== 1, title: `${r.datum} ${r.uhrzeit}: ${fmt(r[k], 1)}${r.rohdaten ? '' : ` (${r.quelle}${r.qualitaet ? ', ' + r.qualitaet : ''})`}` }));
-  const m7 = (k) => mean7(shown.filter((r) => r.rohdaten === 1), k);
+  const m7 = (k) => mean7(shown.filter((r) => r.rohdaten === 1 && isRestProtocol(r)), k);
   const c = (title, k, o = {}) => trendChart({ title, points: pts(k), mean7: o.no7 ? [] : m7(k), t0: t0 - pad, t1: t1 + pad, ...o });
   const charts = [
     c('Puls (Schläge/min)', 'puls', { minSpan: 10 }),
@@ -259,11 +277,11 @@ function breathingHistoryHtml(rows) {
     const pts = (key, d = 0) => sel.filter((r) => Number.isFinite(r[key])).map((r) => ({ time: r.time, v: r[key], title: `${r.datum} ${r.uhrzeit}: ${fmt(r[key], d)}` }));
     const c = (title, key, minSpan, d) => trendChart({ title, points: pts(key, d), t0: t0 - pad, t1: t1 + pad, minSpan });
     return `<h3>${esc(BREATH[k]?.title || 'Atemübung (ältere Aufnahmen: 4/6)')} (${sel.length})</h3>
-      ${sel.length > 1 ? c('RMSSD (ms)', 'rmssd', 10, 0) + c('Puls-Hub je Atemzug (/min) · höher = stärkere Herz-Atem-Kopplung', 'rsa_bpm', 4, 1) + c('Puls (/min)', 'puls', 10, 0) : ''}
-      <div class="scroll"><table><tr><th>Datum</th><th>Dauer</th><th>Puls</th><th>RMSSD</th><th>Atmung</th><th>Puls-Hub</th><th>Kopplung</th></tr>
-      ${[...sel].reverse().map((r) => `<tr data-id="${esc(r.id)}" data-kind="rec"><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}</td><td class=n>${fmt((r.dauer_s || 0) / 60)} min</td><td class=n>${fmt(r.puls)}</td><td class=n>${fmt(r.rmssd)}</td><td class=n>${fmt(r.atmung_min, 1)}</td><td class=n>${fmt(r.rsa_bpm, 1)}</td><td class=n>${fmt(r.kohaerenz, 2)}</td></tr>`).join('')}</table></div>`;
+      ${sel.length > 1 ? (sel.some((r) => Number.isFinite(r.puls_hub_takt)) ? c('Puls-Hub im Takt (/min, Median je Atemzug)', 'puls_hub_takt', 4, 1) : '') + c('RMSSD (ms)', 'rmssd', 10, 0) + c('Puls-Hub je Atemzug aus dem EKG (/min) · höher = stärkere Herz-Atem-Kopplung', 'rsa_bpm', 4, 1) + c('Puls (/min)', 'puls', 10, 0) : ''}
+      <div class="scroll"><table><tr><th>Datum</th><th>Dauer</th><th>Puls</th><th>RMSSD</th><th>Atmung</th><th>Hub im Takt</th><th>Hub vorher</th><th>Puls-Hub (EKG)</th><th>Kopplung</th></tr>
+      ${[...sel].reverse().map((r) => `<tr data-id="${esc(r.id)}" data-kind="rec"><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}</td><td class=n>${fmt((r.dauer_s || 0) / 60)} min</td><td class=n>${fmt(r.puls)}</td><td class=n>${fmt(r.rmssd)}</td><td class=n>${fmt(r.atmung_min, 1)}</td><td class=n>${fmt(r.puls_hub_takt, 1)}</td><td class=n>${fmt(r.puls_hub_vorher, 1)}</td><td class=n>${fmt(r.rsa_bpm, 1)}</td><td class=n>${fmt(r.kohaerenz, 2)}</td></tr>`).join('')}</table></div>`;
   });
-  return `<div class="card"><h2>Atemübungen</h2><p class="small muted">Vergleiche innerhalb derselben Übung. Ein größerer Puls-Hub und eine engere Kopplung zeigen, dass Herz und Atmung im Takt schwingen.</p>${parts.join('')}</div>`;
+  return `<div class="card"><h2>Atemübungen</h2><p class="small muted">${esc(HUB_NOTE)} Vergleiche innerhalb derselben Übung. Ein größerer Puls-Hub und eine engere Kopplung zeigen, dass Herz und Atmung im Takt schwingen.</p>${parts.join('')}</div>`;
 }
 
 // ------------------------------------------------------------------ Tagebuch

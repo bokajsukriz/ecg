@@ -9,8 +9,12 @@ Wiederherstellung und für den Erstimport eines vorhandenen Bestands.
 ├── recordings/<study_id>.zip   eine Datei je Aufnahme mit Rohdaten (beliebig viele)
 ├── summaries.csv            optional: Messungen ohne Rohdaten
 ├── analyses.json            optional: gespeicherte Auswertungen der App
-└── settings.json            optional: Einstellungen der App
+├── settings.json            optional: persönliche Einstellungen (Format hrv-settings, siehe unten)
+└── app_settings.json        optional: Oberflächen-Einstellungen der App (ab 2.2; vorher in settings.json)
 ```
+
+Ein Container darf auch nur `settings.json` enthalten (reiner Einstellungs-Export); eine einzelne
+`settings.json` lässt sich ebenso importieren.
 
 ## manifest.json
 
@@ -30,9 +34,32 @@ Wiederherstellung und für den Erstimport eines vorhandenen Bestands.
       "sha256": "Prüfsumme der inneren ZIP-Datei"
     }
   ],
-  "summaries": "summaries.csv"
+  "summaries": "summaries.csv",
+  "settings": "settings.json",
+  "app_settings": "app_settings.json"
 }
 ```
+
+`settings`, `app_settings` (ab 2.2) und `synthetic` (true bei Testdaten) sind optional. Backups älterer
+Versionen ohne diese Schlüssel bleiben gültig.
+
+## settings.json (`hrv-settings`, Version 1)
+
+```json
+{
+  "format": "hrv-settings", "format_version": 1, "synthetic": false,
+  "updated": "2027-01-10T09:00:00Z", "note": "",
+  "person": { "age_years": null },
+  "walk": { "hr_limit_bpm": null, "alpha1_alert": true, "alpha1_threshold": 0.75 },
+  "breathing": { "inhale_s": 4, "exhale_s": 6, "duration_min": 5, "baseline_min": 1 },
+  "rest_reference": { "posture": null, "hr_bpm": null, "hr_sd": null, "ln_rmssd_mean": null, "ln_rmssd_sd": null, "n": null, "source": null },
+  "night_hrv_reference": { "typical_ms": null, "low_ms": null },
+  "display": { "live_rmssd_free": true, "live_rmssd_exercise": true, "live_alpha1_walk": true }
+}
+```
+
+`null` bedeutet Voreinstellung. Unbekannte Schlüssel bleiben beim Import und Speichern erhalten. Werte
+außerhalb des erlaubten Bereichs gelten als nicht gesetzt.
 
 ## Aufnahme (`recordings/<study_id>.zip`)
 
@@ -61,6 +88,14 @@ aktivitaet, atemuebung), `activity` (spaziergang, arztbesuch, haushalt, sonstige
 (4-6, 4-8, seufzen), `settle_skipped` (true, wenn das Einschwingen übersprungen wurde). Neues Protokoll
 `aktivitaet`: Aufnahme läuft bis „Fertig“, ohne Erholungsphase; `hr_limit_bpm` wie beim Gehen. Das
 Referenzskript kennt dieses Protokoll nicht und wertet solche Aufnahmen wie eine Ruhemessung aus.
+
+Ab App 2.2 (nur ergänzt): `wall_duration_seconds` (Dauer nach Wanduhr) und `time_base: "strap"`
+(`actual_duration_seconds` ist Gurtzeit = EKG-Samples / geschätzte Abtastrate); bei der Atemübung
+`pacer_inhale_s`, `pacer_exhale_s`, `pacer_start_seconds` (Taktstart in Sekunden auf der RR-Achse, davor
+der Ausgangswert ohne Takt); beim Gehen mit Live-α1 `alpha1_threshold`, `alpha1_alert`. `markers.csv` hat
+die zusätzliche Spalte `uncertain` (1 = Position geschätzt: App war im Hintergrund oder Lücke > 3 s);
+`t_ms` liegt auf der RR-Achse (Summe der RR-Abstände), `ecg_sample` auf der EKG-Achse. Marker-Bezeichnungen
+u. a. `Stehen bleiben`, `Aufstehen`, `Markierung`, `takt_start`, `alarm_alpha1`, `alarm_puls`.
 
 Exporte aus KardioAS haben dasselbe Format und lassen sich auch einzeln importieren.
 
@@ -93,3 +128,4 @@ Fehlende Spalten gelten ebenfalls als unbekannt (ältere Dateien haben z. B. die
 5. Einträge ohne Rohdaten im Verlauf sichtbar, aber anders markiert (z. B. hohler Punkt mit Herkunft
    und Qualität im Tooltip) und standardmäßig nicht im persönlichen Normalbereich mitgerechnet.
 6. Das Vollbackup der App erzeugt genau dieses Format; Export → Import muss verlustfrei sein.
+7. Einstellungen werden getrennt von Aufnahmen bestätigt; die Vorschau zeigt jede Änderung alt → neu.

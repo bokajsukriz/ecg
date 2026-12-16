@@ -26,17 +26,26 @@ ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt dir
 | Ruhe | Lage liegend/sitzend/stehend, Dauer 3/5/10/15 min oder offen |
 | Aktivität · Spaziergang | Start mit einem Tipp, sofort losgehen. Dauer offen/5/10/15/20 min; bei fester Dauer vibriert das Handy zum Stehenbleiben, sonst großer Knopf „Stehen bleiben“. Danach 2 min Erholung (stehend oder sitzend), automatisches Ende 125 s nach dem Marker |
 | Aktivität · Arztbesuch, Haushalt, Sonstiges | läuft einfach mit: Live-Puls, Pulsgrenze, Taschenmodus, Ende mit „Fertig“; ausgewertet werden Pulsverlauf, Mittel, Spitze (10-s-Mittel) und Zeit über der Grenze |
-| Atemübung | 4/6 (Resonanzatmung), 4/8 oder zyklisches Seufzen (2 s ein, 1 s weiter ein, 6 s aus); 3/5/10/15/20 min oder offen; Klangschale zum Ein-, Weiter-Ein- und Ausatmen (abschaltbar) |
+| Atemübung | erst 1 min Ausgangswert ohne Takt, dann der Taktgeber: 4/6 (Resonanzatmung), 4/8, zyklisches Seufzen (2 s ein, 1 s weiter ein, 6 s aus) oder eigener Takt (3–6 s ein, 4–8 s aus); 3/5/10/15/20 min oder offen; Klangschale zum Ein-, Weiter-Ein- und Ausatmen (abschaltbar), Vibration optional. Live: RMSSD und Puls-Hub je Atemzug (Mittel der letzten 3) neben dem Ausgangswert |
 
 - Das Einschwingen lässt sich während der Messung mit „Einschwingen überspringen“ abkürzen (wird in der Aufnahme vermerkt).
-- Blindmodus (Standard): Puls und EKG sind bei Morgen, Ruhe und Atemübung ausgeblendet.
+- Blindmodus (Standard): Puls und EKG sind bei Morgen, Ruhe mit fester Dauer und Atemübung ausgeblendet.
+- **Live-RMSSD** (abschaltbar) bei Ruhe ohne feste Dauer und bei der Atemübung: alle 5 s über die letzte Minute,
+  groß als Zahl mit kleinem 5-min-Verlauf und dem ersten Wert, ohne Farben. Nach drei ungültigen Minuten (mehr als
+  5 % ersetzte Schläge) erscheint „Gurt prüfen (anfeuchten, Sitz)“.
+- **Zeitbasis ist die Gurtzeit:** Dauern und Markierungen richten sich nach den Daten des Gurts, nicht nach dem
+  Timer der Seite, den Android im Hintergrund drosselt. Geschätzte Markierungen werden als unsicher vermerkt.
 - Hinweise bei Kontaktverlust, Verbindungsabbruch und wenn die App in den Hintergrund geht (wird in der Aufnahme vermerkt).
 - „Angaben zur Messung (optional)“: Tageszeit (sonst automatisch), Befinden, Symptome, Mahlzeit, Koffein, Notiz.
   Alles lässt sich auch später in der Einzelansicht ergänzen.
 - Ältere Aufnahmen der früheren Messarten „Stehtest“, „Frei“ und „Gehen“ bleiben erhalten und erscheinen unter
   Morgen, Ruhe bzw. Aktivität.
 
-**Pulsgrenze und Taschenmodus (Aktivität):** Live-Puls groß sichtbar. Optionale Pulsgrenze unter „Mehr“
+**Live-α1 beim Spaziergang:** ab Minute 2 alle 20 s „locker“ oder „unter der Schwelle“ (DFA α1 über 2 min,
+Schwelle 0,75 einstellbar). Nach zwei gültigen Fenstern unter der Schwelle drei kurze Vibrationen, danach 120 s
+Pause; abschaltbar. Jeder Hinweis wird als Marker gespeichert und in der Pulsgrafik des Geh-Berichts gezeigt.
+
+**Pulsgrenze und Taschenmodus (Aktivität):** Live-Puls groß sichtbar. Optionale Pulsgrenze unter „Mehr → Persönliche Einstellungen“
 (Standard aus); als Hilfe zeigt die App zwei Faustregeln, ohne eine vorzuwählen: Ruhepuls + 15 (Mittel der
 letzten liegenden Ruhemessungen) und 55 % von (220 − Alter). Liegt das 10-s-Mittel über der Grenze, vibriert das
 Handy kurz, höchstens einmal pro Minute. **Taschenmodus:** schwarzer Vollbild-Overlay mit Touch-Sperre, der
@@ -47,10 +56,20 @@ Ziele, keine Belohnung für längeres oder schnelleres Gehen.
 Befinden 0–10, Aktivitäten und Symptome als Chips mit Stufen (Tippen: leicht → mittel → stark → aus), eigene
 Einträge ergänzbar, Garmin-Nacht-HRV und Notiz. Wird sofort gespeichert; darunter die Messungen des Tages.
 
-**Ergebnis:** direkt nach der Messung eine Karte mit Kennzahlen, Klartext und – ab 5 vergleichbaren Messungen
-(gleiche Lage und Tageszeit) – dem persönlichen Normalbereich. Darunter Details (Puls mit markierten
+**Persönliche Einstellungen** (unter „Mehr“): Alter, Pulsgrenze, α1-Hinweis und -Schwelle, eigener Atemtakt,
+Dauer und Ausgangswert der Atemübung, Startwert für Ruhe (Lage, Puls, ln RMSSD mit SD, Quelle), Nacht-HRV,
+Live-Anzeigen. Jedes Feld mit Hilfetext und „Voreinstellung“; die Voreinstellungen sind neutral (Alter leer,
+Pulsgrenze aus, Bezugswerte leer). Die Seite zeigt, welcher Bezug gerade gilt. Export als `settings.json`,
+Import mit Vergleich alt → neu. Persönliche Werte stehen nur im Browser-Speicher und in Backups.
+
+**Ergebnis:** direkt nach der Messung eine Karte mit Kennzahlen, Klartext und dem persönlichen Normalbereich.
+Bezug: ln RMSSD Mittel ± 1 SD und Puls über die letzten 30 Messungen, in dieser Rangfolge: mindestens 5 Messungen
+gleicher Lage und Tageszeit, sonst mindestens 5 gleicher Lage, sonst der „Startwert aus den Einstellungen“ (wenn
+die Lage passt), sonst keiner. Nach jeder Morgen- und Ruhemessung ein **Tageshinweis** (auch auf der Startseite,
+mit Datum): auffällig sind ln RMSSD unter Mittel − SD, Puls über Mittel + max(5, 2·SD) und Nacht-HRV unter der
+eingestellten Untergrenze. Darunter Details (Puls mit markierten
 Extraschlägen, Spektrum mit Atemfrequenz, Poincaré-Diagramm, Medianschlag) und ein eigenständiger HTML-Bericht.
-Atemübung: Puls, RMSSD, Atmung gegen Vorgabe, Puls-Hub je Atemzug und Kopplung Herz–Atmung.
+Atemübung: Puls, RMSSD, Atmung gegen Vorgabe, Puls-Hub im Takt und vorher (Median je Atemzyklus) und Kopplung Herz–Atmung; nicht mit Ruhewerten vergleichen, weil langsames Atmen die Schwankung ins LF-Band verschiebt und RMSSD erhöht.
 
 Beim **Spaziergang** eine eigene Karte (Gehdauer, Puls gleichmäßig, Spitze, Zeit über der Grenze, DFA-α1-Median,
 Erholung 1 min), Pulsverlauf mit Grenzlinie und markierter Erholung, darunter α1 je 2-min-Fenster mit Linie bei
@@ -93,7 +112,9 @@ Nicht ausgewertet: QT-Zeit, ST-Strecke, „Emotionen“ und ähnliche Profile.
 - Einzelexport wie bisher (KardioAS-kompatibel, lesbar für `kardio_report.py`); neue Felder in
   `study_meta.json` nur ergänzt: `source`, `protocol`, `settle_seconds`, `stand_at_seconds`,
   `ecg_sampling_rate_estimated_hz`, `background_events`, `posture`, `context`, `wellbeing_0_10`, `symptoms`,
-  `meal_last_2h`, `caffeine`, `garmin_night_hrv_ms`.
+  `meal_last_2h`, `caffeine`, `garmin_night_hrv_ms`; ab 2.2 `wall_duration_seconds`, `time_base`,
+  `pacer_*`, `alpha1_*` und in `markers.csv` die Spalte `uncertain`.
+- Persönliche Einstellungen: `settings.json` im Format `hrv-settings` (siehe `IMPORT_FORMAT.md`).
 - Backup: Format aus `IMPORT_FORMAT.md`.
 
 ## Entwicklung
@@ -116,5 +137,7 @@ Demo ohne Gurt (nur für Entwicklung und Tests): `?demo` in der Adresse. Weitere
 
 - Echte Aufnahmen gehören nach `private/` (ignoriert) oder ganz außerhalb des Repos.
 - Der Pre-Commit-Hook (`.githooks/pre-commit`) und CI lehnen jede ZIP-Datei mit einer `study_meta.json` ohne
-  `"synthetic": true` ab, auch verschachtelt in Backups.
+  `"synthetic": true` ab, auch verschachtelt in Backups, ebenso jede `settings.json`/`app_settings.json` und
+  jeden Backup-Container (`manifest.json`) ohne `"synthetic": true`. Persönliche Werte (Alter, Pulsgrenze,
+  Bezugswerte, Nacht-HRV) gehören nie in Code, Tests oder Commits; Tests nutzen nur erfundene Werte.
 - Echte Aufnahmen lokal gegen das Referenzskript prüfen: `doku/PARITAET.md` (`HRV_PRIVATE_DIR`).

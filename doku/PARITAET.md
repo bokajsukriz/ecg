@@ -80,3 +80,19 @@ Das Protokoll `aktivitaet` (Arztbesuch, Haushalt, Sonstiges; App 2.1) gibt es in
 Die App wertet es mit derselben Pulsberechnung wie beim Gehen aus (10-s-Mittel, Spitze, Zeit über der Grenze),
 nur ohne Erholung und α1; dafür gibt es keinen Paritätstest. Das Referenzskript behandelt solche Aufnahmen wie
 eine Ruhemessung.
+
+## Abweichungen ab App 2.2 (Auswertung 3.2.0)
+
+- **Puls je Minute beim Gehen:** Eine angefangene letzte Minute zählt erst ab 30 s (die Referenz v3 nimmt jede
+  angefangene Minute). In den synthetischen Testfällen und den Stresstests endet das Gehen auf einer vollen
+  Minute oder mit mehr als 30 s Rest, deshalb bleiben die Sollwerte gleich; bei echten Aufnahmen kann die letzte
+  Zeile der Minutentabelle fehlen.
+- **Letzte Minute der Erholung** (Puls, RMSSD der letzten 60 s, nur wenn das Fenster ≥ 30 s nach dem
+  Stehenbleiben beginnt und ≥ 20 Schläge enthält): nur in der App, Spalten `erholung_puls_60s`,
+  `erholung_rmssd_60s`.
+- **Live-Werte** (Live-Filter, Live-RMSSD, Live-α1, Puls-Hub der Atemübung) gibt es in der Referenz nicht.
+  Geprüft werden sie mit eigenen Unit-Tests gegen die Gesamtauswertung derselben synthetischen Folge
+  (`tests/unit/live.test.js`); ein Paket mit Sollwerten `expected_live.json` lag nicht vor.
+- **Puls-Hub im Takt** (`puls_hub_takt`, `puls_hub_vorher`): eigene Auswertung der App aus den RR-Abständen
+  nach dem Live-Filter, Median je Atemzyklus ab `pacer_start_seconds`; Ausgangswert als Median über
+  10-s-Abschnitte vor dem Taktstart.

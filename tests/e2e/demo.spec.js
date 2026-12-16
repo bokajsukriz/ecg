@@ -29,7 +29,7 @@ test('Erster Start: Backup einspielen, auswerten, Verlauf zeigen', async ({ page
   await page.goto('./');
   await expect(page.locator('[data-view="welcome"]')).toBeVisible();
   await page.setInputFiles('#welcome-file', path.join(FIX, 'synth_backup_beispiel.zip'));
-  await expect(page.locator('#import-body table')).toBeVisible();
+  await expect(page.locator('#import-body table').first()).toBeVisible();
   await expect(page.locator('#import-body')).toContainText('Aufnahmen mit Rohdaten');
   await page.click('#import-go');
   await expect(page.locator('#import-body')).toContainText('Zum Verlauf', { timeout: 60000 });
@@ -139,7 +139,7 @@ test('Einschwingen überspringen und Hintergrund-Ereignis', async ({ page }) => 
   expect(rec.meta.settle_skipped).toBe(true);
 });
 
-test('Atemübung 4/8 mit Minutenauswahl: Taktgeber, eigener Verlauf', async ({ page }) => {
+test('Atemübung 4/8: 1 min Ausgangswert ohne Takt, dann Taktgeber, Puls-Hub, eigener Verlauf', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40');
   await page.click('[data-mode="atemuebung"]');
   await opt(page, 'breath', '4-8');
@@ -147,16 +147,143 @@ test('Atemübung 4/8 mit Minutenauswahl: Taktgeber, eigener Verlauf', async ({ p
   await opt(page, 'sound', 'false');
   await page.click('#start');
   await expect(page.locator('#pacer')).toBeVisible();
-  await expect(page.locator('#pacer-txt')).toHaveText(/einatmen|ausatmen/, { timeout: 10000 });
+  // erst Ausgangswert: Taktgeber aus
+  await expect(page.locator('#pacer-txt')).toHaveText('normal atmen');
+  await expect(page.locator('#breath-hint')).toContainText('Bequem atmen, nicht pressen. Bei Schwindel normal weiteratmen.');
+  await expect(page.locator('#lv-rmssd-box')).toBeVisible();
+  await expect(page.locator('#pacer-txt')).toHaveText(/einatmen|ausatmen/, { timeout: 15000 });
+  await expect(page.locator('#lv-hub-box')).toBeVisible();
+  await expect(page.locator('#lv-rmssd')).not.toHaveText('–', { timeout: 15000 });
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
-  await expect(page.locator('#result')).toContainText('Puls-Hub');
+  await expect(page.locator('#result')).toContainText('Puls-Hub im Takt');
+  await expect(page.locator('#result')).toContainText('Nicht mit Ruhewerten vergleichen; langsames Atmen verschiebt die Schwankung ins LF-Band und erhöht RMSSD.');
   const [m] = await metas(page);
   expect(m.mode).toBe('atemuebung');
   expect(m.breathing).toBe('4-8');
-  expect(m.duration).toBeGreaterThan(170);
+  expect(m.duration).toBeGreaterThan(235); // 60 s Ausgangswert + 3 min Takt
+  expect(m.duration).toBeLessThan(250);
+  expect(m.pacerStart).toBeGreaterThan(58);
+  expect(m.pacerStart).toBeLessThan(64);
+  const a = await analysis(page, m.id);
+  expect(a.hub.during).toBeGreaterThan(a.hub.before);
+  expect(a.row.puls_hub_takt).toBeGreaterThan(0);
+  const zip = await page.evaluate(async (id) => Array.from(await window.__ekg.recordingZipBytes(await window.__ekg.store.getMeta(id))), m.id);
+  const rec = await parseRecordingZip(new Uint8Array(zip));
+  expect(rec.meta.pacer_inhale_s).toBe(4);
+  expect(rec.meta.pacer_exhale_s).toBe(8);
+  expect(rec.meta.pacer_start_seconds).toBe(m.pacerStart);
+  expect(rec.meta.posture).toBeTruthy();
+  expect(rec.markers.rows.map((r) => r[rec.markers.header.indexOf('label')])).toContain('takt_start');
   await page.goto('./#history');
   await page.click('[data-tab="atemuebung"]');
   await expect(page.locator('#history')).toContainText('4 s ein, 8 s aus');
+  await expect(page.locator('#history')).toContainText('Hub im Takt');
+});
+
+test('Einstellungen: Voreinstellung, Ändern, Export, Import mit Vergleich, Backup enthält settings.json', async ({ page }) => {
+  const { readZip } = await import('../../docs/zip.js');
+  await emptyStart(page);
+  await page.click('nav [data-go="more"]');
+  await page.click('#open-settings');
+  await expect(page.locator('#settings-form')).toContainText('Voreinstellung: 0,75');
+  await expect(page.locator('#ref-info')).toContainText('kein Vergleich');
+  // erfundene Werte (keine persönlichen)
+  await page.selectOption('#pf-rest_reference-posture', 'liegend');
+  for (const [id, v] of [['rest_reference-ln_rmssd_mean', '3.6'], ['rest_reference-ln_rmssd_sd', '0.15'], ['rest_reference-hr_bpm', '62'], ['rest_reference-hr_sd', '2']]) {
+    await page.fill('#pf-' + id, v);
+    await page.locator('#pf-' + id).dispatchEvent('change');
+    await expect(page.locator('#pf-' + id)).toHaveValue(v);
+  }
+  await expect(page.locator('#ref-info')).toContainText('Startwert aus den Einstellungen');
+  // zurück auf Voreinstellung
+  await page.fill('#pf-walk-alpha1_threshold', '0.8');
+  await page.locator('#pf-walk-alpha1_threshold').dispatchEvent('change');
+  await expect(page.locator('#pf-walk-alpha1_threshold')).toHaveValue('0.8');
+  await page.click('[data-reset="walk.alpha1_threshold"]');
+  await expect(page.locator('#pf-walk-alpha1_threshold')).toHaveValue('');
+  // Export
+  const dl = page.waitForEvent('download');
+  await page.click('#settings-export');
+  const d = await dl;
+  expect(d.suggestedFilename()).toBe('settings.json');
+  const js = JSON.parse(fs.readFileSync(await d.path(), 'utf8'));
+  expect(js.format).toBe('hrv-settings');
+  expect(js.format_version).toBe(1);
+  expect(js.rest_reference.ln_rmssd_mean).toBe(3.6);
+  expect(js.walk.alpha1_threshold).toBeNull();
+  // Import einer geänderten Datei: Vergleich alt → neu im Bestätigungsdialog
+  js.night_hrv_reference.low_ms = 40;
+  let dialogText = '';
+  page.once('dialog', (dlg) => { dialogText = dlg.message(); dlg.accept(); });
+  await page.setInputFiles('#settings-file', { name: 'settings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(js)) });
+  await expect(page.locator('#pf-night_hrv_reference-low_ms')).toHaveValue('40');
+  expect(dialogText).toContain('leer → 40');
+  // Vollbackup enthält settings.json (Manifest-Schlüssel settings)
+  await page.click('nav [data-go="more"]');
+  const bl = page.waitForEvent('download');
+  await page.click('#full-backup');
+  const z = await readZip(new Uint8Array(fs.readFileSync(await (await bl).path())));
+  const man = JSON.parse(new TextDecoder().decode(await z.get('manifest.json').read()));
+  expect(man.settings).toBe('settings.json');
+  const st = JSON.parse(new TextDecoder().decode(await z.get('settings.json').read()));
+  expect(st.format).toBe('hrv-settings');
+  expect(st.night_hrv_reference.low_ms).toBe(40);
+});
+
+test('Import: Einstellungen getrennt bestätigen; reiner Einstellungs-Container; alter Container ohne settings.json', async ({ page }) => {
+  const { readZip, makeZip } = await import('../../docs/zip.js');
+  await emptyStart(page);
+  // 1) Backup mit Aufnahmen und Einstellungen: nur Aufnahmen übernehmen → Einstellungen bleiben leer
+  await page.click('nav [data-go="more"]');
+  await page.setInputFiles('#import-file', path.join(FIX, 'synth_backup_beispiel.zip'));
+  await expect(page.locator('#import-prefs')).toContainText('Einstellungen');
+  await expect(page.locator('#import-prefs table')).toContainText('bisher');
+  await page.click('#import-go');
+  await expect(page.locator('#import-body')).toContainText('Zum Verlauf', { timeout: 60000 });
+  let P = await page.evaluate(() => window.__ekg.store.getSetting('prefs'));
+  expect(P?.rest_reference?.ln_rmssd_mean ?? null).toBeNull();
+  // 2) reiner Einstellungs-Container (nur settings.json als Datei)
+  const src = await readZip(new Uint8Array(fs.readFileSync(path.join(FIX, 'synth_backup_beispiel.zip'))));
+  const settingsBytes = new Uint8Array(await src.get('settings.json').read());
+  await page.click('nav [data-go="more"]');
+  await page.setInputFiles('#import-file', { name: 'settings.json', mimeType: 'application/json', buffer: Buffer.from(settingsBytes) });
+  await expect(page.locator('#import-prefs')).toBeVisible();
+  await page.click('#import-prefs-go');
+  await expect(page.locator('#import-prefs')).toContainText('übernommen');
+  P = await page.evaluate(() => window.__ekg.store.getSetting('prefs'));
+  const want = JSON.parse(new TextDecoder().decode(settingsBytes));
+  expect(P.rest_reference.ln_rmssd_mean).toBe(want.rest_reference.ln_rmssd_mean);
+  expect(P.x_unbekannt).toEqual(want.x_unbekannt); // unbekannte Schlüssel bleiben
+  // 3) alter Container ohne settings.json bleibt importierbar
+  const files = [];
+  for (const [n, e] of src) if (n !== 'settings.json') {
+    let data = new Uint8Array(await e.read());
+    if (n === 'manifest.json') { const mj = JSON.parse(new TextDecoder().decode(data)); delete mj.settings; data = new TextEncoder().encode(JSON.stringify(mj)); }
+    files.push({ name: n, data });
+  }
+  const old = makeZip(files);
+  const p2 = await page.context().browser().newContext().then((c) => c.newPage());
+  await p2.goto('./');
+  await p2.setInputFiles('#welcome-file', { name: 'alt.zip', mimeType: 'application/zip', buffer: Buffer.from(await old.arrayBuffer()) });
+  await expect(p2.locator('#import-prefs')).toBeEmpty();
+  await p2.click('#import-go');
+  await expect(p2.locator('#import-body')).toContainText('Zum Verlauf', { timeout: 60000 });
+  await p2.context().close();
+});
+
+test('Tageshinweis nach Ruhemessung mit Startwert aus den Einstellungen', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=40');
+  await page.evaluate(() => window.__ekg.store.setSetting('prefs', { format: 'hrv-settings', format_version: 1, synthetic: true,
+    rest_reference: { posture: 'liegend', ln_rmssd_mean: 3.6, ln_rmssd_sd: 0.15, hr_bpm: 62, hr_sd: 2, n: 20, source: 'erfunden' } }));
+  await page.reload();
+  await page.click('[data-mode="ruhe"]');
+  await opt(page, 'restMin', '3');
+  await page.click('#start');
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 90000 });
+  await expect(page.locator('#result .day-hint')).toContainText('Tageshinweis');
+  await page.click('nav [data-go="home"]');
+  await expect(page.locator('#day-hint')).toBeVisible();
+  await expect(page.locator('#day-hint')).toContainText('Tageshinweis vom');
 });
 
 test('Tagebuch: Symptome und Aktivitäten in Stufen, Tage nachtragen per Wischen', async ({ page }) => {
@@ -323,6 +450,7 @@ test('Gehen mit Demo-Gurt: Marker, Erholung, Geh-Auswertung, Taschenmodus', asyn
   await page.click('#start');
   await expect(page.locator('#walk-panel')).toBeVisible();
   await expect(page.locator('#walk-hr')).not.toBeEmpty({ timeout: 10000 });
+  await expect(page.locator('#lv-alpha')).toContainText('α1');
   // Taschenmodus: Overlay an, Entsperren per 2-s-Druck
   await page.click('#pocket-on');
   await expect(page.locator('#pocket')).toBeVisible();
@@ -356,6 +484,12 @@ test('Gehen mit Demo-Gurt: Marker, Erholung, Geh-Auswertung, Taschenmodus', asyn
   expect(rec.meta.recovery_posture).toBe('stehend');
   expect(rec.meta.planned_walk_seconds).toBe(600);
   expect(rec.meta.walk_end_seconds).toBeGreaterThan(590);
+  expect(rec.meta.alpha1_threshold).toBe(0.75);
+  // Live-α1: Demo-Gurt wird ab Minute 6 zügig → Hinweis als Marker, in der Auswertung und Pulsgrafik
+  const labels = rec.markers.rows.map((r) => r[rec.markers.header.indexOf('label')]);
+  expect(labels).toContain('alarm_alpha1');
+  expect(a.alarms.some((x) => x.kind === 'alpha1' && x.t > 400 && x.t < 615)).toBe(true);
+  await expect(page.locator('#result')).toContainText('Dreieck');
   // Verlauf: Gehen nicht in den Ruhe-Trends, eigener Abschnitt; Strecke als Chip
   await page.goto('./#history');
   await page.click('[data-tab="aktivitaet"]');
@@ -369,8 +503,10 @@ test('Gehen mit Demo-Gurt: Marker, Erholung, Geh-Auswertung, Taschenmodus', asyn
 test('Aktivität Haushalt: nur mitlaufen, Pulsgrenze, Ende per „Fertig“', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40');
   await page.click('nav [data-go="more"]');
-  await page.fill('#set-hrlimit', '95');
-  await page.locator('#set-hrlimit').dispatchEvent('change');
+  await page.click('#open-settings');
+  await page.fill('#pf-walk-hr_limit_bpm', '95');
+  await page.locator('#pf-walk-hr_limit_bpm').dispatchEvent('change');
+  await expect(page.locator('#pf-walk-hr_limit_bpm')).toHaveValue('95');
   await page.click('nav [data-go="home"]');
   await page.click('[data-mode="aktivitaet"]');
   await opt(page, 'activity', 'haushalt');
@@ -450,4 +586,57 @@ test.describe('ohne Service Worker (Netz-Umleitung im Test)', () => {
     await expect(page.locator('#boot-error')).toContainText('Version v');
     await expect(page.locator('#boot-error')).toContainText('Blocker');
   });
+});
+
+test('Zeitbasis: performance.now() steht 40 s still, Daten kommen gesammelt – Dauer, Hintergrund und Markierung stimmen', async ({ page }) => {
+  // Android zählt den Tiefschlaf in performance.now() nicht mit; der Demo-Gurt liefert ab Sekunde 60 für 40 s nichts
+  await page.addInitScript(() => {
+    const real = performance.now.bind(performance);
+    let frozenAt = null, offset = 0;
+    performance.now = () => {
+      const t = real();
+      if (globalThis.__demoStalled) { if (frozenAt == null) frozenAt = t; return frozenAt - offset; }
+      if (frozenAt != null) { offset += t - frozenAt; frozenAt = null; }
+      return t - offset;
+    };
+  });
+  await emptyStart(page, '?demo=stall&speed=20');
+  await page.click('[data-mode="ruhe"]');
+  await opt(page, 'restMin', '3');
+  await page.click('#start');
+  await page.waitForFunction(() => globalThis.__demoStalled === true, null, { timeout: 30000 });
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForFunction(() => globalThis.__demoStalled === false, null, { timeout: 30000 });
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(600);
+  await page.click('#mark');
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  const [m] = await metas(page);
+  // 60 s Einschwingen + 3 min, Ende nach Gurtzeit
+  expect(m.duration).toBeGreaterThan(239);
+  expect(m.duration).toBeLessThan(246); // Takt 200 ms × Zeitraffer 20 = bis 4 s
+  expect(m.background).toHaveLength(1);
+  expect(m.background[0].at_s).toBeGreaterThan(57);
+  expect(m.background[0].at_s).toBeLessThan(62);
+  expect(m.background[0].duration_s).toBeGreaterThan(25);
+  expect(m.patch.posture).toBe('liegend');
+  expect(m.patch.context).toMatch(/morgens|tagsueber|abends/);
+  const rec = await parseRecordingZip(new Uint8Array(await page.evaluate(async (id) => Array.from(await window.__ekg.recordingZipBytes(await window.__ekg.store.getMeta(id))), m.id)));
+  expect(rec.meta.actual_duration_seconds).toBeGreaterThan(239);
+  expect(rec.meta.wall_duration_seconds).toBeGreaterThan(200);
+  const H = rec.markers.header, row = rec.markers.rows;
+  expect(H).toEqual(['t_ms', 'ecg_sample', 'ecg_time_s', 'label', 'uncertain']);
+  expect(row).toHaveLength(1);
+  const mk = Object.fromEntries(H.map((h, i) => [h, h === 'label' ? row[0][i] : Number(row[0][i])]));
+  // Markierung kurz nach dem Ende der Pause (Sekunde 100) auf der RR-Achse und im EKG
+  expect(mk.t_ms / 1000).toBeGreaterThan(100);
+  expect(mk.t_ms / 1000).toBeLessThan(118);
+  expect(Math.abs(mk.ecg_sample / 129.75 - mk.t_ms / 1000)).toBeLessThan(3);
+  expect(mk.uncertain).toBe(0);
 });

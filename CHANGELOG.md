@@ -1,5 +1,44 @@
 # Changelog
 
+## 2.2.0
+
+### Zeitbasis und Korrekturen
+- Zeitbasis ist die **Gurtzeit**: EKG-Samples durch die geschätzte Abtastrate (ohne EKG: Summe der RR-Abstände).
+  Feste Dauern enden nach Gurtzeit, auch wenn Android den Timer der Seite drosselt. Markierungen liegen auf der
+  letzten Gurtzeit plus höchstens 3 s Wanduhr; `markers.csv` hat die neue Spalte `uncertain` (1 = App war seit
+  dem letzten Paket im Hintergrund oder Lücke > 3 s). `study_meta.json`: `wall_duration_seconds`, `time_base`.
+- Lage und Tageszeit werden immer gespeichert (Tageszeit sonst aus der Uhrzeit: vor 11 morgens, ab 18 abends).
+- Gehen: angefangene letzte Minute zählt erst ab 30 s; letzte Minute der Erholung (Puls, RMSSD) neben dem Mittel der
+  letzten 3 Ruhemessungen in derselben Haltung; Hinweis bei Erholung im Sitzen/Liegen.
+- Rhythmus ohne sichtbare P-Welle: „ohne/mit Extraschlägen“ plus Hinweis zur P-Welle statt „Sinus“.
+- Ruhe-Verlauf, Normalbereich und Ruhe-Tabelle nur aus Ruhe und Stehtest; Berichte anderer Aufnahmen sagen das.
+
+### Live-Werte
+- Live-Filter für RR-Abstände; Live-RMSSD alle 5 s über die letzte Minute (Ruhe ohne feste Dauer und Atemübung,
+  abschaltbar), mit 5-min-Verlauf und Startwert, ohne Farben; „Gurt prüfen“ nach drei ungültigen Fenstern.
+- Live-α1 beim Gehen (alle 20 s, 2-min-Fenster): „locker“/„unter der Schwelle“; nach zwei gültigen Fenstern unter
+  der Schwelle drei kurze Vibrationen, dann 120 s Pause. Hinweise (auch Pulsgrenze) werden als Marker
+  `alarm_alpha1`/`alarm_puls` gespeichert und in der Pulsgrafik des Geh-Berichts gezeigt.
+
+### Atemübung
+- Erst 1 min Ausgangswert ohne Takt, dann der Taktgeber für die gewählte Dauer (Marker `takt_start`). Neuer
+  „Eigener Takt“ (3–6 s ein, 4–8 s aus, Voreinstellung 4/6), Vibration optional, Hinweis „Bequem atmen, nicht
+  pressen.“. Puls-Hub je Atemzyklus live (Mittel der letzten 3) und im Bericht (Median im Takt und vorher), eigene
+  Spalten `puls_hub_takt`, `puls_hub_vorher` und eigener Verlauf. `study_meta.json`: `pacer_inhale_s`,
+  `pacer_exhale_s`, `pacer_start_seconds`.
+
+### Einstellungen, Bezugswerte, Tageshinweis
+- Neue Seite „Mehr → Persönliche Einstellungen“ (`settings.json`, Format `hrv-settings`) mit Hilfetext und
+  „Voreinstellung“ je Feld; Pulsgrenze und Alter wurden dorthin übernommen. Export „Einstellungen exportieren“,
+  Import mit Vergleich alt → neu, getrennt von den Aufnahmen bestätigt; reiner Einstellungs-Container erlaubt.
+- Das Vollbackup enthält immer `settings.json` (Manifest-Schlüssel `settings`); die bisherigen
+  Oberflächen-Einstellungen stehen jetzt in `app_settings.json`.
+- Bezugswerte: ln RMSSD Mittel ± 1 SD und Puls über die letzten 30 Messungen; Rangfolge gleiche Lage + Tageszeit,
+  gleiche Lage, Startwert aus den Einstellungen, keiner. Tageshinweis nach jeder Morgen-/Ruhemessung und auf der
+  Startseite.
+- Pre-Commit-Prüfung lehnt jede `settings.json` und jeden Backup-Container ohne `"synthetic": true` ab, auch
+  verschachtelt. Auswertung 3.2.0.
+
 ## 2.1.0
 
 ### Messmodi
