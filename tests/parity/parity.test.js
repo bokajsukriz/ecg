@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseRecordingZip } from '../../ekg-logger/analysis/parse.js';
 import { analyseRecording } from '../../ekg-logger/analysis/analyse.js';
-import { loadExpected, actualValues, toleranceFor, within, parseTolerance } from './expected.js';
+import { loadExpected, actualValues, toleranceFor, walkToleranceFor, within, parseTolerance } from './expected.js';
 
 const dirs = [path.resolve('tests/fixtures/synthetic')];
 if (process.env.HRV_EXTRA_DIR) dirs.push(path.resolve(process.env.HRV_EXTRA_DIR));   // synthetische Härtefälle (CI)
@@ -22,6 +22,36 @@ for (const dir of dirs) {
         const res = analyseRecording(rec, { timeZone: 'Europe/Berlin' });
         const got = actualValues(res);
         const fails = [];
+        if (want.protokoll === 'gehen') {
+          expect(res.kind).toBe('walk');
+          for (const [k, v] of Object.entries(want)) {
+            if (k === 'study_datetime') continue;
+            if (k === 'study_id') { if (got.study_id !== v) fails.push('study_id'); continue; }
+            if (k === 'puls_je_minute') {
+              const tp = parseTolerance(tol.gehen_puls);
+              if (got[k].length !== v.length) fails.push(`${k}: ${got[k].length} statt ${v.length} Minuten`);
+              v.forEach((x, i) => { if (!within(got[k][i], x, tp)) fails.push(`${k}[${i}]: ${got[k][i]} statt ${x}`); });
+              continue;
+            }
+            if (k === 'fenster') {
+              const ta = parseTolerance(tol.gehen_fenster.replace(/^.*alpha\s*/, ''));
+              if (got[k].length !== v.length) { fails.push(`fenster: ${got[k].length} statt ${v.length}`); continue; }
+              v.forEach((w, i) => {
+                const g = got[k][i];
+                if (g.t_mitte_s !== w.t_mitte_s) fails.push(`fenster[${i}].t_mitte_s`);
+                if (!within(g.alpha, w.alpha, ta)) fails.push(`fenster[${i}].alpha: ${g.alpha} statt ${w.alpha}`);
+                if (!within(g.puls, w.puls, parseTolerance(tol.gehen_puls))) fails.push(`fenster[${i}].puls`);
+                if (!within(g.korrigiert_prozent, w.korrigiert_prozent, { kind: 'abs', v: 0.01 })) fails.push(`fenster[${i}].korrigiert_prozent: ${g.korrigiert_prozent} statt ${w.korrigiert_prozent}`);
+              });
+              continue;
+            }
+            const t = walkToleranceFor(k, tol);
+            if (!t) { fails.push(`${k}: keine Toleranz`); continue; }
+            if (!within(got[k], v, t)) fails.push(`${k}: ${JSON.stringify(got[k])} statt ${JSON.stringify(v)}`);
+          }
+          expect(fails).toEqual([]);
+          return;
+        }
         for (const [k, v] of Object.entries(want)) {
           if (k === 'study_datetime') continue;
           if (k === 'stehtest') {

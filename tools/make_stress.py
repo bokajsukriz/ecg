@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Erzeugt zusätzliche, rein synthetische Härtefälle (zufällige Puls-/Atemparameter, Extraschläge,
 Messfehler, unruhiger Start, geschätzte Abtastrate 129,75 Hz) für den erweiterten Paritätstest in CI.
+Dazu Spaziergänge (Protokoll "gehen") mit zufälliger Geh- und Erholungsdauer, Pulsgrenze oder keiner,
+Extraschlag-Muster und Messfehlern, auch so kurz, dass Erholung oder α1-Fenster fehlen.
 
 Aufruf: python tools/make_stress.py ZIELORDNER
         python tools/make_expected.py ZIELORDNER/*.zip > ZIELORDNER/expected_values.json
@@ -30,4 +32,27 @@ for seed in range(10, 22):
     meta = ms.base_meta(f"stress-{seed}", "2027-02-01T08:00:00Z", 300, protocol="ruhe", settle_seconds=int(rng.choice([0, 30, 60])), posture="liegend")
     if fs_est: meta["ecg_sampling_rate_estimated_hz"] = fs_est
     ms.write_zip(f"{out}/stress_{seed}.zip", meta, rr, tt, e)
+
+# Spaziergänge
+for seed in range(30, 38):
+    rng = np.random.default_rng(seed)
+    walk_end = float(rng.choice([90, 150, 200, 300, 450, 600, 900, 1200]))
+    rec = float(rng.choice([0, 30, 70, 125, 150]))
+    dur = walk_end + rec
+    hr0 = float(rng.uniform(60, 80)); hr1 = hr0 + float(rng.uniform(5, 25)); hr2 = hr1 + float(rng.uniform(-3, 20))
+    f = ms.walk_phases(hr0, hr1, hr2, hr0 + 5, float(rng.uniform(20, 60)), phi_high=float(rng.uniform(0, 0.9)),
+                       phi1=float(rng.uniform(0.6, 0.97)), rsa1=float(rng.uniform(2, 10)), walk_end=walk_end)
+    rr, k = ms.make_rr_walk(dur + 1, f, seed=seed)
+    rr = list(rr)
+    for _ in range(int(rng.integers(0, 6))):        # Extraschlag-Muster: zu früh, danach Pause
+        i = int(rng.integers(8, len(rr) - 8)); a, b = rr[i], rr[i + 1]
+        rr[i], rr[i + 1] = a * 0.7, b * 1.3
+    for _ in range(int(rng.integers(0, 3))):        # verpasster Schlag
+        i = int(rng.integers(8, len(rr) - 8)); rr[i:i + 2] = [rr[i] + rr[i + 1]]
+    rr = np.array(rr); k = ["normal"] * len(rr)
+    tt, e = ms.make_ecg(rr, k, lambda t: 20, dur, seed=seed, noise_uv=20)
+    kw = dict(protocol="gehen", posture="gehend", walk_end_seconds=walk_end, recovery_posture="stehend")
+    if seed % 2: kw["hr_limit_bpm"] = float(round(hr1 + 3))
+    if seed % 3: kw["route"] = "Runde B (synthetisch)"
+    ms.write_zip(f"{out}/stress_gehen_{seed}.zip", ms.base_meta(f"stress-gehen-{seed}", "2027-02-02T15:00:00Z", dur, **kw), rr, tt, e)
 print("ok")

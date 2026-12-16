@@ -1,6 +1,6 @@
 {
  "_info": {
-  "erzeugt_mit": "reference/kardio_report.py (Python, NeuroKit2) über tools/make_expected.py",
+  "erzeugt_mit": "reference/kardio_report.py (Python, NeuroKit2)",
   "hinweis": "Sollwerte fuer Paritaetstests der JS-Implementierung. Toleranzen siehe 'toleranz'.",
   "toleranz": {
    "puls": "±0.2 /min",
@@ -26,7 +26,13 @@
    "qrs_ms": "±10 ms",
    "extraschlaege": "exakt",
    "p_welle_sichtbar": "exakt",
-   "stehtest": "±1 /min"
+   "stehtest": "±1 /min",
+   "gehen_puls": "±0.5 /min",
+   "gehen_zeit_ueber_grenze_s": "±5 s",
+   "gehen_dfa_a1": "±0.03",
+   "gehen_schwellenpuls": "±1 /min (oder beide null)",
+   "erholung": "±0.5 /min",
+   "gehen_fenster": "gleiche Anzahl, alpha ±0.03"
   }
  },
  "fixtures": {
@@ -268,6 +274,282 @@
     "puls_10min": 84.42,
     "anstieg_10min": 22.15
    }
+  },
+  "synth_06_gehen.zip": {
+   "study_id": "synth-06-gehen",
+   "study_datetime": "2027-01-09T14:00:00Z",
+   "protokoll": "gehen",
+   "anzahl_rr": 1125,
+   "extraschlaege": 0,
+   "messfehler": 0,
+   "gehdauer_s": 600.0,
+   "gleichmaessig_ab_s": 300.0,
+   "puls_mittel": 93.311,
+   "puls_gleichmaessig": 100.31,
+   "puls_spitze_10s": 105.149,
+   "puls_je_minute": [
+    75.53,
+    86.22,
+    88.83,
+    90.57,
+    90.42,
+    90.13,
+    99.34,
+    104.07,
+    103.88,
+    104.13
+   ],
+   "zeit_ueber_grenze_s": 210.0,
+   "puls_ende": 104.415,
+   "erholung_60s": 18.788,
+   "erholung_120s": 21.264,
+   "dfa_a1_median": 0.557,
+   "dfa_a1_min": 0.399,
+   "dfa_a1_anteil_unter_075_prozent": 23.5,
+   "schwellenpuls": 101.3,
+   "schwellenpuls_r2": 0.703,
+   "fenster": [
+    {
+     "t_mitte_s": 60.0,
+     "alpha": 1.363,
+     "puls": 81.46,
+     "korrigiert_prozent": 0.62
+    },
+    {
+     "t_mitte_s": 90.0,
+     "alpha": 1.39,
+     "puls": 84.94,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 120.0,
+     "alpha": 1.239,
+     "puls": 87.61,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 150.0,
+     "alpha": 1.164,
+     "puls": 88.95,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 180.0,
+     "alpha": 1.204,
+     "puls": 89.72,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 210.0,
+     "alpha": 1.075,
+     "puls": 90.35,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 240.0,
+     "alpha": 0.988,
+     "puls": 90.5,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 270.0,
+     "alpha": 1.055,
+     "puls": 90.44,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 300.0,
+     "alpha": 1.183,
+     "puls": 90.28,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 330.0,
+     "alpha": 1.261,
+     "puls": 91.49,
+     "korrigiert_prozent": 0.55
+    },
+    {
+     "t_mitte_s": 360.0,
+     "alpha": 1.263,
+     "puls": 95.12,
+     "korrigiert_prozent": 0.53
+    },
+    {
+     "t_mitte_s": 390.0,
+     "alpha": 1.082,
+     "puls": 98.65,
+     "korrigiert_prozent": 0.51
+    },
+    {
+     "t_mitte_s": 420.0,
+     "alpha": 1.125,
+     "puls": 101.85,
+     "korrigiert_prozent": 0.98
+    },
+    {
+     "t_mitte_s": 450.0,
+     "alpha": 0.487,
+     "puls": 103.84,
+     "korrigiert_prozent": 0.48
+    },
+    {
+     "t_mitte_s": 480.0,
+     "alpha": 0.399,
+     "puls": 103.98,
+     "korrigiert_prozent": 0.48
+    },
+    {
+     "t_mitte_s": 510.0,
+     "alpha": 0.523,
+     "puls": 104.03,
+     "korrigiert_prozent": 1.92
+    },
+    {
+     "t_mitte_s": 540.0,
+     "alpha": 0.557,
+     "puls": 104.02,
+     "korrigiert_prozent": 1.44
+    }
+   ]
+  },
+  "synth_07_gehen_woche2.zip": {
+   "study_id": "synth-07-gehen-woche2",
+   "study_datetime": "2027-01-16T14:00:00Z",
+   "protokoll": "gehen",
+   "anzahl_rr": 1036,
+   "extraschlaege": 0,
+   "messfehler": 0,
+   "gehdauer_s": 600.0,
+   "gleichmaessig_ab_s": 300.0,
+   "puls_mittel": 87.23,
+   "puls_gleichmaessig": 93.2,
+   "puls_spitze_10s": 97.251,
+   "puls_je_minute": [
+    72.7,
+    80.51,
+    84.61,
+    84.37,
+    84.1,
+    85.04,
+    92.75,
+    95.85,
+    95.93,
+    96.43
+   ],
+   "zeit_ueber_grenze_s": 0.0,
+   "puls_ende": 95.517,
+   "erholung_60s": 22.645,
+   "erholung_120s": 25.071,
+   "dfa_a1_median": 1.131,
+   "dfa_a1_min": 0.679,
+   "dfa_a1_anteil_unter_075_prozent": 11.8,
+   "schwellenpuls": null,
+   "schwellenpuls_r2": null,
+   "fenster": [
+    {
+     "t_mitte_s": 60.0,
+     "alpha": 0.999,
+     "puls": 76.99,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 90.0,
+     "alpha": 0.867,
+     "puls": 80.32,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 120.0,
+     "alpha": 0.934,
+     "puls": 82.7,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 150.0,
+     "alpha": 0.924,
+     "puls": 84.32,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 180.0,
+     "alpha": 0.843,
+     "puls": 84.51,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 210.0,
+     "alpha": 0.852,
+     "puls": 84.19,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 240.0,
+     "alpha": 0.794,
+     "puls": 84.25,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 270.0,
+     "alpha": 0.709,
+     "puls": 84.13,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 300.0,
+     "alpha": 0.679,
+     "puls": 84.59,
+     "korrigiert_prozent": 0.59
+    },
+    {
+     "t_mitte_s": 330.0,
+     "alpha": 0.752,
+     "puls": 86.13,
+     "korrigiert_prozent": 2.33
+    },
+    {
+     "t_mitte_s": 360.0,
+     "alpha": 0.986,
+     "puls": 89.17,
+     "korrigiert_prozent": 2.25
+    },
+    {
+     "t_mitte_s": 390.0,
+     "alpha": 1.09,
+     "puls": 91.99,
+     "korrigiert_prozent": 2.17
+    },
+    {
+     "t_mitte_s": 420.0,
+     "alpha": 1.147,
+     "puls": 94.44,
+     "korrigiert_prozent": 1.59
+    },
+    {
+     "t_mitte_s": 450.0,
+     "alpha": 1.131,
+     "puls": 95.91,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 480.0,
+     "alpha": 1.2,
+     "puls": 95.92,
+     "korrigiert_prozent": 0.0
+    },
+    {
+     "t_mitte_s": 510.0,
+     "alpha": 1.105,
+     "puls": 96.06,
+     "korrigiert_prozent": 0.52
+    },
+    {
+     "t_mitte_s": 540.0,
+     "alpha": 1.136,
+     "puls": 96.19,
+     "korrigiert_prozent": 0.52
+    }
+   ]
   }
  }
 }

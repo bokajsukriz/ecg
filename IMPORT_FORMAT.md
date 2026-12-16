@@ -18,15 +18,15 @@ Wiederherstellung und für den Erstimport eines vorhandenen Bestands.
 {
   "format": "hrv-backup",
   "format_version": 1,
-  "created": "2026-12-16T12:37:33+00:00",
+  "created": "2027-01-10T09:00:00+00:00",
   "created_by": "EKG-Logger 2.0.0",
   "note": "freier Text",
   "recordings": [
     {
-      "study_id": "7a8812d3-…",
-      "file": "recordings/7a8812d3-….zip",
-      "study_datetime": "2026-12-16T11:28:13.653Z",
-      "source": "KardioAS",
+      "study_id": "synth-01-ruhe-normal",
+      "file": "recordings/synth-01-ruhe-normal.zip",
+      "study_datetime": "2027-01-04T06:40:00Z",
+      "source": "EKG-Logger",
       "sha256": "Prüfsumme der inneren ZIP-Datei"
     }
   ],
@@ -46,10 +46,15 @@ Genau das Exportformat einer Einzelaufnahme, alle Dateien auf oberster Ebene:
 | `ecg_packets.csv`, `markers.csv` | nein | wie im Export des EKG-Loggers |
 
 Zusätzliche Metadaten, die App und Referenzskript auswerten (alle optional):
-`posture` (liegend, sitzend, stehend), `context` (morgens, tagsueber, abends), `note`,
-`protocol` (ruhe, stehtest, frei, uebung), `settle_seconds`, `stand_at_seconds`,
+`posture` (liegend, sitzend, stehend, gehend), `context` (morgens, tagsueber, abends), `note`,
+`protocol` (ruhe, stehtest, frei, gehen, uebung), `settle_seconds`, `stand_at_seconds`,
 `wellbeing_0_10`, `garmin_night_hrv_ms`, `symptoms` (Liste), `meal_last_2h`, `caffeine`,
 `ecg_sampling_rate_estimated_hz`, `source` (z. B. KardioAS, EKG-Logger), `synthetic` (true bei Testdaten).
+
+Nur beim Protokoll `gehen`: `walk_end_seconds` (Sekunde ab Aufnahmebeginn, an der das Gehen
+endete; danach folgt die Erholung), `hr_limit_bpm` (Pulsgrenze, falls eingestellt), `route`
+(Name der Strecke), `recovery_posture` (stehend, sitzend), `planned_walk_seconds` (bei fester Dauer).
+Fehlt `walk_end_seconds`, nimmt das Referenzskript die Aufnahmedauer minus 120 s an.
 
 Exporte aus KardioAS haben dasselbe Format und lassen sich auch einzeln importieren.
 
@@ -57,6 +62,7 @@ Exporte aus KardioAS haben dasselbe Format und lassen sich auch einzeln importie
 
 Für Werte aus anderen Apps, aus PDF-Berichten oder von Hand, z. B. der Garmin-Nachtwert.
 UTF-8, Komma als Trennzeichen, Punkt als Dezimaltrennzeichen, leere Zelle = unbekannt.
+Fehlende Spalten gelten ebenfalls als unbekannt (ältere Dateien haben die Geh-Spalten noch nicht).
 
 | Spalte | Bedeutung |
 |---|---|
@@ -67,6 +73,7 @@ UTF-8, Komma als Trennzeichen, Punkt als Dezimaltrennzeichen, leere Zelle = unbe
 | `protocol`, `posture`, `context` | wie oben |
 | `hr_bpm`, `rmssd_ms`, `sdnn_ms`, `lf_ms2`, `hf_ms2`, `lf_hf`, `stressindex`, `extra_beats` | Kennzahlen, soweit bekannt |
 | `stand_rise_bpm` | Pulsanstieg im Stehtest |
+| `walk_hr_steady_bpm`, `walk_hrr60_bpm`, `route` | beim Gehen: Puls im gleichmäßigen Abschnitt, Abfall in 1 min, Strecke |
 | `garmin_night_hrv_ms`, `wellbeing_0_10` | Tageswerte |
 | `note` | freier Text |
 

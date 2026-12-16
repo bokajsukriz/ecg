@@ -1,23 +1,27 @@
 #!/usr/bin/env python3
 """
-kardio_report.py (Version 2) - HRV-Bericht aus KardioAS-Rohdaten (Polar H10)
+kardio_report.py (Version 3) - HRV-Bericht aus KardioAS-Rohdaten (Polar H10)
 
 Liest den ZIP-Export von KardioAS (rr_raw.csv, ecg_raw.tsv, study_meta.json) und schreibt
   * einen HTML-Bericht mit Kernwerten, Normvergleich, autonomen Indizes, Spektrum,
     Atmung/Herz-Atem-Kopplung, nichtlinearen Massen, EKG-Form und Verlauf
-  * eine Zeile in verlauf.csv (fuer den Vergleich ueber Tage)
+  * bei Protokoll "gehen" stattdessen einen Geh-Bericht (Puls je Minute, gleichmaessiger
+    Abschnitt, Zeit ueber der Pulsgrenze, DFA alpha1 in 2-min-Fenstern, Erholung nach 1/2 min)
+  * eine Zeile in verlauf.csv (fuer den Vergleich ueber Tage; Gehen getrennt von Ruhe)
 
 Aufruf:
   python kardio_report.py EXPORT.zip [EXPORT2.zip ...]
-        [--lage liegend|sitzend|stehend] [--kontext morgens|tagsueber|abends]
+        [--lage liegend|sitzend|stehend|gehend] [--protokoll ruhe|stehtest|frei|gehen]
+        [--kontext morgens|tagsueber|abends]
         [--notiz "nach Abendessen"] [--aufstehen-bei SEKUNDEN]
         [--out ORDNER] [--zeitzone Europe/Berlin]
 
   --aufstehen-bei: nur fuer eine durchgehende Liegen->Stehen-Aufnahme; Sekunde ab Beginn.
 
 Aus study_meta.json werden, falls vorhanden, gelesen (Kommandozeile hat Vorrang):
-  posture (liegend|sitzend|stehend), context (morgens|tagsueber|abends), note,
-  stand_at_seconds, wellbeing_0_10, garmin_night_hrv_ms
+  posture (liegend|sitzend|stehend|gehend), context (morgens|tagsueber|abends), note,
+  protocol (ruhe|stehtest|frei|gehen), settle_seconds, stand_at_seconds, wellbeing_0_10,
+  garmin_night_hrv_ms, und beim Gehen: walk_end_seconds, hr_limit_bpm, route
 
 Benoetigt: pip install neurokit2 numpy scipy pandas matplotlib
 
@@ -553,7 +557,9 @@ def plot_trend(hist, cur_id):
 HIST_COLS = ["study_id", "datum", "uhrzeit", "lage", "kontext", "notiz", "dauer_s", "puls", "rmssd", "ln_rmssd",
              "sdnn", "pnn50", "lf", "hf", "lf_hf", "atmung_min", "extraschlaege", "messfehler", "pns_index",
              "sns_index", "stressindex", "dfa_a1", "rsa_bpm", "puls_liegend", "anstieg_1min", "anstieg_3min",
-             "anstieg_5min", "anstieg_10min", "befinden", "garmin_nacht_hrv"]
+             "anstieg_5min", "anstieg_10min", "befinden", "garmin_nacht_hrv", "protokoll", "strecke",
+             "gehen_dauer_s", "gehen_puls_gleichmaessig", "gehen_puls_spitze", "gehen_zeit_ueber_grenze_s",
+             "gehen_dfa_a1_median", "gehen_dfa_a1_min", "gehen_schwellenpuls", "erholung_60s", "erholung_120s"]
 
 
 def update_history(path, row):
@@ -562,6 +568,8 @@ def update_history(path, row):
     hist = hist[hist.study_id != row["study_id"]]
     hist = pd.concat([hist, pd.DataFrame([row])], ignore_index=True)[HIST_COLS]
     for c in HIST_COLS[6:]:
+        if c in ("protokoll", "strecke"):
+            continue
         hist[c] = pd.to_numeric(hist[c], errors="coerce").round(2)
     hist = hist.sort_values(["datum", "uhrzeit"]).reset_index(drop=True)
     hist.to_csv(path, index=False)
@@ -772,8 +780,8 @@ unbekannter Gerätefilterung kann sie nicht verlässlich messen. Dafür braucht 
     # --- Verlauf
     hist = R["hist"]
     trend_sec = ""
-    if len(hist) >= 2:
-        hh = hist.tail(10).iloc[::-1]
+    if len(hist[hist.lage != "gehend"]) >= 2:
+        hh = hist[hist.lage != "gehend"].tail(10).iloc[::-1]
         trs = "".join(f"<tr><td>{datetime.strptime(r.datum, '%Y-%m-%d').strftime('%d.%m.')} {r.uhrzeit}</td><td>{r.lage}</td>"
                       f"<td class=n>{fmt(r.puls)}</td><td class=n>{fmt(r.rmssd)}</td><td class=n>{fmt(r.atmung_min)}</td>"
                       f"<td class=n>{fmt(r.lf_hf, 1)}</td><td class=n>{fmt(r.pns_index, 1)}</td><td class=n>{fmt(r.stressindex)}</td><td class=n>{fmt(r.befinden)}</td></tr>"
@@ -818,6 +826,228 @@ durch phasengleichgerichtete Mittelung (Bauer et al. 2006). Nicht enthalten: Ayu
 </body></html>"""
 
 
+# ================================================================= Gehen
+WALK_ALPHA_THR = 0.75     # DFA α1 ≈ erste ventilatorische Schwelle (VT1), Rogers et al. 2021
+
+
+def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
+    """Auswertung einer Geh-Aufnahme. Zeitachse: bereinigte RR-Folge ab Aufnahmebeginn."""
+    t = np.cumsum(rr_clean) / 1000.0
+    hr = 60000.0 / rr_clean
+    tg = np.arange(0, np.floor(t[-1]) + 1)
+    hr_g = np.interp(tg, t, hr)
+    roll10 = pd.Series(hr_g).rolling(10, center=True, min_periods=1).mean().to_numpy()
+    walk_end = float(min(walk_end, tg[-1]))
+    w = tg < walk_end
+    mean_in = lambda a, b: float(np.mean(hr_g[(tg >= a) & (tg < b)])) if np.any((tg >= a) & (tg < b)) else np.nan
+    minutes = [dict(minute=m + 1, hr=mean_in(60 * m, min(60 * (m + 1), walk_end)))
+               for m in range(int(np.ceil(walk_end / 60)))]
+    steady_start = 300.0 if walk_end >= 420 else (120.0 if walk_end >= 180 else 0.0)
+    res = dict(walk_s=walk_end, steady_start_s=steady_start, minutes=minutes,
+               hr_steady=mean_in(steady_start, walk_end), hr_peak10=float(np.max(roll10[w])),
+               hr_mean=mean_in(0, walk_end), hr_limit=hr_limit,
+               time_above_s=float(np.sum(roll10[w] > hr_limit)) if hr_limit else np.nan)
+    # Erholung: Puls der letzten 10 s vor dem Stehenbleiben minus Puls 50–60 s bzw. 110–120 s danach
+    end_hr = mean_in(walk_end - 10, walk_end)
+    have = lambda s: tg[-1] >= walk_end + s
+    res["hr_end"] = end_hr
+    res["hrr60"] = end_hr - mean_in(walk_end + 50, walk_end + 60) if have(60) else np.nan
+    res["hrr120"] = end_hr - mean_in(walk_end + 110, walk_end + 120) if have(120) else np.nan
+    # DFA α1 in 2-min-Fenstern, alle 30 s; Fenster mit > 5 % korrigierten Schlägen gelten als unsicher
+    t_raw = rr_df.t_ms.to_numpy() / 1000.0
+    flagged = sorted(set(art["ectopic"]) | set(art["missed"]) | set(art["extra"]) | set(art["longshort"]))
+    t_flag = t_raw[[i for i in flagged if i < len(t_raw)]] if flagged else np.array([])
+    wins = []
+    for s0 in np.arange(0, walk_end - 120 + 1e-9, 30):
+        m = (t >= s0) & (t < s0 + 120)
+        if m.sum() < 50:
+            continue
+        n_art = int(np.sum((t_flag >= s0) & (t_flag < s0 + 120)))
+        wins.append(dict(t_mid=float(s0 + 60), alpha=dfa_alpha1(rr_clean[m]), hr=float(np.mean(hr[m])),
+                         artifact_pct=100.0 * n_art / m.sum()))
+    res["windows"] = wins
+    ok = [x for x in wins if x["artifact_pct"] <= 5]
+    steady = [x for x in ok if x["t_mid"] - 60 >= steady_start] or ok
+    res["alpha_median"] = float(np.median([x["alpha"] for x in steady])) if steady else np.nan
+    res["alpha_min"] = float(np.min([x["alpha"] for x in ok])) if ok else np.nan
+    res["alpha_below_share"] = float(np.mean([x["alpha"] < WALK_ALPHA_THR for x in ok]) * 100) if ok else np.nan
+    # Schwellenpuls: Regression α1 gegen Puls über alle sicheren Fenster, Puls bei α1 = 0,75
+    res["hr_at_thr"] = np.nan
+    res["hr_at_thr_r2"] = np.nan
+    if len(ok) >= 4:
+        x = np.array([v["hr"] for v in ok]); y = np.array([v["alpha"] for v in ok])
+        if np.ptp(x) >= 5:
+            b, a = np.polyfit(x, y, 1)
+            r2 = float(np.corrcoef(x, y)[0, 1] ** 2)
+            if b < 0 and r2 >= 0.5:
+                h = (WALK_ALPHA_THR - a) / b
+                if x.min() - 5 <= h <= x.max() + 5:
+                    res["hr_at_thr"] = float(h)
+                res["hr_at_thr_r2"] = r2
+    res["grid_t"], res["grid_hr"], res["grid_roll10"] = tg, hr_g, roll10
+    return res
+
+
+def plot_walk(W):
+    tg, roll = W["grid_t"], W["grid_roll10"]
+    fig, axes = plt.subplots(2, 1, figsize=(5.6, 4.2), sharex=True, gridspec_kw=dict(hspace=0.35, height_ratios=[3, 2]))
+    ax = axes[0]
+    _style(ax)
+    ax.axvspan(W["walk_s"] / 60, tg[-1] / 60, color=BAND2, lw=0)
+    ax.text(W["walk_s"] / 60 + 0.15, 0.05, "Erholung", transform=ax.get_xaxis_transform(), va="bottom", fontsize=8.5, color=TEXT2)
+    top = float(np.nanmax(roll))
+    if W["hr_limit"]:
+        top = max(top, W["hr_limit"])
+        ax.axhline(W["hr_limit"], color=SERIOUS, lw=1.2, ls="--")
+        ax.text(0.15, W["hr_limit"], f"Grenze {W['hr_limit']:.0f}", ha="left", va="bottom", fontsize=8.5, color=TEXT)
+    ax.set_ylim(float(np.nanmin(roll)) - 3, top + 6)
+    ax.plot(tg / 60, roll, color=BLUE, lw=1.6)
+    ax.set_title("Puls (Mittel über 10 s), Schläge/min", fontsize=8.5, color=TEXT2, loc="left")
+    ax.tick_params(labelsize=8.5)
+    ax = axes[1]
+    _style(ax)
+    ax.axvspan(W["walk_s"] / 60, tg[-1] / 60, color=BAND2, lw=0)
+    ax.axhline(WALK_ALPHA_THR, color="#c9cfd8", lw=1.2)
+    ax.text(tg[-1] / 60 - 0.1, WALK_ALPHA_THR, "0,75 ≈ VT1", ha="right", va="bottom", fontsize=8, color=TEXT2)
+    ws = W["windows"]
+    if ws:
+        good = [v for v in ws if v["artifact_pct"] <= 5]
+        bad = [v for v in ws if v["artifact_pct"] > 5]
+        ax.plot([v["t_mid"] / 60 for v in good], [v["alpha"] for v in good], "o-", color=BLUE, ms=5, lw=1.4, mec="white", mew=1.2)
+        if bad:
+            ax.plot([v["t_mid"] / 60 for v in bad], [v["alpha"] for v in bad], "o", ms=5, mfc="white", mec=BLUE, mew=1.2)
+        lo = min(0.4, min(v["alpha"] for v in ws) - 0.1)
+        hi = max(1.5, max(v["alpha"] for v in ws) + 0.1)
+        ax.set_ylim(lo, hi)
+    ax.set_title("DFA α1 (2-min-Fenster)", fontsize=8.5, color=TEXT2, loc="left")
+    ax.tick_params(labelsize=8.5)
+    _lab(ax, "Minuten")
+    ax.set_xlim(0, tg[-1] / 60)
+    return fig_to_b64(fig)
+
+
+def plot_walk_trend(hist, cur_id):
+    h = hist.copy()
+    h["zeit"] = pd.to_datetime(h["datum"] + " " + h["uhrzeit"])
+    h = h.sort_values("zeit")
+    span = h.zeit.max() - h.zeit.min()
+    pad = max(span * 0.08, pd.Timedelta(minutes=30))
+    fig, axes = plt.subplots(1, 2, figsize=(5.6, 2.3))
+    for ax, col, lab in ((axes[0], "gehen_puls_gleichmaessig", "Puls im gleichmäßigen Abschnitt"),
+                         (axes[1], "erholung_60s", "Abfall in 1 min nach dem Stehenbleiben")):
+        _style(ax)
+        y = pd.to_numeric(h[col], errors="coerce")
+        ax.plot(h.zeit, y, color=BLUE, lw=1.6, marker="o", ms=5.5, mec="white", mew=1.4)
+        cur = h[h.study_id == cur_id]
+        ax.plot(cur.zeit, pd.to_numeric(cur[col], errors="coerce"), "o", ms=7.5, color=BLUE, mec=TEXT, mew=1.2)
+        ax.set_title(lab, fontsize=8.5, color=TEXT2, loc="left")
+        ax.tick_params(labelsize=8.5)
+        ax.set_xlim(h.zeit.min() - pad, h.zeit.max() + pad)
+        if len(h) <= 4:
+            ax.set_xticks(list(h.zeit))
+        else:
+            ax.xaxis.set_major_locator(mdates.AutoDateLocator(minticks=2, maxticks=4))
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%d.%m." if span.days >= 3 else "%d.%m.\n%H:%M"))
+    fig.tight_layout()
+    return fig_to_b64(fig)
+
+
+def build_walk_html(R):
+    row, meta, W = R["row"], R["meta"], R["W"]
+    datum = datetime.strptime(row["datum"], "%Y-%m-%d").strftime("%d.%m.%Y")
+    tiles = [("Gehdauer", fmt(W["walk_s"] / 60, 1), "Minuten"),
+             ("Puls gleichmäßig", fmt(W["hr_steady"]), f"ab Minute {W['steady_start_s'] / 60:.0f}"),
+             ("Puls Spitze", fmt(W["hr_peak10"]), "höchstes 10-s-Mittel"),
+             ("Über der Grenze", (fmt(W["time_above_s"] / 60, 1) if W["hr_limit"] else "–"),
+              (f"Minuten über {W['hr_limit']:.0f}" if W["hr_limit"] else "keine Grenze eingestellt")),
+             ("DFA α1", fmt(W["alpha_median"], 2), "Median, gleichmäßiger Abschnitt"),
+             ("Erholung 1 min", fmt(W["hrr60"]), "Schläge/min Abfall")]
+    tile_html = "".join(f'<div class="tile"><div class="k">{k}</div><div class="v">{v}</div><div class="u">{u}</div></div>' for k, v, u in tiles)
+    msgs = "".join(f"<li>{m}</li>" for m in R["msgs"])
+    mins = "".join(f"<tr><td>Minute {m['minute']}</td><td class=n>{fmt(m['hr'])}</td></tr>" for m in W["minutes"])
+    hist = R["hist"]
+    walks = hist[hist.lage == "gehend"]
+    route = row.get("strecke") or ""
+    same_route = walks[walks.strecke.fillna("") == route] if route else walks
+    trend_sec = ""
+    if len(same_route) >= 2:
+        trend_sec = (f"<h2>Verlauf{(' – ' + route) if route else ''}</h2><p class='expl'>Sinkt der Puls im gleichmäßigen Abschnitt bei "
+                     "gleicher Strecke und gleichem Tempo, kehrt die Belastbarkeit zurück. Ein größerer Abfall in der ersten Minute "
+                     "spricht für eine schnellere Rückkehr des Vagus.</p>" + img(R["imgs"]["trend"], "Verlauf der Spaziergänge"))
+    return f"""<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Geh-Bericht {datum} {row['uhrzeit']}</title>
+<style>{CSS}</style></head><body>
+<h1>Geh-Bericht</h1>
+<div class="sub">{datum} · {row['uhrzeit']} Uhr{(' · ' + route) if route else ''}{(' · ' + row['notiz']) if row['notiz'] else ''} · {fmt(row['dauer_s'])} s</div>
+<div class="tiles">{tile_html}</div>
+<h2>Auf einen Blick</h2><ul>{msgs}</ul>
+<h2>Puls und DFA α1</h2>
+<p class="expl">Oben der Puls, unten DFA α1. Der Wert sinkt mit steigender Anstrengung; bei etwa 0,75 liegt in Studien mit
+Gesunden die erste ventilatorische Schwelle (VT1), also grob die Grenze zwischen locker und anstrengend. Hohle Punkte:
+Fenster mit mehr als 5 % korrigierten Schlägen, unsicher.</p>
+{img(R['imgs']['walk'], 'Puls und DFA alpha1 beim Gehen')}
+<h2>Puls je Minute</h2><table><tr><th></th><th>Puls</th></tr>{mins}</table>
+{trend_sec}
+<h2>Methode und Grenzen</h2>
+<p class="small">RR-Abstände vom Polar H10, Extraschläge und Messfehler wie im Ruhebericht korrigiert. Puls auf 1 s interpoliert,
+Spitze als höchstes 10-s-Mittel. DFA α1 über 4–16 Schläge in 2-min-Fenstern alle 30 s (Rogers et al. 2021). Der Bezug von
+α1 = 0,75 zu VT1 ist an Gesunden und Sportlern gezeigt und gilt nur ohne Ermüdung; für Menschen nach Virusinfekten ist er
+nicht geprüft. Erholung = Puls der letzten 10 s vor dem Stehenbleiben minus Puls 50–60 s (bzw. 110–120 s) danach; nur mit
+den eigenen Werten vergleichen. Kein Medizinprodukt. Bei Brustschmerz, Schwindel oder ungewöhnlicher Atemnot sofort anhalten,
+im Notfall 112. Studie {meta.get('study_id', '')}</p>
+</body></html>"""
+
+
+def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz):
+    rr = rr_df["rr_ms"].to_numpy(float)
+    art, rr_clean = artifact_check(rr)
+    total = float(np.sum(rr_clean)) / 1000
+    walk_end = float(meta.get("walk_end_seconds") or max(total - 120, total * 0.8))
+    hr_limit = meta.get("hr_limit_bpm")
+    W = walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit)
+    n_ecto, n_err = len(art["ectopic"]), len(art["missed"]) + len(art["extra"])
+    msgs = []
+    msgs.append(f"{W['walk_s'] / 60:.0f} Minuten gegangen, Puls im gleichmäßigen Abschnitt {W['hr_steady']:.0f}, Spitze {W['hr_peak10']:.0f}.")
+    if hr_limit:
+        msgs.append("Die ganze Zeit unter deiner Grenze von {:.0f}.".format(hr_limit) if W["time_above_s"] == 0 else
+                    f"Etwa {fmt(W['time_above_s'] / 60, 1)} Minuten über deiner Grenze von {hr_limit:.0f}.")
+    if not np.isnan(W["alpha_median"]):
+        if W["alpha_min"] >= WALK_ALPHA_THR:
+            msgs.append(f"DFA α1 blieb über 0,75 (Median {fmt(W['alpha_median'], 2)}): Die Belastung lag vermutlich unter VT1, also im lockeren Bereich.")
+        else:
+            msgs.append(f"DFA α1 fiel zeitweise unter 0,75 (Minimum {fmt(W['alpha_min'], 2)}, {fmt(W['alpha_below_share'])} % der Fenster): "
+                        "Die Belastung erreichte vermutlich zeitweise VT1 oder lag darüber.")
+        if not np.isnan(W["hr_at_thr"]):
+            msgs.append(f"Geschätzter Puls bei α1 = 0,75: etwa {W['hr_at_thr']:.0f} (nur Orientierung, nicht für Menschen nach Infekten geprüft).")
+    if not np.isnan(W["hrr60"]):
+        msgs.append(f"Nach dem Stehenbleiben fiel der Puls in 1 Minute um {W['hrr60']:.0f}"
+                    + (f", in 2 Minuten um {W['hrr120']:.0f}." if not np.isnan(W["hrr120"]) else "."))
+    msgs.append("Keine Extraschläge." if not n_ecto else f"{n_ecto} Extraschlag/-schläge erkannt und herausgerechnet.")
+    if n_err:
+        msgs.append(f"{n_err} Erkennungsfehler korrigiert.")
+    route = meta.get("route") or ""
+    row = dict(study_id=meta.get("study_id"), datum=when.strftime("%Y-%m-%d"), uhrzeit=when.strftime("%H:%M"),
+               lage="gehend", kontext=kontext, notiz=notiz, dauer_s=meta.get("actual_duration_seconds"),
+               puls=W["hr_mean"], extraschlaege=n_ecto, messfehler=n_err, protokoll="gehen", strecke=route,
+               gehen_dauer_s=W["walk_s"], gehen_puls_gleichmaessig=W["hr_steady"], gehen_puls_spitze=W["hr_peak10"],
+               gehen_zeit_ueber_grenze_s=W["time_above_s"], gehen_dfa_a1_median=W["alpha_median"],
+               gehen_dfa_a1_min=W["alpha_min"], gehen_schwellenpuls=W["hr_at_thr"], erholung_60s=W["hrr60"],
+               erholung_120s=W["hrr120"], befinden=meta.get("wellbeing_0_10", np.nan),
+               garmin_nacht_hrv=meta.get("garmin_night_hrv_ms", np.nan))
+    os.makedirs(args.out, exist_ok=True)
+    hist = update_history(os.path.join(args.out, "verlauf.csv"), row)
+    imgs = dict(walk=plot_walk(W))
+    walks = hist[hist.lage == "gehend"]
+    same = walks[walks.strecke.fillna("") == route] if route else walks
+    if len(same) >= 2:
+        imgs["trend"] = plot_walk_trend(same, row["study_id"])
+    R = dict(row=row, meta=meta, W=W, msgs=msgs, imgs=imgs, hist=hist)
+    fn = os.path.join(args.out, f"Geh-Bericht {when.strftime('%Y-%m-%d %H%M')}.html")
+    with open(fn, "w", encoding="utf-8") as fh:
+        fh.write(build_walk_html(R))
+    return fn, row, R
+
+
 # ================================================================= Ablauf
 def analyse(path, args):
     meta, rr_df, ecg = read_export(path)
@@ -829,6 +1059,8 @@ def analyse(path, args):
     kontext = (args.kontext or meta.get("context")
                or ("morgens" if when.hour < 11 else "abends" if when.hour >= 18 else "tagsueber"))
     notiz = args.notiz or meta.get("note") or ""
+    if (meta.get("protocol") == "gehen") or getattr(args, "protokoll", None) == "gehen" or args.lage == "gehend":
+        return analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz)
     stand_at = args.aufstehen_bei if args.aufstehen_bei is not None else meta.get("stand_at_seconds")
     befinden = meta.get("wellbeing_0_10")
     garmin = meta.get("garmin_night_hrv_ms")
@@ -880,6 +1112,14 @@ def analyse(path, args):
         msgs.append(f"Atmung etwa {breath:.0f}/min, im normalen Bereich; LF/HF {fmt(fd['lf_hf'], 1)}.")
     if ecgres and not np.isnan(ecgres["rsa_bpm"]):
         msgs.append(f"Im Atemtakt schwankt dein Puls um etwa {ecgres['rsa_bpm']:.0f} Schläge/min.")
+    dur = float(meta.get("actual_duration_seconds") or 0)
+    planned = float(meta.get("planned_duration_seconds") or 0)
+    win_len = float(np.sum(seg_rr)) / 1000
+    if win_len < 240:
+        msgs.append(f"Kurze Messung: nur etwa {win_len / 60:.0f} Minuten auswertbar"
+                    + (f" (geplant waren {planned / 60:.0f})" if planned and dur < planned - 10 else "")
+                    + ". Puls und RMSSD sind ab 1–2 Minuten verlässlich; LF, LF/HF und Stressindex brauchen "
+                    "eher die vollen 5 Minuten und sind hier nur eingeschränkt vergleichbar.")
     if abs(trend) >= 1:
         msgs.append(f"Der Puls {'sank' if trend < 0 else 'stieg'} während der Messung um etwa {abs(trend):.0f} Schläge pro Minute "
                     f"und Minute – du warst {'noch nicht ganz zur Ruhe gekommen' if trend < 0 else 'eher unruhiger werdend'}.")
@@ -898,6 +1138,8 @@ def analyse(path, args):
                lf=fd["lf"], hf=fd["hf"], lf_hf=fd["lf_hf"], atmung_min=breath, extraschlaege=n_ecto, messfehler=n_err,
                pns_index=pns, sns_index=sns, stressindex=bv["si"], dfa_a1=dfa,
                rsa_bpm=ecgres["rsa_bpm"] if ecgres else np.nan)
+    row["protokoll"] = meta.get("protocol") or ("stehtest" if stand_at is not None else "ruhe")
+    row["strecke"] = ""
     row["befinden"] = befinden if befinden is not None else np.nan
     row["garmin_nacht_hrv"] = garmin if garmin is not None else np.nan
     for k in ("puls_liegend", "anstieg_1min", "anstieg_3min", "anstieg_5min", "anstieg_10min"):
@@ -934,7 +1176,8 @@ def analyse(path, args):
 def main():
     ap = argparse.ArgumentParser(description="HRV-Bericht aus KardioAS-Rohdaten")
     ap.add_argument("exports", nargs="+", help="KardioAS-ZIP-Export(e) oder entpackte Ordner")
-    ap.add_argument("--lage", choices=["liegend", "sitzend", "stehend"], help="Voreinstellung: aus der App, sonst liegend")
+    ap.add_argument("--lage", choices=["liegend", "sitzend", "stehend", "gehend"], help="Voreinstellung: aus der App, sonst liegend")
+    ap.add_argument("--protokoll", choices=["ruhe", "stehtest", "frei", "gehen"], help="Voreinstellung: aus der App")
     ap.add_argument("--kontext", choices=["morgens", "tagsueber", "abends"])
     ap.add_argument("--notiz", default="")
     ap.add_argument("--aufstehen-bei", type=float, dest="aufstehen_bei")
@@ -943,8 +1186,12 @@ def main():
     args = ap.parse_args()
     for p in args.exports:
         fn, row, _ = analyse(p, args)
-        print(f"{fn}: Puls {row['puls']:.0f}, RMSSD {row['rmssd']:.0f} ms, Atmung {fmt(row['atmung_min'])}/min, "
-              f"PNS {row['pns_index']:+.1f}, Stressindex {row['stressindex']:.0f}, Extraschläge {row['extraschlaege']}")
+        if row.get("protokoll") == "gehen":
+            print(f"{fn}: Gehen {row['gehen_dauer_s'] / 60:.0f} min, Puls gleichmäßig {fmt(row['gehen_puls_gleichmaessig'])}, "
+                  f"α1 {fmt(row['gehen_dfa_a1_median'], 2)}, Erholung 1 min {fmt(row['erholung_60s'])}")
+        else:
+            print(f"{fn}: Puls {row['puls']:.0f}, RMSSD {row['rmssd']:.0f} ms, Atmung {fmt(row['atmung_min'])}/min, "
+                  f"PNS {row['pns_index']:+.1f}, Stressindex {row['stressindex']:.0f}, Extraschläge {row['extraschlaege']}")
 
 
 if __name__ == "__main__":

@@ -42,11 +42,40 @@ def make_rr(duration_s, segments, seed, events=()):
     return np.array(rr), kinds
 
 
-def make_ecg(rr, kinds, breath_fn, duration_s, seed, start_drift=False):
+def make_rr_walk(duration_s, phase_fn, seed):
+    """RR-Folge fürs Gehen: Sollpuls, Atemschwankung und AR(1)-Rauschen je nach Phase.
+    phi nahe 1 = stark korreliert (DFA α1 hoch), phi = 0 = weißes Rauschen (α1 ≈ 0,5)."""
+    rng = np.random.default_rng(seed)
+    t, rr, e = 0.0, [], 0.0
+    while t < duration_s:
+        p = phase_fn(t)
+        e = p["phi"] * e + np.sqrt(1 - p["phi"] ** 2) * rng.normal(0, p["sigma"])
+        v = 60000.0 / p["hr"] + p["rsa"] * np.sin(2 * np.pi * p["breath"] / 60 * t) + e
+        rr.append(v); t += v / 1000
+    return np.array(rr), ["normal"] * len(rr)
+
+
+def walk_phases(hr0, hr1, hr2, hr_rec, tau, phi_high, phi1=0.9, rsa1=8, walk_end=600):
+    """0–120 s anlaufen, 120–360 s locker, ab 360 s zügig (40 s Übergang), ab walk_end Erholung."""
+    def f(t):
+        if t < 120:
+            return dict(hr=hr0 + (hr1 - hr0) * t / 120, rsa=rsa1, phi=phi1, sigma=12, breath=18)
+        if t < 360:
+            return dict(hr=hr1, rsa=rsa1, phi=phi1, sigma=10, breath=20)
+        if t < walk_end:
+            x = min(1.0, (t - 360) / 40)
+            return dict(hr=hr1 + (hr2 - hr1) * x, rsa=rsa1 - (rsa1 - 3) * x, phi=phi1 + (phi_high - phi1) * x,
+                        sigma=10 - 4 * x, breath=20 + 4 * x)
+        x = t - walk_end
+        return dict(hr=hr_rec + (hr2 - hr_rec) * np.exp(-x / tau), rsa=3 + 12 * min(1, x / 120), phi=0.9, sigma=10, breath=16)
+    return f
+
+
+def make_ecg(rr, kinds, breath_fn, duration_s, seed, start_drift=False, noise_uv=8):
     rng = np.random.default_rng(seed + 1)
     n = int(duration_s * FS)
     tt = np.arange(n) / FS
-    ecg = 40 * np.sin(2 * np.pi * 0.12 * tt) + rng.normal(0, 8, n)
+    ecg = 40 * np.sin(2 * np.pi * 0.12 * tt) + rng.normal(0, noise_uv, n)
     g = lambda c, a, w: a * np.exp(-((tt - c) ** 2) / (2 * w * w))
     beats = np.cumsum(rr) / 1000
     for tb, k in zip(beats, kinds):
@@ -140,6 +169,21 @@ def main(out):
               base_meta("synth-05-stehtest", "2027-01-08T06:45:00Z", 960, protocol="stehtest", settle_seconds=60,
                         stand_at_seconds=stand_at, posture="liegend", context="morgens", wellbeing_0_10=5,
                         garmin_night_hrv_ms=50, note="synthetisch"), rr, tt, e)
+    # 6) Gehen: 2 min Anlaufen, 4 min locker, 4 min zügig (über der Grenze), 2 min Erholung im Stehen
+    rr, k = make_rr_walk(731, walk_phases(72, 90, 104, 80, 45, phi_high=0.0, phi1=0.95, rsa1=4), seed=6)
+    tt, e = make_ecg(rr, k, lambda t: 20, 730, seed=6, noise_uv=25)
+    write_zip(f"{out}/synth_06_gehen.zip",
+              base_meta("synth-06-gehen", "2027-01-09T14:00:00Z", 730, protocol="gehen", posture="gehend",
+                        walk_end_seconds=600, hr_limit_bpm=100, route="Runde A (synthetisch)",
+                        recovery_posture="stehend", note="synthetisch"), rr, tt, e)
+
+    # 7) Gleiche Runde eine Woche später: niedrigerer Puls, schnellere Erholung, α1 bleibt höher
+    rr, k = make_rr_walk(731, walk_phases(68, 84, 96, 70, 25, phi_high=0.75), seed=7)
+    tt, e = make_ecg(rr, k, lambda t: 20, 730, seed=7, noise_uv=25)
+    write_zip(f"{out}/synth_07_gehen_woche2.zip",
+              base_meta("synth-07-gehen-woche2", "2027-01-16T14:00:00Z", 730, protocol="gehen", posture="gehend",
+                        walk_end_seconds=600, hr_limit_bpm=100, route="Runde A (synthetisch)",
+                        recovery_posture="stehend", note="synthetisch"), rr, tt, e)
     print("ok", sorted(os.listdir(out)))
 
 

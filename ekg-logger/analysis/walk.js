@@ -1,0 +1,132 @@
+// Geh-Auswertung, entspricht walk_analysis() und analyse_walk() in reference/kardio_report.py (Version 3).
+import { F, cumsum, interp, mean, median, polyfit1, corrcoef, isNum } from './num.js';
+import { dfaAlpha1 } from './hrv.js';
+import { fmt, f0 } from './format.js';
+
+/** DFA α1 ≈ erste ventilatorische Schwelle (VT1), Rogers et al. 2021 */
+export const WALK_ALPHA_THR = 0.75;
+
+/** pandas rolling(w, center=True, min_periods=1).mean(): Fenster [i − ⌊w/2⌋, i − ⌊w/2⌋ + w − 1] */
+export function rollingMeanCenter(a, w) {
+  const n = a.length, o = new Float64Array(n), c = cumsum(a);
+  for (let i = 0; i < n; i++) {
+    const lo = Math.max(0, i - Math.floor(w / 2)), hi = Math.min(n - 1, i - Math.floor(w / 2) + w - 1);
+    o[i] = (c[hi] - (lo > 0 ? c[lo - 1] : 0)) / (hi - lo + 1);
+  }
+  return o;
+}
+
+/**
+ * rr: { t_ms, rr_ms } (Rohfolge), rrClean: bereinigte Abstände, art: { ectopic, missed, extra, longshort },
+ * walkEnd: Sekunde ab Aufnahmebeginn, hrLimit: Pulsgrenze oder null
+ */
+export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
+  const rrClean = F(rrCleanIn);
+  const t = cumsum(rrClean).map((v) => v / 1000);
+  const hr = rrClean.map((v) => 60000 / v);
+  const nG = Math.floor(t[t.length - 1]) + 1;
+  const tg = Float64Array.from({ length: nG }, (_, i) => i);
+  const hrG = interp(tg, t, hr);
+  const roll10 = rollingMeanCenter(hrG, 10);
+  const tLast = tg[nG - 1];
+  const walkEnd = Math.min(walkEndIn, tLast);
+  const meanIn = (a, b) => {
+    let s = 0, k = 0;
+    for (let i = 0; i < nG; i++) if (tg[i] >= a && tg[i] < b) { s += hrG[i]; k++; }
+    return k ? s / k : NaN;
+  };
+  const minutes = [];
+  for (let m = 0; m < Math.ceil(walkEnd / 60); m++) minutes.push({ minute: m + 1, hr: meanIn(60 * m, Math.min(60 * (m + 1), walkEnd)) });
+  const steadyStart = walkEnd >= 420 ? 300 : walkEnd >= 180 ? 120 : 0;
+  let peak = -Infinity, above = 0;
+  for (let i = 0; i < nG; i++) if (tg[i] < walkEnd) { if (roll10[i] > peak) peak = roll10[i]; if (hrLimit && roll10[i] > hrLimit) above++; }
+  const res = {
+    walk_s: walkEnd, steady_start_s: steadyStart, minutes, hr_steady: meanIn(steadyStart, walkEnd), hr_peak10: peak,
+    hr_mean: meanIn(0, walkEnd), hr_limit: hrLimit || null, time_above_s: hrLimit ? above : NaN,
+  };
+  // Erholung: Puls der letzten 10 s vor dem Stehenbleiben minus Puls 50–60 s bzw. 110–120 s danach
+  const endHr = meanIn(walkEnd - 10, walkEnd);
+  const have = (s) => tLast >= walkEnd + s;
+  res.hr_end = endHr;
+  res.hrr60 = have(60) ? endHr - meanIn(walkEnd + 50, walkEnd + 60) : NaN;
+  res.hrr120 = have(120) ? endHr - meanIn(walkEnd + 110, walkEnd + 120) : NaN;
+  // DFA α1 in 2-min-Fenstern alle 30 s; Fenster mit > 5 % markierten Schlägen gelten als unsicher
+  const flagged = [...new Set([...art.ectopic, ...art.missed, ...art.extra, ...art.longshort])].sort((a, b) => a - b);
+  const tFlag = flagged.filter((i) => i < rr.t_ms.length).map((i) => rr.t_ms[i] / 1000);
+  const windows = [];
+  const stop = walkEnd - 120 + 1e-9;
+  for (let k = 0; k * 30 < stop; k++) {
+    const s0 = k * 30;
+    const idx = []; for (let i = 0; i < t.length; i++) if (t[i] >= s0 && t[i] < s0 + 120) idx.push(i);
+    if (idx.length < 50) continue;
+    const nArt = tFlag.filter((x) => x >= s0 && x < s0 + 120).length;
+    windows.push({ t_mid: s0 + 60, alpha: dfaAlpha1(idx.map((i) => rrClean[i])), hr: mean(Float64Array.from(idx, (i) => hr[i])), artifact_pct: (100 * nArt) / idx.length });
+  }
+  res.windows = windows;
+  const ok = windows.filter((x) => x.artifact_pct <= 5);
+  let steady = ok.filter((x) => x.t_mid - 60 >= steadyStart);
+  if (!steady.length) steady = ok;
+  res.alpha_median = steady.length ? median(steady.map((x) => x.alpha)) : NaN;
+  res.alpha_min = ok.length ? Math.min(...ok.map((x) => x.alpha)) : NaN;
+  res.alpha_below_share = ok.length ? (100 * ok.filter((x) => x.alpha < WALK_ALPHA_THR).length) / ok.length : NaN;
+  // Schwellenpuls: Regression α1 gegen Puls über alle sicheren Fenster, Puls bei α1 = 0,75
+  res.hr_at_thr = NaN; res.hr_at_thr_r2 = NaN;
+  if (ok.length >= 4) {
+    const x = ok.map((v) => v.hr), y = ok.map((v) => v.alpha);
+    if (Math.max(...x) - Math.min(...x) >= 5) {
+      const [b, a] = polyfit1(x, y);
+      const r2 = corrcoef(x, y) ** 2;
+      if (b < 0 && r2 >= 0.5) {
+        const h = (WALK_ALPHA_THR - a) / b;
+        if (Math.min(...x) - 5 <= h && h <= Math.max(...x) + 5) res.hr_at_thr = h;
+        res.hr_at_thr_r2 = r2;
+      }
+    }
+  }
+  res.grid_t = tg; res.grid_hr = hrG; res.grid_roll10 = roll10;
+  return res;
+}
+
+/** Gehende Aufnahme? (wie analyse() im Referenzskript) */
+export const isWalk = (meta) => meta.protocol === 'gehen' || meta.posture === 'gehend';
+
+/** Gehende-Ende-Sekunde: aus den Metadaten, sonst Dauer minus 120 s (mindestens 80 %) */
+export function walkEndOf(meta, rrClean) {
+  const total = rrClean.reduce((a, b) => a + b, 0) / 1000;
+  return Number(meta.walk_end_seconds) || Math.max(total - 120, total * 0.8);
+}
+
+/** Klartext wie analyse_walk() */
+export function walkMessages(W, hrLimit, nEcto, nErr) {
+  const msgs = [];
+  msgs.push(`${f0(W.walk_s / 60)} Minuten gegangen, Puls im gleichmäßigen Abschnitt ${f0(W.hr_steady)}, Spitze ${f0(W.hr_peak10)}.`);
+  if (hrLimit) {
+    msgs.push(W.time_above_s === 0 ? `Die ganze Zeit unter deiner Grenze von ${f0(hrLimit)}.`
+      : `Etwa ${fmt(W.time_above_s / 60, 1)} Minuten über deiner Grenze von ${f0(hrLimit)}.`);
+  }
+  if (!Number.isNaN(W.alpha_median)) {
+    if (W.alpha_min >= WALK_ALPHA_THR) msgs.push(`DFA α1 blieb über 0,75 (Median ${fmt(W.alpha_median, 2)}): Die Belastung lag vermutlich unter VT1, also im lockeren Bereich.`);
+    else msgs.push(`DFA α1 fiel zeitweise unter 0,75 (Minimum ${fmt(W.alpha_min, 2)}, ${fmt(W.alpha_below_share)} % der Fenster): Die Belastung erreichte vermutlich zeitweise VT1 oder lag darüber.`);
+    if (!Number.isNaN(W.hr_at_thr)) msgs.push(`Geschätzter Puls bei α1 = 0,75: etwa ${f0(W.hr_at_thr)} (nur Orientierung, nicht für Menschen nach Infekten geprüft).`);
+  }
+  if (!Number.isNaN(W.hrr60)) {
+    msgs.push(`Nach dem Stehenbleiben fiel der Puls in 1 Minute um ${f0(W.hrr60)}` + (!Number.isNaN(W.hrr120) ? `, in 2 Minuten um ${f0(W.hrr120)}.` : '.'));
+  }
+  msgs.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto} Extraschlag/-schläge erkannt und herausgerechnet.`);
+  if (nErr) msgs.push(`${nErr} Erkennungsfehler korrigiert.`);
+  return msgs;
+}
+
+/** Kompakte Fassung für Speicherung und Grafiken (keine 1-s-Raster mit tausenden Punkten doppelt) */
+export function walkSummary(W) {
+  const nz = (v) => (isNum(v) ? v : null);
+  return {
+    walk_s: W.walk_s, steady_start_s: W.steady_start_s, minutes: W.minutes.map((m) => ({ minute: m.minute, hr: nz(m.hr) })),
+    hr_steady: nz(W.hr_steady), hr_peak10: nz(W.hr_peak10), hr_mean: nz(W.hr_mean), hr_limit: W.hr_limit,
+    time_above_s: nz(W.time_above_s), hr_end: nz(W.hr_end), hrr60: nz(W.hrr60), hrr120: nz(W.hrr120),
+    windows: W.windows.map((w) => ({ t_mid: w.t_mid, alpha: nz(w.alpha), hr: nz(w.hr), artifact_pct: w.artifact_pct })),
+    alpha_median: nz(W.alpha_median), alpha_min: nz(W.alpha_min), alpha_below_share: nz(W.alpha_below_share),
+    hr_at_thr: nz(W.hr_at_thr), hr_at_thr_r2: nz(W.hr_at_thr_r2),
+    grid: { t: Array.from(W.grid_t), roll10: Array.from(W.grid_roll10, (v) => Math.round(v * 100) / 100) },
+  };
+}

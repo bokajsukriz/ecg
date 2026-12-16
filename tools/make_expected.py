@@ -16,14 +16,16 @@ def r(x, n=3):
     return None if x is None or (isinstance(x, float) and np.isnan(x)) else round(float(x), n)
 
 out = {"_info": {
-    "erzeugt_mit": "reference/kardio_report.py (Python, NeuroKit2) über tools/make_expected.py",
+    "erzeugt_mit": "reference/kardio_report.py (Python, NeuroKit2)",
     "hinweis": "Sollwerte fuer Paritaetstests der JS-Implementierung. Toleranzen siehe 'toleranz'.",
     "toleranz": {"puls": "±0.2 /min", "mean_rr": "±1 ms", "rmssd": "±1 %", "sdnn": "±1 %", "sd1": "±1 %", "sd2": "±1 %",
                  "pnn50": "±1 Prozentpunkt", "lf": "±10 %", "hf": "±10 %", "lf_hf": "±10 %", "lf_peak_min": "±0.5",
                  "hf_peak_min": "±0.5", "stressindex": "±5 %", "pns_index": "±0.05", "sns_index": "±0.05",
                  "dfa_a1": "±0.03", "deceleration_capacity": "±5 %", "atmung_min": "±0.5", "rsa_bpm": "±0.5",
                  "kohärenz": "±0.1", "qrs_ms": "±10 ms", "extraschlaege": "exakt", "p_welle_sichtbar": "exakt",
-                 "stehtest": "±1 /min"}},
+                 "stehtest": "±1 /min", "gehen_puls": "±0.5 /min", "gehen_zeit_ueber_grenze_s": "±5 s",
+                 "gehen_dfa_a1": "±0.03", "gehen_schwellenpuls": "±1 /min (oder beide null)", "erholung": "±0.5 /min",
+                 "gehen_fenster": "gleiche Anzahl, alpha ±0.03"}},
     "fixtures": {}}
 files = sys.argv[1:]
 target = None
@@ -40,6 +42,24 @@ for fn in files:
     meta, rr_df, ecg = k.read_export(fn)
     rr = rr_df.rr_ms.to_numpy(float)
     art, rc = k.artifact_check(rr)
+    if meta.get("protocol") == "gehen":
+        W = k.walk_analysis(rr_df, rc, art, float(meta["walk_end_seconds"]), meta.get("hr_limit_bpm"))
+        out["fixtures"][os.path.basename(fn)] = {
+            "study_id": meta.get("study_id"), "study_datetime": meta.get("study_datetime"), "protokoll": "gehen",
+            "anzahl_rr": int(len(rr)), "extraschlaege": len(art["ectopic"]),
+            "messfehler": len(art["missed"]) + len(art["extra"]),
+            "gehdauer_s": r(W["walk_s"], 1), "gleichmaessig_ab_s": r(W["steady_start_s"], 1),
+            "puls_mittel": r(W["hr_mean"]), "puls_gleichmaessig": r(W["hr_steady"]), "puls_spitze_10s": r(W["hr_peak10"]),
+            "puls_je_minute": [r(m["hr"], 2) for m in W["minutes"]],
+            "zeit_ueber_grenze_s": r(W["time_above_s"], 0), "puls_ende": r(W["hr_end"]),
+            "erholung_60s": r(W["hrr60"]), "erholung_120s": r(W["hrr120"]),
+            "dfa_a1_median": r(W["alpha_median"]), "dfa_a1_min": r(W["alpha_min"]),
+            "dfa_a1_anteil_unter_075_prozent": r(W["alpha_below_share"], 1),
+            "schwellenpuls": r(W["hr_at_thr"], 1), "schwellenpuls_r2": r(W["hr_at_thr_r2"]),
+            "fenster": [{"t_mitte_s": r(w["t_mid"], 1), "alpha": r(w["alpha"]), "puls": r(w["hr"], 2),
+                         "korrigiert_prozent": r(w["artifact_pct"], 2)} for w in W["windows"]],
+        }
+        continue
     stand_at = meta.get("stand_at_seconds")
     settle, end, seg, raw_win = k.analysis_window(meta, rr_df, rc, stand_at)
     td = k.time_domain(seg); fd, _ = k.spectrum(seg); bv = k.baevsky(seg); pns, sns = k.pns_sns(td, bv["si_sqrt"])

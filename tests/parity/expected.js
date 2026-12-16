@@ -5,6 +5,7 @@ import path from 'node:path';
 /** "±0.2 /min" → abs 0.2; "±1 %" → rel 0.01; "±1 Prozentpunkt" → abs 1; "exakt" → exact */
 export function parseTolerance(s) {
   if (s === 'exakt') return { kind: 'exact' };
+  if (/oder beide null/.test(s)) s = s.replace(/\(oder beide null\)/, '');
   const m = /±\s*([\d.]+)\s*(%)?/.exec(s);
   if (!m) throw new Error('Toleranz unbekannt: ' + s);
   return m[2] ? { kind: 'rel', v: Number(m[1]) / 100 } : { kind: 'abs', v: Number(m[1]) };
@@ -20,6 +21,7 @@ export function within(actual, expected, tol) {
 
 /** Ist-Werte im Format von tools/make_expected.py */
 export function actualValues(res) {
+  if (res.kind === 'walk') return walkValues(res);
   const e = res.ecg || {};
   const n = (v) => (v === undefined ? null : v);
   return {
@@ -50,4 +52,32 @@ export function toleranceFor(key, tolTable) {
 export function loadExpected(dir) {
   const p = path.join(dir, 'expected_values.json');
   return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : null;
+}
+
+/** Gehen: Ist-Werte im Format von tools/make_expected.py */
+export function walkValues(res) {
+  const W = res.walk;
+  return {
+    study_id: res.study_id, protokoll: 'gehen', anzahl_rr: res.n_rr, extraschlaege: res.art.ectopic.length,
+    messfehler: res.art.missed.length + res.art.extra.length, gehdauer_s: W.walk_s, gleichmaessig_ab_s: W.steady_start_s,
+    puls_mittel: W.hr_mean, puls_gleichmaessig: W.hr_steady, puls_spitze_10s: W.hr_peak10, puls_je_minute: W.minutes.map((m) => m.hr),
+    zeit_ueber_grenze_s: W.time_above_s, puls_ende: W.hr_end, erholung_60s: W.hrr60, erholung_120s: W.hrr120,
+    dfa_a1_median: W.alpha_median, dfa_a1_min: W.alpha_min, dfa_a1_anteil_unter_075_prozent: W.alpha_below_share,
+    schwellenpuls: W.hr_at_thr, schwellenpuls_r2: W.hr_at_thr_r2,
+    fenster: W.windows.map((w) => ({ t_mitte_s: w.t_mid, alpha: w.alpha, puls: w.hr, korrigiert_prozent: w.artifact_pct })),
+  };
+}
+
+/** Toleranzen fürs Gehen: aus der Datei, sonst streng (tatsächliche Abweichung liegt unter der Rundung) */
+export function walkToleranceFor(key, tolTable) {
+  const t = (s) => parseTolerance(s);
+  const map = {
+    puls_mittel: tolTable.gehen_puls, puls_gleichmaessig: tolTable.gehen_puls, puls_spitze_10s: tolTable.gehen_puls,
+    puls_ende: tolTable.gehen_puls, zeit_ueber_grenze_s: tolTable.gehen_zeit_ueber_grenze_s,
+    dfa_a1_median: tolTable.gehen_dfa_a1, dfa_a1_min: tolTable.gehen_dfa_a1, schwellenpuls: tolTable.gehen_schwellenpuls,
+    erholung_60s: tolTable.erholung, erholung_120s: tolTable.erholung,
+    anzahl_rr: 'exakt', extraschlaege: 'exakt', messfehler: 'exakt', gehdauer_s: '±0.05', gleichmaessig_ab_s: 'exakt',
+    dfa_a1_anteil_unter_075_prozent: '±0.1', schwellenpuls_r2: '±0.01', protokoll: 'exakt',
+  };
+  return map[key] ? t(map[key]) : null;
 }

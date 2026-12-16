@@ -1,9 +1,9 @@
 // Bei jeder Änderung an einer Shell-Datei VERSION erhöhen, sonst bleibt der alte Cache aktiv.
 // tests/unit/sw.test.js prüft, dass jede Datei der App in SHELL steht.
 const PREFIX = 'ekg-logger-';
-const VERSION = PREFIX + 'v7';
+const VERSION = PREFIX + 'v8';
 const SHELL = ['./', 'index.html', 'app.js', 'ble.js', 'store.js', 'zip.js', 'worker.js', 'recfiles.js', 'analyzer.js', 'importer.js', 'backup.js', 'history.js', 'charts.js', 'report.js', 'views.js', 'style.css', 'manifest.json',
-  'analysis/analyse.js', 'analysis/ecg.js', 'analysis/fixpeaks.js', 'analysis/format.js', 'analysis/hrv.js',
+  'analysis/analyse.js', 'analysis/ecg.js', 'analysis/fixpeaks.js', 'analysis/format.js', 'analysis/hrv.js', 'analysis/walk.js',
   'analysis/num.js', 'analysis/parse.js', 'analysis/signal.js',
   'icon-192.png', 'icon-512.png', 'icon-512-maskable.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));

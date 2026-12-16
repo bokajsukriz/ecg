@@ -1,0 +1,5 @@
+entry_id,datetime,source,quality,protocol,posture,context,hr_bpm,rmssd_ms,sdnn_ms,lf_ms2,hf_ms2,lf_hf,stressindex,extra_beats,stand_rise_bpm,garmin_night_hrv_ms,wellbeing_0_10,note,walk_hr_steady_bpm,walk_hrr60_bpm,route
+synth-summary-01,2027-01-02T07:00:00+01:00,Beispiel (synthetisch),"Herstellerwert, nicht nachgerechnet",ruhe,liegend,morgens,60,42,55,,,,80,0,,,,synthetisch,,,
+synth-summary-02,2027-01-03T07:00:00+01:00,Beispiel (synthetisch),Wert und Datum ungefähr,stehtest,,,,,,,,,,,24,,,synthetisch; nur Anstieg bekannt,,,
+synth-summary-03,2027-01-03T08:00:00+01:00,Garmin (manuell),Herstellerwert,,,,,,,,,,,,,51,6,synthetisch,,,
+synth-summary-04,2027-01-05T15:00:00+01:00,Beispiel (synthetisch),"Puls von der Uhr abgelesen, ungefähr",gehen,gehend,tagsueber,95,,,,,,,,,,5,synthetisch,97,15,Runde A (synthetisch)

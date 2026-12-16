@@ -1,6 +1,6 @@
 # Parität der JS-Auswertung mit dem Referenzskript
 
-Quelle aller Definitionen: `reference/kardio_report.py` (Version 2) mit NeuroKit2 0.3.0, SciPy 1.18.1,
+Quelle aller Definitionen: `reference/kardio_report.py` (Version 3) mit NeuroKit2 0.3.0, SciPy 1.18.1,
 NumPy 2.5, Pandas 3.1 (`tools/requirements-reference.txt`). Die JS-Portierung liegt in `ekg-logger/analysis/`.
 
 ## Ergebnis
@@ -8,7 +8,9 @@ NumPy 2.5, Pandas 3.1 (`tools/requirements-reference.txt`). Die JS-Portierung li
 | Prüfung | Fälle | Ergebnis |
 |---|---|---|
 | `tests/fixtures/synthetic/*.zip` gegen `expected_values.json` | 5 | alle Kennzahlen innerhalb der Toleranzen |
-| synthetische Härtefälle `tools/make_stress.py` (CI, Job `paritaet-erweitert`) | 12 | alle Kennzahlen innerhalb der Toleranzen |
+| synthetische Härtefälle `tools/make_stress.py` (CI, Job `paritaet-erweitert`) | 12 Ruhe + 8 Gehen | alle Kennzahlen innerhalb der Toleranzen |
+
+Die Fixtures enthalten 5 Ruhe-/Stehtest-Aufnahmen und 2 Spaziergänge (`synth_06`, `synth_07`).
 
 Tatsächliche Abweichung: Bei allen Kennzahlen liegt sie unter der Rundung der Sollwerte (3 Nachkommastellen),
 also weit innerhalb der Toleranzen. Extraschlag-Indizes, Messfehler, Zahl der R-Zacken, Auswertefenster,
@@ -17,6 +19,19 @@ P-Welle und unruhiger Start stimmen exakt. Keine Toleranz musste aufgeweitet wer
 Über die Datei hinaus prüft der Test streng (siehe `tests/parity/expected.js`): `anzahl_rr`,
 `extraschlag_rr_indizes`, `messfehler`, `auswertefenster_s`, `ekg_r_zacken`, `startdrift` exakt;
 `ln_rmssd` ±0,01; `vlf` ±10 %; `lfnu`/`hfnu` ±1; Pulstrend ±0,05.
+
+### Gehen (`analysis/walk.js`, entspricht `walk_analysis`/`analyse_walk`)
+
+Geprüft werden alle Werte aus `make_expected.py`: Gehdauer, Beginn des gleichmäßigen Abschnitts, Puls je Minute,
+gleichmäßig, Spitze (10-s-Mittel), Zeit über der Grenze, Erholung 60/120 s, α1 je Fenster (gleiche Anzahl und
+Lage), α1-Median/-Minimum/-Anteil unter 0,75, Schwellenpuls und r². Größte gemessene Abweichung: Puls 0,005/min,
+α1 0,0005, Schwellenpuls 0,05/min (jeweils Rundung der Sollwerte); Zeit über der Grenze, Fenster und Zählwerte
+exakt. Die 8 Härtefälle decken kurze Spaziergänge (unter 180 s, kein α1-Fenster), fehlende Erholung (0–30 s),
+keine Pulsgrenze, Extraschlag-Muster und verpasste Schläge ab.
+
+Wichtig für die Gleichheit: pandas `rolling(10, center=True, min_periods=1)` hat bei geradem Fenster den Bereich
+[i−5, i+4]; das 1-s-Raster reicht bis ⌊letzter Schlag⌋; die Fensterstarts sind `np.arange(0, Ende − 120 + 1e-9, 30)`;
+markierte Schläge werden auf der Roh-Zeitachse `t_ms` gezählt, die Fenster aber auf der bereinigten Zeitachse.
 
 ## Portierte Bausteine und worauf es ankam
 

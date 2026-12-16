@@ -3,21 +3,24 @@ import { F, isNum, max, min } from './num.js';
 import { artifactCheck, timeDomain, spectrum, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest } from './hrv.js';
 import { ecgAnalysis, classifyEctopic, estimateRrEcgMap } from './ecg.js';
 import { fmt, signed, zword, f0 } from './format.js';
+import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk } from './walk.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
-export const ANALYSIS_VERSION = '2.0.0';
-export const REFERENCE = 'kardio_report.py Version 2';
+export const ANALYSIS_VERSION = '3.0.0';
+export const REFERENCE = 'kardio_report.py Version 3';
 export const SLOW_BREATH = 9.0;
 export const POTS_HINT = 30;
 
 export const HIST_COLS = ['study_id', 'datum', 'uhrzeit', 'lage', 'kontext', 'notiz', 'dauer_s', 'puls', 'rmssd', 'ln_rmssd',
   'sdnn', 'pnn50', 'lf', 'hf', 'lf_hf', 'atmung_min', 'extraschlaege', 'messfehler', 'pns_index',
   'sns_index', 'stressindex', 'dfa_a1', 'rsa_bpm', 'puls_liegend', 'anstieg_1min', 'anstieg_3min',
-  'anstieg_5min', 'anstieg_10min', 'befinden', 'garmin_nacht_hrv'];
+  'anstieg_5min', 'anstieg_10min', 'befinden', 'garmin_nacht_hrv', 'protokoll', 'strecke',
+  'gehen_dauer_s', 'gehen_puls_gleichmaessig', 'gehen_puls_spitze', 'gehen_zeit_ueber_grenze_s',
+  'gehen_dfa_a1_median', 'gehen_dfa_a1_min', 'gehen_schwellenpuls', 'erholung_60s', 'erholung_120s'];
 /** Neue Spalten, hinten angehängt */
-export const EXTRA_COLS = ['protokoll', 'quelle', 'qualitaet', 'rohdaten', 'symptome', 'mahlzeit_2h', 'koffein', 'einschwingen_s',
+export const EXTRA_COLS = ['quelle', 'qualitaet', 'rohdaten', 'symptome', 'mahlzeit_2h', 'koffein', 'einschwingen_s',
   'stressindex_wurzel', 'bremsfaehigkeit', 'pulstrend', 'kohaerenz', 'atmung_cv', 'qrs_ms', 'p_welle', 'unruhiger_start',
-  'kontaktverlust', 'luecken', 'hintergrund', 'analysis_version'];
+  'kontaktverlust', 'luecken', 'hintergrund', 'erholung_haltung', 'pulsgrenze', 'analysis_version'];
 
 /** Ortszeit-Teile für ein ISO-Datum */
 export function localParts(iso, timeZone) {
@@ -45,6 +48,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
 
   if (rr.rr_ms.length < 30) throw new Error('Zu wenige Herzschläge für eine Auswertung');
   const { art, rrClean } = artifactCheck(rr.rr_ms);
+  if (isWalk(meta)) return analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz });
   const stand = standAt != null ? standTest(rr, standAt) : null;
   const win = analysisWindow(meta, rr, rrClean, standAt);
   if (win.seg.length < 30) throw new Error('Auswertefenster zu kurz (weniger als 30 Schläge)');
@@ -86,6 +90,12 @@ export function analyseRecording(rec, { timeZone } = {}) {
   else if (breath < 10.5) msgs.push(`Atmung etwa ${fmt(breath, 1)}/min, knapp über der Grenze von 9/min. Ein Teil der Atemschwankung rutscht ins LF-Band; LF/HF (${fmt(fd.lf_hf, 1)}) fällt dadurch zu hoch aus.`);
   else msgs.push(`Atmung etwa ${f0(breath)}/min, im normalen Bereich; LF/HF ${fmt(fd.lf_hf, 1)}.`);
   if (ecgres && !Number.isNaN(ecgres.rsa_bpm)) msgs.push(`Im Atemtakt schwankt dein Puls um etwa ${f0(ecgres.rsa_bpm)} Schläge/min.`);
+  const dur = Number(meta.actual_duration_seconds || 0), planned = Number(meta.planned_duration_seconds || 0);
+  const winLen = win.seg.reduce((a, b) => a + b, 0) / 1000;
+  if (winLen < 240) {
+    msgs.push(`Kurze Messung: nur etwa ${f0(winLen / 60)} Minuten auswertbar` + (planned && dur < planned - 10 ? ` (geplant waren ${f0(planned / 60)})` : '') +
+      '. Puls und RMSSD sind ab 1–2 Minuten verlässlich; LF, LF/HF und Stressindex brauchen eher die vollen 5 Minuten und sind hier nur eingeschränkt vergleichbar.');
+  }
   if (Math.abs(trend) >= 1) msgs.push(`Der Puls ${trend < 0 ? 'sank' : 'stieg'} während der Messung um etwa ${f0(Math.abs(trend))} Schläge pro Minute und Minute – du warst ${trend < 0 ? 'noch nicht ganz zur Ruhe gekommen' : 'eher unruhiger werdend'}.`);
   if (stand) {
     const rises = [3, 5, 10].map((m) => stand[`anstieg_${m}min`]).filter((v) => !Number.isNaN(v));
@@ -94,19 +104,12 @@ export function analyseRecording(rec, { timeZone } = {}) {
   // zusätzliche Hinweise (in der Referenz in den Abschnitten „Frequenzanalyse“ und „Datenqualität“)
   const mayer = !Number.isNaN(breath) && breath >= 10.5 && fd.lf >= fd.hf * 0.8 && fd.lf_peak < SLOW_BREATH;
   const border = !Number.isNaN(breath) && breath >= SLOW_BREATH && breath < 10.5;
+  const qn = qualityNotes(meta, rr, win.rawIdx);
+  const contactLost = qn.contactLost, gaps = qn.gaps, bg = qn.bg;
   const notes = [];
   if (mayer) notes.push('Der LF-Gipfel liegt nicht bei deiner Atemfrequenz. Das sind Blutdruck-Regelwellen (Mayer-Wellen), die bei Kreislaufbelastung, im Stehen oder nach dem Essen stärker werden.');
   if (ecgres && ecgres.start_drift) notes.push('Unruhiger Start: Das Signal war in den ersten Sekunden stark verschoben. Gurt vor dem Start 1–2 Minuten einschwingen lassen.');
-  let contactLost = 0;
-  if (rr.contact_supported && rr.contact_detected) {
-    for (const i of win.rawIdx) if (rr.contact_supported[i] === 1 && rr.contact_detected[i] === 0) contactLost++;
-  }
-  if (contactLost) notes.push(`Kontaktverlust: ${contactLost} Herzschläge ohne Hautkontakt gemeldet. Gurt anfeuchten und fester anlegen.`);
-  const gaps = Number(meta.ble_ecg_sequence_gaps || 0);
-  if (gaps) notes.push(`Lücken im EKG: ${gaps} (insgesamt ${Number(meta.missing_ecg_samples || 0)} fehlende Messpunkte).`);
-  if (Number(meta.disconnects || 0)) notes.push(`Verbindungsabbrüche: ${meta.disconnects}. Die Zeitachse ist ab dort nicht lückenlos.`);
-  const bg = Array.isArray(meta.background_events) ? meta.background_events.length : 0;
-  if (bg) notes.push(`Die App war ${bg}-mal im Hintergrund. Android drosselt dann Bluetooth; Werte können fehlen.`);
+  notes.push(...qn);
   if (stand && meta.protocol === 'stehtest') {
     const lastT = rr.t_ms[rr.t_ms.length - 1] / 1000;
     if (lastT - standAt < 600 - 15) notes.push('Stehtest kürzer als 10 Minuten: Übliche Kriterien beziehen sich auf 10 Minuten Stehen.');
@@ -126,13 +129,16 @@ export function analyseRecording(rec, { timeZone } = {}) {
     anstieg_5min: stand ? nz(stand.anstieg_5min) : null, anstieg_10min: stand ? nz(stand.anstieg_10min) : null,
     befinden: nz(meta.wellbeing_0_10), garmin_nacht_hrv: nz(meta.garmin_night_hrv_ms),
     // angehängt
-    protokoll: meta.protocol || '', quelle: meta.source || meta.app || '', qualitaet: '', rohdaten: 1,
+    protokoll: meta.protocol || (standAt != null ? 'stehtest' : 'ruhe'), strecke: '',
+    gehen_dauer_s: null, gehen_puls_gleichmaessig: null, gehen_puls_spitze: null, gehen_zeit_ueber_grenze_s: null,
+    gehen_dfa_a1_median: null, gehen_dfa_a1_min: null, gehen_schwellenpuls: null, erholung_60s: null, erholung_120s: null,
+    quelle: meta.source || meta.app || '', qualitaet: '', rohdaten: 1,
     symptome: Array.isArray(meta.symptoms) ? meta.symptoms.join('; ') : '', mahlzeit_2h: meta.meal_last_2h ?? null, koffein: meta.caffeine ?? null,
     einschwingen_s: win.settle, stressindex_wurzel: bv.si_sqrt, bremsfaehigkeit: nz(dc), pulstrend: trend,
     kohaerenz: ecgres ? nz(ecgres.breath_coh) : null, atmung_cv: ecgres ? nz(ecgres.breath_cv) : null,
     qrs_ms: ecgres ? nz(ecgres.qrs_ms) : null, p_welle: ecgres ? (ecgres.p_visible ? 1 : 0) : null,
     unruhiger_start: ecgres ? (ecgres.start_drift ? 1 : 0) : null, kontaktverlust: contactLost, luecken: gaps, hintergrund: bg,
-    analysis_version: ANALYSIS_VERSION,
+    erholung_haltung: null, pulsgrenze: null, analysis_version: ANALYSIS_VERSION,
   };
 
   // Daten für Grafiken (kompakt)
@@ -154,7 +160,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
 
   return {
     analysis_version: ANALYSIS_VERSION, reference: REFERENCE, computed: new Date().toISOString(), timeZone: tz,
-    study_id: meta.study_id, row, td, td_raw: tdRaw, fd, bv, pns, sns, dfa: nz(dfa), dc: nz(dc), trend, trend_txt: trendTxt,
+    kind: 'rest', study_id: meta.study_id, row, td, td_raw: tdRaw, fd, bv, pns, sns, dfa: nz(dfa), dc: nz(dc), trend, trend_txt: trendTxt,
     stand, stand_at: standAt, window: [win.settle, Number.isFinite(win.end) ? win.end : null], fs,
     art, ecto_rows: ectoRows, rr_ecg_map: rrMap, n_rr: rr.rr_ms.length, msgs, notes, mayer, border, ecg: ecgSummary, ecg_error: ecgError,
     quality: { n: rr.rr_ms.length, gaps, err: nErr, trend, drift: ecgres ? ecgres.start_drift : false, contact_lost: contactLost },
@@ -165,5 +171,56 @@ export function analyseRecording(rec, { timeZone } = {}) {
       rsa: rsaPlot,
       hr_range: [min(hrV), max(hrV)],
     },
+  };
+}
+
+/** Hinweise zur Datenqualität (App-Ergänzung, für Ruhe und Gehen gleich). Indizes: berücksichtigte RR-Zeilen */
+function qualityNotes(meta, rr, idx) {
+  const notes = [];
+  let contactLost = 0;
+  if (rr.contact_supported && rr.contact_detected) {
+    for (const i of idx) if (rr.contact_supported[i] === 1 && rr.contact_detected[i] === 0) contactLost++;
+  }
+  if (contactLost) notes.push(`Kontaktverlust: ${contactLost} Herzschläge ohne Hautkontakt gemeldet. Gurt anfeuchten und fester anlegen.`);
+  const gaps = Number(meta.ble_ecg_sequence_gaps || 0);
+  if (gaps) notes.push(`Lücken im EKG: ${gaps} (insgesamt ${Number(meta.missing_ecg_samples || 0)} fehlende Messpunkte).`);
+  if (Number(meta.disconnects || 0)) notes.push(`Verbindungsabbrüche: ${meta.disconnects}. Die Zeitachse ist ab dort nicht lückenlos.`);
+  const bg = Array.isArray(meta.background_events) ? meta.background_events.length : 0;
+  if (bg) notes.push(`Die App war ${bg}-mal im Hintergrund. Android drosselt dann Bluetooth; Werte können fehlen.`);
+  notes.contactLost = contactLost; notes.gaps = gaps; notes.bg = bg;
+  return notes;
+}
+
+/** Gehen (analyse_walk): keine Ruhekennzahlen, kein EKG-Teil */
+function analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz }) {
+  const { meta, rr } = rec;
+  const walkEnd = walkEndOf(meta, rrClean);
+  const hrLimit = isNum(Number(meta.hr_limit_bpm)) && Number(meta.hr_limit_bpm) > 0 ? Number(meta.hr_limit_bpm) : null;
+  const W = walkAnalysis(rr, rrClean, art, walkEnd, hrLimit);
+  const nEcto = art.ectopic.length, nErr = art.missed.length + art.extra.length;
+  const msgs = walkMessages(W, hrLimit, nEcto, nErr);
+  const notes = qualityNotes(meta, rr, Array.from({ length: rr.rr_ms.length }, (_, i) => i));
+  if (!meta.walk_end_seconds) notes.push('Ende des Gehens nicht markiert: angenommen 2 Minuten vor Aufnahmeende.');
+  const nz = (v) => (isNum(v) ? v : null);
+  const row = Object.fromEntries([...HIST_COLS, ...EXTRA_COLS].map((c) => [c, null]));
+  Object.assign(row, {
+    study_id: meta.study_id, datum: when.datum, uhrzeit: when.uhrzeit, lage: 'gehend', kontext, notiz, dauer_s: nz(meta.actual_duration_seconds),
+    puls: nz(W.hr_mean), extraschlaege: nEcto, messfehler: nErr, protokoll: 'gehen', strecke: meta.route || '',
+    gehen_dauer_s: W.walk_s, gehen_puls_gleichmaessig: nz(W.hr_steady), gehen_puls_spitze: nz(W.hr_peak10),
+    gehen_zeit_ueber_grenze_s: nz(W.time_above_s), gehen_dfa_a1_median: nz(W.alpha_median), gehen_dfa_a1_min: nz(W.alpha_min),
+    gehen_schwellenpuls: nz(W.hr_at_thr), erholung_60s: nz(W.hrr60), erholung_120s: nz(W.hrr120),
+    befinden: nz(meta.wellbeing_0_10), garmin_nacht_hrv: nz(meta.garmin_night_hrv_ms),
+    quelle: meta.source || meta.app || '', qualitaet: '', rohdaten: 1,
+    symptome: Array.isArray(meta.symptoms) ? meta.symptoms.join('; ') : '', mahlzeit_2h: meta.meal_last_2h ?? null, koffein: meta.caffeine ?? null,
+    kontaktverlust: notes.contactLost, luecken: notes.gaps, hintergrund: notes.bg,
+    erholung_haltung: meta.recovery_posture || null, pulsgrenze: hrLimit, analysis_version: ANALYSIS_VERSION,
+  });
+  const hrT = F(rr.t_ms).map((v) => v / 1000), hrV = F(rr.rr_ms).map((v) => 60000 / v);
+  return {
+    analysis_version: ANALYSIS_VERSION, reference: REFERENCE, computed: new Date().toISOString(), timeZone: tz,
+    kind: 'walk', study_id: meta.study_id, row, walk: walkSummary(W), art, ecto_rows: art.ectopic.map((i) => ({ t: rr.t_ms[i] / 1000, form: '', kind: null })),
+    n_rr: rr.rr_ms.length, msgs, notes: [...notes], fs: null, window: [0, W.walk_s],
+    quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: nErr, contact_lost: notes.contactLost },
+    plot: { hr: { t: Array.from(hrT), hr: Array.from(hrV) }, hr_range: [min(hrV), max(hrV)] },
   };
 }
