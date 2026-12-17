@@ -158,10 +158,13 @@ export function spectrum(rrIn, fs = 4.0) {
   const band = (lo, hi) => { let s = 0; for (let k = 0; k < f.length; k++) if (f[k] >= lo && f[k] < hi) s += p[k]; return s * df; };
   const pk = (lo, hi) => { let best = -1; for (let k = 0; k < f.length; k++) if (f[k] >= lo && f[k] < hi && (best < 0 || p[k] > p[best])) best = k; return best < 0 ? NaN : f[best]; };
   const vlf = band(0.0033, 0.04), lf = band(0.04, 0.15), hf = band(0.15, 0.40);
+  // Wie deutlich der LF-Gipfel herausragt: höchster Wert im LF-Band geteilt durch den Median des Bands
+  const lfp = []; for (let k = 0; k < f.length; k++) if (f[k] >= 0.04 && f[k] < 0.15) lfp.push(p[k]);
+  const lfRel = lfp.length ? Math.max(...lfp) / median(lfp) : NaN;
   return {
     fd: {
       vlf, lf, hf, tp: vlf + lf + hf, lf_hf: hf > 0 ? lf / hf : NaN, lfnu: 100 * lf / (lf + hf), hfnu: 100 * hf / (lf + hf),
-      lf_peak: pk(0.04, 0.15) * 60, hf_peak: pk(0.15, 0.40) * 60, rr_peak_min: pk(0.04, 0.40) * 60,
+      lf_peak: pk(0.04, 0.15) * 60, hf_peak: pk(0.15, 0.40) * 60, rr_peak_min: pk(0.04, 0.40) * 60, lf_peak_rel: lfRel,
     },
     f, p,
   };
@@ -171,7 +174,7 @@ export function spectrum(rrIn, fs = 4.0) {
 export function freqGate(fdIn, winS, korrPct) {
   const fd = { ...fdIn };
   if (winS < FREQ_MIN_S.vlf) { fd.vlf = NaN; fd.tp = NaN; }
-  if (winS < FREQ_MIN_S.lf) for (const k of ['lf', 'lf_hf', 'lfnu', 'hfnu', 'lf_peak', 'rr_peak_min']) fd[k] = NaN;
+  if (winS < FREQ_MIN_S.lf) for (const k of ['lf', 'lf_hf', 'lfnu', 'hfnu', 'lf_peak', 'lf_peak_rel', 'rr_peak_min']) fd[k] = NaN;
   if (winS < FREQ_MIN_S.hf) { fd.hf = NaN; fd.hf_peak = NaN; }
   fd.unsicher = (winS < FREQ_MIN_S.vlf || (Number.isFinite(korrPct) && korrPct > FREQ_MAX_PCT)) ? 1 : 0;
   return fd;

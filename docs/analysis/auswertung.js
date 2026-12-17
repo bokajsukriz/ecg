@@ -10,6 +10,8 @@ import { hubSummary } from '../live.js';
 export const ANALYSIS_VERSION = '3.3.0';
 export const REFERENCE = 'kardio_report.py Version 3.3';
 export const SLOW_BREATH = 9.0;
+/** Mayer-Hinweis nur bei einem echten LF-Gipfel: ab 4,5/min (darunter eher langsame Drift) und mindestens 3-mal über dem Median des LF-Bands */
+export const MAYER_MIN = 4.5, MAYER_REL = 3;
 export const POTS_HINT = 30;
 export const HUB_NOTE = 'Nicht mit Ruhewerten vergleichen; langsames Atmen verschiebt die Schwankung ins LF-Band und erhöht RMSSD.';
 
@@ -132,7 +134,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
     }
   }
   // zusätzliche Hinweise (in der Referenz in den Abschnitten „Frequenzanalyse“ und „Datenqualität“)
-  const mayer = !Number.isNaN(breath) && breath >= 10.5 && fd.lf >= fd.hf * 0.8 && fd.lf_peak < SLOW_BREATH;
+  const mayer = !Number.isNaN(breath) && breath >= 10.5 && fd.lf >= fd.hf * 0.8 && fd.lf_peak >= MAYER_MIN && fd.lf_peak < SLOW_BREATH && fd.lf_peak_rel >= MAYER_REL;
   const border = !Number.isNaN(breath) && breath >= SLOW_BREATH && breath < 10.5;
   const qn = qualityNotes(meta, rr, win.rawIdx);
   const contactLost = qn.contactLost, gaps = qn.gaps, bg = qn.bg;
@@ -148,7 +150,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
   }
 
   const notes = [];
-  if (mayer) notes.push('Der LF-Gipfel liegt nicht bei deiner Atemfrequenz. Das sind Blutdruck-Regelwellen (Mayer-Wellen), die bei Kreislaufbelastung, im Stehen oder nach dem Essen stärker werden.');
+  if (mayer) notes.push('Der LF-Gipfel liegt nicht bei deiner Atemfrequenz. Das sind vermutlich Blutdruck-Regelwellen (Mayer-Wellen), die bei Kreislaufbelastung, im Stehen oder nach dem Essen stärker werden.');
   if (ecgres && ecgres.start_drift) notes.push('Unruhiger Start: Das Signal war in den ersten Sekunden stark verschoben. Gurt vor dem Start 1–2 Minuten einschwingen lassen.');
   notes.push(...qn);
   if (ecgres && ecgres.gap_n) {

@@ -58,6 +58,7 @@ BAND1, BAND2 = "#e9eef5", "#f4f6f9"
 ANALYSIS_VERSION = "3.3.0"   # gleich ANALYSIS_VERSION in docs/analysis/auswertung.js
 ECG_FS_DEFAULT = 130
 SLOW_BREATH = 9.0       # /min; darunter liegt die Atmung im LF-Band
+MAYER_MIN, MAYER_REL = 4.5, 3.0   # Mayer-Hinweis: LF-Gipfel ab 4,5/min und mind. 3-mal ueber dem Median des LF-Bands
 POTS_HINT = 30          # Schlaege/min, Orientierungswert Stehtest
 BREATH_BAND = (0.05, 0.5)   # Hz, Suchband der Atemfrequenz aus dem EKG: 3-30 Zuege/min (Atemuebung 4/8 = 5/min)
 BREATH_FILTER = (0.04, 0.6) # Hz, Bandpass fuer einzelne Atemzuege
@@ -258,10 +259,13 @@ def spectrum(rr, fs=4.0):
     band = lambda lo, hi: float(p[(f >= lo) & (f < hi)].sum() * df)
     vlf, lf, hf = band(0.0033, 0.04), band(0.04, 0.15), band(0.15, 0.40)
     pk = lambda lo, hi: float(f[(f >= lo) & (f < hi)][np.argmax(p[(f >= lo) & (f < hi)])])
+    # wie deutlich der LF-Gipfel herausragt: hoechster Wert im LF-Band / Median des Bands
+    m_lf = (f >= 0.04) & (f < 0.15)
+    lf_rel = float(p[m_lf].max() / np.median(p[m_lf])) if m_lf.any() else np.nan
     return dict(vlf=vlf, lf=lf, hf=hf, tp=vlf + lf + hf, lf_hf=lf / hf if hf > 0 else np.nan,
                 lfnu=100 * lf / (lf + hf), hfnu=100 * hf / (lf + hf),
                 lf_peak=pk(0.04, 0.15) * 60, hf_peak=pk(0.15, 0.40) * 60,
-                rr_peak_min=pk(0.04, 0.40) * 60), (f, p)
+                rr_peak_min=pk(0.04, 0.40) * 60, lf_peak_rel=lf_rel), (f, p)
 
 
 def freq_gate(fd, win_s, korr_pct):
@@ -271,7 +275,7 @@ def freq_gate(fd, win_s, korr_pct):
     if win_s < FREQ_MIN_S["vlf"]:
         fd["vlf"] = fd["tp"] = np.nan
     if win_s < FREQ_MIN_S["lf"]:
-        for k in ("lf", "lf_hf", "lfnu", "hfnu", "lf_peak", "rr_peak_min"):
+        for k in ("lf", "lf_hf", "lfnu", "hfnu", "lf_peak", "lf_peak_rel", "rr_peak_min"):
             fd[k] = np.nan
     if win_s < FREQ_MIN_S["hf"]:
         fd["hf"] = fd["hf_peak"] = np.nan
@@ -948,7 +952,8 @@ Spannweite {fmt(bv['mxdmn'])} ms.</p>"""
 
     # --- Spektrum
     br = row["atmung_min"]
-    mayer = (not np.isnan(br) and br >= 10.5 and fd["lf"] >= fd["hf"] * 0.8 and fd["lf_peak"] < SLOW_BREATH)
+    mayer = (not np.isnan(br) and br >= 10.5 and fd["lf"] >= fd["hf"] * 0.8 and MAYER_MIN <= fd["lf_peak"] < SLOW_BREATH
+             and fd["lf_peak_rel"] >= MAYER_REL)
     border = (not np.isnan(br) and SLOW_BREATH <= br < 10.5)
     spec_sec = f"""<h2>Frequenzanalyse</h2>
 <p class="expl">Der Puls schwankt in mehreren Tempi gleichzeitig. Das Spektrum zeigt, wie stark welches Tempo vertreten ist.
@@ -963,7 +968,7 @@ Atemfrequenz aus dem EKG.</p>
     ("LF/HF", fmt(fd['lf_hf'], 2), "nur bei Atmung über 9/min sinnvoll deutbar; als Stressmaß umstritten"),
     ("VLF-Power", fmt(fd['vlf']) + " ms²", "sehr langsame Schwankungen; in 5 Minuten kaum verlässlich"),
 ])}
-{'<div class="note">Der LF-Gipfel liegt nicht bei deiner Atemfrequenz. Das sind Blutdruck-Regelwellen (Mayer-Wellen), '
+{'<div class="note">Der LF-Gipfel liegt nicht bei deiner Atemfrequenz. Das sind vermutlich Blutdruck-Regelwellen (Mayer-Wellen), '
  'die bei Kreislaufbelastung, im Stehen oder nach dem Essen stärker werden.</div>' if mayer else ''}
 {'<div class="note">Du hast nur knapp schneller als 9-mal pro Minute geatmet. Ein Teil der Atemschwankung kann deshalb '
  'ins LF-Band rutschen; LF und LF/HF fallen dann etwas zu hoch aus.</div>' if border else ''}"""

@@ -46,3 +46,18 @@ describe('Hilfsfunktionen', () => {
   it('np.round halb auf gerade', () => { expect(roundHalfEven(2.5)).toBe(2); expect(roundHalfEven(3.5)).toBe(4); expect(roundHalfEven(-2.5)).toBe(-2); });
   it('percentile/median', () => { expect(percentile([1, 2, 3, 4], 25)).toBe(1.75); expect(median([3, 1, 2, 10])).toBe(2.5); });
 });
+
+import { spectrum } from '../../docs/analysis/hrv.js';
+describe('LF-Gipfel: Lage und Deutlichkeit (Mayer-Hinweis)', () => {
+  // RR-Folge mit Atmung 15/min und einer Schwingung der Frequenz fLf; Abstände 1 s, 360 Schläge
+  const rrWith = (fLf, ampLf) => { const out = []; let t = 0; for (let i = 0; i < 360; i++) { const v = 1000 + 30 * Math.sin(2 * Math.PI * 0.25 * t) + ampLf * Math.sin(2 * Math.PI * fLf * t); out.push(v); t += v / 1000; } return out; };
+  it('deutlicher Gipfel bei 6/min', () => {
+    const { fd } = spectrum(rrWith(0.1, 40));
+    expect(fd.lf_peak).toBeGreaterThan(5); expect(fd.lf_peak).toBeLessThan(7);
+    expect(fd.lf_peak_rel).toBeGreaterThan(3);
+  });
+  it('langsame Drift: Gipfel unter 4,5/min', () => {
+    const { fd } = spectrum(rrWith(0.045, 40));
+    expect(fd.lf_peak).toBeLessThan(4.5);
+  });
+});
