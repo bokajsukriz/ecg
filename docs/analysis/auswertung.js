@@ -1,7 +1,7 @@
 // Gesamtauswertung einer Aufnahme, entspricht analyse() in reference/kardio_report.py (ohne Grafiken/Verlauf).
 import { F, isNum, max, min } from './num.js';
 import { artifactCheck, timeDomain, spectrum, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest } from './hrv.js';
-import { ecgAnalysis, classifyEctopic, estimateRrEcgMap } from './ecg.js';
+import { ecgAnalysis, classifyEctopic, estimateRrEcgMap, ecgSlots, ecgWindow, ECG_GAP_MAX_FRAC } from './ecg.js';
 import { fmt, signed, zword, f0 } from './format.js';
 import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk } from './walk.js';
 import { hubSummary } from '../live.js';
@@ -26,7 +26,9 @@ export const EXTRA_COLS = ['quelle', 'qualitaet', 'rohdaten', 'symptome', 'mahlz
   // ab 3.1: Messmodus der App, Aktivität, Atemübung
   'modus', 'aktivitaet', 'aktiv_dauer_s', 'aktiv_puls_spitze', 'aktiv_zeit_ueber_grenze_s', 'atemuebung',
   // ab 3.2: Ende der Erholung beim Gehen, Atemübung mit Taktgeber
-  'erholung_puls_60s', 'erholung_rmssd_60s', 'puls_hub_takt', 'puls_hub_vorher'];
+  'erholung_puls_60s', 'erholung_rmssd_60s', 'puls_hub_takt', 'puls_hub_vorher',
+  // ab 3.3: EKG-Lücken im Auswertefenster
+  'ekg_luecken', 'ekg_luecken_s'];
 
 /** Messmodus aus study_meta (mode), für ältere Aufnahmen aus dem Protokoll abgeleitet */
 export function modeOf(meta) {
@@ -78,11 +80,10 @@ export function analyseRecording(rec, { timeZone } = {}) {
   const fs = Number(meta.ecg_sampling_rate_estimated_hz || meta.ecg_sampling_rate_hz || 130);
   let ecgres = null, ecgError = null;
   if (rec.ecg && rec.ecg.ecg_uV.length) {
-    const x = rec.ecg.ecg_uV;
-    const i0 = Math.trunc(win.settle * fs);
-    const i1 = Number.isFinite(win.end) ? Math.min(x.length, Math.trunc(win.end * fs)) : x.length;
-    if (i1 - i0 > fs * 60) {
-      try { ecgres = ecgAnalysis(x.subarray(i0, i1), fs); ecgres.offset_s = i0 / fs; }
+    const slots = ecgSlots(rec.ecg, Number(meta.ecg_sampling_rate_hz || 130));
+    const w = ecgWindow(rec.ecg, slots, win.settle, win.end, fs);
+    if (w.x.length > fs * 60) {
+      try { ecgres = ecgAnalysis(w.x, fs, w.pos); ecgres.offset_s = w.offset; }
       catch (e) { ecgError = e.message; ecgres = null; }
     }
   }
@@ -136,6 +137,10 @@ export function analyseRecording(rec, { timeZone } = {}) {
   if (mayer) notes.push('Der LF-Gipfel liegt nicht bei deiner Atemfrequenz. Das sind Blutdruck-Regelwellen (Mayer-Wellen), die bei Kreislaufbelastung, im Stehen oder nach dem Essen stärker werden.');
   if (ecgres && ecgres.start_drift) notes.push('Unruhiger Start: Das Signal war in den ersten Sekunden stark verschoben. Gurt vor dem Start 1–2 Minuten einschwingen lassen.');
   notes.push(...qn);
+  if (ecgres && ecgres.gap_n) {
+    notes.push(`EKG-Lücken im Auswertefenster: ${ecgres.gap_n}, zusammen ${fmt(ecgres.gap_s, 1)} s. Atmung, Puls-Hub und Form der Extraschläge stammen nur aus lückenlosen Abschnitten` +
+      (ecgres.gap_frac > ECG_GAP_MAX_FRAC ? `; es fehlen ${fmt(100 * ecgres.gap_frac)} % des EKG, Atmung und Puls-Hub sind deshalb nicht bestimmbar.` : '.'));
+  }
   if (stand && meta.protocol === 'stehtest') {
     const lastT = rr.t_ms[rr.t_ms.length - 1] / 1000;
     if (lastT - standAt < 600 - 15) notes.push('Stehtest kürzer als 10 Minuten: Übliche Kriterien beziehen sich auf 10 Minuten Stehen.');
@@ -167,6 +172,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
     unruhiger_start: ecgres ? (ecgres.start_drift ? 1 : 0) : null, kontaktverlust: contactLost, luecken: gaps, hintergrund: bg,
     erholung_haltung: null, pulsgrenze: null, analysis_version: ANALYSIS_VERSION,
     puls_hub_takt: hub ? nz(hub.during) : null, puls_hub_vorher: hub ? nz(hub.before) : null,
+    ekg_luecken: ecgres ? ecgres.gap_n : null, ekg_luecken_s: ecgres ? ecgres.gap_s : null,
   };
 
   // Daten für Grafiken (kompakt)
@@ -183,6 +189,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
     qrs_on: ecgres.qrs_on, qrs_off: ecgres.qrs_off, qrs_ms: ecgres.qrs_ms, start_drift: ecgres.start_drift,
     breath_min: nz(ecgres.breath_min), breath_raw_min: ecgres.breath_raw_min, breath_prom: ecgres.breath_prom, breath_coh: ecgres.breath_coh,
     breath_cv: nz(ecgres.breath_cv), rsa_bpm: nz(ecgres.rsa_bpm), n_breaths: ecgres.n_breaths,
+    gap_n: ecgres.gap_n, gap_s: ecgres.gap_s, gap_frac: ecgres.gap_frac,
     median_t: Array.from(ecgres.median_t), median: Array.from(ecgres.median),
   } : null;
 

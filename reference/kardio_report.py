@@ -231,18 +231,65 @@ def analysis_window(meta, rr_df, rr_clean, stand_at=None):
 
 
 # ================================================================= EKG
-def ecg_analysis(ecg, fs):
-    x = ecg["ecg_uV"].to_numpy(float)
-    cl = nk.ecg_clean(x, sampling_rate=fs, method="neurokit")
-    _, info = nk.ecg_peaks(cl, sampling_rate=fs, method="neurokit", correct_artifacts=False)
-    rp = np.asarray(info["ECG_R_Peaks"])
-    out = dict(n_beats=len(rp), clean=cl, rpeaks=rp)
+ECG_MIN_SEG_S = 2.0     # kuerzere lueckenlose EKG-Abschnitte werden nicht ausgewertet
+ECG_GAP_MAX_FRAC = 0.2  # fehlt mehr als dieser Anteil des Fensters, sind Atmung und Puls-Hub nicht bestimmbar
 
-    # Morphologie mit diagnostischer Filterung (0,05 Hz Hochpass, 35 Hz Tiefpass, phasenfrei)
-    b, a = butter(1, 0.05 / (fs / 2), "high")
-    xm = filtfilt(b, a, x)
-    b, a = butter(2, 35 / (fs / 2), "low")
-    xm = filtfilt(b, a, xm)
+
+def ecg_slots(ecg, fs_nominal):
+    """Platz jedes EKG-Werts auf dem Abtastraster aus time_s (Abtastrate der Datei). Die App schreibt bei
+    Paketverlusten nur die empfangenen Werte, time_s springt dann. Ohne time_s oder bei nicht steigender Zeit:
+    fortlaufend (keine Luecken bekannt)."""
+    n = len(ecg)
+    if "time_s" not in ecg.columns or n < 2:
+        return np.arange(n)
+    k = np.rint(ecg["time_s"].to_numpy(float) * fs_nominal)
+    if not np.all(np.isfinite(k)) or np.any(np.diff(k) <= 0):
+        return np.arange(n)
+    return (k - k[0]).astype(np.int64)
+
+
+def ecg_window(ecg, slots, settle, end, fs):
+    """EKG-Werte im Auswertefenster [settle, end) s auf der Zeitachse Platz/fs. Gibt (Werte, Plaetze relativ
+    zum Fensterbeginn, Fensterbeginn in s) zurueck."""
+    k0 = int(settle * fs)
+    m = slots >= k0
+    if np.isfinite(end):
+        m &= slots < int(end * fs)
+    return ecg["ecg_uV"].to_numpy(float)[m], slots[m] - k0, k0 / fs
+
+
+def ecg_analysis(ecg, fs, pos=None):
+    """ecg: Tabelle mit ecg_uV (oder Werte-Array); pos: Platz jedes Werts auf dem Abtastraster (Luecken
+    = Spruenge). Gefiltert und R-Zacken gesucht wird nur in lueckenlosen Abschnitten ab 2 s; Abstaende,
+    Mittelschlag und Atmung nutzen keine Werte ueber eine Luecke hinweg."""
+    x = ecg["ecg_uV"].to_numpy(float) if hasattr(ecg, "columns") else np.asarray(ecg, float)
+    pos = np.arange(len(x)) if pos is None else np.asarray(pos, np.int64)
+    L = int(pos[-1]) + 1
+    br = np.r_[0, np.nonzero(np.diff(pos) > 1)[0] + 1, len(pos)]
+    gaps = np.diff(pos)[np.diff(pos) > 1] - 1
+    segs = [(int(pos[a]), int(pos[b - 1]) + 1, a) for a, b in zip(br[:-1], br[1:]) if b - a >= int(ECG_MIN_SEG_S * fs)]
+    cl = np.full(L, np.nan)
+    xm = np.full(L, np.nan)
+    rp, sid = [], []
+    for si, (s0, s1, a) in enumerate(segs):
+        xs = x[a:a + (s1 - s0)]
+        c = nk.ecg_clean(xs, sampling_rate=fs, method="neurokit")
+        cl[s0:s1] = c
+        _, info = nk.ecg_peaks(c, sampling_rate=fs, method="neurokit", correct_artifacts=False)
+        pk = np.asarray(info["ECG_R_Peaks"], dtype=np.int64)
+        rp += list(pk + s0)
+        sid += [si] * len(pk)
+        # Morphologie mit diagnostischer Filterung (0,05 Hz Hochpass, 35 Hz Tiefpass, phasenfrei)
+        b, a_ = butter(1, 0.05 / (fs / 2), "high")
+        m = filtfilt(b, a_, xs)
+        b, a_ = butter(2, 35 / (fs / 2), "low")
+        xm[s0:s1] = filtfilt(b, a_, m)
+    rp, sid = np.asarray(rp, dtype=np.int64), np.asarray(sid)
+    same = sid[1:] == sid[:-1]            # Abstand zweier R-Zacken ohne Luecke dazwischen
+    out = dict(n_beats=len(rp), clean=cl, rpeaks=rp, gap_n=int(len(gaps)), gap_s=float(gaps.sum() / fs),
+               gap_frac=float(1 - sum(s1 - s0 for s0, s1, _ in segs) / L),
+               segs_s=[(s0 / fs, (s1 - 1) / fs) for s0, s1, _ in segs])
+
     win = np.arange(int(-0.35 * fs), int(0.75 * fs))
     tw = win / fs * 1000
     beats = []
@@ -250,11 +297,15 @@ def ecg_analysis(ecg, fs):
         if p + win[0] < 0 or p + win[-1] >= len(xm):
             continue
         seg = xm[p + win]
+        if np.isnan(seg).any():
+            continue
         beats.append(seg - np.median(seg[(tw > -90) & (tw < -50)]))
+    if len(beats) < 10:
+        raise ValueError("Zu wenige auswertbare Schläge im EKG")
     B = np.array(beats)
     mb = np.median(B, axis=0)
     # Rauschen: TP-Strecke vor der P-Welle, falls der Puls langsam genug ist; sonst Standardfehler
-    rr_med = float(np.median(np.diff(rp)) / fs * 1000)
+    rr_med = float(np.median(np.diff(rp)[same]) / fs * 1000)
     if rr_med > 650:
         a0 = -(rr_med - 470)
         tp = (tw > max(a0, tw[0])) & (tw < max(a0, tw[0]) + 70)
@@ -296,15 +347,19 @@ def ecg_analysis(ecg, fs):
     else:
         out["start_drift"] = False
 
-    # Atmung aus dem EKG (R-S-Amplitude schwankt mit der Brustbewegung)
+    # Atmung aus dem EKG (R-S-Amplitude schwankt mit der Brustbewegung); ueber Luecken linear ueberbrueckt
     s_amp = np.array([cl[p:p + int(0.06 * fs)].min() for p in rp])
     edr = cl[rp] - s_amp
     tE = rp / fs
+    ok = np.isfinite(edr)
     tg = np.arange(tE[1], tE[-1], 0.25)
-    eg = np.interp(tg, tE, edr)
-    rre = np.diff(rp) / fs * 1000
-    hr_g = np.interp(tg, tE[1:], 60000 / rre)
-    rg = np.interp(tg, tE[1:], rre)
+    eg = np.interp(tg, tE[ok], edr[ok])
+    rre = np.diff(rp)[same] / fs * 1000
+    hr_g = np.interp(tg, tE[1:][same], 60000 / rre)
+    rg = np.interp(tg, tE[1:][same], rre)
+    covered = np.zeros(len(tg), bool)     # Rasterpunkte in ausgewerteten, lueckenlosen Abschnitten
+    for s0, s1, _ in segs:
+        covered |= (tg >= s0 / fs) & (tg <= (s1 - 1) / fs)
     nper = min(512, len(eg))
     fe, pe = welch(detrend(eg), fs=4, nperseg=nper, noverlap=nper * 3 // 4)
     m = (fe >= BREATH_BAND[0]) & (fe <= BREATH_BAND[1])
@@ -321,10 +376,10 @@ def ecg_analysis(ecg, fs):
     for i in range(len(pk) - 1):
         seg = hr_g[pk[i]:pk[i + 1]]
         dur = (pk[i + 1] - pk[i]) / 4
-        if 1.5 <= dur <= BREATH_MAX_S and len(seg) > 3:
+        if 1.5 <= dur <= BREATH_MAX_S and len(seg) > 3 and covered[pk[i]:pk[i + 1] + 1].all():
             rsa.append(seg.max() - seg.min())
             rates.append(60 / dur)
-    valid = prominence >= 5
+    valid = prominence >= 5 and out["gap_frac"] <= ECG_GAP_MAX_FRAC
     out.update(breath_min=breath if valid else np.nan, breath_prom=float(prominence), breath_coh=coh,
                breath_cv=float(np.std(rates) / np.mean(rates) * 100) if valid and len(rates) > 5 else np.nan,
                rsa_bpm=float(np.median(rsa)) if valid and len(rsa) > 5 else np.nan,
@@ -342,10 +397,13 @@ def classify_ectopic(rr_df, idx_list, ecgres, fs):
         off = ecgres.get("offset_s", 0.0)
         j = int(np.argmin(abs(rp / fs + off - t)))
         form = "unklar"
-        if abs(rp[j] / fs + off - t) < 1.0 and rp[j] + ecgres["qwin"][-1] < len(cl) and rp[j] + ecgres["qwin"][0] >= 0:
+        # liegt der Schlag in einer EKG-Luecke, fehlt seine Form (die naechste R-Zacke waere ein Nachbarschlag)
+        in_ecg = any(a + off <= t <= b + off for a, b in ecgres.get("segs_s", [(-np.inf, np.inf)]))
+        if in_ecg and abs(rp[j] / fs + off - t) < 1.0 and rp[j] + ecgres["qwin"][-1] < len(cl) and rp[j] + ecgres["qwin"][0] >= 0:
             seg = cl[rp[j] + ecgres["qwin"]]
-            c = np.corrcoef(seg, tpl)[0, 1]
-            form = "QRS normal geformt (eher Vorhof)" if c >= 0.9 else "QRS anders geformt (eher Kammer)"
+            if not np.isnan(seg).any():
+                c = np.corrcoef(seg, tpl)[0, 1]
+                form = "QRS normal geformt (eher Vorhof)" if c >= 0.9 else "QRS anders geformt (eher Kammer)"
         rows.append(dict(t=t, form=form))
     return rows
 
@@ -567,14 +625,17 @@ HIST_COLS = ["study_id", "datum", "uhrzeit", "lage", "kontext", "notiz", "dauer_
              "anstieg_5min", "anstieg_10min", "befinden", "garmin_nacht_hrv", "protokoll", "strecke",
              "gehen_dauer_s", "gehen_puls_gleichmaessig", "gehen_puls_spitze", "gehen_zeit_ueber_grenze_s",
              "gehen_dfa_a1_median", "gehen_dfa_a1_min", "gehen_schwellenpuls", "erholung_60s", "erholung_120s"]
+# ab Version 3.3 hinten angehaengt (in der App Teil von EXTRA_COLS)
+EXTRA_COLS = ["ekg_luecken", "ekg_luecken_s"]
+CSV_COLS = HIST_COLS + EXTRA_COLS
 
 
 def update_history(path, row):
-    hist = pd.read_csv(path) if os.path.exists(path) else pd.DataFrame(columns=HIST_COLS)
-    hist = hist.reindex(columns=HIST_COLS)
+    hist = pd.read_csv(path) if os.path.exists(path) else pd.DataFrame(columns=CSV_COLS)
+    hist = hist.reindex(columns=CSV_COLS)
     hist = hist[hist.study_id != row["study_id"]]
-    hist = pd.concat([hist, pd.DataFrame([row])], ignore_index=True)[HIST_COLS]
-    for c in HIST_COLS[6:]:
+    hist = pd.concat([hist, pd.DataFrame([row]).reindex(columns=CSV_COLS)], ignore_index=True)[CSV_COLS]
+    for c in CSV_COLS[6:]:
         if c in ("protokoll", "strecke"):
             continue
         hist[c] = pd.to_numeric(hist[c], errors="coerce").round(2)
@@ -1086,13 +1147,15 @@ def analyse(path, args):
 
     fs = float(meta.get("ecg_sampling_rate_estimated_hz") or meta.get("ecg_sampling_rate_hz", ECG_FS_DEFAULT))
     ecgres = None
-    if ecg is not None:
-        i0 = int(settle * fs)
-        i1 = len(ecg) if not np.isfinite(end) else min(len(ecg), int(end * fs))
-        ecg_win = ecg.iloc[i0:i1].reset_index(drop=True)
-        if len(ecg_win) > fs * 60:
-            ecgres = ecg_analysis(ecg_win, fs)
-            ecgres["offset_s"] = i0 / fs
+    if ecg is not None and len(ecg):
+        slots = ecg_slots(ecg, float(meta.get("ecg_sampling_rate_hz") or ECG_FS_DEFAULT))
+        xw, pw, off = ecg_window(ecg, slots, settle, end, fs)
+        if len(xw) > fs * 60:
+            try:
+                ecgres = ecg_analysis(xw, fs, pw)
+                ecgres["offset_s"] = off
+            except ValueError:
+                ecgres = None
     ecto_rows = classify_ectopic(rr_df, art["ectopic"], ecgres, fs)
     breath = ecgres["breath_min"] if ecgres else np.nan
     n_ecto = len(art["ectopic"])
@@ -1144,7 +1207,8 @@ def analyse(path, args):
                puls=td["puls"], rmssd=td["rmssd"], ln_rmssd=td["ln_rmssd"], sdnn=td["sdnn"], pnn50=td["pnn50"],
                lf=fd["lf"], hf=fd["hf"], lf_hf=fd["lf_hf"], atmung_min=breath, extraschlaege=n_ecto, messfehler=n_err,
                pns_index=pns, sns_index=sns, stressindex=bv["si"], dfa_a1=dfa,
-               rsa_bpm=ecgres["rsa_bpm"] if ecgres else np.nan)
+               rsa_bpm=ecgres["rsa_bpm"] if ecgres else np.nan,
+               ekg_luecken=ecgres["gap_n"] if ecgres else np.nan, ekg_luecken_s=ecgres["gap_s"] if ecgres else np.nan)
     row["protokoll"] = meta.get("protocol") or ("stehtest" if stand_at is not None else "ruhe")
     row["strecke"] = ""
     row["befinden"] = befinden if befinden is not None else np.nan

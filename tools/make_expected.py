@@ -65,8 +65,10 @@ for fn in files:
     settle, end, seg, raw_win = k.analysis_window(meta, rr_df, rc, stand_at)
     td = k.time_domain(seg); fd, _ = k.spectrum(seg); bv = k.baevsky(seg); pns, sns = k.pns_sns(td, bv["si_sqrt"])
     fs = float(meta.get("ecg_sampling_rate_estimated_hz") or meta.get("ecg_sampling_rate_hz", 130))
-    i0 = int(settle * fs); i1 = len(ecg) if not np.isfinite(end) else min(len(ecg), int(end * fs))
-    er = k.ecg_analysis(ecg.iloc[i0:i1].reset_index(drop=True), fs)
+    slots = k.ecg_slots(ecg, float(meta.get("ecg_sampling_rate_hz") or k.ECG_FS_DEFAULT))
+    xw, pw, off = k.ecg_window(ecg, slots, settle, end, fs)
+    er = k.ecg_analysis(xw, fs, pw)
+    er["offset_s"] = off
     st = k.stand_test(rr_df, stand_at) if stand_at is not None else None
     out["fixtures"][os.path.basename(fn)] = {
         "study_id": meta.get("study_id"), "study_datetime": meta.get("study_datetime"),
@@ -84,6 +86,8 @@ for fn in files:
         "atmung_min": r(er["breath_min"]), "atmung_cv_prozent": r(er["breath_cv"]), "rsa_bpm": r(er["rsa_bpm"]),
         "kohärenz": r(er["breath_coh"]), "ekg_r_zacken": int(er["n_beats"]), "qrs_ms": r(er["qrs_ms"], 1),
         "p_welle_sichtbar": bool(er["p_visible"]), "startdrift": bool(er["start_drift"]),
+        "extraschlag_form": [x["form"] for x in k.classify_ectopic(rr_df, art["ectopic"], er, fs)],
+        "ekg_luecken": int(er["gap_n"]), "ekg_luecken_s": r(er["gap_s"]), "ekg_fehlend_anteil": r(er["gap_frac"], 4),
         "stehtest": ({kk: r(v, 2) for kk, v in st.items()} if st else None),
     }
 text = json.dumps(out, ensure_ascii=False, indent=1)

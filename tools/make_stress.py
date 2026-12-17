@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Erzeugt zusätzliche, rein synthetische Härtefälle (zufällige Puls-/Atemparameter, Extraschläge,
 Messfehler, unruhiger Start, geschätzte Abtastrate 129,75 Hz) für den erweiterten Paritätstest in CI,
-Atemübungen mit langsamem Takt (5/min und 4,3/min).
+Atemübungen mit langsamem Takt (5/min und 4,3/min), EKG mit Paketverlusten (Lücken in time_s).
 Dazu Spaziergänge (Protokoll "gehen") mit zufälliger Geh- und Erholungsdauer, Pulsgrenze oder keiner,
 Extraschlag-Muster und Messfehlern, auch so kurz, dass Erholung oder α1-Fenster fehlen.
 
@@ -43,6 +43,20 @@ for name, br, inhale in (("4_8", 5.0, 4), ("6_8", 60 / 14, 6)):
                         settle_seconds=60, posture="sitzend", pacer_start_seconds=60, pacer_inhale_s=inhale,
                         pacer_exhale_s=round(60 / br - inhale, 3))
     ms.write_zip(f"{out}/stress_uebung_{name}.zip", meta, rr, tt, e)
+
+# EKG mit Paketverlusten (73 Werte je Paket): time_s springt, die Auswertung legt das EKG auf das Abtastraster
+for seed, every, long_gap in ((50, 15, None), (51, 30, (100, 130)), (52, 8, None)):
+    p = dict(REST, hr=float(np.random.default_rng(seed).uniform(55, 80)))
+    rr, k = ms.make_rr(361, [(0, p)], seed=seed, events=[(80.0, "pac"), (115.0, "pvc"), (200.0, "pvc")])
+    tt, e = ms.make_ecg(rr, k, lambda t: 12, 360, seed=seed)
+    frame = np.arange(len(tt)) // 73 + 1
+    keep = frame % every != 0
+    if long_gap:
+        keep &= ~((tt >= long_gap[0]) & (tt < long_gap[1]))
+    meta = ms.base_meta(f"stress-ekg-luecken-{seed}", "2027-02-01T10:00:00Z", 360, protocol="ruhe", settle_seconds=60,
+                        posture="liegend", ble_ecg_sequence_gaps=int(np.sum(np.diff(np.r_[1, keep.astype(int)]) == -1)),
+                        missing_ecg_samples=int(np.sum(~keep)))
+    ms.write_zip(f"{out}/stress_ekg_luecken_{seed}.zip", meta, rr, tt[keep], e[keep])
 
 # Spaziergänge
 for seed in range(30, 38):

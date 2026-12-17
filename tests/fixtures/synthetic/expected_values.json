@@ -80,6 +80,10 @@
    "qrs_ms": 92.3,
    "p_welle_sichtbar": true,
    "startdrift": false,
+   "extraschlag_form": [],
+   "ekg_luecken": 0,
+   "ekg_luecken_s": 0.0,
+   "ekg_fehlend_anteil": 0.0,
    "stehtest": null
   },
   "synth_02_langsame_atmung.zip": {
@@ -125,6 +129,10 @@
    "qrs_ms": 92.3,
    "p_welle_sichtbar": true,
    "startdrift": true,
+   "extraschlag_form": [],
+   "ekg_luecken": 0,
+   "ekg_luecken_s": 0.0,
+   "ekg_fehlend_anteil": 0.0,
    "stehtest": null
   },
   "synth_03_extraschlaege.zip": {
@@ -174,6 +182,14 @@
    "qrs_ms": 92.3,
    "p_welle_sichtbar": true,
    "startdrift": false,
+   "extraschlag_form": [
+    "QRS normal geformt (eher Vorhof)",
+    "QRS anders geformt (eher Kammer)",
+    "QRS normal geformt (eher Vorhof)"
+   ],
+   "ekg_luecken": 0,
+   "ekg_luecken_s": 0.0,
+   "ekg_fehlend_anteil": 0.0,
    "stehtest": null
   },
   "synth_04_messfehler.zip": {
@@ -219,6 +235,10 @@
    "qrs_ms": 92.3,
    "p_welle_sichtbar": true,
    "startdrift": false,
+   "extraschlag_form": [],
+   "ekg_luecken": 0,
+   "ekg_luecken_s": 0.0,
+   "ekg_fehlend_anteil": 0.0,
    "stehtest": null
   },
   "synth_05_stehtest.zip": {
@@ -264,6 +284,10 @@
    "qrs_ms": 92.3,
    "p_welle_sichtbar": true,
    "startdrift": false,
+   "extraschlag_form": [],
+   "ekg_luecken": 0,
+   "ekg_luecken_s": 0.0,
+   "ekg_fehlend_anteil": 0.0,
    "stehtest": {
     "puls_liegend": 62.27,
     "puls_1min": 84.01,

@@ -81,3 +81,31 @@ describe('Geh-Hinweise aus markers.csv', () => {
     expect(alarmsOf(null)).toEqual([]);
   });
 });
+
+describe('EKG-Lücken (time_s springt)', () => {
+  /** jedes k-te Paket zu 73 Werten entfernen, Werte und time_s gemeinsam */
+  const drop = (rec, keepFn) => {
+    const x = rec.ecg.ecg_uV, t = rec.ecg.time_s, keep = [];
+    for (let i = 0; i < x.length; i++) if (keepFn(i, t[i])) keep.push(i);
+    return { ...rec, ecg: { ecg_uV: Float64Array.from(keep, (i) => x[i]), time_s: Float64Array.from(keep, (i) => t[i]) } };
+  };
+  const zip = (f) => parseRecordingZip(fs.readFileSync(`tests/fixtures/synthetic/${f}`));
+  it('Paketverlust 6,6 %: Atmung und Puls-Hub wie ohne Lücken, Lücken gezählt', async () => {
+    const rec = await zip('synth_01_ruhe_normal.zip');
+    const a0 = analyseRecording(rec, { timeZone: 'Europe/Berlin' });
+    const a = analyseRecording(drop(rec, (i) => (Math.floor(i / 73) + 1) % 15 !== 0), { timeZone: 'Europe/Berlin' });
+    expect(a.row.atmung_min).toBeCloseTo(a0.row.atmung_min, 1);
+    expect(Math.abs(a.row.rsa_bpm - a0.row.rsa_bpm)).toBeLessThan(0.5);
+    expect(a.row.ekg_luecken).toBeGreaterThan(30);
+    expect(a.row.ekg_luecken_s).toBeCloseTo(a.row.ekg_luecken * 73 / 130, 1);
+    expect(a0.row.ekg_luecken).toBe(0);
+    expect(a.notes.join(' ')).toMatch(/EKG-Lücken im Auswertefenster/);
+  });
+  it('Lücke alle 10 s: Kammer-Extraschlag bleibt „eher Kammer“; Schlag in einer Lücke bleibt unklar', async () => {
+    const rec = await zip('synth_03_extraschlaege.zip');
+    const cut = (t) => !((t * 1000) % 10000 >= 0 && (t * 1000) % 10000 < 73 / 0.13 && t >= 10);
+    expect(analyseRecording(drop(rec, (i, t) => cut(t)), { timeZone: 'Europe/Berlin' }).ecto_rows.map((x) => x.kind)).toEqual(['vorhof', 'kammer', 'vorhof']);
+    const a = analyseRecording(drop(rec, (i, t) => t < 100 || t >= 130), { timeZone: 'Europe/Berlin' });
+    expect(a.ecto_rows.map((x) => x.kind)).toEqual(['vorhof', null, 'vorhof']);
+  });
+});

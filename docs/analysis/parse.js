@@ -66,9 +66,10 @@ export function parseEcg(src) {
   for (const l of lines) {
     if (!l) continue;
     const c = l.split('\t');
-    v[n] = Number(c[j]); t[n] = jt >= 0 ? Number(c[jt]) : n; n++;
+    v[n] = Number(c[j]); if (jt >= 0) t[n] = Number(c[jt]); n++;
   }
-  return { ecg_uV: v.subarray(0, n), time_s: t.subarray(0, n) };
+  // ohne Spalte time_s: null (die Auswertung nimmt dann fortlaufende Abtastung an)
+  return { ecg_uV: v.subarray(0, n), time_s: jt >= 0 ? t.subarray(0, n) : null };
 }
 
 /** files: Map name → Uint8Array|string oder Objekt. Liefert { meta, rr, ecg|null, extra } */

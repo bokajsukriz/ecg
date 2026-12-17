@@ -50,16 +50,66 @@ export const BREATH_BAND = [0.05, 0.5];
 export const BREATH_FILTER = [0.04, 0.6];
 export const BREATH_MAX_S = 20;
 
-/** ecg_analysis(ecg, fs) aus dem Referenzskript. x: µV-Werte des Auswertefensters. */
-export function ecgAnalysis(xIn, fs) {
-  const x = F(xIn);
-  const cl = ecgClean(x, fs);
-  const rp = ecgPeaks(cl, fs);
-  const out = { n_beats: rp.length, rpeaks: rp };
+/** Kürzere lückenlose EKG-Abschnitte werden nicht ausgewertet (s) */
+export const ECG_MIN_SEG_S = 2;
+/** Fehlt mehr als dieser Anteil des Fensters, sind Atmung und Puls-Hub nicht bestimmbar */
+export const ECG_GAP_MAX_FRAC = 0.2;
 
-  // Morphologie: 0,05 Hz Hochpass (1. Ordnung), 35 Hz Tiefpass (2. Ordnung), phasenfrei
-  let xm = sosfiltfilt(butterSos(1, 0.05 / (fs / 2), 'high'), x);
-  xm = sosfiltfilt(butterSos(2, 35 / (fs / 2), 'low'), xm);
+/**
+ * ecg_slots(): Platz jedes EKG-Werts auf dem Abtastraster aus time_s (Abtastrate der Datei). Die App schreibt bei
+ * Paketverlusten nur die empfangenen Werte, time_s springt dann. Ohne time_s oder bei nicht steigender Zeit:
+ * fortlaufend (keine Lücken bekannt).
+ */
+export function ecgSlots(ecg, fsNominal) {
+  const n = ecg.ecg_uV.length, ts = ecg.time_s;
+  const seq = () => Float64Array.from({ length: n }, (_, i) => i);
+  if (!ts || ts.length !== n || n < 2) return seq();
+  const k = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    k[i] = roundHalfEven(ts[i] * fsNominal);
+    if (!Number.isFinite(k[i]) || (i && k[i] <= k[i - 1])) return seq();
+  }
+  const k0 = k[0];
+  for (let i = 0; i < n; i++) k[i] -= k0;
+  return k;
+}
+
+/** ecg_window(): Werte im Fenster [settle, end) s auf der Zeitachse Platz/fs; Plätze relativ zum Fensterbeginn */
+export function ecgWindow(ecg, slots, settle, end, fs) {
+  const k0 = pyInt(settle * fs), k1 = Number.isFinite(end) ? pyInt(end * fs) : Infinity;
+  const x = [], pos = [];
+  for (let i = 0; i < slots.length; i++) if (slots[i] >= k0 && slots[i] < k1) { x.push(ecg.ecg_uV[i]); pos.push(slots[i] - k0); }
+  return { x: F(x), pos: F(pos), offset: k0 / fs };
+}
+
+/**
+ * ecg_analysis(ecg, fs, pos) aus dem Referenzskript. x: µV-Werte des Auswertefensters, pos: Platz jedes Werts auf dem
+ * Abtastraster (Lücken = Sprünge). Gefiltert und R-Zacken gesucht wird nur in lückenlosen Abschnitten ab 2 s;
+ * Abstände, Mittelschlag und Atmung nutzen keine Werte über eine Lücke hinweg.
+ */
+export function ecgAnalysis(xIn, fs, posIn = null) {
+  const x = F(xIn);
+  const pos = posIn ? F(posIn) : Float64Array.from({ length: x.length }, (_, i) => i);
+  const nSlots = pos[pos.length - 1] + 1;
+  const br = [0]; let gapN = 0, gapSlots = 0;
+  for (let i = 1; i < pos.length; i++) if (pos[i] - pos[i - 1] > 1) { br.push(i); gapN++; gapSlots += pos[i] - pos[i - 1] - 1; }
+  br.push(pos.length);
+  const segs = [];
+  for (let q = 0; q < br.length - 1; q++) if (br[q + 1] - br[q] >= pyInt(ECG_MIN_SEG_S * fs)) segs.push([pos[br[q]], pos[br[q + 1] - 1] + 1, br[q]]);
+  const cl = new Float64Array(nSlots).fill(NaN), xm = new Float64Array(nSlots).fill(NaN);
+  const rp = [], sid = [];
+  segs.forEach(([s0, s1, a], si) => {
+    const xs = x.subarray(a, a + (s1 - s0));
+    const c = ecgClean(xs, fs);
+    cl.set(c, s0);
+    for (const p of ecgPeaks(c, fs)) { rp.push(p + s0); sid.push(si); }
+    // Morphologie: 0,05 Hz Hochpass (1. Ordnung), 35 Hz Tiefpass (2. Ordnung), phasenfrei
+    xm.set(sosfiltfilt(butterSos(2, 35 / (fs / 2), 'low'), sosfiltfilt(butterSos(1, 0.05 / (fs / 2), 'high'), xs)), s0);
+  });
+  const same = sid.slice(1).map((v, i) => v === sid[i]); // Abstand zweier R-Zacken ohne Lücke dazwischen
+  let nCov = 0; for (const [s0, s1] of segs) nCov += s1 - s0;
+  const out = { n_beats: rp.length, rpeaks: rp, gap_n: gapN, gap_s: gapSlots / fs, gap_frac: 1 - nCov / nSlots, segs_s: segs.map(([s0, s1]) => [s0 / fs, (s1 - 1) / fs]) };
+
   const w0 = pyInt(-0.35 * fs), w1 = pyInt(0.75 * fs);
   const win = []; for (let k = w0; k < w1; k++) win.push(k);
   const tw = F(win.map((k) => k / fs * 1000));
@@ -68,13 +118,15 @@ export function ecgAnalysis(xIn, fs) {
   for (const p of rp) {
     if (p + win[0] < 0 || p + win[win.length - 1] >= xm.length) continue;
     const seg = F(win.map((k) => xm[p + k]));
+    if (seg.some(Number.isNaN)) continue;
     const bl = median(seg.filter((_, i) => baseMask[i]));
     beats.push(seg.map((v) => v - bl));
   }
+  if (beats.length < 10) throw new Error('Zu wenige auswertbare Schläge im EKG');
   const L = win.length;
   const mb = new Float64Array(L);
   for (let i = 0; i < L; i++) mb[i] = median(beats.map((b) => b[i]));
-  const rrMed = median(diff(F(rp))) / fs * 1000;
+  const rrMed = median(diff(F(rp)).filter((_, i) => same[i])) / fs * 1000;
   let noise;
   if (rrMed > 650) {
     const a0 = -(rrMed - 470), s = Math.max(a0, tw[0]);
@@ -114,16 +166,20 @@ export function ecgAnalysis(xIn, fs) {
     out.start_drift = dev > Math.max(500.0, 6 * spread);
   } else out.start_drift = false;
 
-  // Atmung aus dem EKG (R-S-Amplitude)
+  // Atmung aus dem EKG (R-S-Amplitude); über Lücken linear überbrückt
   const sw = pyInt(0.06 * fs);
   const edr = F(rp.map((p) => { let m = Infinity; for (let i = p; i < Math.min(cl.length, p + sw); i++) m = Math.min(m, cl[i]); return cl[p] - m; }));
   const tE = F(rp.map((p) => p / fs));
+  const ok = []; for (let i = 0; i < edr.length; i++) if (Number.isFinite(edr[i])) ok.push(i);
   const tg = arange(tE[1], tE[tE.length - 1], 0.25);
-  const eg = interp(tg, tE, edr);
-  const rre = diff(F(rp)).map((v) => v / fs * 1000);
-  const tE1 = tE.subarray(1);
+  const eg = interp(tg, F(ok.map((i) => tE[i])), F(ok.map((i) => edr[i])));
+  const pairs = []; for (let i = 0; i < same.length; i++) if (same[i]) pairs.push(i);
+  const rre = F(pairs.map((i) => (rp[i + 1] - rp[i]) / fs * 1000));
+  const tE1 = F(pairs.map((i) => tE[i + 1]));
   const hrG = interp(tg, tE1, rre.map((v) => 60000 / v));
   const rg = interp(tg, tE1, rre);
+  const covered = new Uint8Array(tg.length); // Rasterpunkte in ausgewerteten, lückenlosen Abschnitten
+  for (const [s0, s1] of segs) for (let i = 0; i < tg.length; i++) if (tg[i] >= s0 / fs && tg[i] <= (s1 - 1) / fs) covered[i] = 1;
   const nper = Math.min(512, eg.length);
   const { f: fe, p: pe } = welch(detrendLinear(eg), 4, nper, Math.floor(nper * 3 / 4));
   const band = []; for (let i = 0; i < fe.length; i++) if (fe[i] >= BREATH_BAND[0] && fe[i] <= BREATH_BAND[1]) band.push(i);
@@ -141,9 +197,10 @@ export function ecgAnalysis(xIn, fs) {
   for (let i = 0; i < pk.length - 1; i++) {
     const seg = hrG.subarray(pk[i], pk[i + 1]);
     const dur = (pk[i + 1] - pk[i]) / 4;
-    if (dur >= 1.5 && dur <= BREATH_MAX_S && seg.length > 3) { rsa.push(max(seg) - Math.min(...seg)); rates.push(60 / dur); }
+    let cov = true; for (let j = pk[i]; j <= Math.min(pk[i + 1], tg.length - 1); j++) if (!covered[j]) { cov = false; break; }
+    if (dur >= 1.5 && dur <= BREATH_MAX_S && seg.length > 3 && cov) { rsa.push(max(seg) - Math.min(...seg)); rates.push(60 / dur); }
   }
-  const valid = prominence >= 5;
+  const valid = prominence >= 5 && out.gap_frac <= ECG_GAP_MAX_FRAC;
   Object.assign(out, {
     breath_min: valid ? breath : NaN, breath_raw_min: breath, breath_prom: prominence, breath_coh: coh,
     breath_cv: valid && rates.length > 5 ? std(rates) / mean(rates) * 100 : NaN,
@@ -197,11 +254,15 @@ export function classifyEctopic(rr, idxList, ecgres, fs, map = { scale: 1, lag: 
     const t = rr.t_ms[i] / 1000, te = t * map.scale + map.lag;
     const j = argmin(rp.map((p) => Math.abs(p / fs + off - te)));
     let form = 'unklar', kind = null, corr = null;
-    if (rp.length && Math.abs(rp[j] / fs + off - te) < 1.0 && rp[j] + qwin[qwin.length - 1] < cl.length && rp[j] + qwin[0] >= 0) {
+    // liegt der Schlag in einer EKG-Lücke, fehlt seine Form (die nächste R-Zacke wäre ein Nachbarschlag)
+    const inEcg = (ecgres.segs_s || [[-Infinity, Infinity]]).some(([a, b]) => a + off <= te && te <= b + off);
+    if (inEcg && rp.length && Math.abs(rp[j] / fs + off - te) < 1.0 && rp[j] + qwin[qwin.length - 1] < cl.length && rp[j] + qwin[0] >= 0) {
       const seg = qwin.map((k) => cl[rp[j] + k]);
-      corr = corrcoef(seg, tpl);
-      if (corr >= 0.9) { form = 'QRS normal geformt (eher Vorhof)'; kind = 'vorhof'; }
-      else { form = 'QRS anders geformt (eher Kammer)'; kind = 'kammer'; }
+      if (!seg.some(Number.isNaN)) {
+        corr = corrcoef(seg, tpl);
+        if (corr >= 0.9) { form = 'QRS normal geformt (eher Vorhof)'; kind = 'vorhof'; }
+        else { form = 'QRS anders geformt (eher Kammer)'; kind = 'kammer'; }
+      }
     }
     return { t, form, kind, corr };
   });
