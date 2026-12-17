@@ -53,7 +53,9 @@ Umsetzung eines Reviews (UI/UX, Diagramme, Auswertung, Messprotokoll, Texte). Al
 - EKG-Lücken werden über `time_s` erkannt; Atmung, Puls-Hub und Form der Extraschläge nur aus lückenlosen
   Abschnitten (`ekg_luecken`, `ekg_luecken_s`).
 - Datenqualität im Auswertefenster: `korrigiert_anteil_pct`, `rr_luecken`, Schläge ohne Hautkontakt werden wie
-  Messfehler ersetzt; `qualitaet_unsicher` = 1 ab 5 % korrigiert oder bei RR-Lücken.
+  Messfehler ersetzt; `qualitaet_unsicher` = 1 ab 5 % korrigiert oder bei RR-Lücken. RR-Lücken über den gleitenden
+  Median der Ankunftszeit (robust gegen das Sekundenraster des H10); lief die App im Hintergrund, „nicht beurteilbar“
+  statt blind (mit echten Gurtdaten geprüft).
 - Stehtest aus bereinigten RR, bezogen auf den Aufsteh-Marker; `stehtest_min`. Hinweis zur ärztlichen Abklärung
   in Karte und Bericht nur ab 30/min Anstieg; nach dem Aufstehsignal Hinweis zum Hinsetzen bei Schwindel.
 - Gehen: α1-Fenster gelten bis 3 % korrigiert (vorher 5 %); „VT1“-Aussage erst bei zwei unabhängigen Abschnitten.

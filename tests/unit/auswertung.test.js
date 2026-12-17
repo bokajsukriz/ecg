@@ -161,6 +161,16 @@ describe('Datenqualität im Auswertefenster', () => {
     const b = analyseRecording({ ...rec, rr, meta: { ...rec.meta, warnings: ['Neu verbunden ab RR-Index 300 / EKG-Sample 0: RR-Zeitachse (t_ms) ab hier nicht lückenlos'] } }, { timeZone: 'Europe/Berlin' });
     expect(b.row.rr_luecken).toBe(0);
   });
+  it('RR-Lücken: einzelner Ausreißer der Ankunftszeit zählt nicht, Rückstau und stehende Uhr sind nicht beurteilbar', async () => {
+    const { rrGapCount } = await import('../../docs/analysis/hrv.js');
+    const rec = await zip('synth_01_ruhe_normal.zip');
+    const n = rec.rr.rr_ms.length, all = [...Array(n).keys()];
+    const withArr = (f) => { const arrival_ms = Float64Array.from(rec.rr.arrival_ms); f(arrival_ms); return { ...rec.rr, arrival_ms }; };
+    expect(rrGapCount(withArr((a) => { a[250] += 3000; }), {}, all)).toBe(0);                       // eine Meldung verspätet
+    expect(rrGapCount(withArr((a) => { for (let i = 150; i < 160; i++) a[i] = a[160]; }), {}, all)).toBeNaN(); // Rückstau
+    expect(rrGapCount(withArr((a) => { for (let i = 200; i < n; i++) a[i] -= 30000; }), {}, all)).toBeNaN();  // Uhr stand still
+    expect(rrGapCount(withArr((a) => { for (let i = 200; i < n; i++) a[i] += 950; }), {}, all)).toBe(1);      // ein Schlag fehlt
+  });
 });
 
 describe('Frequenzwerte: Mindestdauer, Korrekturanteil, Grenzfälle', () => {

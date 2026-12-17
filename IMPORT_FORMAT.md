@@ -102,7 +102,8 @@ Ab Auswertung 3.3 (nur ergänzt, ältere Dateien bleiben gültig, fehlende Angab
 1,5 Abtastintervalle, gilt das als Lücke (ohne `time_s` oder bei nicht steigender Zeit: fortlaufend ohne Lücken).
 `rr_raw.csv` darf die Spalten `contact_supported`, `contact_detected` (0/1; Schläge ohne Hautkontakt werden wie
 Messfehler ersetzt) und `arrival_ms` (Ankunftszeit der Meldung, ms ab Aufnahmebeginn; dauerhafte Sprünge von
-`arrival_ms` − `t_ms` zählen als RR-Lücke, außer an einer Warnung „Neu verbunden ab RR-Index N“ in `warnings`)
+`arrival_ms` − `t_ms` zählen als RR-Lücke, außer an einer Warnung „Neu verbunden ab RR-Index N“ in `warnings`;
+bei Rückstau oder rückwärts laufender Differenz bleibt `rr_luecken` leer)
 enthalten. Der Marker `Aufstehen` in `markers.csv` (`t_ms` auf der RR-Achse) hat beim Stehtest Vorrang vor
 `stand_at_seconds`.
 

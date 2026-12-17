@@ -64,6 +64,8 @@ BREATH_FILTER = (0.04, 0.6) # Hz, Bandpass fuer einzelne Atemzuege
 BREATH_MAX_S = 20           # s, laengster gezaehlter Atemzug (3/min)
 QUAL_MAX_PCT = 5.0          # %, ab mehr korrigierten Schlaegen im Fenster gilt die Messung als unsicher
 RR_GAP_FACTOR = 0.6         # RR-Luecke: Ankunft springt dauerhaft um mehr als 0,6 x Median-RR
+RR_GAP_WIN = 15             # Schlaege je Seite fuer den gleitenden Median der Ankunftsdifferenz
+RR_GAP_RUN = 5              # so viele aufeinanderfolgende Spruenge braucht ein Ereignis (einzelne = Rauschen)
 # Mindestdauer des Auswertefensters je Frequenzband (Task Force 1996: etwa 1 min fuer HF, 2 min fuer LF; VLF erst
 # ab 5 min sinnvoll), jeweils 10 s Toleranz, weil das Fenster nach der Einschwingphase knapp unter 5 min liegen kann
 FREQ_MIN_S = {"vlf": 290.0, "lf": 110.0, "hf": 50.0}
@@ -166,20 +168,46 @@ def checked_rr(rr_df):
 
 def rr_gap_count(rr_df, meta, idx):
     """RR-Luecken ohne Verbindungsabbruch: fehlen Herzschlag-Meldungen, laeuft die Ankunftszeit (arrival_ms) der
-    Summe der RR-Abstaende (t_ms) dauerhaft davon. Gezaehlt werden Spruenge des Minimums aller folgenden
-    Differenzen um mehr als 0,6 x Median-RR (voruebergehende Verzoegerungen heben das Minimum nicht an), nicht
-    an Stellen mit Neuverbindung (+-2 Schlaege) und nur bei Schlaegen in idx. Ohne arrival_ms: nan."""
+    Summe der RR-Abstaende (t_ms) dauerhaft davon. Stufe = gleitender Median der Differenz der RR_GAP_WIN Schlaege
+    danach minus der RR_GAP_WIN davor. Ein Ereignis sind mindestens RR_GAP_RUN aufeinanderfolgende Stufen ueber
+    0,6 x Median-RR (Stelle: Mitte), nicht in der Naehe einer Neuverbindung (+-RR_GAP_WIN Schlaege), nur im Fenster
+    idx. Nicht beurteilbar (nan): ohne arrival_ms, bei Rueckstau (mehr als 3 Schlaege mit gleicher Ankunftszeit) oder
+    wenn die Differenz ebenso stark faellt (Uhr stand still, App im Hintergrund) - verlorene Meldungen heben sie nur an."""
     if "arrival_ms" not in rr_df.columns or len(rr_df) < 3:
         return np.nan
-    d = (rr_df.arrival_ms.to_numpy(float) - rr_df.t_ms.to_numpy(float))
+    a = rr_df.arrival_ms.to_numpy(float)
+    d = a - rr_df.t_ms.to_numpy(float)
     if not np.all(np.isfinite(d)):
         return np.nan
-    ls = np.minimum.accumulate(d[::-1])[::-1]
+    n, w = len(d), RR_GAP_WIN
+    i = 0
+    while i < n:
+        j = i
+        while j + 1 < n and a[j + 1] == a[i]:
+            j += 1
+        if j - i + 1 > 3:
+            return np.nan
+        i = j + 1
     thr = RR_GAP_FACTOR * float(np.median(rr_df.rr_ms.to_numpy(float)))
-    rec = [int(m) for w in (meta.get("warnings") or []) for m in re.findall(r"ab RR-Index (\d+)", str(w))]
-    sel = set(int(i) for i in idx)
-    return int(sum(1 for i in range(1, len(d))
-                   if ls[i] - ls[i - 1] > thr and i in sel and all(abs(i - r) > 2 for r in rec)))
+    step = [float(np.median(d[k:k + w]) - np.median(d[k - w:k])) for k in range(w, n - w)]
+    def runs(sign):
+        out, cur = [], []
+        for m, v in enumerate(step):
+            if sign * v > thr:
+                cur.append(m + w)
+            else:
+                if len(cur) >= RR_GAP_RUN:
+                    out.append(cur)
+                cur = []
+        if len(cur) >= RR_GAP_RUN:
+            out.append(cur)
+        return out
+    if runs(-1):
+        return np.nan
+    rec = [int(m) for x in (meta.get("warnings") or []) for m in re.findall(r"ab RR-Index (\d+)", str(x))]
+    sel = set(int(k) for k in idx)
+    pos = [(g[0] + g[-1]) // 2 for g in runs(1)]
+    return int(sum(1 for p in pos if p in sel and all(abs(p - r) > w for r in rec)))
 
 
 def quality(rr_df, meta, art, idx):

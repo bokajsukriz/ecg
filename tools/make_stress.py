@@ -78,6 +78,26 @@ for seed, n_lost, n_drop in ((60, 12, 0), (61, 0, 3), (62, 25, 2)):
     meta = ms.base_meta(f"stress-qualitaet-{seed}", "2027-02-01T11:00:00Z", 360, protocol="ruhe", settle_seconds=60, posture="liegend")
     ms.write_zip(f"{out}/stress_qualitaet_{seed}.zip", meta, rr, tt, e, contact=contact, arrival=arrival)
 
+# Wie der echte H10: Meldungen etwa einmal je Sekunde mit 1–2 Schlägen (Ankunft springt um bis zu 1 s), dazu
+# 63: zwei verlorene Meldungen (erwartet 2 Lücken), 64: Rückstau im Hintergrund (Ankunft steht still, dann alles auf
+# einmal, Differenz streut über Minuten: nicht beurteilbar)
+for seed, n_drop, backlog in ((63, 2, False), (64, 1, True)):
+    rng = np.random.default_rng(seed)
+    rr_true, k = ms.make_rr(361, [(0, REST)], seed=seed)
+    tt, e = ms.make_ecg(rr_true, k, lambda t: 12, 360, seed=seed)
+    tb = np.cumsum(rr_true)
+    arrival = np.ceil(tb / 1000.0) * 1000.0 + 120.0 + rng.uniform(0, 40, len(tb))
+    if backlog:
+        i0, i1 = 120, 220                        # 100 Schläge stauen sich, kommen mit 90 s Verzug gemeinsam an
+        arrival[i0:i1] = arrival[i1] + 90000.0
+        arrival[i1:] += 90000.0
+    keep = np.ones(len(rr_true), bool)
+    for i in rng.choice(np.arange(90, len(rr_true) - 40, 60), size=n_drop, replace=False):
+        keep[i:i + 2] = False
+    rr, arrival = rr_true[keep], arrival[keep]
+    meta = ms.base_meta(f"stress-qualitaet-{seed}", "2027-02-01T11:00:00Z", 360, protocol="ruhe", settle_seconds=60, posture="liegend")
+    ms.write_zip(f"{out}/stress_qualitaet_{seed}.zip", meta, rr, tt, e, arrival=arrival)
+
 # Stehtest 3, 5 und 10 min (Aufnahme endet mit dem Stehen), teils mit Marker "Aufstehen" einige Sekunden nach dem
 # Signal und mit Messfehlern in der Stehphase (Stehtest rechnet mit den bereinigten RR)
 for seed, stand_min, marker_s, errors in ((70, 3, None, 0), (71, 5, 4.0, 2), (72, 10, 2.5, 3)):

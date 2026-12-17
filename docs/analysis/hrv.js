@@ -43,7 +43,7 @@ export function artifactCheck(rrMs) {
 /** Ab mehr korrigierten Schlägen im Fenster (%) gilt die Messung als unsicher */
 export const QUAL_MAX_PCT = 5;
 /** RR-Lücke: Ankunft springt dauerhaft um mehr als 0,6 × Median-RR */
-export const RR_GAP_FACTOR = 0.6;
+export const RR_GAP_FACTOR = 0.6, RR_GAP_WIN = 15, RR_GAP_RUN = 5;
 /**
  * Mindestdauer des Auswertefensters je Frequenzband in s (Task Force 1996: etwa 1 min für HF, 2 min für LF; VLF erst
  * ab 5 min sinnvoll), jeweils 10 s Toleranz, weil das Fenster nach der Einschwingphase knapp unter 5 min liegen kann
@@ -76,22 +76,42 @@ export function checkedRr(rr) {
 
 /**
  * rr_gap_count(): RR-Lücken ohne Verbindungsabbruch. Fehlen Herzschlag-Meldungen, läuft die Ankunftszeit (arrival_ms)
- * der Summe der RR-Abstände (t_ms) dauerhaft davon. Gezählt werden Sprünge des Minimums aller folgenden Differenzen um
- * mehr als 0,6 × Median-RR, nicht an Stellen mit Neuverbindung (±2 Schläge) und nur bei Schlägen in idx. Ohne arrival_ms: NaN.
+ * der Summe der RR-Abstände (t_ms) dauerhaft davon. Stufe = gleitender Median der Differenz der RR_GAP_WIN Schläge
+ * danach minus der RR_GAP_WIN davor. Ein Ereignis sind mindestens RR_GAP_RUN aufeinanderfolgende Stufen über
+ * 0,6 × Median-RR (Stelle: Mitte), nicht in der Nähe einer Neuverbindung (±RR_GAP_WIN Schläge), nur im Fenster idx.
+ * Nicht beurteilbar (NaN): ohne arrival_ms, bei Rückstau (mehr als 3 Schläge mit gleicher Ankunftszeit) oder wenn die
+ * Differenz ebenso stark fällt (Uhr stand still, App im Hintergrund) – verlorene Meldungen heben sie nur an.
  */
 export function rrGapCount(rr, meta, idx) {
-  const a = rr.arrival_ms, n = rr.rr_ms.length;
+  const a = rr.arrival_ms, n = rr.rr_ms.length, w = RR_GAP_WIN;
   if (!a || n < 3) return NaN;
   const d = new Float64Array(n);
   for (let i = 0; i < n; i++) { d[i] = a[i] - rr.t_ms[i]; if (!Number.isFinite(d[i])) return NaN; }
-  const ls = new Float64Array(n); ls[n - 1] = d[n - 1];
-  for (let i = n - 2; i >= 0; i--) ls[i] = Math.min(d[i], ls[i + 1]);
+  for (let i = 0; i < n;) {
+    let j = i; while (j + 1 < n && a[j + 1] === a[i]) j++;
+    if (j - i + 1 > 3) return NaN;
+    i = j + 1;
+  }
   const thr = RR_GAP_FACTOR * median(rr.rr_ms);
+  const step = []; for (let k = w; k < n - w; k++) step.push(median(d.slice(k, k + w)) - median(d.slice(k - w, k)));
+  const runs = (sign) => {
+    const out = []; let cur = [];
+    step.forEach((v, m) => {
+      if (sign * v > thr) cur.push(m + w);
+      else { if (cur.length >= RR_GAP_RUN) out.push(cur); cur = []; }
+    });
+    if (cur.length >= RR_GAP_RUN) out.push(cur);
+    return out;
+  };
+  if (runs(-1).length) return NaN;
   const rec = [];
-  for (const w of meta.warnings || []) for (const m of String(w).matchAll(/ab RR-Index (\d+)/g)) rec.push(Number(m[1]));
+  for (const x of meta.warnings || []) for (const m of String(x).matchAll(/ab RR-Index (\d+)/g)) rec.push(Number(m[1]));
   const sel = new Set(idx);
   let k = 0;
-  for (let i = 1; i < n; i++) if (ls[i] - ls[i - 1] > thr && sel.has(i) && rec.every((r) => Math.abs(i - r) > 2)) k++;
+  for (const g of runs(1)) {
+    const p = Math.floor((g[0] + g[g.length - 1]) / 2);
+    if (sel.has(p) && rec.every((r) => Math.abs(p - r) > w)) k++;
+  }
   return k;
 }
 
