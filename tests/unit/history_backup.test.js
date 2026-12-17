@@ -150,7 +150,7 @@ describe('Gehen im Verlauf', () => {
     const md = shortMarkdown(rows, 14, Date.parse('2027-01-10T00:00:00Z'));
     const [rest, walk] = md.split('Spaziergänge');
     expect(rest).not.toContain('Park');
-    expect(walk).toContain('| Park | 10.0 | 98 |');
+    expect(walk).toContain('| Park | 10,0 | 98 |');
     expect(walk).toContain('Feld');
   });
   it('Zusammenfassung ohne Rohdaten mit Geh-Spalten', () => {

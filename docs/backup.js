@@ -6,6 +6,7 @@ import { makeZipAsync, sha256Hex } from './zip.js';
 import { SUMMARY_COLS } from './importer.js';
 import { buildRows, verlaufCsv, meanLastDays, modeLabel, restRows, walkRows, walkRoutes, refUsable, firstPerDay, rowMode } from './history.js';
 import { ANALYSIS_VERSION } from './analysis/auswertung.js';
+import { fmt } from './analysis/format.js';
 
 const csvCell = (v) => {
   if (v === null || v === undefined) return '';
@@ -122,7 +123,7 @@ export async function autoBackup() {
 }
 
 // ------------------------------------------------------------------ Chat-Paket
-const r1 = (v, d = 0) => (Number.isFinite(v) ? Number(v).toFixed(d) : '–');
+const r1 = (v, d = 0) => (Number.isFinite(v) ? fmt(v, d) : '–');
 
 export function summaryMarkdown(rows, analyses, now = Date.now()) {
   const amap = new Map(analyses.map((a) => [a.id, a]));
@@ -176,7 +177,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
   for (const r of recs) {
     const a = amap.get(r.id); if (!a) continue;
     const bits = [];
-    if (r.extraschlaege) bits.push(`${r.extraschlaege} Extraschlag/-schläge (${(a.ecto_rows || []).map((x) => x.kind || 'unklar').join(', ')})`);
+    if (r.extraschlaege) bits.push(`${r.extraschlaege} ${r.extraschlaege === 1 ? 'Extraschlag' : 'Extraschläge'} (Form: ${(a.ecto_rows || []).map((x) => (x.kind === 'vorhof' ? 'eher Vorhof' : x.kind === 'kammer' ? 'eher Kammer' : 'unklar')).join(', ')})`);
     if (r.messfehler) bits.push(`${r.messfehler} Erkennungsfehler korrigiert`);
     if (Number.isFinite(r.atmung_min) && r.atmung_min < 9) bits.push(`Atmung ${r1(r.atmung_min, 1)}/min (LF/HF nicht deutbar)`);
     if (a.mayer) bits.push('Mayer-Wellen');
@@ -197,7 +198,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
     '- Auswertefenster nach der Einschwingphase; beim Stehtest bis 5 s vor dem Aufstehen.',
     '- Extraschläge nach festem Muster (zu früh, danach Pause), übrige Artefakte nach Lipponen & Tarvainen (2019, wie NeuroKit2/Kubios).',
     '- Zeitbereich (RMSSD, SDNN, pNN50, SD1/SD2), Welch-Spektrum (4 Hz, VLF/LF/HF), Stressindex nach Baevsky, PNS-/SNS-Index angelehnt an Kubios (SNS umstritten), DFA α1, Bremsfähigkeit (Bauer 2006).',
-    '- Atmung aus der R-Zacken-Amplitude des EKG; gilt nur bei deutlichem Gipfel.',
+    '- Atmung aus der R-S-Amplitude des EKG; gilt nur bei deutlichem Gipfel.',
     '- Üblicher Bereich: Mittel ± 1 SD von ln(RMSSD), je Tag die erste Messung, aus den letzten 60 Tagen: Morgen gegen Morgen gleicher Lage, Ruhe gegen Ruhe gleicher Lage und Tageszeit (ab 5 Tagen, vorläufig bis 14), sonst gleiche Lage, sonst Startwert aus den Einstellungen. Ohne Demo-Messungen, unsichere Messungen und Messungen mit Mahlzeit in den letzten 2 h.',
     '- Tageshinweis (ab 10 Tagen Bezug): 7-Tage-Mittel von ln(RMSSD) unter Mittel − 0,5 SD (Plews et al. 2012/2013), heute unter Mittel − 2 SD oder zwei Tage in Folge unter Mittel − 1 SD; Puls über Mittel + max(5, 2 SD).',
     '- Gehen: Puls im gleichmäßigen Abschnitt (ab Minute 5), Spitze (10-s-Mittel), Erholung 1 und 2 min nach dem Marker, DFA α1 in 2-min-Fenstern; keine Ruhewerte.',

@@ -1,6 +1,6 @@
 // Ausführlicher HTML-Bericht als eigenständige Datei (wie der Bericht von kardio_report.py), zum Teilen oder Speichern.
 // Grafiken als SVG direkt in der Datei; keine externen Ressourcen.
-import { fmt, signed, zword, esc } from './analysis/format.js';
+import { fmt, signed, zword, esc, fmtDur } from './analysis/format.js';
 import { NUNAN } from './analysis/hrv.js';
 import { SLOW_BREATH, POTS_HINT, HUB_NOTE } from './analysis/auswertung.js';
 import { setChartWidth, hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts } from './charts.js';
@@ -39,11 +39,11 @@ export function buildReport(a, rows, meta = {}) {
   const tiles = [['Puls', fmt(td.puls), 'Schläge/min'], ['RMSSD', fmt(td.rmssd), 'ms, bereinigt'], ['Atmung', fmt(breath, 1), 'Züge/min, aus EKG'],
     ['Extraschläge', String(row.extraschlaege), 'in dieser Messung'], ['PNS-Index', signed(a.pns, 1), 'Vagus-Seite, 0 = Mittel'],
     ['SNS-Index', signed(a.sns, 1), 'Aktivierung, 0 = Mittel (umstritten)'], ['Stressindex', fmt(bv.si), 'nach Baevsky'], ['DFA α1', fmt(a.dfa, 2), 'Regelmuster']];
-  const flaggedIdx = [{ label: 'Extraschlag', idx: a.art.ectopic }, { label: 'Fehler', idx: [...a.art.missed, ...a.art.extra].sort((p, q) => p - q), color: '#888' }];
+  const flaggedIdx = [{ label: 'Extraschlag', idx: a.art.ectopic }, { label: 'Erkennungsfehler', idx: [...a.art.missed, ...a.art.extra].sort((p, q) => p - q), color: '#888' }];
   const zr = (td.rmssd - NUNAN.rmssd[0]) / NUNAN.rmssd[1];
   const normRows = [['Puls (aus RR-Abstand)', -(td.mean_rr - 926) / 90, `${fmt(td.puls)} /min`], ['RMSSD', zr, `${fmt(td.rmssd)} ms`],
     ['SDNN', (td.sdnn - 50) / 16, `${fmt(td.sdnn)} ms`], ['LF-Power', (fd.lf - 519) / 291, `${fmt(fd.lf)} ms²`],
-    ['LF-Anteil (nu)', (fd.lfnu - 52) / 10, `${fmt(fd.lfnu)} %`], ['HF-Anteil (nu)', (fd.hfnu - 40) / 10, `${fmt(fd.hfnu)} %`]].map(([label, z, text]) => ({ label, z, text }));
+    ['LF-Anteil (n.u.)', (fd.lfnu - 52) / 10, `${fmt(fd.lfnu)} %`], ['HF-Anteil (n.u.)', (fd.hfnu - 40) / 10, `${fmt(fd.hfnu)} %`]].map(([label, z, text]) => ({ label, z, text }));
   const siWord = bv.si < 80 ? 'unter dem klassischen Ruhebereich, also viel Variabilität' : bv.si <= 150 ? 'im klassischen Ruhebereich' : 'über dem Ruhebereich, also eher aktiviert';
   const dfaWord = nan(a.dfa) ? '' : a.dfa >= 0.75 && a.dfa <= 1.5 ? 'typisch für Ruhe' : a.dfa > 1.5 ? 'sehr glatt, langsame Wellen überwiegen' : 'eher zufällig, wie bei Belastung oder vielen Störungen';
   const cur = rows.find((r) => r.id === a.id) || { ...row, id: a.id, time: Date.parse(meta.started || 0) };
@@ -76,7 +76,7 @@ ${table([
 ${spectrumChart({ f: a.plot.spec.f, p: a.plot.spec.p, breath })}
 ${table([
     ['LF-Power', fmt(fd.lf) + ' ms²', `Gipfel bei ${fmt(fd.lf_peak, 1)} Wellen/min`], ['HF-Power', fmt(fd.hf) + ' ms²', `Gipfel bei ${fmt(fd.hf_peak, 1)} Wellen/min`],
-    ['LF / HF (normiert)', `${fmt(fd.lfnu)} % / ${fmt(fd.hfnu)} %`, 'Anteile an LF+HF'], ['LF/HF', fmt(fd.lf_hf, 2), 'nur bei Atmung über 9/min sinnvoll deutbar; als Stressmaß umstritten'],
+    ['LF-/HF-Anteil (n.u.)', `${fmt(fd.lfnu)} % / ${fmt(fd.hfnu)} %`, 'Anteil an LF + HF in %'], ['LF/HF', fmt(fd.lf_hf, 2), 'nur bei Atmung über 9/min sinnvoll deutbar; als Stressmaß umstritten'],
     ['VLF-Power', fmt(fd.vlf) + ' ms²', 'sehr langsame Schwankungen; in 5 Minuten kaum verlässlich'],
   ])}
 ${a.mayer ? '<div class="note">Der LF-Gipfel liegt nicht bei deiner Atemfrequenz. Das sind Blutdruck-Regelwellen (Mayer-Wellen), die bei Kreislaufbelastung, im Stehen oder nach dem Essen stärker werden.</div>' : ''}
@@ -126,7 +126,7 @@ ${[1, 3, 5, 10].map((m) => `<tr><td>nach ${m} min</td><td class=n>${fmt(st[`puls
     html += `<h2>Verlauf</h2><p class="expl">Puls und RMSSD sind die verlässlichsten Werte für den Alltag. Stressindex (hellblau: klassischer Ruhebereich 80–150) und PNS-Index (hellblau: −2 bis +2) reagieren gegenläufig.${nr && !nr.missing ? ' Grün: dein persönlicher Normalbereich.' : ''}</p>
 ${tc('Puls (Schläge/min)', 'puls', 10)}${tc('RMSSD (ms) · höher = mehr Vagus', 'rmssd', 10, null, '', nr && !nr.missing ? [nr.lo, nr.hi] : null)}
 ${tc('Stressindex nach Baevsky', 'stressindex', 40, [80, 150], 'Ruhebereich nach Baevsky')}${tc('PNS-Index · höher = mehr Vagus', 'pns_index', 1, [-2, 2], 'Normbereich Gesunder')}
-<div class="scroll"><table><tr><th>Messung</th><th>Lage</th><th>Puls</th><th>RMSSD</th><th>Atmung</th><th>LF/HF</th><th>PNS</th><th>Stress</th><th>Befinden</th></tr>
+<div class="scroll"><table><tr><th>Messung</th><th>Lage</th><th>Puls</th><th>RMSSD</th><th>Atmung</th><th>LF/HF</th><th>PNS</th><th>Stressindex</th><th>Befinden</th></tr>
 ${last.map((r) => `<tr><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}</td><td>${esc(r.lage)}</td><td class=n>${fmt(r.puls)}</td><td class=n>${fmt(r.rmssd)}</td><td class=n>${fmt(r.atmung_min)}</td><td class=n>${fmt(r.lf_hf, 1)}</td><td class=n>${fmt(r.pns_index, 1)}</td><td class=n>${fmt(r.stressindex)}</td><td class=n>${fmt(r.befinden)}</td></tr>`).join('')}</table></div>
 <p class="small">${esc(normalRangeText(nr))}</p>`;
   }
@@ -136,7 +136,7 @@ ${last.map((r) => `<tr><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrze
     ['Pulstrend', (q.trend >= 0 ? '+' : '−') + fmt(Math.abs(q.trend), 1), 'Schläge/min je Minute: ' + a.trend_txt],
     ['Start', q.drift ? 'unruhig' : 'ruhig', q.drift ? 'Signal in den ersten Sekunden stark verschoben: Gurt vor dem Start 1–2 Minuten einschwingen lassen' : 'Signal von Beginn an stabil'],
     ['Hautkontakt', q.contact_lost ? `${q.contact_lost} Schläge ohne Kontakt` : 'durchgehend', ''],
-    ['Auswertefenster', `${fmt(a.window[0])}–${a.window[1] == null ? 'Ende' : fmt(a.window[1]) + ' s'}`, 'nach der Einschwingphase; beim Stehtest bis 5 s vor dem Aufstehen'],
+    ['Auswertefenster', `${fmt(a.window[0])} s bis ${a.window[1] == null ? 'Ende' : fmt(a.window[1]) + ' s'}`, 'nach der Einschwingphase; beim Stehtest bis 5 s vor dem Aufstehen'],
   ], ['', '', ''])}
 <h2>Methode und Grenzen</h2>
 <p class="small">RR-Abstände vom Polar H10. Extraschläge nach festem Muster (zu früh, danach Pause) erkannt und rechnerisch verschoben; übrige Fehler nach Lipponen &amp; Tarvainen (2019) wie in NeuroKit2. Spektrum nach Welch (4 Hz, Fenster 128 s). Atmung aus der R-S-Amplitude des EKG. PNS-/SNS-Index angelehnt an Kubios (Bezugswerte nach Nunan et al. 2010; SD1/SD2 auf den mittleren RR-Abstand normiert). Stressindex nach Baevsky mit 50-ms-Klassen. DFA α1 über 4–16 Schläge. Bremsfähigkeit durch phasengleichgerichtete Mittelung (Bauer et al. 2006). Nicht enthalten: Ayurveda-, TCM-, Emotions- und „Hirnwellen“-Profile sowie QT und ST. Kein Medizinprodukt; ersetzt keine ärztliche Untersuchung.
@@ -155,7 +155,7 @@ export function buildWalkReport(a, rows, meta = {}) {
   const tiles = [['Gehdauer', fmt(W.walk_s / 60, 1), 'Minuten'], ['Puls gleichmäßig', fmt(W.hr_steady), `ab Minute ${Math.round(W.steady_start_s / 60)}`],
     ['Puls Spitze', fmt(W.hr_peak10), 'höchstes 10-s-Mittel'],
     ['Über der Grenze', W.hr_limit ? fmt((W.time_above_s || 0) / 60, 1) : '–', W.hr_limit ? `Minuten über ${Math.round(W.hr_limit)}` : 'keine Grenze eingestellt'],
-    ['DFA α1', fmt(W.alpha_median, 2), 'Median, gleichmäßiger Abschnitt'], ['Erholung 1 min', fmt(W.hrr60), 'Schläge/min Abfall']];
+    ['DFA α1', fmt(W.alpha_median, 2), 'Median, gleichmäßiger Abschnitt'], ['Erholung 1 min', fmt(W.hrr60), '/min Pulsabfall']];
   const route = row.strecke || '';
   const same = walkRows(rows, route);
   const trend = same.length >= 2 ? `<h2>Verlauf${route ? ' – ' + esc(route) : ''}</h2><p class="expl">Sinkt der Puls im gleichmäßigen Abschnitt bei gleicher Strecke und gleichem Tempo, kehrt die Belastbarkeit zurück. Ein größerer Abfall in der ersten Minute spricht für eine schnellere Rückkehr des Vagus.</p>${walkTrendCharts(same, { highlight: a.id, h: 120 })}` : '';

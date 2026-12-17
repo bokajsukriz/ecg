@@ -66,11 +66,11 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
     ...(a.hub ? [tile('Puls-Hub im Takt', fmt(a.hub.during, 1), '/min je Atemzug, Median'), tile('Puls-Hub vorher', fmt(a.hub.before, 1), '/min, ohne Takt')]
       : [tile('Puls-Hub', fmt(r.rsa_bpm, 1), '/min je Atemzug (RSA)')]), tile('Kopplung', fmt(r.kohaerenz, 2), 'Herz–Atmung, 0–1'), tile('Extraschläge', String(r.extraschlaege), 'in dieser Messung')]
     : [tile('Puls', fmt(td.puls), 'Schläge/min'), tile('RMSSD', fmt(td.rmssd), 'ms, bereinigt'),
-    tile('Atmung', fmt(r.atmung_min, 1), 'Züge/min, aus EKG'), tile('Extraschläge', String(r.extraschlaege), a.ecto_rows.map((x) => x.kind === 'vorhof' ? 'Vorhof' : x.kind === 'kammer' ? 'Kammer' : '').filter(Boolean).join(', ') || 'in dieser Messung'),
+    tile('Atmung', fmt(r.atmung_min, 1), 'Züge/min, aus EKG'), tile('Extraschläge', String(r.extraschlaege), a.ecto_rows.map((x) => x.kind === 'vorhof' ? 'eher Vorhof' : x.kind === 'kammer' ? 'eher Kammer' : '').filter(Boolean).join(', ') || 'in dieser Messung'),
     tile('Stressindex', fmt(a.bv.si), 'nach Baevsky'), tile('PNS-Index', signed(a.pns, 1), 'Vagus-Seite, 0 = Mittel')];
   if (a.stand && !breathing) {
     const rise = [10, 5, 3, 1].map((m) => [m, a.stand[`anstieg_${m}min`]]).find(([, v]) => Number.isFinite(v));
-    if (rise) tiles.push(tile('Anstieg im Stehtest', '+' + fmt(rise[1]), `/min nach ${rise[0]} min`));
+    if (rise) tiles.push(tile('Anstieg im Stehtest', signed(rise[1], 0), `/min nach ${rise[0]} min Stehen`));
   }
   const hint = breathing || offen ? null : dayHintFor(rows.some((x) => x.id === cur.id) ? rows : [...rows, cur], cur);
   return `${head}<div class="tiles">${tiles.join('')}</div>
@@ -122,9 +122,9 @@ function walkResultHtml({ a, meta, rows, head, backupInfo }) {
     tile('Gehdauer', fmtDur(W.walk_s), r.strecke ? esc(r.strecke) : 'ohne Strecke'),
     tile('Puls gleichmäßig', fmt(W.hr_steady), W.steady_start_s ? `/min ab Minute ${fmt(W.steady_start_s / 60)}` : '/min, ganze Gehzeit'),
     tile('Spitze', fmt(W.hr_peak10), '/min, 10-s-Mittel'),
-    tile('Über der Grenze', lim ? fmtDur(W.time_above_s || 0) : '–', lim ? `Grenze ${fmt(lim)}/min` : 'keine Grenze gesetzt'),
+    tile('Über der Grenze', lim ? fmtDur(W.time_above_s || 0) : '–', lim ? `über ${fmt(lim)} /min (min:s)` : 'keine Grenze gesetzt'),
     tile('DFA α1 Median', fmt(W.alpha_median, 2), nOk ? `${nOk} Fenster à 2 min` : 'zu kurz für 2-min-Fenster'),
-    tile('Erholung 1 min', W.hrr60 != null ? '−' + fmt(W.hrr60) : '–', W.hrr60 != null ? `/min nach dem Stehenbleiben${r.erholung_haltung ? ' (' + esc(r.erholung_haltung) + ')' : ''}` : 'Aufnahme zu kurz'),
+    tile('Erholung 1 min', W.hrr60 != null ? fmt(W.hrr60) : '–', W.hrr60 != null ? `/min Pulsabfall nach dem Stehenbleiben${r.erholung_haltung ? ' (' + esc(r.erholung_haltung) + ')' : ''}` : 'Aufnahme zu kurz'),
   ];
   const mins = (W.minutes || []).map((m) => `<td class=n>${fmt(m.hr)}</td>`).join('');
   const route = r.strecke || '';
@@ -155,7 +155,7 @@ function backupLine(b) {
 function activityResultHtml({ a, meta, head, backupInfo }) {
   const W = a.walk, r = a.row, lim = W.hr_limit;
   const tiles = [tile('Dauer', fmtDur(W.walk_s), esc(ACTIVITIES[r.aktivitaet] || 'Aktivität')), tile('Puls Mittel', fmt(W.hr_mean), 'Schläge/min'),
-    tile('Spitze', fmt(W.hr_peak10), '/min, 10-s-Mittel'), tile('Über der Grenze', lim ? fmtDur(W.time_above_s || 0) : '–', lim ? `Grenze ${fmt(lim)}/min` : 'keine Grenze gesetzt'),
+    tile('Spitze', fmt(W.hr_peak10), '/min, 10-s-Mittel'), tile('Über der Grenze', lim ? fmtDur(W.time_above_s || 0) : '–', lim ? `über ${fmt(lim)} /min (min:s)` : 'keine Grenze gesetzt'),
     tile('Extraschläge', String(r.extraschlaege), 'erkannt'), tile('Puls am Ende', fmt(W.hr_end), '/min, letzte 10 s')];
   return `${head}<div class="tiles">${tiles.join('')}</div>
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
@@ -185,8 +185,8 @@ export function listItem(row, meta) {
   const t = new Date(row.time);
   const what = row.kind === 'summary' ? 'ohne Rohdaten' : modeLabel(row);
   const vals = row.kind === 'rec'
-    ? (row.error ? `<span class="warn small">${esc(row.error)}</span>` : rowMode(row) === 'aktivitaet' && !isWalkRow(row) ? `${fmt((row.aktiv_dauer_s || 0) / 60)} min · Puls ${fmt(row.puls)} · Spitze ${fmt(row.aktiv_puls_spitze)}` : isWalkRow(row) ? `${row.strecke ? esc(row.strecke) + ' · ' : ''}${fmt((row.gehen_dauer_s || 0) / 60)} min · Puls ${fmt(row.gehen_puls_gleichmaessig)}${Number.isFinite(row.erholung_60s) ? ` · Erholung −${fmt(row.erholung_60s)}` : ''}` : `Puls ${fmt(row.puls)} · RMSSD ${fmt(row.rmssd)} ms${row.extraschlaege ? ` · ${row.extraschlaege} Extra` : ''}${Number.isFinite(row.anstieg_stehtest) ? ` · Anstieg +${fmt(row.anstieg_stehtest)}` : ''}`)
-    : isWalkRow(row) ? [row.strecke ? esc(row.strecke) : '', row.gehen_puls_gleichmaessig != null ? `Puls ${fmt(row.gehen_puls_gleichmaessig)}` : '', row.erholung_60s != null ? `Erholung −${fmt(row.erholung_60s)}` : ''].filter(Boolean).join(' · ')
+    ? (row.error ? `<span class="warn small">${esc(row.error)}</span>` : rowMode(row) === 'aktivitaet' && !isWalkRow(row) ? `${fmt((row.aktiv_dauer_s || 0) / 60)} min · Puls ${fmt(row.puls)} · Spitze ${fmt(row.aktiv_puls_spitze)}` : isWalkRow(row) ? `${row.strecke ? esc(row.strecke) + ' · ' : ''}${fmt((row.gehen_dauer_s || 0) / 60)} min · Puls ${fmt(row.gehen_puls_gleichmaessig)}${Number.isFinite(row.erholung_60s) ? ` · Pulsabfall 1 min ${fmt(row.erholung_60s)}` : ''}` : `Puls ${fmt(row.puls)} · RMSSD ${fmt(row.rmssd)} ms${row.extraschlaege ? ` · ${row.extraschlaege} Extraschl.` : ''}${Number.isFinite(row.anstieg_stehtest) ? ` · Anstieg ${signed(row.anstieg_stehtest, 0)}` : ''}`)
+    : isWalkRow(row) ? [row.strecke ? esc(row.strecke) : '', row.gehen_puls_gleichmaessig != null ? `Puls ${fmt(row.gehen_puls_gleichmaessig)}` : '', row.erholung_60s != null ? `Pulsabfall 1 min ${fmt(row.erholung_60s)}` : ''].filter(Boolean).join(' · ')
     : [row.puls != null ? `Puls ${fmt(row.puls)}` : '', row.rmssd != null ? `RMSSD ${fmt(row.rmssd)} ms` : '', row.garmin_nacht_hrv != null ? `Garmin ${fmt(row.garmin_nacht_hrv)} ms` : '', row.befinden != null ? `Befinden ${row.befinden}` : ''].filter(Boolean).join(' · ');
   return `<li data-id="${esc(row.id)}" data-kind="${row.kind}" data-date="${esc(row.datum || '')}"><button class="open"><b>${t.toLocaleDateString('de-DE')} ${t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</b>
     <span class="tag${row.rohdaten ? '' : ' hollow'}">${esc(what)}</span>${meta?.demo || row.demo ? ' <span class="tag">Demo</span>' : ''}<br><span class="small muted">${vals}${row.notiz ? ' · ' + esc(row.notiz) : ''}</span></button></li>`;
@@ -263,7 +263,7 @@ function historyHtml(shown, allRows, { includeSummaries = true, standChart = fal
 function historyTable(meas) {
   const n = (v, d = 0) => fmt(v, d);
   const rowsHtml = [...meas].reverse().map((r, i) => `<tr data-id="${esc(r.id)}" data-kind="${r.kind}"${i >= 30 ? ' hidden data-more' : ''}><th scope="row">${r.datum.slice(8)}.${r.datum.slice(5, 7)}.<span class="muted"> ${r.uhrzeit}</span></th><td class=n>${n(r.rmssd)}</td><td class=n>${n(r.puls)}</td><td class=n>${n(r.anstieg_stehtest)}</td><td>${r.kind === 'summary' ? '<span class="tag hollow">' + esc(r.quelle) + '</span>' : esc(modeLabel(r))}</td><td>${esc(r.lage)}</td><td>${esc(CONTEXTS[r.kontext] || r.kontext)}</td><td class=n>${n(r.atmung_min, 1)}</td><td class=n>${r.extraschlaege ?? ''}</td><td class=n>${n(r.stressindex)}</td><td class=n>${n(r.pns_index, 1)}</td><td>${esc(r.notiz || '')}</td></tr>`).join('');
-  return `<div class="scroll"><table class="sticky1"><thead><tr><th>Datum</th><th class=n>RMSSD<br><span class="muted">ms</span></th><th class=n>Puls<br><span class="muted">/min</span></th><th class=n>Anstieg<br><span class="muted">/min</span></th><th>Art</th><th>Lage</th><th>Tageszeit</th><th class=n>Atmung<br><span class="muted">/min</span></th><th class=n>Extra</th><th class=n>Stress</th><th class=n>PNS</th><th>Notiz</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>${meas.length > 30 ? `<button type="button" class="secondary" data-act="more-rows">Alle ${meas.length} Zeilen zeigen</button>` : ''}`;
+  return `<div class="scroll"><table class="sticky1"><thead><tr><th>Datum</th><th class=n>RMSSD<br><span class="muted">ms</span></th><th class=n>Puls<br><span class="muted">/min</span></th><th class=n>Anstieg<br><span class="muted">/min</span></th><th>Art</th><th>Lage</th><th>Tageszeit</th><th class=n>Atmung<br><span class="muted">/min</span></th><th class=n>Extra</th><th class=n>Stressindex</th><th class=n>PNS</th><th>Notiz</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>${meas.length > 30 ? `<button type="button" class="secondary" data-act="more-rows">Alle ${meas.length} Zeilen zeigen</button>` : ''}`;
 }
 
 /** Gehen: je Strecke eigene Verlaufsgrafiken und eine kleine Tabelle */
@@ -275,7 +275,7 @@ function walkHistoryHtml(rows, width = 360) {
     const ws = walkRows(rows, route);
     return `<h3>${esc(route || 'ohne Strecke')} (${ws.length})</h3>${ws.length > 1 ? walkTrendCharts(ws, { w: width }) : ''}
       <div class="scroll"><table><tr><th>Datum</th><th>Gehdauer</th><th>Puls gleichm.</th><th>Spitze</th><th>Über Grenze</th><th>α1 Median</th><th>Erholung 1 min</th><th>Notiz</th></tr>
-      ${[...ws].reverse().map((r) => `<tr data-id="${esc(r.id)}" data-kind="${r.kind}"><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}</td><td class=n>${Number.isFinite(r.gehen_dauer_s) ? n(r.gehen_dauer_s / 60, 1) + ' min' : ''}</td><td class=n>${n(r.gehen_puls_gleichmaessig)}</td><td class=n>${n(r.gehen_puls_spitze)}</td><td class=n>${Number.isFinite(r.gehen_zeit_ueber_grenze_s) ? n(r.gehen_zeit_ueber_grenze_s) + ' s' : ''}</td><td class=n>${n(r.gehen_dfa_a1_median, 2)}</td><td class=n>${n(r.erholung_60s)}</td><td>${esc(r.notiz || '')}</td></tr>`).join('')}</table></div>`;
+      ${[...ws].reverse().map((r) => `<tr data-id="${esc(r.id)}" data-kind="${r.kind}"><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}</td><td class=n>${Number.isFinite(r.gehen_dauer_s) ? n(r.gehen_dauer_s / 60, 1) + ' min' : ''}</td><td class=n>${n(r.gehen_puls_gleichmaessig)}</td><td class=n>${n(r.gehen_puls_spitze)}</td><td class=n>${Number.isFinite(r.gehen_zeit_ueber_grenze_s) ? n(r.gehen_zeit_ueber_grenze_s / 60, 1) + ' min' : ''}</td><td class=n>${n(r.gehen_dfa_a1_median, 2)}</td><td class=n>${n(r.erholung_60s)}</td><td>${esc(r.notiz || '')}</td></tr>`).join('')}</table></div>`;
   });
   return `<div class="card"><h2>Gehen</h2><p class="small muted">Vergleiche nur innerhalb derselben Strecke. ${esc(ROGERS_NOTE)}</p>${parts.join('')}</div>`;
 }

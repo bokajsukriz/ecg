@@ -267,22 +267,22 @@ export function shortMarkdown(rows, days = 14, now = Date.now()) {
   const all = rows.filter((r) => r.time > now - days * DAY);
   const sel = all.filter((r) => !isWalkRow(r) && rowMode(r) !== 'aktivitaet'), walks = all.filter(isWalkRow);
   const acts = all.filter((r) => rowMode(r) === 'aktivitaet' && !isWalkRow(r));
-  const head = '| Datum | Zeit | Art | Lage | Puls | RMSSD | Atmung | Extra | Stress | PNS | Anstieg | Befinden | Garmin | Notiz |';
+  const head = '| Datum | Zeit | Art | Lage | Puls | RMSSD | Atmung | Extraschl. | Stressindex | PNS | Anstieg | Befinden | Garmin | Notiz |';
   const sepOf = (h) => '|' + h.split('|').slice(1, -1).map(() => '---').join('|') + '|';
-  const n = (v, d = 0) => (Number.isFinite(v) ? Number(v).toFixed(d) : '');
+  const n = (v, d = 0) => (Number.isFinite(v) ? fmt(v, d) : '');
   const cell = (v) => String(v || '').replace(/\|/g, '/').replace(/\n/g, ' ');
   const dt = (r) => `${r.datum.slice(8, 10)}.${r.datum.slice(5, 7)}.`;
   const art = (r) => (r.kind === 'summary' ? `ohne Rohdaten (${r.quelle})` : modeLabel(r));
   const lines = sel.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${art(r)} | ${r.lage || ''} | ${n(r.puls)} | ${n(r.rmssd)} | ${n(r.atmung_min, 1)} | ${r.extraschlaege ?? ''} | ${n(r.stressindex)} | ${n(r.pns_index, 1)} | ${n(r.anstieg_stehtest)} | ${r.befinden ?? ''} | ${r.garmin_nacht_hrv ?? ''} | ${cell([r.notiz, r.symptome && 'Symptome: ' + r.symptome, r.aktivitaeten && 'Aktivitäten: ' + r.aktivitaeten].filter(Boolean).join(' – '))} |`);
   let out = `HRV-Verlauf, letzte ${days} Tage (${sel.length} Einträge; EKG-Logger, kein Medizinprodukt)\n\n${head}\n${sepOf(head)}\n${lines.join('\n')}\n`;
   if (walks.length) {
-    const wh = '| Datum | Zeit | Strecke | Gehdauer (min) | Puls gleichmäßig | Spitze | über Grenze (s) | α1 Median | Erholung 1 min | Notiz |';
-    const wl = walks.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${cell(r.strecke)} | ${n(r.gehen_dauer_s / 60, 1)} | ${n(r.gehen_puls_gleichmaessig)} | ${n(r.gehen_puls_spitze)} | ${n(r.gehen_zeit_ueber_grenze_s)} | ${n(r.gehen_dfa_a1_median, 2)} | ${n(r.erholung_60s)} | ${cell(r.notiz)} |`);
+    const wh = '| Datum | Zeit | Strecke | Gehdauer (min) | Puls gleichmäßig | Spitze | über Grenze (min) | α1 Median | Erholung 1 min | Notiz |';
+    const wl = walks.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${cell(r.strecke)} | ${n(r.gehen_dauer_s / 60, 1)} | ${n(r.gehen_puls_gleichmaessig)} | ${n(r.gehen_puls_spitze)} | ${n(r.gehen_zeit_ueber_grenze_s / 60, 1)} | ${n(r.gehen_dfa_a1_median, 2)} | ${n(r.erholung_60s)} | ${cell(r.notiz)} |`);
     out += `\nSpaziergänge (${walks.length}; nur innerhalb derselben Strecke vergleichen)\n\n${wh}\n${sepOf(wh)}\n${wl.join('\n')}\n`;
   }
   if (acts.length) {
-    const ah = '| Datum | Zeit | Aktivität | Dauer (min) | Puls Mittel | Spitze | über Grenze (s) | Notiz |';
-    const al = acts.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${modeLabel(r)} | ${n(r.aktiv_dauer_s / 60, 1)} | ${n(r.puls)} | ${n(r.aktiv_puls_spitze)} | ${n(r.aktiv_zeit_ueber_grenze_s)} | ${cell(r.notiz)} |`);
+    const ah = '| Datum | Zeit | Aktivität | Dauer (min) | Puls Mittel | Spitze | über Grenze (min) | Notiz |';
+    const al = acts.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${modeLabel(r)} | ${n(r.aktiv_dauer_s / 60, 1)} | ${n(r.puls)} | ${n(r.aktiv_puls_spitze)} | ${n(r.aktiv_zeit_ueber_grenze_s / 60, 1)} | ${cell(r.notiz)} |`);
     out += `\nAktivitäten (${acts.length})\n\n${ah}\n${sepOf(ah)}\n${al.join('\n')}\n`;
   }
   return out;
