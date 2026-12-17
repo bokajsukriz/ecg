@@ -95,7 +95,7 @@ const isTrue = (v) => v === true || v === 1 || v === '1' || v === 'true';
 /** Messung taugt für Bezug, Tageshinweis und 7-Tage-Mittel: Ruhe/Morgen in Ruhe, nicht Demo, Qualität nicht unsicher, keine Mahlzeit ≤ 2 h */
 export function refUsable(r, { includeSummaries = false } = {}) {
   return ['morgen', 'ruhe'].includes(rowMode(r)) && isRestProtocol(r) && !isWalkRow(r) && Number.isFinite(r.ln_rmssd)
-    && (includeSummaries || r.rohdaten === 1) && !r.demo && !isTrue(r.qualitaet_unsicher) && !isTrue(r.mahlzeit_2h);
+    && (includeSummaries || r.rohdaten === 1) && !r.demo && !isTrue(r.qualitaet_unsicher) && !isTrue(r.mahlzeit_2h) && !isTrue(r.koffein);
 }
 /** Ein Wert je Kalendertag: die erste Messung des Tages (Zeilen nach Zeit sortiert) */
 export function firstPerDay(rows) {

@@ -42,11 +42,11 @@ describe('Verlauf', () => {
     const rare = [0, 20, 40, 60, 80, 100, 120].map((i) => row(i));
     expect(normalRange(rare, row(130)).n).toBe(7);
   });
-  it('Bezug ohne Demo, unsichere Messungen und Messungen nach Mahlzeit', () => {
+  it('Bezug ohne Demo, unsichere Messungen und Messungen nach Mahlzeit oder mit Koffein', () => {
     const rows = [0, 1, 2, 3, 4].map((i) => row(i));
     const ref = row(8);
     expect(normalRange(rows, ref).missing).toBeUndefined();
-    for (const extra of [{ demo: true }, { qualitaet_unsicher: 1 }, { mahlzeit_2h: true }]) {
+    for (const extra of [{ demo: true }, { qualitaet_unsicher: 1 }, { mahlzeit_2h: true }, { koffein: true }]) {
       const bad = [...rows.slice(0, 4), row(4, extra)];
       expect(normalRange(bad, ref)).toEqual({ n: 4, missing: 1 });
     }

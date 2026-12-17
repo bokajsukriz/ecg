@@ -69,7 +69,7 @@ Bezug: je Tag die erste Messung aus den letzten 60 Tagen (bei seltenen Messungen
 in dieser Rangfolge: mindestens 5 Tage der eigenen Gruppe (Morgen gegen Morgen gleicher Lage, Ruhe gegen Ruhe gleicher
 Lage und Tageszeit; „vorläufig“ bis 14 Tage), sonst mindestens 5 Tage gleicher Lage, sonst der „Startwert aus den
 Einstellungen“ (wenn die Lage passt), sonst keiner. Demo-Messungen, unsichere Messungen und Messungen mit Mahlzeit in
-den letzten 2 h zählen nicht. Nach jeder Morgen- und Ruhemessung ein **Tageshinweis** (auch auf der Startseite, mit
+den letzten 2 h oder Koffein am Messtag zählen nicht. Nach jeder Morgen- und Ruhemessung ein **Tageshinweis** (auch auf der Startseite, mit
 Datum), ab 10 Tagen Bezug, angelehnt an Plews et al. 2012/2013: außerhalb sind das 7-Tage-Mittel von ln RMSSD unter
 Mittel − 0,5 SD, ein einzelner Tag unter Mittel − 2 SD oder zwei Tage in Folge unter Mittel − 1 SD, Puls über
 Mittel + max(5, 2·SD) und Nacht-HRV unter der eingestellten Untergrenze. Ab einem Stehtest-Anstieg von 30/min steht

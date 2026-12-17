@@ -36,7 +36,7 @@ Umsetzung eines Reviews (UI/UX, Diagramme, Auswertung, Messprotokoll, Texte). Al
 - „Persönlicher Normalbereich“ heißt jetzt „dein üblicher Bereich“ (Mittel ± 1 SD von ln RMSSD).
 - Bezug: je Tag die erste Messung, letzte 60 Tage, Morgen gegen Morgen gleicher Lage, Ruhe gegen Ruhe gleicher
   Lage und Tageszeit; ab 5 Tagen, „vorläufig“ bis 14. Ohne Demo-Messungen, unsichere Messungen und Messungen mit
-  Mahlzeit in den letzten 2 h.
+  Mahlzeit in den letzten 2 h oder Koffein am Messtag.
 - Tageshinweis ab 10 Tagen Bezug, angelehnt an Plews et al. 2012/2013: 7-Tage-Mittel von ln RMSSD unter
   Mittel − 0,5 SD, oder heute unter Mittel − 2 SD, oder zwei Tage in Folge unter Mittel − 1 SD. Ein einzelner etwas
   niedriger Morgen löst keinen Hinweis mehr aus. Texte ohne Verhaltensanweisung.
