@@ -8,8 +8,8 @@ export function signed(v, n = 1) {
   if (Math.abs(Number(Math.abs(v).toFixed(n))) === 0) return fmt(0.0, n);
   return (v > 0 ? '+' : '−') + fmt(Math.abs(v), n);
 }
-/** Python f"{v:.0f}" (ohne deutsches Komma, mit Bindestrich) */
-export const f0 = (v) => (Number.isFinite(v) ? v.toFixed(0) : 'nan');
+/** Python f0(): f"{v:.0f}" (ohne deutsches Komma, mit Bindestrich), "–" für fehlende Werte */
+export const f0 = (v) => (Number.isFinite(v) ? v.toFixed(0) : '–');
 export function zword(z) {
   const a = Math.abs(z);
   if (a < 1) return 'im Mittelfeld';

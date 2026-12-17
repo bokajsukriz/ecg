@@ -71,12 +71,22 @@ for fn in files:
         continue
     stand_at = k.stand_time(meta, k.read_markers(fn))
     settle, end, seg, raw_win = k.analysis_window(meta, rr_df, rc, stand_at)
-    td = k.time_domain(seg); fd, _ = k.spectrum(seg); bv = k.baevsky(seg); pns, sns = k.pns_sns(td, bv["si_sqrt"])
+    q = k.quality(rr_df, meta, art, raw_win.index)
+    td = k.time_domain(seg); bv = k.baevsky(seg); pns, sns = k.pns_sns(td, bv["si_sqrt"])
+    fd = k.freq_gate(k.spectrum(seg)[0], float(np.sum(seg)) / 1000, q["korrigiert_anteil_pct"])
     fs = float(meta.get("ecg_sampling_rate_estimated_hz") or meta.get("ecg_sampling_rate_hz", 130))
     slots = k.ecg_slots(ecg, float(meta.get("ecg_sampling_rate_hz") or k.ECG_FS_DEFAULT))
     xw, pw, off = k.ecg_window(ecg, slots, settle, end, fs)
-    er = k.ecg_analysis(xw, fs, pw)
-    er["offset_s"] = off
+    er = None                       # wie analyse(): EKG erst ab 60 s im Fenster
+    if len(xw) > fs * 60:
+        try:
+            er = k.ecg_analysis(xw, fs, pw)
+            er["offset_s"] = off
+        except ValueError:
+            er = None
+    E = er or dict(breath_min=np.nan, breath_cv=np.nan, rsa_bpm=np.nan, breath_coh=np.nan, qrs_ms=np.nan, gap_s=np.nan,
+                   gap_frac=np.nan)
+    ei = lambda key: None if er is None else (bool(er[key]) if isinstance(er[key], (bool, np.bool_)) else int(er[key]))
     st = k.stand_test(rc, stand_at) if stand_at is not None else None
     out["fixtures"][os.path.basename(fn)] = {
         "study_id": meta.get("study_id"), "study_datetime": meta.get("study_datetime"),
@@ -91,13 +101,15 @@ for fn in files:
         "stressindex": r(bv["si"]), "stressindex_wurzel": r(bv["si_sqrt"]), "pns_index": r(pns), "sns_index": r(sns),
         "dfa_a1": r(k.dfa_alpha1(seg)), "deceleration_capacity": r(k.deceleration_capacity(seg)),
         "pulstrend_pro_min": r(k.hr_trend(raw_win)),
-        "atmung_min": r(er["breath_min"]), "atmung_cv_prozent": r(er["breath_cv"]), "rsa_bpm": r(er["rsa_bpm"]),
-        "kohärenz": r(er["breath_coh"]), "ekg_r_zacken": int(er["n_beats"]), "qrs_ms": r(er["qrs_ms"], 1),
-        "p_welle_sichtbar": bool(er["p_visible"]), "startdrift": bool(er["start_drift"]),
+        "atmung_min": r(E["breath_min"]), "atmung_cv_prozent": r(E["breath_cv"]), "rsa_bpm": r(E["rsa_bpm"]),
+        "kohärenz": r(E["breath_coh"]), "ekg_r_zacken": ei("n_beats"), "qrs_ms": r(E["qrs_ms"], 1),
+        "p_welle_sichtbar": None if er is None else bool(er["p_visible"]),
+        "startdrift": None if er is None else bool(er["start_drift"]),
         "extraschlag_form": [x["form"] for x in k.classify_ectopic(rr_df, art["ectopic"], er, fs)],
-        "ekg_luecken": int(er["gap_n"]), "ekg_luecken_s": r(er["gap_s"]), "ekg_fehlend_anteil": r(er["gap_frac"], 4),
+        "ekg_luecken": ei("gap_n"), "ekg_luecken_s": r(E["gap_s"]), "ekg_fehlend_anteil": r(E["gap_frac"], 4),
         "stehtest": ({kk: r(v, 2) for kk, v in st.items()} if st else None),
-        **qual_values(k.quality(rr_df, meta, art, raw_win.index)),
+        "frequenz_unsicher": int(fd["unsicher"]),
+        **qual_values(q),
     }
 text = json.dumps(out, ensure_ascii=False, indent=1)
 if target:

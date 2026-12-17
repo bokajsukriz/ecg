@@ -1,6 +1,6 @@
 // HRV-Kennzahlen aus RR-Abständen, Portierung von reference/kardio_report.py (Abschnitt RR / HRV).
 import { F, mean, std, median, diff, cumsum, argmax, roundHalfEven, polyfit1, cubicSplineNatural, interp, arange, max, min } from './num.js';
-import { fmt } from './format.js';
+import { fmt, f0 } from './format.js';
 import { welch, detrendLinear } from './signal.js';
 import { fixpeaksKubios } from './fixpeaks.js';
 
@@ -44,6 +44,13 @@ export function artifactCheck(rrMs) {
 export const QUAL_MAX_PCT = 5;
 /** RR-Lücke: Ankunft springt dauerhaft um mehr als 0,6 × Median-RR */
 export const RR_GAP_FACTOR = 0.6;
+/**
+ * Mindestdauer des Auswertefensters je Frequenzband in s (Task Force 1996: etwa 1 min für HF, 2 min für LF; VLF erst
+ * ab 5 min sinnvoll), jeweils 10 s Toleranz, weil das Fenster nach der Einschwingphase knapp unter 5 min liegen kann
+ */
+export const FREQ_MIN_S = { vlf: 290, lf: 110, hf: 50 };
+/** Ab mehr korrigierten Schlägen (%) sind HF und LF/HF unsicher (2 Extraschläge/min ≈ 3 % heben LF/HF schon um etwa ein Viertel) */
+export const FREQ_MAX_PCT = 3;
 
 /** contact_lost(): Indizes der Schläge ohne Hautkontakt (contact_supported = 1, contact_detected = 0) */
 export function contactLost(rr) {
@@ -116,7 +123,7 @@ export function timeDomain(rrIn) {
   const sd2 = Math.sqrt(Math.max(2 * sdnn ** 2 - sd1 ** 2, 0));
   const mrr = mean(rr);
   let n50 = 0; for (const v of d) if (Math.abs(v) > 50) n50++;
-  return { mean_rr: mrr, puls: 60000 / mrr, rmssd, ln_rmssd: Math.log(rmssd), sdnn, pnn50: (n50 / d.length) * 100, sd1, sd2, sd_ratio: sd1 / sd2 };
+  return { mean_rr: mrr, puls: 60000 / mrr, rmssd, ln_rmssd: rmssd > 0 ? Math.log(rmssd) : NaN, sdnn, pnn50: (n50 / d.length) * 100, sd1, sd2, sd_ratio: sd1 / sd2 };
 }
 
 /** Spektrum nach Welch: RR-Folge mit kubischem Spline (natürliche Randbedingung) auf 4 Hz gebracht, wie Kubios */
@@ -140,9 +147,38 @@ export function spectrum(rrIn, fs = 4.0) {
   };
 }
 
-/** Stressindex nach Baevsky, 50-ms-Klassen (wie np.histogram mit den Kanten aus np.arange) */
+/** freq_gate(): Frequenzwerte nur bei ausreichender Fensterlänge, sonst NaN; unsicher = 1 unter 5 min oder bei mehr als FREQ_MAX_PCT % Korrekturen */
+export function freqGate(fdIn, winS, korrPct) {
+  const fd = { ...fdIn };
+  if (winS < FREQ_MIN_S.vlf) { fd.vlf = NaN; fd.tp = NaN; }
+  if (winS < FREQ_MIN_S.lf) for (const k of ['lf', 'lf_hf', 'lfnu', 'hfnu', 'lf_peak', 'rr_peak_min']) fd[k] = NaN;
+  if (winS < FREQ_MIN_S.hf) { fd.hf = NaN; fd.hf_peak = NaN; }
+  fd.unsicher = (winS < FREQ_MIN_S.vlf || (Number.isFinite(korrPct) && korrPct > FREQ_MAX_PCT)) ? 1 : 0;
+  return fd;
+}
+
+/** freq_msg(): Hinweise zu kurzen Messungen und vielen Korrekturen für die Frequenzwerte */
+export function freqMsg(winS, korrPct, planned = 0, dur = 0) {
+  const out = [];
+  if (winS < FREQ_MIN_S.vlf) {
+    const head = `Kurze Messung: nur etwa ${fmt(winS / 60, 1)} Minuten auswertbar` + (planned && dur < planned - 10 ? ` (geplant waren ${f0(planned / 60)})` : '') +
+      '. Puls und RMSSD sind ab 1–2 Minuten verlässlich; ';
+    const tail = winS >= FREQ_MIN_S.lf ? 'LF, LF/HF und Stressindex brauchen eher die vollen 5 Minuten und sind hier nur eingeschränkt vergleichbar; VLF fehlt (erst ab 5 Minuten).'
+      : winS >= FREQ_MIN_S.hf ? 'LF und LF/HF fehlen (erst ab 2 Minuten); HF und Stressindex sind nur eingeschränkt vergleichbar.'
+        : 'LF, HF und LF/HF fehlen (HF erst ab 1 Minute, LF ab 2 Minuten).';
+    out.push(head + tail);
+  }
+  if (Number.isFinite(korrPct) && korrPct > FREQ_MAX_PCT) {
+    out.push(`HF und LF/HF sind unsicher: Bei ${fmt(korrPct, 1)} % korrigierten Schlägen verschieben Extraschläge und Korrekturen Leistung von HF nach LF.`);
+  }
+  return out;
+}
+
+/** Stressindex nach Baevsky, 50-ms-Klassen (wie np.histogram mit den Kanten aus np.arange); bei < 2 Schlägen oder MxDMn = 0 NaN statt unendlich */
 export function baevsky(rrIn) {
-  const rr = F(rrIn), lo = Math.floor(min(rr) / 50) * 50, hiV = max(rr);
+  const rr0 = F(rrIn);
+  if (rr0.length < 2 || max(rr0) === min(rr0)) return { si: NaN, si_sqrt: NaN, amo: NaN, mo: NaN, mxdmn: rr0.length ? 0 : NaN };
+  const rr = rr0, lo = Math.floor(min(rr) / 50) * 50, hiV = max(rr);
   const edges = arange(lo, hiV + 50.0001, 50);
   const nb = edges.length - 1, cnt = new Float64Array(nb);
   for (const v of rr) {

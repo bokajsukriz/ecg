@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { parseRecordingZip } from '../../docs/analysis/parse.js';
 import { analyseRecording, HIST_COLS } from '../../docs/analysis/auswertung.js';
+import { baevsky, timeDomain } from '../../docs/analysis/hrv.js';
 
 const load = async (f) => analyseRecording(await parseRecordingZip(fs.readFileSync(`tests/fixtures/synthetic/${f}`)), { timeZone: 'Europe/Berlin' });
 
@@ -158,5 +159,53 @@ describe('Datenqualität im Auswertefenster', () => {
     // an einer Neuverbindung zählt der Sprung nicht
     const b = analyseRecording({ ...rec, rr, meta: { ...rec.meta, warnings: ['Neu verbunden ab RR-Index 300 / EKG-Sample 0: RR-Zeitachse (t_ms) ab hier nicht lückenlos'] } }, { timeZone: 'Europe/Berlin' });
     expect(b.row.rr_luecken).toBe(0);
+  });
+});
+
+describe('Frequenzwerte: Mindestdauer, Korrekturanteil, Grenzfälle', () => {
+  const zip = (f) => parseRecordingZip(fs.readFileSync(`tests/fixtures/synthetic/${f}`));
+  const withSettle = (rec, s) => ({ ...rec, meta: { ...rec.meta, settle_seconds: s } });
+  it('5 min sauber: alle Bänder, nicht unsicher', async () => {
+    const a = analyseRecording(await zip('synth_01_ruhe_normal.zip'), { timeZone: 'Europe/Berlin' });
+    expect(Number.isFinite(a.fd.vlf)).toBe(true);
+    expect(a.row.frequenz_unsicher).toBe(0);
+    expect(a.msgs.join(' ')).not.toMatch(/Kurze Messung|HF und LF\/HF sind unsicher/);
+  });
+  it('etwa 100 s: LF und LF/HF fehlen, HF bleibt, VLF fehlt', async () => {
+    const a = analyseRecording(withSettle(await zip('synth_01_ruhe_normal.zip'), 260), { timeZone: 'Europe/Berlin' });
+    expect(a.row.lf).toBeNull();
+    expect(a.row.lf_hf).toBeNull();
+    expect(a.row.hf).toBeGreaterThan(0);
+    expect(Number.isNaN(a.fd.vlf)).toBe(true);
+    expect(a.row.frequenz_unsicher).toBe(1);
+    expect(a.msgs.join(' ')).toMatch(/Kurze Messung: nur etwa 1,\d Minuten auswertbar\. .*LF und LF\/HF fehlen \(erst ab 2 Minuten\)/);
+  });
+  it('unter 1 min: auch HF fehlt', async () => {
+    const a = analyseRecording(withSettle(await zip('synth_01_ruhe_normal.zip'), 320), { timeZone: 'Europe/Berlin' });
+    expect(a.row.hf).toBeNull();
+    expect(a.msgs.join(' ')).toMatch(/LF, HF und LF\/HF fehlen/);
+  });
+  it('mehr als 3 % korrigiert: Frequenzwerte unsicher', async () => {
+    const rec = await zip('synth_01_ruhe_normal.zip');
+    const rr = { ...rec.rr, rr_ms: rec.rr.rr_ms.slice() };
+    for (let i = 100; i < 400; i += 25) { rr.rr_ms[i] *= 0.7; rr.rr_ms[i + 1] *= 1.3; }
+    const a = analyseRecording({ ...rec, rr }, { timeZone: 'Europe/Berlin' });
+    expect(a.row.korrigiert_anteil_pct).toBeGreaterThan(3);
+    expect(a.row.frequenz_unsicher).toBe(1);
+    expect(a.msgs.join(' ')).toMatch(/HF und LF\/HF sind unsicher: Bei \d+,\d % korrigierten Schlägen/);
+  });
+  it('ganz gleichmäßige RR-Folge: Stressindex und SNS-Index fehlen statt unendlich', async () => {
+    expect(() => baevsky([])).not.toThrow();
+    expect(Number.isNaN(baevsky([]).si)).toBe(true);
+    const bv = baevsky(new Array(300).fill(1000));
+    expect(Number.isNaN(bv.si)).toBe(true);
+    expect(Number.isNaN(timeDomain(new Array(300).fill(1000)).ln_rmssd)).toBe(true);
+    const rec = await zip('synth_01_ruhe_normal.zip');
+    const n = 400, rr_ms = new Float64Array(n).fill(1000), t_ms = Float64Array.from({ length: n }, (_, i) => 1000 * (i + 1));
+    const a = analyseRecording({ ...rec, ecg: null, rr: { t_ms, rr_ms } }, { timeZone: 'Europe/Berlin' });
+    expect(a.row.stressindex).toBeNull();
+    expect(a.row.sns_index).toBeNull();
+    expect(JSON.stringify(a.row)).not.toMatch(/Infinity|NaN/);
+    expect(a.msgs.join(' ')).toMatch(/Stressindex –\./);
   });
 });

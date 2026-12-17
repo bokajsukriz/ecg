@@ -64,6 +64,11 @@ BREATH_FILTER = (0.04, 0.6) # Hz, Bandpass fuer einzelne Atemzuege
 BREATH_MAX_S = 20           # s, laengster gezaehlter Atemzug (3/min)
 QUAL_MAX_PCT = 5.0          # %, ab mehr korrigierten Schlaegen im Fenster gilt die Messung als unsicher
 RR_GAP_FACTOR = 0.6         # RR-Luecke: Ankunft springt dauerhaft um mehr als 0,6 x Median-RR
+# Mindestdauer des Auswertefensters je Frequenzband (Task Force 1996: etwa 1 min fuer HF, 2 min fuer LF; VLF erst
+# ab 5 min sinnvoll), jeweils 10 s Toleranz, weil das Fenster nach der Einschwingphase knapp unter 5 min liegen kann
+FREQ_MIN_S = {"vlf": 290.0, "lf": 110.0, "hf": 50.0}
+FREQ_MAX_PCT = 3.0          # %, ab mehr korrigierten Schlaegen sind HF und LF/HF unsicher (2 Extraschlaege/min ~ 3 %
+                            # heben LF/HF in synthetischen Folgen schon um etwa ein Viertel)
 
 # Normwerte gesunder Erwachsener fuer 5-min-Messungen (Nunan et al. 2010, PACE 33:1407)
 NUNAN = {"ibi": (926, 90), "sdnn": (50, 16), "rmssd": (42, 15), "lf": (519, 291),
@@ -208,8 +213,9 @@ def time_domain(rr):
     sdnn = float(rr.std(ddof=1))
     sd1 = float(np.sqrt(0.5) * np.std(d, ddof=1))
     sd2 = float(np.sqrt(max(2 * sdnn ** 2 - sd1 ** 2, 0)))
-    return dict(mean_rr=float(rr.mean()), puls=60000 / rr.mean(), rmssd=rmssd, ln_rmssd=float(np.log(rmssd)),
-                sdnn=sdnn, pnn50=float(np.mean(np.abs(d) > 50) * 100), sd1=sd1, sd2=sd2, sd_ratio=sd1 / sd2)
+    return dict(mean_rr=float(rr.mean()), puls=60000 / rr.mean(), rmssd=rmssd,
+                ln_rmssd=float(np.log(rmssd)) if rmssd > 0 else np.nan,
+                sdnn=sdnn, pnn50=float(np.mean(np.abs(d) > 50) * 100), sd1=sd1, sd2=sd2, sd_ratio=sd1 / sd2 if sd2 > 0 else np.nan)
 
 
 def spectrum(rr, fs=4.0):
@@ -230,8 +236,48 @@ def spectrum(rr, fs=4.0):
                 rr_peak_min=pk(0.04, 0.40) * 60), (f, p)
 
 
+def freq_gate(fd, win_s, korr_pct):
+    """Frequenzwerte nur bei ausreichender Fensterlaenge (FREQ_MIN_S); sonst NaN. unsicher = 1, wenn das Fenster
+    kuerzer als 5 min ist oder mehr als FREQ_MAX_PCT % der Schlaege korrigiert wurden."""
+    fd = dict(fd)
+    if win_s < FREQ_MIN_S["vlf"]:
+        fd["vlf"] = fd["tp"] = np.nan
+    if win_s < FREQ_MIN_S["lf"]:
+        for k in ("lf", "lf_hf", "lfnu", "hfnu", "lf_peak", "rr_peak_min"):
+            fd[k] = np.nan
+    if win_s < FREQ_MIN_S["hf"]:
+        fd["hf"] = fd["hf_peak"] = np.nan
+    fd["unsicher"] = int(win_s < FREQ_MIN_S["vlf"] or (not np.isnan(korr_pct) and korr_pct > FREQ_MAX_PCT))
+    return fd
+
+
+def freq_msg(win_s, korr_pct, planned=0.0, dur=0.0):
+    """Hinweise zu kurzen Messungen und vielen Korrekturen fuer die Frequenzwerte (Liste von Saetzen)."""
+    out = []
+    if win_s < FREQ_MIN_S["vlf"]:
+        head = (f"Kurze Messung: nur etwa {fmt(win_s / 60, 1)} Minuten auswertbar"
+                + (f" (geplant waren {planned / 60:.0f})" if planned and dur < planned - 10 else "")
+                + ". Puls und RMSSD sind ab 1–2 Minuten verlässlich; ")
+        if win_s >= FREQ_MIN_S["lf"]:
+            tail = ("LF, LF/HF und Stressindex brauchen eher die vollen 5 Minuten und sind hier nur eingeschränkt "
+                    "vergleichbar; VLF fehlt (erst ab 5 Minuten).")
+        elif win_s >= FREQ_MIN_S["hf"]:
+            tail = "LF und LF/HF fehlen (erst ab 2 Minuten); HF und Stressindex sind nur eingeschränkt vergleichbar."
+        else:
+            tail = "LF, HF und LF/HF fehlen (HF erst ab 1 Minute, LF ab 2 Minuten)."
+        out.append(head + tail)
+    if not np.isnan(korr_pct) and korr_pct > FREQ_MAX_PCT:
+        out.append(f"HF und LF/HF sind unsicher: Bei {fmt(korr_pct, 1)} % korrigierten Schlägen verschieben "
+                   "Extraschläge und Korrekturen Leistung von HF nach LF.")
+    return out
+
+
 def baevsky(rr):
-    """Stressindex nach Baevsky: AMo / (2 * Mo * MxDMn), Histogramm mit 50-ms-Klassen."""
+    """Stressindex nach Baevsky: AMo / (2 * Mo * MxDMn), Histogramm mit 50-ms-Klassen. Bei weniger als zwei
+    Schlaegen oder ganz gleichmaessiger Folge (MxDMn = 0) nicht bestimmbar (NaN statt unendlich)."""
+    rr = np.asarray(rr, float)
+    if len(rr) < 2 or rr.max() == rr.min():
+        return dict(si=np.nan, si_sqrt=np.nan, amo=np.nan, mo=np.nan, mxdmn=0.0 if len(rr) else np.nan)
     edges = np.arange(np.floor(rr.min() / 50) * 50, rr.max() + 50.0001, 50)
     cnt, e = np.histogram(rr, bins=edges)
     k = int(np.argmax(cnt))
@@ -569,12 +615,12 @@ def plot_hr(rr_df, flagged, stand_s=None):
 
 def plot_norms(vals):
     """Abweichung vom Mittel Gesunder in Standardabweichungen (Nunan 2010)."""
-    rows = [("Puls (aus RR-Abstand)", "ibi", lambda v: f"{60000 / v:.0f} /min", True),
-            ("RMSSD", "rmssd", lambda v: f"{v:.0f} ms", False),
-            ("SDNN", "sdnn", lambda v: f"{v:.0f} ms", False),
-            ("LF-Power", "lf", lambda v: f"{v:.0f} ms²", False),
-            ("LF-Anteil (nu)", "lfnu", lambda v: f"{v:.0f} %", False),
-            ("HF-Anteil (nu)", "hfnu", lambda v: f"{v:.0f} %", False)]
+    rows = [("Puls (aus RR-Abstand)", "ibi", lambda v: f"{f0(60000 / v)} /min", True),
+            ("RMSSD", "rmssd", lambda v: f"{f0(v)} ms", False),
+            ("SDNN", "sdnn", lambda v: f"{f0(v)} ms", False),
+            ("LF-Power", "lf", lambda v: f"{f0(v)} ms²", False),
+            ("LF-Anteil (nu)", "lfnu", lambda v: f"{f0(v)} %", False),
+            ("HF-Anteil (nu)", "hfnu", lambda v: f"{f0(v)} %", False)]
     fig, ax = plt.subplots(figsize=(5.4, 2.8))
     _style(ax, ygrid=False)
     ax.spines["left"].set_visible(False)
@@ -729,7 +775,7 @@ HIST_COLS = ["study_id", "datum", "uhrzeit", "lage", "kontext", "notiz", "dauer_
              "gehen_dfa_a1_median", "gehen_dfa_a1_min", "gehen_schwellenpuls", "erholung_60s", "erholung_120s"]
 # ab Version 3.3 hinten angehaengt (in der App Teil von EXTRA_COLS)
 EXTRA_COLS = ["kontaktverlust", "ekg_luecken", "ekg_luecken_s", "korrigiert_anteil_pct", "rr_luecken", "qualitaet_unsicher",
-              "stehtest_min"]
+              "stehtest_min", "frequenz_unsicher"]
 CSV_COLS = HIST_COLS + EXTRA_COLS
 
 
@@ -776,6 +822,8 @@ def f0(x):
 
 
 def signed(v, n=1):
+    if v is None or not np.isfinite(v):
+        return "–"
     if round(abs(v), n) == 0:
         return fmt(0.0, n)
     return ("+" if v > 0 else "−") + fmt(abs(v), n)
@@ -1261,6 +1309,7 @@ def analyse(path, args):
     td_raw = time_domain(raw_win.rr_ms.to_numpy(float))
     td = time_domain(seg_rr)
     fd, fp = spectrum(seg_rr)
+    win_len = float(np.sum(seg_rr)) / 1000
     bv = baevsky(seg_rr)
     pns, sns = pns_sns(td, bv["si_sqrt"])
     dfa = dfa_alpha1(seg_rr)
@@ -1283,6 +1332,7 @@ def analyse(path, args):
     n_ecto = len(art["ectopic"])
     n_err = len(art["missed"]) + len(art["extra"])
     qual = quality(rr_df, meta, art, raw_win.index)
+    fd = freq_gate(fd, win_len, qual["korrigiert_anteil_pct"])
 
     # ---------------- Klartext
     msgs = []
@@ -1294,7 +1344,7 @@ def analyse(path, args):
         msgs.append(quality_msg(qual))
     sign = lambda v: signed(v, 1)
     msgs.append(f"Vagus-Aktivität: RMSSD {td['rmssd']:.0f} ms liegt {zword((td['rmssd'] - 42) / 15)} gesunder Erwachsener; "
-                f"PNS-Index {sign(pns)}, Stressindex {bv['si']:.0f}.")
+                f"PNS-Index {sign(pns)}, Stressindex {f0(bv['si'])}.")
     if np.isnan(breath):
         msgs.append("Atmung aus dem EKG nicht sicher bestimmbar; LF/HF daher nur eingeschränkt deutbar.")
     elif breath < SLOW_BREATH:
@@ -1302,19 +1352,16 @@ def analyse(path, args):
                     "LF/HF ist in dieser Messung nicht als Stressmaß deutbar.")
     elif breath < 10.5:
         msgs.append(f"Atmung etwa {fmt(breath, 1)}/min, knapp über der Grenze von 9/min. Ein Teil der Atemschwankung "
-                    f"rutscht ins LF-Band; LF/HF ({fmt(fd['lf_hf'], 1)}) fällt dadurch zu hoch aus.")
+                    "rutscht ins LF-Band; LF/HF" + ("" if np.isnan(fd["lf_hf"]) else f" ({fmt(fd['lf_hf'], 1)})")
+                    + " fällt dadurch zu hoch aus.")
     else:
-        msgs.append(f"Atmung etwa {breath:.0f}/min, im normalen Bereich; LF/HF {fmt(fd['lf_hf'], 1)}.")
+        msgs.append(f"Atmung etwa {breath:.0f}/min, im normalen Bereich"
+                    + ("." if np.isnan(fd["lf_hf"]) else f"; LF/HF {fmt(fd['lf_hf'], 1)}."))
     if ecgres and not np.isnan(ecgres["rsa_bpm"]):
         msgs.append(f"Im Atemtakt schwankt dein Puls um etwa {ecgres['rsa_bpm']:.0f} Schläge/min.")
     dur = float(meta.get("actual_duration_seconds") or 0)
     planned = float(meta.get("planned_duration_seconds") or 0)
-    win_len = float(np.sum(seg_rr)) / 1000
-    if win_len < 240:
-        msgs.append(f"Kurze Messung: nur etwa {win_len / 60:.0f} Minuten auswertbar"
-                    + (f" (geplant waren {planned / 60:.0f})" if planned and dur < planned - 10 else "")
-                    + ". Puls und RMSSD sind ab 1–2 Minuten verlässlich; LF, LF/HF und Stressindex brauchen "
-                    "eher die vollen 5 Minuten und sind hier nur eingeschränkt vergleichbar.")
+    msgs.extend(freq_msg(win_len, qual["korrigiert_anteil_pct"], planned, dur))
     if abs(trend) >= 1:
         msgs.append(f"Der Puls {'sank' if trend < 0 else 'stieg'} während der Messung um etwa {abs(trend):.0f} Schläge pro Minute "
                     f"und Minute – du warst {'noch nicht ganz zur Ruhe gekommen' if trend < 0 else 'eher unruhiger werdend'}.")
@@ -1334,7 +1381,7 @@ def analyse(path, args):
                lage=lage, kontext=kontext, notiz=notiz, dauer_s=meta.get("actual_duration_seconds"),
                puls=td["puls"], rmssd=td["rmssd"], ln_rmssd=td["ln_rmssd"], sdnn=td["sdnn"], pnn50=td["pnn50"],
                lf=fd["lf"], hf=fd["hf"], lf_hf=fd["lf_hf"], atmung_min=breath, extraschlaege=n_ecto, messfehler=n_err,
-               pns_index=pns, sns_index=sns, stressindex=bv["si"], dfa_a1=dfa,
+               pns_index=pns, sns_index=sns, stressindex=bv["si"], dfa_a1=dfa, frequenz_unsicher=fd["unsicher"],
                rsa_bpm=ecgres["rsa_bpm"] if ecgres else np.nan,
                ekg_luecken=ecgres["gap_n"] if ecgres else np.nan, ekg_luecken_s=ecgres["gap_s"] if ecgres else np.nan,
                **qual)

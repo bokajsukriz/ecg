@@ -35,6 +35,7 @@ export function actualValues(res) {
     rsa_bpm: n(e.rsa_bpm), 'kohärenz': n(e.breath_coh), ekg_r_zacken: n(e.n_beats), qrs_ms: n(e.qrs_ms),
     p_welle_sichtbar: n(e.p_visible), startdrift: n(e.start_drift), stehtest: res.stand,
     extraschlag_form: res.ecto_rows.map((x) => x.form), ekg_luecken: n(e.gap_n), ekg_luecken_s: n(e.gap_s), ekg_fehlend_anteil: n(e.gap_frac),
+    frequenz_unsicher: res.row.frequenz_unsicher,
     ...qualValues(res),
   };
 }
@@ -54,7 +55,7 @@ export function toleranceFor(key, tolTable) {
     anzahl_rr: 'exakt', extraschlag_rr_indizes: 'exakt', messfehler: 'exakt', auswertefenster_s: 'exakt', startdrift: 'exakt',
     ekg_r_zacken: 'exakt', ln_rmssd: '±0.01', rmssd_unkorrigiert: '±1 %', vlf: '±10 %', lfnu: '±1', hfnu: '±1',
     stressindex_wurzel: '±2.5 %', pulstrend_pro_min: '±0.05', atmung_cv_prozent: '±1',
-    extraschlag_form: 'exakt', ekg_luecken: 'exakt', ekg_luecken_s: '±0.001', ekg_fehlend_anteil: '±0.0001', ...QUAL_TOL,
+    extraschlag_form: 'exakt', ekg_luecken: 'exakt', ekg_luecken_s: '±0.001', ekg_fehlend_anteil: '±0.0001', frequenz_unsicher: 'exakt', ...QUAL_TOL,
   };
   return strict[key] ? parseTolerance(strict[key]) : null;
 }

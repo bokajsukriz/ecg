@@ -2,7 +2,8 @@
 """Erzeugt zusätzliche, rein synthetische Härtefälle (zufällige Puls-/Atemparameter, Extraschläge,
 Messfehler, unruhiger Start, geschätzte Abtastrate 129,75 Hz) für den erweiterten Paritätstest in CI,
 Atemübungen mit langsamem Takt (5/min und 4,3/min), EKG mit Paketverlusten (Lücken in time_s),
-Schläge ohne Hautkontakt und verlorene Herzschlag-Meldungen (arrival_ms), Stehtests 3/5/10 min.
+Schläge ohne Hautkontakt und verlorene Herzschlag-Meldungen (arrival_ms), Stehtests 3/5/10 min,
+kurze Ruhemessungen unter den Mindestdauern der Frequenzbänder.
 Dazu Spaziergänge (Protokoll "gehen") mit zufälliger Geh- und Erholungsdauer, Pulsgrenze oder keiner,
 Extraschlag-Muster und Messfehlern, auch so kurz, dass Erholung oder α1-Fenster fehlen.
 
@@ -93,6 +94,16 @@ for seed, stand_min, marker_s, errors in ((70, 3, None, 0), (71, 5, 4.0, 2), (72
                         stand_at_seconds=stand_at, posture="liegend", context="morgens")
     ms.write_zip(f"{out}/stress_stehtest_{seed}.zip", meta, rr, tt, e,
                  markers=[(1000 * (stand_at + marker_s), "Aufstehen")] if marker_s else None)
+
+# Kurze Ruhemessungen (vorzeitig beendet, geplant 5 min): Auswertefenster etwa 45, 100 und 150 s, also unter den
+# Mindestdauern für HF (1 min), LF (2 min) und VLF (5 min)
+for seed, dur, settle in ((80, 75, 30), (81, 100, 0), (82, 180, 30)):
+    p = dict(REST, hr=float(np.random.default_rng(seed).uniform(55, 80)))
+    rr, k = ms.make_rr(dur + 1, [(0, p)], seed=seed)
+    tt, e = ms.make_ecg(rr, k, lambda t: 12, dur, seed=seed)
+    meta = ms.base_meta(f"stress-kurz-{seed}", "2027-02-01T12:00:00Z", dur, protocol="ruhe", settle_seconds=settle,
+                        posture="liegend", planned_duration_seconds=300, recording_reason="stopped")
+    ms.write_zip(f"{out}/stress_kurz_{seed}.zip", meta, rr, tt, e)
 
 # Spaziergänge
 for seed in range(30, 38):
