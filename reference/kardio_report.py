@@ -982,7 +982,7 @@ die langsamen. Die Ellipse umfasst etwa 95 % der Punkte.</p></div></div>
 <p class="expl">Median aus allen {ecg['n_beats']} Schlägen, gefiltert wie ein diagnostisches EKG (0,05–35 Hz).</p>
 {img(R['imgs']['median'], 'Durchschnittlicher Herzschlag')}
 {table([
-    ("Rhythmus", "Sinus" if ecg['p_visible'] and not row['extraschlaege'] else ("Sinus mit Extraschlägen" if ecg['p_visible'] else "unklar"),
+    ("P-Welle (Vorhoferregung)", "im Mittelschlag erkennbar" if ecg['p_visible'] else "nicht sicher erkennbar",
      f"P-Welle vor dem QRS erkennbar (etwa {fmt(ecg['p_amp'])} µV, {fmt(ecg['p_snr'])}-fach über dem Grundrauschen)" if ecg['p_visible'] else "P-Welle nicht sicher erkennbar (oft nur Gurtlage oder Signalstärke)"),
     ("QRS-Dauer", f"≈ {fmt(round(ecg['qrs_ms'] / 5) * 5)} ms", "Orientierung, ±10 ms (130 Messpunkte pro Sekunde); normal unter 120 ms"),
     ("Extraschläge", str(row['extraschlaege']), "nach Muster: zu früh, danach Pause"),
@@ -1257,7 +1257,8 @@ def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz):
     if not np.isnan(W["hrr60"]):
         msgs.append(f"Nach dem Stehenbleiben fiel der Puls in 1 Minute um {W['hrr60']:.0f}"
                     + (f", in 2 Minuten um {W['hrr120']:.0f}." if not np.isnan(W["hrr120"]) else "."))
-    msgs.append("Keine Extraschläge." if not n_ecto else f"{n_ecto} Extraschlag/-schläge erkannt und herausgerechnet.")
+    msgs.append("Keine Extraschläge." if not n_ecto else
+                ("1 Extraschlag" if n_ecto == 1 else f"{n_ecto} Extraschläge") + " erkannt und herausgerechnet.")
     if n_err:
         msgs.append(f"{n_err} Erkennungsfehler korrigiert.")
     qual = quality(rr_df, meta, art, range(len(rr_df)))
@@ -1339,32 +1340,41 @@ def analyse(path, args):
     msgs.append(("Keine Extraschläge." if not n_ecto else
                  (("1 Extraschlag" if n_ecto == 1 else f"{n_ecto} Extraschläge") +
                   f" erkannt und herausgerechnet (ohne Korrektur: RMSSD {td_raw['rmssd']:.0f} statt {td['rmssd']:.0f} ms).")) +
-                (" P-Welle sichtbar, das passt zu normalem Sinusrhythmus." if ecgres and ecgres["p_visible"] else ""))
+                (" P-Welle im Mittelschlag sichtbar (Vorhoferregung erkennbar; keine Rhythmusdiagnose)."
+                 if ecgres and ecgres["p_visible"] else
+                 " Die P-Welle ist je nach Gurtlage und Haltung, im Liegen oft, zu klein für eine sichere Erkennung."
+                 if ecgres else ""))
     if quality_msg(qual):
         msgs.append(quality_msg(qual))
     sign = lambda v: signed(v, 1)
-    msgs.append(f"Vagus-Aktivität: RMSSD {td['rmssd']:.0f} ms liegt {zword((td['rmssd'] - 42) / 15)} gesunder Erwachsener; "
-                f"PNS-Index {sign(pns)}, Stressindex {f0(bv['si'])}.")
-    if np.isnan(breath):
+    rmssd_txt = f"RMSSD {f0(td['rmssd'])} ms (Schlag-zu-Schlag-Schwankung, vor allem vom Vagus gesteuert)"
+    if meta.get("protocol") == "uebung":   # langsames Atmen: kein Vergleich mit Ruhewerten Gesunder
+        msgs.append(f"{rmssd_txt}; PNS-Index {sign(pns)}, Stressindex {f0(bv['si'])}.")
+    else:
+        msgs.append(f"{rmssd_txt} liegt {zword((td['rmssd'] - 42) / 15)} gesunder Erwachsener (Bezug nicht nach Alter "
+                    f"getrennt); PNS-Index {sign(pns)}, Stressindex {f0(bv['si'])}.")
+    if ecg is None or not len(ecg):
+        msgs.append("Keine EKG-Aufnahme: Atmung nicht bestimmbar; LF/HF daher nur eingeschränkt deutbar.")
+    elif np.isnan(breath):
         msgs.append("Atmung aus dem EKG nicht sicher bestimmbar; LF/HF daher nur eingeschränkt deutbar.")
     elif breath < SLOW_BREATH:
-        msgs.append(f"Atmung etwa {breath:.0f}/min, also langsamer als 9/min. Die Atemschwankung fällt ins LF-Band; "
+        msgs.append(f"Atmung etwa {f0(breath)}/min, also langsamer als 9/min. Die Atemschwankung fällt ins LF-Band; "
                     "LF/HF ist in dieser Messung nicht als Stressmaß deutbar.")
     elif breath < 10.5:
         msgs.append(f"Atmung etwa {fmt(breath, 1)}/min, knapp über der Grenze von 9/min. Ein Teil der Atemschwankung "
                     "rutscht ins LF-Band; LF/HF" + ("" if np.isnan(fd["lf_hf"]) else f" ({fmt(fd['lf_hf'], 1)})")
                     + " fällt dadurch zu hoch aus.")
     else:
-        msgs.append(f"Atmung etwa {breath:.0f}/min, im normalen Bereich"
+        msgs.append(f"Atmung etwa {f0(breath)}/min, im normalen Bereich"
                     + ("." if np.isnan(fd["lf_hf"]) else f"; LF/HF {fmt(fd['lf_hf'], 1)}."))
     if ecgres and not np.isnan(ecgres["rsa_bpm"]):
-        msgs.append(f"Im Atemtakt schwankt dein Puls um etwa {ecgres['rsa_bpm']:.0f} Schläge/min.")
+        msgs.append(f"Im Atemtakt schwankt dein Puls um etwa {f0(ecgres['rsa_bpm'])} Schläge/min.")
     dur = float(meta.get("actual_duration_seconds") or 0)
     planned = float(meta.get("planned_duration_seconds") or 0)
     msgs.extend(freq_msg(win_len, qual["korrigiert_anteil_pct"], planned, dur))
     if abs(trend) >= 1:
-        msgs.append(f"Der Puls {'sank' if trend < 0 else 'stieg'} während der Messung um etwa {abs(trend):.0f} Schläge pro Minute "
-                    f"und Minute – du warst {'noch nicht ganz zur Ruhe gekommen' if trend < 0 else 'eher unruhiger werdend'}.")
+        msgs.append(f"Der Puls {'sank' if trend < 0 else 'stieg'} während der Messung um etwa {f0(abs(trend))}/min pro Minute – "
+                    + ("du warst vermutlich noch nicht ganz zur Ruhe gekommen." if trend < 0 else "du wurdest vermutlich eher unruhiger."))
     if stand:
         rises = [(m, stand[f"anstieg_{m}min"]) for m in (3, 5, 10) if not np.isnan(stand[f"anstieg_{m}min"])]
         if rises:
@@ -1373,9 +1383,9 @@ def analyse(path, args):
             msgs.append(f"Stehtest: Anstieg {span} Schläge/min nach {rises[0][0]} Minuten Stehen." if len(rises) == 1 else
                         f"Stehtest: Anstieg {span} Schläge/min von Minute {rises[0][0]} bis {rises[-1][0]}.")
 
-    trend_txt = ("stabil, du warst zur Ruhe gekommen" if abs(trend) < 1 else
-                 ("fallend: am Anfang noch nicht ganz ruhig; nächstes Mal 1–2 Minuten länger warten" if trend < 0
-                  else "steigend: unruhiger werdend oder Bewegung"))
+    trend_txt = ("stabil, du warst vermutlich zur Ruhe gekommen" if abs(trend) < 1 else
+                 ("fallend: am Anfang vermutlich noch nicht ganz ruhig; nächstes Mal 1–2 Minuten länger warten" if trend < 0
+                  else "steigend: vermutlich unruhiger geworden oder Bewegung"))
 
     row = dict(study_id=meta.get("study_id"), datum=when.strftime("%Y-%m-%d"), uhrzeit=when.strftime("%H:%M"),
                lage=lage, kontext=kontext, notiz=notiz, dauer_s=meta.get("actual_duration_seconds"),

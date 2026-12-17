@@ -138,7 +138,7 @@ export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null) {
   if (!Number.isNaN(W.hrr60) && (recoveryPosture === 'sitzend' || recoveryPosture === 'liegend')) {
     msgs.push(`Erholung im ${recoveryPosture === 'sitzend' ? 'Sitzen' : 'Liegen'}: Der Pulsabfall enthält den Lagewechsel und ist nicht mit Erholung im Stehen vergleichbar.`);
   }
-  msgs.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto} Extraschlag/-schläge erkannt und herausgerechnet.`);
+  msgs.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto === 1 ? '1 Extraschlag' : `${nEcto} Extraschläge`} erkannt und herausgerechnet.`);
   if (nErr) msgs.push(`${nErr} Erkennungsfehler korrigiert.`);
   return msgs;
 }

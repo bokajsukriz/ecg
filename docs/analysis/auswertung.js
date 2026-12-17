@@ -2,7 +2,7 @@
 import { F, isNum, max, min } from './num.js';
 import { checkedRr, timeDomain, spectrum, freqGate, freqMsg, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest, standTime, quality, qualityMsg } from './hrv.js';
 import { ecgAnalysis, classifyEctopic, estimateRrEcgMap, ecgSlots, ecgWindow, ECG_GAP_MAX_FRAC } from './ecg.js';
-import { fmt, signed, zword, f0 } from './format.js';
+import { fmt, signed, zword, f0, fmtDur } from './format.js';
 import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk } from './walk.js';
 import { hubSummary } from '../live.js';
 
@@ -105,19 +105,23 @@ export function analyseRecording(rec, { timeZone } = {}) {
   msgs.push((!nEcto ? 'Keine Extraschläge.' :
     ((nEcto === 1 ? '1 Extraschlag' : `${nEcto} Extraschläge`) +
       ` erkannt und herausgerechnet (ohne Korrektur: RMSSD ${f0(tdRaw.rmssd)} statt ${f0(td.rmssd)} ms).`)) +
-    (ecgres && ecgres.p_visible ? ' P-Welle sichtbar, das passt zu normalem Sinusrhythmus.'
+    (ecgres && ecgres.p_visible ? ' P-Welle im Mittelschlag sichtbar (Vorhoferregung erkennbar; keine Rhythmusdiagnose).'
       : ecgres ? ' Die P-Welle ist je nach Gurtlage und Haltung, im Liegen oft, zu klein für eine sichere Erkennung.' : ''));
   if (qualityMsg(qual)) msgs.push(qualityMsg(qual));
-  msgs.push(`Vagus-Aktivität: RMSSD ${f0(td.rmssd)} ms liegt ${zword((td.rmssd - 42) / 15)} gesunder Erwachsener; ` +
-    `PNS-Index ${signed(pns, 1)}, Stressindex ${f0(bv.si)}.`);
-  if (Number.isNaN(breath)) msgs.push('Atmung aus dem EKG nicht sicher bestimmbar; LF/HF daher nur eingeschränkt deutbar.');
+  const rmssdTxt = `RMSSD ${f0(td.rmssd)} ms (Schlag-zu-Schlag-Schwankung, vor allem vom Vagus gesteuert)`;
+  // langsames Atmen (Atemübung): kein Vergleich mit Ruhewerten Gesunder
+  msgs.push(meta.protocol === 'uebung' ? `${rmssdTxt}; PNS-Index ${signed(pns, 1)}, Stressindex ${f0(bv.si)}.`
+    : `${rmssdTxt} liegt ${zword((td.rmssd - 42) / 15)} gesunder Erwachsener (Bezug nicht nach Alter getrennt); PNS-Index ${signed(pns, 1)}, Stressindex ${f0(bv.si)}.`);
+  if (!rec.ecg || !rec.ecg.ecg_uV.length) msgs.push('Keine EKG-Aufnahme: Atmung nicht bestimmbar; LF/HF daher nur eingeschränkt deutbar.');
+  else if (Number.isNaN(breath)) msgs.push('Atmung aus dem EKG nicht sicher bestimmbar; LF/HF daher nur eingeschränkt deutbar.');
   else if (breath < SLOW_BREATH) msgs.push(`Atmung etwa ${f0(breath)}/min, also langsamer als 9/min. Die Atemschwankung fällt ins LF-Band; LF/HF ist in dieser Messung nicht als Stressmaß deutbar.`);
   else if (breath < 10.5) msgs.push(`Atmung etwa ${fmt(breath, 1)}/min, knapp über der Grenze von 9/min. Ein Teil der Atemschwankung rutscht ins LF-Band; LF/HF${Number.isNaN(fd.lf_hf) ? '' : ` (${fmt(fd.lf_hf, 1)})`} fällt dadurch zu hoch aus.`);
   else msgs.push(`Atmung etwa ${f0(breath)}/min, im normalen Bereich${Number.isNaN(fd.lf_hf) ? '.' : `; LF/HF ${fmt(fd.lf_hf, 1)}.`}`);
   if (ecgres && !Number.isNaN(ecgres.rsa_bpm)) msgs.push(`Im Atemtakt schwankt dein Puls um etwa ${f0(ecgres.rsa_bpm)} Schläge/min.`);
   const dur = Number(meta.actual_duration_seconds || 0), planned = Number(meta.planned_duration_seconds || 0);
   msgs.push(...freqMsg(winLen, qual.korrigiert_anteil_pct, planned, dur));
-  if (Math.abs(trend) >= 1) msgs.push(`Der Puls ${trend < 0 ? 'sank' : 'stieg'} während der Messung um etwa ${f0(Math.abs(trend))} Schläge pro Minute und Minute – du warst ${trend < 0 ? 'noch nicht ganz zur Ruhe gekommen' : 'eher unruhiger werdend'}.`);
+  if (Math.abs(trend) >= 1) msgs.push(`Der Puls ${trend < 0 ? 'sank' : 'stieg'} während der Messung um etwa ${f0(Math.abs(trend))}/min pro Minute – ` +
+    (trend < 0 ? 'du warst vermutlich noch nicht ganz zur Ruhe gekommen.' : 'du wurdest vermutlich eher unruhiger.'));
   if (stand) {
     const rises = [3, 5, 10].map((m) => [m, stand[`anstieg_${m}min`]]).filter(([, v]) => !Number.isNaN(v));
     if (rises.length) {
@@ -138,8 +142,8 @@ export function analyseRecording(rec, { timeZone } = {}) {
   if (meta.protocol === 'uebung' && Number.isFinite(pStart) && pIn > 0 && pEx > 0) {
     hub = hubSummary(F(rr.rr_ms), pStart, pIn + pEx);
     hub.inhale_s = pIn; hub.exhale_s = pEx; hub.start_s = pStart;
-    if (hub.during != null) msgs.push(`Puls-Hub im Takt ${fmt(pIn, 0)}/${fmt(pEx, 0)}: im Median ${f0(hub.during)} Schläge/min je Atemzug` +
-      (hub.before != null ? ` (vorher ohne Takt ${f0(hub.before)}).` : '.'));
+    if (hub.during != null) msgs.push(`Puls-Hub im Takt ${fmt(pIn, 0)}/${fmt(pEx, 0)}: im Median ${fmt(hub.during, 1)} Schläge/min je Atemzug` +
+      (hub.before != null ? ` (vorher ohne Takt ${fmt(hub.before, 1)}).` : '.'));
     msgs.push(HUB_NOTE);
   }
 
@@ -155,8 +159,8 @@ export function analyseRecording(rec, { timeZone } = {}) {
     if (!(stand.stehtest_min >= 10)) notes.push('Stehtest kürzer als 10 Minuten: Übliche Kriterien beziehen sich auf 10 Minuten Stehen.');
   }
 
-  const trendTxt = Math.abs(trend) < 1 ? 'stabil, du warst zur Ruhe gekommen'
-    : trend < 0 ? 'fallend: am Anfang noch nicht ganz ruhig; nächstes Mal 1–2 Minuten länger warten' : 'steigend: unruhiger werdend oder Bewegung';
+  const trendTxt = Math.abs(trend) < 1 ? 'stabil, du warst vermutlich zur Ruhe gekommen'
+    : trend < 0 ? 'fallend: am Anfang vermutlich noch nicht ganz ruhig; nächstes Mal 1–2 Minuten länger warten' : 'steigend: vermutlich unruhiger geworden oder Bewegung';
 
   const nz = (v) => (isNum(v) ? v : null);
   const row = {
@@ -303,9 +307,9 @@ function analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz }) {
   const nEcto = art.ectopic.length, nErr = art.missed.length + art.extra.length;
   const nz = (v) => (isNum(v) ? v : null);
   const label = ACTIVITY_LABEL[meta.activity] || 'Aktivität';
-  const msgs = [`${label}: ${fmtMin(W.walk_s)}, Puls im Mittel ${Math.round(W.hr_mean)}, Spitze ${Math.round(W.hr_peak10)} (10-s-Mittel).`];
-  if (hrLimit) msgs.push(W.time_above_s === 0 ? `Die ganze Zeit unter deiner Grenze von ${hrLimit}.` : `Etwa ${(W.time_above_s / 60).toFixed(1).replace('.', ',')} Minuten über deiner Grenze von ${hrLimit}.`);
-  msgs.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto} Extraschlag/-schläge erkannt und herausgerechnet.`);
+  const msgs = [`${label}: ${fmtDur(W.walk_s)} (min:s), Puls im Mittel ${f0(W.hr_mean)}/min, Spitze ${f0(W.hr_peak10)}/min (10-s-Mittel).`];
+  if (hrLimit) msgs.push(W.time_above_s === 0 ? `Die ganze Zeit unter deiner Grenze von ${fmt(hrLimit)}/min.` : `Etwa ${fmt(W.time_above_s / 60, 1)} Minuten über deiner Grenze von ${fmt(hrLimit)}/min.`);
+  msgs.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto === 1 ? '1 Extraschlag' : `${nEcto} Extraschläge`} erkannt und herausgerechnet.`);
   if (nErr) msgs.push(`${nErr} Erkennungsfehler korrigiert.`);
   const qual = quality(rr, meta, art, allIdx(rr));
   if (qualityMsg(qual)) msgs.push(qualityMsg(qual));
@@ -331,4 +335,3 @@ function analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz }) {
     plot: { hr: { t: Array.from(hrT), hr: Array.from(hrV) }, hr_range: [min(hrV), max(hrV)] },
   };
 }
-const fmtMin = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')} min`;

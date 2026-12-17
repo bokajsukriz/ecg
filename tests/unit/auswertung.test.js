@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { parseRecordingZip } from '../../docs/analysis/parse.js';
 import { analyseRecording, HIST_COLS } from '../../docs/analysis/auswertung.js';
 import { baevsky, timeDomain } from '../../docs/analysis/hrv.js';
+import { fmt, f0, signed } from '../../docs/analysis/format.js';
 
 const load = async (f) => analyseRecording(await parseRecordingZip(fs.readFileSync(`tests/fixtures/synthetic/${f}`)), { timeZone: 'Europe/Berlin' });
 
@@ -12,7 +13,7 @@ describe('Auswertung: Klartext und Struktur', () => {
     expect(r.window[0]).toBe(60);
     for (const c of HIST_COLS) expect(r.row).toHaveProperty(c);
     expect(r.row.kontext).toBe('morgens');
-    expect(r.msgs[0]).toMatch(/Keine Extraschläge\. P-Welle sichtbar/);
+    expect(r.msgs[0]).toMatch(/^Keine Extraschläge\. P-Welle im Mittelschlag sichtbar \(Vorhoferregung erkennbar; keine Rhythmusdiagnose\)\.$/);
     expect(JSON.parse(JSON.stringify(r)).study_id).toBe('synth-01-ruhe-normal'); // speicherbar
   });
   it('Langsame Atmung und unruhiger Start werden gemeldet', async () => {
@@ -207,5 +208,19 @@ describe('Frequenzwerte: Mindestdauer, Korrekturanteil, Grenzfälle', () => {
     expect(a.row.sns_index).toBeNull();
     expect(JSON.stringify(a.row)).not.toMatch(/Infinity|NaN/);
     expect(a.msgs.join(' ')).toMatch(/Stressindex –\./);
+    expect(a.msgs.join(' ')).toMatch(/Keine EKG-Aufnahme: Atmung nicht bestimmbar/);
+  });
+});
+
+describe('Zahlformat wie im Referenzskript', () => {
+  it('exakte Hälften zur geraden Ziffer, fehlende Werte als „–“', () => {
+    expect(f0(2.5)).toBe('2');
+    expect(f0(3.5)).toBe('4');
+    expect(fmt(0.25, 1)).toBe('0,2');
+    expect(fmt(0.35, 1)).toBe('0,3');
+    expect(fmt(-2.5)).toBe('−2');
+    expect(signed(-0.04, 1)).toBe('0,0');
+    expect(f0(NaN)).toBe('–');
+    expect(signed(NaN)).toBe('–');
   });
 });
