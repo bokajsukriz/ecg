@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Konzept: Live-Dashboard (Mockup, simulierte Werte)</title>
+<link rel="stylesheet" href="../../docs/style.css">
+<style>
+/* nur Konzept-Mockup: Werte sind simuliert (kein echter Gurt, keine echten Messdaten) */
+.mock-badge { font-size: .7rem; color: var(--mut); text-align: center; margin: 4px 0 0; }
+.statusbar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: .85rem; color: var(--mut); margin: 8px 0; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); display: inline-block; margin-right: 5px; }
+.hero { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 8px; margin: 10px 0; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px 9px; min-width: 0; }
+.kpi .k { font-size: .72rem; color: var(--mut); display: flex; justify-content: space-between; gap: 4px; }
+.kpi .v { font-size: 2.35rem; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.kpi.pulse .v { font-size: 3.1rem; color: var(--acc); }
+.kpi .u { font-size: .7rem; color: var(--mut); }
+.kpi .sub { font-size: .7rem; color: var(--mut); margin-top: 4px; border-top: 1px solid var(--line); padding-top: 3px; }
+.chip { display: inline-block; font-size: .7rem; padding: 1px 8px; border-radius: 10px; margin-top: 3px; background: #2e7d3222; color: var(--ok); font-weight: 600; }
+.chip.low { background: #c6282822; color: #c62828; } .chip.wait { background: #8883; color: var(--mut); }
+.seg { display: flex; border: 1px solid var(--acc); border-radius: 10px; overflow: hidden; margin: 2px 0 8px; }
+.seg button { flex: 1; background: transparent; color: var(--acc); border-radius: 0; padding: 8px 4px; font-size: .9rem; border: 0; }
+.seg button.on { background: var(--acc); color: #fff; }
+.range { display: flex; gap: 6px; align-items: center; font-size: .8rem; color: var(--mut); margin-bottom: 4px; }
+.range button { background: transparent; color: var(--fg); border: 1px solid var(--line); padding: 3px 10px; border-radius: 14px; font-size: .8rem; }
+.range button.on { border-color: var(--acc); color: var(--acc); font-weight: 600; }
+#chart { height: 210px; background: transparent; border-radius: 0; }
+.legend { display: flex; justify-content: space-between; font-size: .75rem; color: var(--mut); margin-top: 4px; gap: 8px; }
+.q { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: .75rem; color: var(--mut); text-align: center; }
+.q b { display: block; color: var(--fg); font-size: 1rem; }
+.rec-row { display: flex; gap: 8px; } .rec-row > * { flex: 1; }
+</style></head>
+<body>
+<header>
+  <div class="top"><h1>EKG-Logger</h1>
+    <nav><button class="nav">Messen</button><button class="nav active">Live</button><button class="nav">Tagebuch</button><button class="nav">Verlauf</button><button class="nav">Mehr</button></nav>
+  </div>
+</header>
+<main>
+  <div class="statusbar">
+    <span><span class="dot"></span>Polar H10 verbunden</span><span>Akku 87 %</span><span>Hautkontakt ✓</span><span id="clock"></span>
+  </div>
+
+  <div class="hero">
+    <div class="kpi pulse"><div class="k"><span>Puls</span><span id="hrTrend">▲ 2</span></div><div class="v" id="hr">–</div><div class="u">Schläge/min</div><div class="sub" id="hrAvg"></div></div>
+    <div class="kpi"><div class="k"><span>RMSSD</span><span>60 s</span></div><div class="v" id="rm">–</div><div class="u">ms</div><div class="sub" id="rmAvg"></div></div>
+    <div class="kpi"><div class="k"><span>DFA α1</span><span>2 min</span></div><div class="v" id="al">–</div><span class="chip" id="alChip">locker</span><div class="sub" id="alAvg"></div></div>
+  </div>
+
+  <div class="card">
+    <div class="seg" id="tabs" role="tablist"><button data-c="hr">Puls</button><button data-c="rm">HRV</button><button data-c="al">α1</button><button data-c="ecg">EKG</button></div>
+    <div class="range" id="range"><span>Zeitraum</span><button data-r="120">2 min</button><button data-r="300" class="on">5 min</button><button data-r="900">15 min</button><button data-r="all">alles</button></div>
+    <canvas id="chart"></canvas>
+    <div class="legend"><span id="legL"></span><span id="legR"></span></div>
+  </div>
+
+  <div class="card">
+    <div class="q"><div><b id="q1">1,2 %</b>Schläge korrigiert</div><div><b>0</b>Lücken</div><div><b id="q3">9:41</b>Live seit</div></div>
+    <p class="small muted" style="margin:10px 0 8px">Live-Werte sind vorläufig (schneller Fehlerfilter). Der Bericht nach einer Messung rechnet mit der vollständigen Korrektur. Nichts wird gespeichert, solange keine Aufnahme läuft.</p>
+    <div class="rec-row"><button class="big" style="margin:0">Aufnahme starten</button><button class="big secondary" style="margin:0">Atemtakt</button></div>
+  </div>
+  <p class="mock-badge">Konzept-Mockup · simulierte Werte · Atemfrequenz-Takt, Warnungen und Speichern wie in „Messen“</p>
+</main>
+<script>
+// ---- simulierte RR-Folge (10 min): Atmung 0,1 → 0,25 Hz, Pulsdrift, Rauschen
+let seed = 7; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296), gs = () => { let v = 0; for (let i = 0; i < 12; i++) v += rnd(); return v - 6; };
+const rr = [], tt = []; let t = 0;
+while (t < 600) { const hr = 78 + 10 * Math.sin(t / 140) + 6 * (t / 600); const f = 0.2 + 0.05 * Math.sin(t / 90);
+  const v = 60000 / hr + 28 * Math.sin(2 * Math.PI * f * t) + 12 * Math.sin(2 * Math.PI * 0.09 * t) + 7 * gs() / 3; rr.push(v); t += v / 1000; tt.push(t); }
+const params = new URLSearchParams(location.search);
+const N = tt.length;
+const rmssdAt = (i, w = 60) => { const a = []; for (let k = i; k > 0 && tt[i] - tt[k] < w; k--) a.push(rr[k] - rr[k - 1]); return a.length > 20 ? Math.sqrt(a.reduce((s, x) => s + x * x, 0) / a.length) : NaN; };
+const alphaAt = (i, w = 120) => { const y = []; let m = 0, c = 0; for (let k = i; k >= 0 && tt[i] - tt[k] < w; k--) { y.unshift(rr[k]); } if (y.length < 50) return NaN;
+  m = y.reduce((a, b) => a + b) / y.length; const z = []; let s = 0; for (const v of y) { s += v - m; z.push(s); }
+  const L = [], Fv = []; for (let n = 4; n <= 16; n++) { const nb = Math.floor(z.length / n); let acc = 0;
+    for (let b = 0; b < nb; b++) { const x = [...Array(n).keys()], yy = z.slice(b * n, (b + 1) * n), mx = (n - 1) / 2, my = yy.reduce((a, c) => a + c) / n;
+      let sxy = 0, sxx = 0; x.forEach((xi, j) => { sxy += (xi - mx) * (yy[j] - my); sxx += (xi - mx) ** 2; }); const sl = sxy / sxx; acc += yy.reduce((a, v, j) => a + (v - (my + sl * (j - mx))) ** 2, 0) / n; }
+    L.push(Math.log(n)); Fv.push(Math.log(Math.sqrt(acc / nb))); }
+  const ml = L.reduce((a, b) => a + b) / L.length, mf = Fv.reduce((a, b) => a + b) / Fv.length; let sxy = 0, sxx = 0; L.forEach((l, j) => { sxy += (l - ml) * (Fv[j] - mf); sxx += (l - ml) ** 2; }); return sxy / sxx; };
+const hrAt = (i) => { const a = []; for (let k = i; k >= 0 && tt[i] - tt[k] < 10; k--) a.push(60000 / rr[k]); return a.reduce((x, y) => x + y) / a.length; };
+const now = +(params.get('t') || 560), iNow = tt.findIndex((x) => x > now);
+// Zeitreihen auf 1-s-Raster
+const S = { hr: [], rm: [], al: [] };
+for (let s = 1; s <= now; s++) { const i = tt.findIndex((x) => x > s); if (i < 1) continue; S.hr.push([s, hrAt(i)]); if (s % 5 === 0) S.rm.push([s, rmssdAt(i)]); if (s % 20 === 0) S.al.push([s, alphaAt(i)]); }
+const last = (a) => { for (let k = a.length - 1; k >= 0; k--) if (Number.isFinite(a[k][1])) return a[k][1]; return NaN; };
+const avgLast = (a, sec) => { const v = a.filter(([s, x]) => s > now - sec && Number.isFinite(x)).map(([, x]) => x); return v.reduce((p, q) => p + q, 0) / v.length; };
+const f = (v, d = 0) => Number.isFinite(v) ? v.toFixed(d).replace('.', ',') : '–';
+const hr = last(S.hr), rm = last(S.rm), al = last(S.al);
+document.getElementById('hr').textContent = f(hr); document.getElementById('rm').textContent = f(rm); document.getElementById('al').textContent = f(al, 2);
+document.getElementById('hrAvg').textContent = 'Ø 5 min: ' + f(avgLast(S.hr, 300)); document.getElementById('rmAvg').textContent = 'Ø 5 min: ' + f(avgLast(S.rm, 300));
+document.getElementById('alAvg').textContent = 'Schwelle 0,75'; document.getElementById('hrTrend').textContent = (hr - avgLast(S.hr, 60) >= 0 ? '▲ ' : '▼ ') + f(Math.abs(hr - avgLast(S.hr, 60)));
+const chip = document.getElementById('alChip'); chip.textContent = al < 0.75 ? 'unter der Schwelle' : 'locker'; chip.className = 'chip' + (al < 0.75 ? ' low' : '');
+document.getElementById('clock').textContent = new Date(2027, 0, 1, 7, 12).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+document.getElementById('q3').textContent = Math.floor(now / 60) + ':' + String(Math.floor(now % 60)).padStart(2, '0');
+
+// ---- EKG (simuliert, 130 Hz, letzte 8 s)
+function ecgAt(x) { let v = -250 + 30 * Math.sin(x / 1.5); const g = (d, a, w) => a * Math.exp(-d * d / (2 * w * w));
+  for (let k = 0; k < N; k++) { const d = x - tt[k]; if (d < -0.4) break; if (d > 0.7) continue; const amp = 1 + 0.12 * Math.sin(2 * Math.PI * 0.2 * tt[k]);
+    v += g(d + 0.16, 90, 0.025) + g(d + 0.025, -120, 0.008) + g(d, 1700 * amp, 0.011) + g(d - 0.025, -600 * amp, 0.01) + g(d - 0.23, 160, 0.045); } return v + 10 * Math.sin(x * 977.3); }
+
+// ---- Diagramm
+let cur = params.get('c') || 'hr', rng = params.get('r') || '300';
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function draw() {
+  const c = document.getElementById('chart'), dpr = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight; c.width = W * dpr; c.height = H * dpr;
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const fg = css('--mut'), acc = css('--acc'), line = '#8884', pad = { l: 34, r: 8, t: 8, b: 20 }, pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+  g.font = '11px system-ui'; g.fillStyle = fg; g.strokeStyle = line; g.lineWidth = 1;
+  const isE = cur === 'ecg', span = isE ? 8 : rng === 'all' ? now : Math.min(+rng, now), t1 = now, t0 = t1 - span;
+  const X = (s) => pad.l + (s - t0) / span * pw;
+  let pts, lo, hi, unit, col = acc, thr = null;
+  if (cur === 'hr') { pts = S.hr; unit = '/min'; } else if (cur === 'rm') { pts = S.rm; unit = 'ms'; col = '#1565c0'; } else if (cur === 'al') { pts = S.al; unit = ''; col = '#6a1b9a'; thr = 0.75; }
+  if (isE) { const n = Math.round(span * 130), v = []; for (let i = 0; i < n; i++) v.push(ecgAt(t0 + i / 130)); lo = -700; hi = 2000;
+    const Y = (u) => pad.t + ph - (u - lo) / (hi - lo) * ph; g.strokeStyle = '#e8a0a066'; for (let s = 0; s <= span; s += 0.2) { g.beginPath(); g.moveTo(X(t0 + s), pad.t); g.lineTo(X(t0 + s), pad.t + ph); g.stroke(); }
+    for (let u = -500; u <= 2000; u += 500) { g.beginPath(); g.moveTo(pad.l, Y(u)); g.lineTo(W - pad.r, Y(u)); g.stroke(); g.fillStyle = fg; g.fillText((u / 1000).toFixed(1).replace('.', ','), 4, Y(u) + 4); }
+    g.strokeStyle = css('--fg'); g.lineWidth = 1.3; g.beginPath(); v.forEach((u, i) => { const x = X(t0 + i / 130), y = Y(u); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+    for (let k = 0; k < N; k++) if (tt[k] > t0 && tt[k] <= t1) { g.fillStyle = acc; g.beginPath(); g.arc(X(tt[k]), Y(1750) - 6, 2.5, 0, 7); g.fill(); }
+    document.getElementById('legL').textContent = 'Roh-EKG 130 Hz (mV), letzte 8 s · ● R-Zacken'; document.getElementById('legR').textContent = '25 mm/s';
+    document.getElementById('range').style.visibility = 'hidden'; return; }
+  document.getElementById('range').style.visibility = 'visible';
+  const vis = pts.filter(([s, v]) => s >= t0 && Number.isFinite(v)); const vs = vis.map(([, v]) => v);
+  lo = Math.min(...vs, thr ?? Infinity), hi = Math.max(...vs, thr ?? -Infinity); const m = (hi - lo) * 0.12 || 1; lo -= m; hi += m;
+  const Y = (u) => pad.t + ph - (u - lo) / (hi - lo) * ph;
+  const nice = (r) => { const e = Math.pow(10, Math.floor(Math.log10(r))), m = r / e; return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * e; };
+  const ts = nice((hi - lo) / 4); for (let u = Math.ceil(lo / ts) * ts; u <= hi; u += ts) { const y = Y(u); g.strokeStyle = line; g.beginPath(); g.moveTo(pad.l, y); g.lineTo(W - pad.r, y); g.stroke(); g.fillStyle = fg; g.fillText(cur === 'al' ? u.toFixed(2).replace('.', ',') : String(Math.round(u)), 4, y + 4); }
+  const step = span <= 150 ? 30 : span <= 330 ? 60 : span <= 960 ? 180 : 120; g.fillStyle = fg; g.textAlign = 'center';
+  for (let s = Math.ceil(t0 / step) * step; s <= t1; s += step) { const a = (t1 - s) / 60; g.fillText(a < 0.05 ? 'jetzt' : '−' + (Math.round(a * 10) / 10).toString().replace('.', ',') + ' min', Math.min(Math.max(X(s), pad.l + 14), W - 22), H - 5); } g.textAlign = 'left';
+  if (thr != null) { g.strokeStyle = '#c62828'; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(pad.l, Y(thr)); g.lineTo(W - pad.r, Y(thr)); g.stroke(); g.setLineDash([]); g.fillStyle = '#c62828'; g.fillText('0,75', W - 34, Y(thr) - 4); }
+  g.strokeStyle = col; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); vis.forEach(([s, v], i) => { const x = X(s), y = Y(v); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+  if (vis.length) { const [s, v] = vis[vis.length - 1]; g.fillStyle = col; g.beginPath(); g.arc(X(s), Y(v), 4, 0, 7); g.fill(); }
+  document.getElementById('legL').textContent = { hr: 'Puls, 10-s-Mittel', rm: 'RMSSD, Fenster 60 s, alle 5 s', al: 'DFA α1, Fenster 2 min, alle 20 s' }[cur];
+  document.getElementById('legR').textContent = 'min ' + f(Math.min(...vs), cur === 'al' ? 2 : 0) + ' · max ' + f(Math.max(...vs), cur === 'al' ? 2 : 0) + ' ' + unit;
+}
+document.querySelectorAll('#tabs button').forEach((b) => { b.classList.toggle('on', b.dataset.c === cur); b.onclick = () => { cur = b.dataset.c; document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); draw(); }; });
+document.querySelectorAll('#range button').forEach((b) => { b.classList.toggle('on', b.dataset.r === rng); b.onclick = () => { rng = b.dataset.r; document.querySelectorAll('#range button').forEach((x) => x.classList.toggle('on', x === b)); draw(); }; });
+draw(); addEventListener('resize', draw);
+</script></body></html>
