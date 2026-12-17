@@ -2,13 +2,13 @@
 import { describe, it, expect } from 'vitest';
 import { buildRows, filterRows, comparable, normalRange, normalRangeText, mean7, meanLastDays, verlaufCsv, shortMarkdown, EXPORT_COLS, restRows, walkRows, walkRoutes, isWalkRow } from '../../docs/history.js';
 import { parseSummaries, SUMMARY_COLS } from '../../docs/importer.js';
-import { summariesCsv } from '../../docs/backup.js';
+import { summariesCsv, summaryMarkdown } from '../../docs/backup.js';
 import { HIST_COLS } from '../../docs/analysis/auswertung.js';
 
 const DAY = 86400000;
 const t0 = Date.parse('2027-01-01T06:30:00Z');
 const row = (i, extra = {}) => ({ id: 'r' + i, kind: 'rec', time: t0 + i * DAY, protocol: 'ruhe', lage: 'liegend', kontext: 'morgens', rohdaten: 1,
-  rmssd: 30 + i, ln_rmssd: Math.log(30 + i), puls: 60, datum: '2027-01-0' + ((i % 9) + 1), uhrzeit: '07:30', ...extra });
+  rmssd: 30 + i, ln_rmssd: Math.log(30 + i), puls: 60, datum: new Date(t0 + i * DAY).toISOString().slice(0, 10), uhrzeit: '07:30', ...extra });
 
 describe('Verlauf', () => {
   it('Normalbereich erst ab 5 vergleichbaren Messungen (gleiche Lage und Kontext, keine Übung)', () => {
@@ -17,7 +17,7 @@ describe('Verlauf', () => {
     const ref = row(7);
     expect(comparable(rows, ref)).toHaveLength(4);
     expect(normalRange(rows, ref)).toEqual({ n: 4, missing: 1 });
-    expect(normalRangeText(normalRange(rows, ref))).toMatch(/Noch 1 Messung mit/);
+    expect(normalRangeText(normalRange(rows, ref))).toMatch(/es fehlen noch 1\./);
     rows.push(row(6.5));
     const nr = normalRange(rows, ref);
     const v = [0, 1, 2, 3, 6.5].map((i) => Math.log(30 + i));
@@ -28,14 +28,45 @@ describe('Verlauf', () => {
     expect(nr.lo).toBeCloseTo(Math.exp(mu - sd), 10);
     expect(nr.pos).toBe('über'); // RMSSD 37 liegt über dem Bereich
   });
-  it('Normalbereich nutzt höchstens die letzten 30', () => {
-    const rows = Array.from({ length: 40 }, (_, i) => row(i));
-    expect(normalRange(rows, row(41)).n).toBe(30);
+  it('Bezug: Basis der letzten 60 Tage, ein Wert je Tag; vorläufig unter 14 Tagen', () => {
+    const rows = Array.from({ length: 80 }, (_, i) => row(i));
+    const nr = normalRange(rows, row(81));
+    expect(nr.n).toBe(59); // Tage 21–79 vor dem Messtag 81
+    expect(nr.prelim).toBe(false);
+    // zweite Messung am selben Tag zählt nicht
+    const two = [...rows.slice(0, 6), row(5.1, { id: 'x5', rmssd: 90, ln_rmssd: Math.log(90) })];
+    expect(normalRange(two, row(7)).n).toBe(6);
+    expect(normalRange(two, row(7)).prelim).toBe(true);
+    expect(normalRangeText(normalRange(two, row(7)))).toMatch(/vorläufig bis 14 Tage/);
+    // seltene Messungen: weniger als 5 Tage in 60 Tagen → letzte 30 Tage mit Messung
+    const rare = [0, 20, 40, 60, 80, 100, 120].map((i) => row(i));
+    expect(normalRange(rare, row(130)).n).toBe(7);
+  });
+  it('Bezug ohne Demo, unsichere Messungen und Messungen nach Mahlzeit', () => {
+    const rows = [0, 1, 2, 3, 4].map((i) => row(i));
+    const ref = row(8);
+    expect(normalRange(rows, ref).missing).toBeUndefined();
+    for (const extra of [{ demo: true }, { qualitaet_unsicher: 1 }, { mahlzeit_2h: true }]) {
+      const bad = [...rows.slice(0, 4), row(4, extra)];
+      expect(normalRange(bad, ref)).toEqual({ n: 4, missing: 1 });
+    }
+  });
+  it('Morgen und Ruhe getrennt; Morgen ohne Tageszeit-Unterscheidung', () => {
+    const m = [0, 1, 2, 3, 4].map((i) => row(i, { modus: 'morgen', kontext: i % 2 ? 'tagsueber' : 'morgens' }));
+    const r = [0, 1, 2, 3, 4].map((i) => row(i + 0.4, { id: 'q' + i, modus: 'ruhe', rmssd: 80, ln_rmssd: Math.log(80) }));
+    const R = normalRange([...m, ...r], row(9, { modus: 'morgen' }));
+    expect(R.kind).toBe('lage_tageszeit');
+    expect(R.label).toMatch(/Morgenmessungen/);
+    expect(Math.exp(R.mu)).toBeLessThan(40);
   });
   it('7-Tage-Mittel und Mittel der letzten Tage', () => {
     const rows = [0, 1, 2, 10].map((i) => row(i));
     const m = mean7(rows, 'rmssd');
     expect(m.map((p) => p.v)).toEqual([30, 30.5, 31, 40]);
+    // RMSSD: auf ln gerechnet (geometrisches Mittel), ein Wert je Tag
+    const g = mean7([row(0, { rmssd: 20 }), row(1, { rmssd: 80 }), row(1.2, { id: 'zz', rmssd: 500 })], 'rmssd', { log: true });
+    expect(g).toHaveLength(2);
+    expect(g[1].v).toBeCloseTo(40, 10);
     expect(meanLastDays(rows, 'rmssd', 3, t0 + 10.5 * DAY)).toBe(40);
   });
   it('Filter nach Art, Lage, Kontext und ohne Rohdaten', () => {
@@ -156,13 +187,26 @@ describe('Bezug und Tageshinweis (erfundene Testwerte)', async () => {
   const { dayHint, referenceFor, DAY_HINT } = await import('../../docs/history.js');
   const R = { kind: 'settings', mu: 3.6, sd: 0.15, hr_mu: 62, hr_sd: 2 };
   const h = (rmssd, puls, night) => dayHint({ rmssd, puls, night }, R, 40);
-  it('Fälle aus dem Auftrag', () => {
+  it('Tageshinweis nach Plews: 7-Tage-Mittel gegen Basis, Einzelwert nur bei deutlicher Abweichung', () => {
+    // Bezug ln 3,6 ± 0,15 → Mittel − 0,5 SD = 3,525 (34 ms), − 1 SD = 3,45 (31,5 ms), − 2 SD = 3,3 (27,1 ms)
     expect(h(38, 61, 48)).toMatchObject({ count: 0, text: DAY_HINT[0] });
-    expect(h(30, 63, null)).toMatchObject({ count: 1, names: ['RMSSD'], text: 'Ein Wert liegt außerhalb deines Bereichs (RMSSD). Achte heute auf dein Gefühl.' });
-    expect(h(30, 68, null)).toMatchObject({ count: 2, names: ['RMSSD', 'Puls'], text: 'Mehrere Werte liegen außerhalb deines Bereichs (RMSSD, Puls). Heute eher ein ruhiger Tag.' });
-    expect(h(31, 70, 35)).toMatchObject({ names: ['RMSSD', 'Puls', 'Nacht-HRV'], text: 'Mehrere Werte liegen außerhalb deines Bereichs (RMSSD, Puls, Nacht-HRV). Heute eher ein ruhiger Tag.' });
+    // einzelner niedriger Tag ohne Wochentrend: kein Hinweis (früher: „außerhalb“)
+    expect(h(30, 63, null)).toMatchObject({ count: 0 });
+    // 7-Tage-Mittel unter der kleinsten bedeutsamen Änderung
+    expect(dayHint({ rmssd: 34, ln7: Math.log(33), n7: 5 }, R, 40)).toMatchObject({ count: 1, names: ['RMSSD im 7-Tage-Mittel'] });
+    // 7-Tage-Mittel erst ab 3 Tagen
+    expect(dayHint({ rmssd: 34, ln7: Math.log(33), n7: 2 }, R, 40)).toMatchObject({ count: 0 });
+    // heute deutlich (< − 2 SD)
+    expect(h(26, 63, null)).toMatchObject({ count: 1, names: ['RMSSD heute deutlich'] });
+    // zwei Tage in Folge unter − 1 SD
+    expect(dayHint({ rmssd: 30, prevLn: Math.log(30) }, R, 40)).toMatchObject({ names: ['RMSSD zwei Tage in Folge'] });
+    expect(h(26, 68, null)).toMatchObject({ count: 2, names: ['RMSSD heute deutlich', 'Puls'], text: DAY_HINT[2]('RMSSD heute deutlich, Puls') });
+    expect(h(38, 70, 35).text).toBe('Mehrere Werte liegen außerhalb deines üblichen Bereichs (Puls, Nacht-HRV). Ein einzelner Morgen sagt wenig; wenn du dich auch so fühlst, plane den Tag eher ruhig.');
     expect(h(null, 66, null)).toMatchObject({ count: 0 });
     expect(h(null, null, null)).toBeNull();
+    // eigener Bezug erst ab 10 Tagen für den Hinweis
+    expect(dayHint({ rmssd: 20, puls: 90 }, { ...R, kind: 'lage', n: 9 }, null)).toBeNull();
+    expect(dayHint({ rmssd: 20, puls: 90 }, { ...R, kind: 'lage', n: 10 }, null).count).toBe(2);
   });
   it('Reihenfolge der Bezüge: Lage+Tageszeit → Lage → Einstellungen → keiner', () => {
     const mk = (i, kontext, lage = 'liegend') => ({ id: 'r' + i, kind: 'rec', protocol: 'ruhe', modus: 'ruhe', rohdaten: 1, time: i * 86400000, lage, kontext, rmssd: 35, ln_rmssd: Math.log(35 + i), puls: 62 });
@@ -180,5 +224,22 @@ describe('Bezug und Tageshinweis (erfundene Testwerte)', async () => {
     expect(R2.hr_mu).toBe(62);
     // frei (Ruhe ohne feste Dauer) zählt nie
     expect(referenceFor([1, 2, 3, 4, 5].map((i) => ({ ...mk(i, 'morgens'), protocol: 'frei' })), ref, { rest: null }).kind).toBe('none');
+  });
+});
+
+describe('Chat-Zusammenfassung', () => {
+  it('7-Tage-Mittel je Modus und Lage, RMSSD geometrisch, Demo ausgenommen', () => {
+    const rows = [
+      ...[0, 1, 2].map((i) => row(i, { modus: 'morgen', rmssd: [20, 80, 40][i], ln_rmssd: Math.log([20, 80, 40][i]) })),
+      ...[0, 1].map((i) => row(i + 0.5, { id: 's' + i, lage: 'sitzend', kontext: 'tagsueber', rmssd: 25, ln_rmssd: Math.log(25) })),
+      row(2.5, { id: 'demo', lage: 'sitzend', kontext: 'tagsueber', rmssd: 200, ln_rmssd: Math.log(200), demo: true }),
+    ];
+    const md = summaryMarkdown(rows, [], t0 + 3 * DAY);
+    expect(md).toContain('### Morgen, liegend');
+    expect(md).toContain('### Ruhe, sitzend');
+    const morgen = md.split('### Morgen, liegend')[1].split('###')[0];
+    expect(morgen).toMatch(/\| RMSSD \(ms\) \| 40 \|/); // (20·80·40)^(1/3) = 40
+    const sitz = md.split('### Ruhe, sitzend')[1].split('###')[0];
+    expect(sitz).toMatch(/\| RMSSD \(ms\) \| 25 \|/);
   });
 });

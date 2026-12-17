@@ -36,9 +36,9 @@ const DAY = 86400000;
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
-/** Anstieg im Stehtest: längster verfügbarer Zeitpunkt (10, sonst 5, sonst 3 min) */
+/** Anstieg im Stehtest: längster verfügbarer Zeitpunkt (10, sonst 5, 3, 1 min) – dieselbe Reihe wie in der Ergebniskarte */
 function standRise(r) {
-  for (const k of ['anstieg_10min', 'anstieg_5min', 'anstieg_3min']) if (num(r[k]) !== null) return num(r[k]);
+  for (const k of ['anstieg_10min', 'anstieg_5min', 'anstieg_3min', 'anstieg_1min']) if (num(r[k]) !== null) return num(r[k]);
   return null;
 }
 
@@ -86,16 +86,38 @@ export function filterRows(rows, { protocol = '', lage = '', kontext = '', withS
     && (withSummaries || r.rohdaten === 1));
 }
 
-/** Vergleichbare frühere Messungen (gleiche Lage und Tageszeit): gleiche Lage und gleicher Kontext, keine Atemübung, kein Gehen */
+// ------------------------------------------------------------------ Bezug, üblicher Bereich, Tageshinweis
+// Nach Plews et al. 2012/2013 und Buchheit 2014: ein Wert je Tag (erste Messung), ln RMSSD, Basis der letzten
+// 60 Tage, Tageshinweis über das 7-Tage-Mittel gegen die Basis mit kleinster bedeutsamer Änderung 0,5 × SD.
+export const REF_DAYS = 60, REF_MIN = 5, REF_FULL = 14, HINT_MIN = 10;
+const dayKey = (r) => r.datum || new Date(r.time).toISOString().slice(0, 10);
+const isTrue = (v) => v === true || v === 1 || v === '1' || v === 'true';
+/** Messung taugt für Bezug, Tageshinweis und 7-Tage-Mittel: Ruhe/Morgen in Ruhe, nicht Demo, Qualität nicht unsicher, keine Mahlzeit ≤ 2 h */
+export function refUsable(r, { includeSummaries = false } = {}) {
+  return ['morgen', 'ruhe'].includes(rowMode(r)) && isRestProtocol(r) && !isWalkRow(r) && Number.isFinite(r.ln_rmssd)
+    && (includeSummaries || r.rohdaten === 1) && !r.demo && !isTrue(r.qualitaet_unsicher) && !isTrue(r.mahlzeit_2h);
+}
+/** Ein Wert je Kalendertag: die erste Messung des Tages (Zeilen nach Zeit sortiert) */
+export function firstPerDay(rows) {
+  const seen = new Set();
+  return [...rows].sort((x, y) => x.time - y.time).filter((r) => { const k = dayKey(r); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+const groupMode = (r) => { const m = rowMode(r); return ['morgen', 'ruhe'].includes(m) ? m : 'ruhe'; };
+/** Vergleichsgruppe: Morgen gegen Morgen (gleiche Lage); Ruhe gegen Ruhe gleicher Lage und Tageszeit */
+function sameGroup(r, ref) {
+  if (r.lage !== ref.lage || rowMode(r) !== groupMode(ref)) return false;
+  return groupMode(ref) === 'morgen' || r.kontext === ref.kontext;
+}
+/** Vergleichbare frühere Messungen (gleiche Gruppe), ein Wert je Tag */
 export function comparable(rows, ref, { includeSummaries = false } = {}) {
-  return rows.filter((r) => r.id !== ref.id && r.time < ref.time && r.lage === ref.lage && r.kontext === ref.kontext
-    && ['morgen', 'ruhe'].includes(rowMode(r)) && isRestProtocol(r) && !isWalkRow(r) && !isWalkRow(ref) && Number.isFinite(r.ln_rmssd) && (includeSummaries || r.rohdaten === 1));
+  if (isWalkRow(ref)) return [];
+  return firstPerDay(rows.filter((r) => r.id !== ref.id && r.time < ref.time && dayKey(r) !== (ref.datum || null) && sameGroup(r, ref) && refUsable(r, { includeSummaries })));
 }
 
 /** Mittel der letzten n Ruhemessungen (Rohdaten, ruhe/stehtest) in derselben Haltung vor einem Zeitpunkt */
 export function restMeanFor(rows, lage, before, n = 3) {
   const sel = rows.filter((r) => r.kind === 'rec' && r.rohdaten === 1 && r.lage === lage && r.time < before && isRestProtocol(r)
-    && ['morgen', 'ruhe'].includes(rowMode(r)) && Number.isFinite(r.puls)).slice(-n);
+    && ['morgen', 'ruhe'].includes(rowMode(r)) && Number.isFinite(r.puls) && !r.demo).slice(-n);
   if (!sel.length) return null;
   const m = (k) => { const v = sel.map((r) => r[k]).filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   return { n: sel.length, puls: m('puls'), rmssd: m('rmssd') };
@@ -108,31 +130,37 @@ const meanSd = (v) => {
   const mu = v.reduce((a, b) => a + b, 0) / v.length;
   return { mu, sd: v.length > 1 ? Math.sqrt(v.reduce((a, b) => a + (b - mu) ** 2, 0) / (v.length - 1)) : 0 };
 };
+/** Basis: Tage der letzten 60 Tage; sind es weniger als 5, die letzten 30 Tage mit Messung (seltene Messungen) */
+function baseWindow(days, ref) {
+  const recent = days.filter((r) => r.time >= ref.time - REF_DAYS * DAY);
+  return recent.length >= REF_MIN ? recent : days.slice(-30);
+}
 /**
  * Bezug für eine Ruhemessung, in dieser Reihenfolge:
- * (1) ≥ 5 eigene Ruhemessungen gleicher Lage und Tageszeit, (2) ≥ 5 gleicher Lage,
- * (3) Startwert aus den Einstellungen, wenn die Lage passt, (4) sonst keiner.
- * Aus den letzten 30: Mittel ± SD von ln RMSSD, Puls als Mittel und SD.
+ * (1) ≥ 5 Tage der eigenen Gruppe (Morgen: gleiche Lage; Ruhe: gleiche Lage und Tageszeit),
+ * (2) ≥ 5 Tage gleicher Lage (Morgen und Ruhe), (3) Startwert aus den Einstellungen, wenn die Lage passt, (4) sonst keiner.
+ * Je Tag die erste Messung, Basis der letzten 60 Tage: Mittel ± SD von ln RMSSD, Puls als Mittel und SD.
  */
 export function referenceFor(rows, ref, { includeSummaries = false, rest = SETTINGS_REF.rest } = {}) {
-  const base = rows.filter((r) => r.id !== ref.id && r.time < ref.time && r.lage === ref.lage
-    && ['morgen', 'ruhe'].includes(rowMode(r)) && isRestProtocol(r) && !isWalkRow(r) && Number.isFinite(r.ln_rmssd) && (includeSummaries || r.rohdaten === 1));
-  const sameCtx = base.filter((r) => r.kontext === ref.kontext);
-  const pick = (sel, kind, label) => {
-    const last = sel.slice(-30), ln = meanSd(last.map((r) => r.ln_rmssd)), hrs = last.map((r) => r.puls).filter(Number.isFinite);
+  const prior = rows.filter((r) => r.id !== ref.id && r.time < ref.time && (!ref.datum || dayKey(r) !== ref.datum) && r.lage === ref.lage && refUsable(r, { includeSummaries }));
+  const group = firstPerDay(prior.filter((r) => sameGroup(r, ref)));
+  const lage = firstPerDay(prior);
+  const pick = (days, kind, what) => {
+    const last = baseWindow(days, ref), ln = meanSd(last.map((r) => r.ln_rmssd)), hrs = last.map((r) => r.puls).filter(Number.isFinite);
     const hr = hrs.length ? meanSd(hrs) : { mu: null, sd: null };
-    return { kind, label, n: last.length, mu: ln.mu, sd: ln.sd, hr_mu: hr.mu, hr_sd: hr.sd };
+    return { kind, label: `${last.length} Tage, ${what}`, n: last.length, mu: ln.mu, sd: ln.sd, hr_mu: hr.mu, hr_sd: hr.sd, prelim: last.length < REF_FULL };
   };
-  if (sameCtx.length >= 5) return pick(sameCtx, 'lage_tageszeit', `${sameCtx.slice(-30).length} Messungen, gleiche Lage und Tageszeit`);
-  if (base.length >= 5) return pick(base, 'lage', `${base.slice(-30).length} Messungen, gleiche Lage`);
+  const gm = groupMode(ref);
+  if (group.length >= REF_MIN) return pick(group, 'lage_tageszeit', gm === 'morgen' ? `Morgenmessungen ${ref.lage}` : `Ruhe ${ref.lage}, gleiche Tageszeit`);
+  if (lage.length >= REF_MIN) return pick(lage, 'lage', `Ruhe und Morgen ${ref.lage}`);
   if (rest && rest.posture === ref.lage && Number.isFinite(rest.ln_rmssd_mean) && Number.isFinite(rest.ln_rmssd_sd)) {
     return { kind: 'settings', label: 'Startwert aus den Einstellungen', n: rest.n ?? null, mu: rest.ln_rmssd_mean, sd: rest.ln_rmssd_sd,
-      hr_mu: rest.hr_bpm ?? null, hr_sd: rest.hr_sd ?? null, source: rest.source ?? null };
+      hr_mu: rest.hr_bpm ?? null, hr_sd: rest.hr_sd ?? null, source: rest.source ?? null, prelim: false };
   }
-  return { kind: 'none', n: sameCtx.length, missing: 5 - sameCtx.length };
+  return { kind: 'none', n: group.length, missing: REF_MIN - group.length };
 }
 
-/** Persönlicher Normalbereich (für Grafiken und Ergebniskarte) */
+/** Üblicher Bereich (Mittel ± 1 SD von ln RMSSD; etwa 2 von 3 Tagen liegen darin) für Grafiken und Ergebniskarte */
 export function normalRange(rows, ref, opts) {
   const R = referenceFor(rows, ref, opts);
   if (R.kind === 'none') return { n: R.n, missing: R.missing };
@@ -142,26 +170,32 @@ export function normalRange(rows, ref, opts) {
 }
 export function normalRangeText(nr) {
   if (!nr) return '';
-  if (nr.missing) return `Noch ${nr.missing} Messung${nr.missing > 1 ? 'en' : ''} mit gleicher Lage und Tageszeit, dann zeigt die App deinen persönlichen Normalbereich.`;
-  return `Persönlicher Normalbereich (${nr.label}): RMSSD ${fmt(nr.lo)}–${fmt(nr.hi)} ms.` +
+  if (nr.missing) return `Ab ${REF_MIN} Tagen mit vergleichbarer Ruhemessung (gleiche Lage, je Tag die erste) zeigt die App deinen üblichen Bereich; es fehlen noch ${nr.missing}.`;
+  return `Dein üblicher Bereich (Mittel ± 1 SD, ${nr.label}${nr.prelim ? `; vorläufig bis ${REF_FULL} Tage` : ''}): RMSSD ${fmt(nr.lo)}–${fmt(nr.hi)} ms. Etwa jede dritte Messung liegt außerhalb.` +
     (nr.pos ? ` Diese Messung liegt ${nr.pos === 'im' ? 'im' : nr.pos === 'unter' ? 'unter dem' : 'über dem'} Bereich.` : '');
 }
 
 export const DAY_HINT = {
   0: 'Deine Werte liegen in deinem üblichen Bereich.',
-  1: (n) => `Ein Wert liegt außerhalb deines Bereichs (${n}). Achte heute auf dein Gefühl.`,
-  2: (n) => `Mehrere Werte liegen außerhalb deines Bereichs (${n}). Heute eher ein ruhiger Tag.`,
+  1: (n) => `Ein Wert liegt außerhalb deines üblichen Bereichs (${n}). Das kommt auch zufällig vor; achte heute darauf, wie es dir geht.`,
+  2: (n) => `Mehrere Werte liegen außerhalb deines üblichen Bereichs (${n}). Ein einzelner Morgen sagt wenig; wenn du dich auch so fühlst, plane den Tag eher ruhig.`,
 };
 /**
- * Tageshinweis. v = { rmssd, puls, night } (fehlend = null), R = Bezug (referenceFor), nightLow = Untergrenze Nacht-HRV.
- * Auffällig: ln RMSSD < Mittel − 1 SD; Puls > Mittel + max(5, 2·SD); Nacht-HRV < Untergrenze.
+ * Tageshinweis. v = { rmssd, puls, night, ln7, n7, prevLn } (fehlend = null), R = Bezug (referenceFor), nightLow = Untergrenze Nacht-HRV.
+ * RMSSD außerhalb: 7-Tage-Mittel von ln RMSSD (≥ 3 Tage) < Mittel − 0,5·SD (kleinste bedeutsame Änderung),
+ * oder heute < Mittel − 2·SD, oder heute und am Vortag < Mittel − 1·SD.
+ * Puls > Mittel + max(5, 2·SD); Nacht-HRV < Untergrenze. RMSSD und Puls erst ab 10 Tagen Bezug (oder Startwert).
  * Gibt null zurück, wenn nichts prüfbar ist.
  */
 export function dayHint(v, R, nightLow = SETTINGS_REF.nightLow) {
   const names = []; let checked = 0;
-  const hasR = R && R.kind !== 'none';
-  if (hasR && Number.isFinite(v.rmssd) && v.rmssd > 0 && Number.isFinite(R.mu) && Number.isFinite(R.sd)) {
-    checked++; if (Math.log(v.rmssd) < R.mu - R.sd) names.push('RMSSD');
+  const hasR = R && R.kind !== 'none' && (R.kind === 'settings' || (R.n ?? 0) >= HINT_MIN) && Number.isFinite(R.mu) && Number.isFinite(R.sd);
+  const today = Number.isFinite(v.rmssd) && v.rmssd > 0 ? Math.log(v.rmssd) : null;
+  if (hasR && (today !== null || Number.isFinite(v.ln7))) {
+    checked++;
+    if (Number.isFinite(v.ln7) && (v.n7 ?? 0) >= 3 && v.ln7 < R.mu - 0.5 * R.sd) names.push('RMSSD im 7-Tage-Mittel');
+    else if (today !== null && today < R.mu - 2 * R.sd) names.push('RMSSD heute deutlich');
+    else if (today !== null && Number.isFinite(v.prevLn) && today < R.mu - R.sd && v.prevLn < R.mu - R.sd) names.push('RMSSD zwei Tage in Folge');
   }
   if (hasR && Number.isFinite(v.puls) && Number.isFinite(R.hr_mu)) {
     checked++; if (v.puls > R.hr_mu + Math.max(5, 2 * (Number.isFinite(R.hr_sd) ? R.hr_sd : 0))) names.push('Puls');
@@ -171,21 +205,33 @@ export function dayHint(v, R, nightLow = SETTINGS_REF.nightLow) {
   const n = names.length;
   return { count: n, names, text: n === 0 ? DAY_HINT[0] : n === 1 ? DAY_HINT[1](names[0]) : DAY_HINT[2](names.join(', ')) };
 }
+/** 7-Tage-Mittel von ln RMSSD (ein Wert je Tag, Gruppe der Messung) bis einschließlich zum Tag der Messung */
+export function lnWeek(rows, row) {
+  const days = firstPerDay(rows.filter((r) => (r.id === row.id || (r.time <= row.time && sameGroup(r, row) && refUsable(r))) && Number.isFinite(r.ln_rmssd)));
+  const end = row.time, week = days.filter((r) => r.time > end - 7 * DAY && r.time <= end);
+  const prevKey = dayKey({ time: Date.parse((row.datum || dayKey(row)) + 'T12:00:00') - DAY });
+  const prev = days.find((r) => dayKey(r) === prevKey);
+  return { ln7: week.length ? week.reduce((a, r) => a + r.ln_rmssd, 0) / week.length : null, n7: week.length, prevLn: prev ? prev.ln_rmssd : null };
+}
 /** Tageshinweis zu einer Ruhemessung aus dem Verlauf (Nacht-HRV aus dem Tagebuch desselben Tages) */
 export function dayHintFor(rows, row) {
   if (!row || row.kind !== 'rec' || !isRestProtocol(row) || !['morgen', 'ruhe'].includes(rowMode(row)) || isWalkRow(row)) return null;
+  if (isTrue(row.qualitaet_unsicher)) return { count: 0, names: [], datum: row.datum, unsure: true, text: 'Diese Messung ist unsicher (viele korrigierte Schläge oder Lücken); sie zählt nicht für den Tageshinweis. Am besten wiederholen.' };
   const day = rows.find((r) => r.kind === 'day' && r.datum === row.datum && Number.isFinite(r.garmin_nacht_hrv));
   const night = Number.isFinite(row.garmin_nacht_hrv) ? row.garmin_nacht_hrv : day ? day.garmin_nacht_hrv : null;
-  const h = dayHint({ rmssd: row.rmssd, puls: row.puls, night }, referenceFor(rows, row));
-  return h ? { ...h, datum: row.datum } : null;
+  const h = dayHint({ rmssd: row.rmssd, puls: row.puls, night, ...lnWeek(rows, row) }, referenceFor(rows, row));
+  if (!h) return null;
+  const cond = [isTrue(row.mahlzeit_2h) ? 'Mahlzeit in den letzten 2 h' : '', isTrue(row.koffein) ? 'Koffein' : ''].filter(Boolean);
+  return { ...h, datum: row.datum, text: h.text + (cond.length ? ` Gemessen mit ${cond.join(' und ')}: eingeschränkt vergleichbar.` : '') };
 }
 
-/** 7-Tage-Mittel (gleitend, Kalenderzeit) für eine Spalte; gibt [{time, v}] zurück */
-export function mean7(rows, key) {
-  const pts = rows.filter((r) => Number.isFinite(r[key]));
+/** 7-Tage-Mittel (gleitend, Kalenderzeit, ein Wert je Tag) für eine Spalte; log: auf ln rechnen (RMSSD); gibt [{time, v}] zurück */
+export function mean7(rows, key, { log = false } = {}) {
+  const pts = firstPerDay(rows.filter((r) => Number.isFinite(r[key]) && (!log || r[key] > 0)));
+  const tf = log ? Math.log : (x) => x, back = log ? Math.exp : (x) => x;
   return pts.map((r) => {
-    const w = pts.filter((q) => q.time > r.time - 7 * DAY && q.time <= r.time).map((q) => q[key]);
-    return { time: r.time, v: w.reduce((a, b) => a + b, 0) / w.length };
+    const w = pts.filter((q) => q.time > r.time - 7 * DAY && q.time <= r.time).map((q) => tf(q[key]));
+    return { time: r.time, v: back(w.reduce((a, b) => a + b, 0) / w.length) };
   });
 }
 export function meanLastDays(rows, key, days, now = Date.now()) {

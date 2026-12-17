@@ -1134,7 +1134,7 @@ async function renderRefInfo() {
   const parts = ['liegend', 'sitzend', 'stehend'].map((lage) => {
     const R = referenceFor(rows, { id: '__jetzt__', time: Date.now(), lage, kontext });
     const t = R.kind === 'lage_tageszeit' ? `eigene Messungen (${R.label})` : R.kind === 'lage' ? `eigene Messungen (${R.label})`
-      : R.kind === 'settings' ? `Startwert aus den Einstellungen${R.source ? ' – ' + R.source : ''}` : 'kein Vergleich (weniger als 5 Messungen, kein passender Startwert)';
+      : R.kind === 'settings' ? `Startwert aus den Einstellungen${R.source ? ' – ' + R.source : ''}` : 'kein Vergleich (weniger als 5 Tage mit Messung, kein passender Startwert)';
     return `<b>${lage}</b>: ${esc(t)}`;
   });
   $('ref-info').innerHTML = `Bezug für den Vergleich jetzt (${kontext === 'tagsueber' ? 'tagsüber' : kontext}):<br>${parts.join('<br>')}`;

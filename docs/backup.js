@@ -4,7 +4,7 @@ import * as prefs from './prefs.js';
 import { recordingZipBytes, exportName, APP, APP_VERSION } from './recfiles.js';
 import { makeZipAsync, sha256Hex } from './zip.js';
 import { SUMMARY_COLS } from './importer.js';
-import { buildRows, verlaufCsv, meanLastDays, modeLabel, restRows, walkRows, walkRoutes } from './history.js';
+import { buildRows, verlaufCsv, meanLastDays, modeLabel, restRows, walkRows, walkRoutes, refUsable, firstPerDay, rowMode } from './history.js';
 import { ANALYSIS_VERSION } from './analysis/auswertung.js';
 
 const csvCell = (v) => {
@@ -131,19 +131,34 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
   const d = (t) => new Date(t).toLocaleDateString('de-DE');
   const count = {};
   for (const r of rows) { const k = r.kind === 'rec' ? modeLabel(r) : r.kind === 'day' ? 'Tagebuch' : 'ohne Rohdaten'; count[k] = (count[k] || 0) + 1; }
-  const rest = restRows(rows).filter((r) => r.rohdaten === 1);
-  const m7 = (k) => meanLastDays(rest, k, 7, now);
-  const p7 = (k) => meanLastDays(rest, k, 7, now - 7 * 86400000);
+  // 7-Tage-Mittel je Gruppe (Modus und Lage), ein Wert je Tag, nur Messungen, die auch im Bezug zählen; RMSSD auf ln gerechnet
+  const rest = restRows(rows).filter((r) => r.rohdaten === 1 && refUsable(r));
+  const groups = new Map();
+  for (const r of rest) { const g = `${rowMode(r) === 'morgen' ? 'Morgen' : 'Ruhe'}, ${r.lage || 'Lage unbekannt'}`; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); }
+  const wmean = (sel, k, end) => {
+    const v = firstPerDay(sel.filter((r) => r.time > end - 7 * 86400000 && r.time <= end && Number.isFinite(r[k]) && (k !== 'rmssd' || r[k] > 0))).map((r) => r[k]);
+    if (!v.length) return null;
+    return k === 'rmssd' ? Math.exp(v.reduce((a, b) => a + Math.log(b), 0) / v.length) : v.reduce((a, b) => a + b, 0) / v.length;
+  };
   const lines = [];
   lines.push('# HRV-Verlauf – Zusammenfassung', '');
   lines.push(`Erstellt ${new Date(now).toLocaleString('de-DE')} mit ${APP} ${APP_VERSION}, Auswertung ${ANALYSIS_VERSION}. **Kein Medizinprodukt, keine Diagnose.**`, '');
   lines.push(`- Zeitraum: ${d(t0)} bis ${d(t1)}`);
   lines.push(`- Einträge: ${Object.entries(count).map(([k, v]) => `${k} ${v}`).join(', ') || 'keine'}`);
-  lines.push('', '## 7-Tage-Mittel (Ruhemessungen mit Rohdaten, ohne Atemübung und Aktivität)', '', '| Kennzahl | letzte 7 Tage | 7 Tage davor |', '|---|---|---|');
-  for (const [k, lab, dd] of [['puls', 'Puls (/min)', 0], ['rmssd', 'RMSSD (ms)', 0], ['stressindex', 'Stressindex', 0], ['pns_index', 'PNS-Index', 2], ['atmung_min', 'Atmung (/min)', 1], ['befinden', 'Befinden (0–10)', 1], ['garmin_nacht_hrv', 'Garmin-Nacht-HRV (ms)', 0]]) {
-    const a = k === 'befinden' || k === 'garmin_nacht_hrv' ? meanLastDays(rows, k, 7, now) : m7(k);
-    const b = k === 'befinden' || k === 'garmin_nacht_hrv' ? meanLastDays(rows, k, 7, now - 7 * 86400000) : p7(k);
-    lines.push(`| ${lab} | ${r1(a, dd)} | ${r1(b, dd)} |`);
+  lines.push('', '## 7-Tage-Mittel (Ruhemessungen mit Rohdaten, je Gruppe, ein Wert je Tag)', '',
+    'Nur innerhalb einer Zeile vergleichen: Lage und Tageszeit verschieben Puls und RMSSD. RMSSD als geometrisches Mittel (auf ln gerechnet).', '');
+  const recentGroups = [...groups.entries()].filter(([, sel]) => sel.some((r) => r.time > now - 14 * 86400000));
+  if (!recentGroups.length) lines.push('- keine Ruhemessungen in den letzten 14 Tagen');
+  for (const [g, sel] of recentGroups) {
+    lines.push(`### ${g}`, '', '| Kennzahl | letzte 7 Tage | 7 Tage davor |', '|---|---|---|');
+    for (const [k, lab, dd] of [['puls', 'Puls (/min)', 0], ['rmssd', 'RMSSD (ms)', 0], ['stressindex', 'Stressindex', 0], ['pns_index', 'PNS-Index', 2], ['atmung_min', 'Atmung (/min)', 1]]) {
+      lines.push(`| ${lab} | ${r1(wmean(sel, k, now), dd)} | ${r1(wmean(sel, k, now - 7 * 86400000), dd)} |`);
+    }
+    lines.push('');
+  }
+  lines.push('### Tagebuch', '', '| Kennzahl | letzte 7 Tage | 7 Tage davor |', '|---|---|---|');
+  for (const [k, lab, dd] of [['befinden', 'Befinden (0–10)', 1], ['garmin_nacht_hrv', 'Garmin-Nacht-HRV (ms)', 0]]) {
+    lines.push(`| ${lab} | ${r1(meanLastDays(rows, k, 7, now), dd)} | ${r1(meanLastDays(rows, k, 7, now - 7 * 86400000), dd)} |`);
   }
   const walks = walkRows(rows);
   if (walks.length) {
@@ -183,7 +198,8 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
     '- Extraschläge nach festem Muster (zu früh, danach Pause), übrige Artefakte nach Lipponen & Tarvainen (2019, wie NeuroKit2/Kubios).',
     '- Zeitbereich (RMSSD, SDNN, pNN50, SD1/SD2), Welch-Spektrum (4 Hz, VLF/LF/HF), Stressindex nach Baevsky, PNS-/SNS-Index angelehnt an Kubios (SNS umstritten), DFA α1, Bremsfähigkeit (Bauer 2006).',
     '- Atmung aus der R-Zacken-Amplitude des EKG; gilt nur bei deutlichem Gipfel.',
-    '- Persönlicher Normalbereich: Mittel ± 1 SD von ln(RMSSD) der letzten 30 vergleichbaren Messungen (gleiche Lage und Tageszeit), ab 5 Messungen.',
+    '- Üblicher Bereich: Mittel ± 1 SD von ln(RMSSD), je Tag die erste Messung, aus den letzten 60 Tagen: Morgen gegen Morgen gleicher Lage, Ruhe gegen Ruhe gleicher Lage und Tageszeit (ab 5 Tagen, vorläufig bis 14), sonst gleiche Lage, sonst Startwert aus den Einstellungen. Ohne Demo-Messungen, unsichere Messungen und Messungen mit Mahlzeit in den letzten 2 h.',
+    '- Tageshinweis (ab 10 Tagen Bezug): 7-Tage-Mittel von ln(RMSSD) unter Mittel − 0,5 SD (Plews et al. 2012/2013), heute unter Mittel − 2 SD oder zwei Tage in Folge unter Mittel − 1 SD; Puls über Mittel + max(5, 2 SD).',
     '- Gehen: Puls im gleichmäßigen Abschnitt (ab Minute 5), Spitze (10-s-Mittel), Erholung 1 und 2 min nach dem Marker, DFA α1 in 2-min-Fenstern; keine Ruhewerte.',
     '- Nicht ausgewertet: QT-Zeit, ST-Strecke, „Emotionen“.',
     '', '## Dateien', '', '- `verlauf.csv`: alle Messungen und Einträge; Spalten wie `HIST_COLS` in kardio_report.py, neue Felder hinten angehängt (`rohdaten` = 0 bei Einträgen ohne Rohdaten).',

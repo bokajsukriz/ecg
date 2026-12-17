@@ -2,7 +2,7 @@
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
 import { hrChart, spectrumChart, poincareChart, medianChart, trendChart, walkCharts, walkTrendCharts } from './charts.js';
-import { normalRange, normalRangeText, mean7, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, ACTIVITIES, parseLevels, levelsString, LEVELS } from './history.js';
+import { normalRange, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, ACTIVITIES, parseLevels, levelsString, LEVELS } from './history.js';
 import { BREATH } from './breath.js';
 import { HUB_NOTE } from './analysis/auswertung.js';
 
@@ -212,7 +212,7 @@ export function historyTabHtml(tab, rows, { lage = '', includeSummaries = true, 
 }
 
 const LEGEND_DIARY = `<div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Tageswert</span><span><i class="k-mean"></i>7-Tage-Mittel</span></div>`;
-const LEGEND = `<div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Messung</span><span><i class="k-mean"></i>7-Tage-Mittel</span><span><i class="k-band"></i>dein Normalbereich</span><span><i class="k-hollow"></i>ohne Rohdaten</span><span><i class="k-out"></i>außerhalb der Skala</span></div>`;
+const LEGEND = `<div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Messung</span><span><i class="k-mean"></i>7-Tage-Mittel</span><span><i class="k-band"></i>dein üblicher Bereich</span><span><i class="k-hollow"></i>ohne Rohdaten oder unsicher</span><span><i class="k-out"></i>außerhalb der Skala</span></div>`;
 
 function historyHtml(shown, allRows, { includeSummaries = true, standChart = false, range = '91', width = 360, now = Date.now() } = {}) {
   const rows = allRows;
@@ -227,9 +227,14 @@ function historyHtml(shown, allRows, { includeSummaries = true, standChart = fal
   const recRows = shown.filter((r) => r.rohdaten === 1 && isRestProtocol(r));
   const last = recRows[recRows.length - 1];
   const nr = last ? normalRange(rows, { ...last, time: last.time + 1, id: '__neu__' }) : null;
+  const extra = (r, k) => [k === 'anstieg_stehtest' && r.stehtest_min ? `nach ${fmt(r.stehtest_min)} min Stehen` : '', r.rohdaten ? '' : `ohne Rohdaten: ${r.quelle}`,
+    r.qualitaet_unsicher ? 'unsicher' : '', r.mahlzeit_2h === true ? 'Mahlzeit ≤ 2 h' : '', r.koffein === true ? 'Koffein' : '', r.demo ? 'Demo' : ''].filter(Boolean);
   const pts = (k, d = 0) => shown.filter((r) => Number.isFinite(r[k]) && (includeSummaries || r.rohdaten === 1) && (r.kind === 'day' || isRestProtocol(r)))
-    .map((r) => ({ time: r.time, v: r[k], hollow: r.rohdaten !== 1, title: `${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}: ${fmt(r[k], d)}${r.rohdaten ? '' : ` (ohne Rohdaten: ${r.quelle})`}` }));
-  const m7 = (k) => mean7(shown.filter((r) => r.rohdaten === 1 && isRestProtocol(r)), k);
+    .map((r) => { const x = extra(r, k); return { time: r.time, v: r[k], hollow: r.rohdaten !== 1 || !!r.qualitaet_unsicher || !!r.demo, title: `${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}: ${fmt(r[k], d)}${x.length ? ` (${x.join(', ')})` : ''}` }; });
+  // 7-Tage-Mittel nur aus Messungen, die auch im Bezug zählen, und nur innerhalb einer Lage (sonst mischt es Liegen und Stehen)
+  const meanRows = shown.filter((r) => r.rohdaten === 1 && refUsable(r));
+  const oneLage = new Set(meanRows.map((r) => r.lage)).size <= 1;
+  const m7 = (k) => (oneLage ? mean7(meanRows, k, { log: k === 'rmssd' }) : []);
   const c = (title, unit, k, o = {}) => trendChart({ title, unit, points: pts(k, o.decimals || 0), mean7: o.no7 ? [] : m7(k), t0, t1, w: width, ...o });
   const n = inRange.length;
   if (n < 2) {
@@ -249,7 +254,9 @@ function historyHtml(shown, allRows, { includeSummaries = true, standChart = fal
     c('PNS-Index', 'höher = mehr Vagus', 'pns_index', { minSpan: 1, decimals: 1, ref: [{ v: -2, label: '' }, { v: 2, label: 'Norm −2 bis +2' }] }),
   ];
   const table = historyTable(meas);
-  return `<div class="card charts2">${LEGEND}${main.join('')}<p class="small">${esc(normalRangeText(nr))}</p></div>
+  const notes = [normalRangeText(nr), oneLage ? '' : '7-Tage-Mittel nur bei einer Lage: oben „liegend“, „sitzend“ oder „stehend“ wählen.',
+    standChart ? 'Stehtest: nur Tests gleicher Dauer vergleichen (Dauer beim Antippen).' : ''].filter(Boolean);
+  return `<div class="card charts2">${LEGEND}${main.join('')}${notes.map((t) => `<p class="small">${esc(t)}</p>`).join('')}</div>
     <div class="card"><details><summary>Weitere Kennzahlen: Stressindex, PNS-Index</summary>${more.join('')}</details></div>
     <div class="card"><h2>Werte</h2>${table}</div>`;
 }
