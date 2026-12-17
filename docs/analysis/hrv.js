@@ -221,15 +221,39 @@ export function analysisWindow(meta, rr, rrClean, standAt = null) {
   };
 }
 
-export function standTest(rr, standS) {
-  const t = rr.t_ms.map((v) => v / 1000), hr = rr.rr_ms.map((v) => 60000 / v);
-  const meanAt = (a, b) => { let s = 0, n = 0; for (let i = 0; i < t.length; i++) if (t[i] >= a && t[i] < b) { s += hr[i]; n++; } return n ? s / n : NaN; };
-  const base = meanAt(standS - 60, standS - 5);
-  const res = { puls_liegend: base };
+/** stand_time(): Aufstehzeitpunkt (s, RR-Achse) aus dem Marker „Aufstehen“, sonst stand_at_seconds */
+export function standTime(meta, markers = null) {
+  if (markers && markers.header) {
+    const jl = markers.header.indexOf('label'), jt = markers.header.indexOf('t_ms');
+    if (jl >= 0 && jt >= 0) {
+      for (const r of markers.rows) {
+        const v = Number(r[jt]);
+        if ((r[jl] || '').trim() === 'Aufstehen' && r[jt] !== undefined && r[jt].trim() !== '' && Number.isFinite(v)) return v / 1000;
+      }
+    }
+  }
+  const v = meta.stand_at_seconds;
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+/**
+ * stand_test(): Puls je Zeitpunkt aus den bereinigten RR (eigene Zeitachse): liegend = Mittel 60–5 s vor dem Aufstehen,
+ * nach m min = Mittel m min ± 15 s. Reicht die Aufnahme nicht bis m min + 15 s, zählen die letzten 30 s (sofern mindestens
+ * m min − 10 s gestanden); kürzer gestanden: NaN. stehtest_min = tatsächliche Stehdauer, auf ganze Minuten gerundet.
+ */
+export function standTest(rrCleanIn, standS) {
+  const rr = F(rrCleanIn), t = cumsum(rr).map((v) => v / 1000), hr = rr.map((v) => 60000 / v);
+  const tLast = t[t.length - 1];
+  const meanIf = (f) => { let s = 0, n = 0; for (let i = 0; i < t.length; i++) if (f(t[i])) { s += hr[i]; n++; } return n ? s / n : NaN; };
+  const base = meanIf((x) => x >= standS - 60 && x < standS - 5);
+  const standing = tLast - standS;
+  const res = { puls_liegend: base, stehtest_min: standing > 0 ? roundHalfEven(standing / 60) : NaN };
   for (const m of [1, 3, 5, 10]) {
     const c = standS + m * 60;
-    res[`puls_${m}min`] = meanAt(c - 15, c + 15);
-    res[`anstieg_${m}min`] = res[`puls_${m}min`] - base;
+    const p = standing < m * 60 - 10 ? NaN
+      : c + 15 <= tLast ? meanIf((x) => x >= c - 15 && x < c + 15) : meanIf((x) => x >= tLast - 30 && x <= tLast);
+    res[`puls_${m}min`] = p;
+    res[`anstieg_${m}min`] = p - base;
   }
   return res;
 }

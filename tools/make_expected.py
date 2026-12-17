@@ -68,7 +68,7 @@ for fn in files:
             **qual_values(k.quality(rr_df, meta, art, range(len(rr_df)))),
         }
         continue
-    stand_at = meta.get("stand_at_seconds")
+    stand_at = k.stand_time(meta, k.read_markers(fn))
     settle, end, seg, raw_win = k.analysis_window(meta, rr_df, rc, stand_at)
     td = k.time_domain(seg); fd, _ = k.spectrum(seg); bv = k.baevsky(seg); pns, sns = k.pns_sns(td, bv["si_sqrt"])
     fs = float(meta.get("ecg_sampling_rate_estimated_hz") or meta.get("ecg_sampling_rate_hz", 130))
@@ -76,7 +76,7 @@ for fn in files:
     xw, pw, off = k.ecg_window(ecg, slots, settle, end, fs)
     er = k.ecg_analysis(xw, fs, pw)
     er["offset_s"] = off
-    st = k.stand_test(rr_df, stand_at) if stand_at is not None else None
+    st = k.stand_test(rc, stand_at) if stand_at is not None else None
     out["fixtures"][os.path.basename(fn)] = {
         "study_id": meta.get("study_id"), "study_datetime": meta.get("study_datetime"),
         "anzahl_rr": int(len(rr)), "extraschlaege": len(art["ectopic"]),

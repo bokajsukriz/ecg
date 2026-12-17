@@ -475,16 +475,52 @@ def classify_ectopic(rr_df, idx_list, ecgres, fs):
 
 
 # ================================================================= Stehtest
-def stand_test(rr_df, stand_s):
-    t = rr_df.t_ms.to_numpy() / 1000.0
-    hr = 60000 / rr_df.rr_ms.to_numpy()
-    mean_at = lambda a, b: float(np.mean(hr[(t >= a) & (t < b)])) if np.any((t >= a) & (t < b)) else np.nan
-    base = mean_at(stand_s - 60, stand_s - 5)
-    res = dict(puls_liegend=base)
+def read_markers(path):
+    """markers.csv (t_ms auf der RR-Achse, label) aus dem Export, falls vorhanden; sonst None."""
+    try:
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as z:
+                n = [x for x in z.namelist() if os.path.basename(x) == "markers.csv"]
+                return pd.read_csv(io.BytesIO(z.read(n[0]))) if n else None
+        p = os.path.join(path, "markers.csv")
+        return pd.read_csv(p) if os.path.exists(p) else None
+    except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError):
+        return None
+
+
+def stand_time(meta, markers=None):
+    """Aufstehzeitpunkt in s auf der RR-Achse: Marker "Aufstehen" (falls vorhanden), sonst stand_at_seconds."""
+    if markers is not None and {"label", "t_ms"} <= set(markers.columns):
+        m = markers[markers.label.astype(str).str.strip() == "Aufstehen"]
+        t = pd.to_numeric(m.t_ms, errors="coerce").dropna()
+        if len(t):
+            return float(t.iloc[0]) / 1000
+    v = meta.get("stand_at_seconds")
+    return float(v) if v is not None else None
+
+
+def stand_test(rr_clean, stand_s):
+    """Puls je Zeitpunkt aus den bereinigten RR (eigene Zeitachse wie beim Gehen): liegend = Mittel 60-5 s vor
+    dem Aufstehen, nach m min = Mittel m min +-15 s. Reicht die Aufnahme nicht bis m min + 15 s, zaehlen die
+    letzten 30 s (sofern mindestens m min - 10 s gestanden); kuerzer gestanden: nan. stehtest_min = tatsaechliche
+    Stehdauer, auf ganze Minuten gerundet."""
+    t = np.cumsum(rr_clean) / 1000.0
+    hr = 60000 / np.asarray(rr_clean, float)
+    t_last = float(t[-1])
+    mean_m = lambda m: float(np.mean(hr[m])) if np.any(m) else np.nan
+    base = mean_m((t >= stand_s - 60) & (t < stand_s - 5))
+    standing = t_last - stand_s
+    res = dict(puls_liegend=base, stehtest_min=float(round(standing / 60)) if standing > 0 else np.nan)
     for mnt in (1, 3, 5, 10):
         c = stand_s + mnt * 60
-        res[f"puls_{mnt}min"] = mean_at(c - 15, c + 15)
-        res[f"anstieg_{mnt}min"] = res[f"puls_{mnt}min"] - base
+        if standing < mnt * 60 - 10:
+            p = np.nan
+        elif c + 15 <= t_last:
+            p = mean_m((t >= c - 15) & (t < c + 15))
+        else:
+            p = mean_m((t >= t_last - 30) & (t <= t_last))
+        res[f"puls_{mnt}min"] = p
+        res[f"anstieg_{mnt}min"] = p - base
     return res
 
 
@@ -692,7 +728,8 @@ HIST_COLS = ["study_id", "datum", "uhrzeit", "lage", "kontext", "notiz", "dauer_
              "gehen_dauer_s", "gehen_puls_gleichmaessig", "gehen_puls_spitze", "gehen_zeit_ueber_grenze_s",
              "gehen_dfa_a1_median", "gehen_dfa_a1_min", "gehen_schwellenpuls", "erholung_60s", "erholung_120s"]
 # ab Version 3.3 hinten angehaengt (in der App Teil von EXTRA_COLS)
-EXTRA_COLS = ["kontaktverlust", "ekg_luecken", "ekg_luecken_s", "korrigiert_anteil_pct", "rr_luecken", "qualitaet_unsicher"]
+EXTRA_COLS = ["kontaktverlust", "ekg_luecken", "ekg_luecken_s", "korrigiert_anteil_pct", "rr_luecken", "qualitaet_unsicher",
+              "stehtest_min"]
 CSV_COLS = HIST_COLS + EXTRA_COLS
 
 
@@ -731,6 +768,11 @@ def fmt(x, n=0, unit=""):
     if x is None or (isinstance(x, (float, np.floating)) and np.isnan(x)):
         return "–"
     return f"{x:.{n}f}{unit}".replace(".", ",").replace("-", "−")
+
+
+def f0(x):
+    """Ganzzahl ohne deutsches Komma (wie f"{x:.0f}"), "–" fuer fehlende Werte."""
+    return "–" if x is None or not np.isfinite(x) else f"{x:.0f}"
 
 
 def signed(v, n=1):
@@ -1199,12 +1241,12 @@ def analyse(path, args):
     notiz = args.notiz or meta.get("note") or ""
     if (meta.get("protocol") == "gehen") or getattr(args, "protokoll", None) == "gehen" or args.lage == "gehend":
         return analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz)
-    stand_at = args.aufstehen_bei if args.aufstehen_bei is not None else meta.get("stand_at_seconds")
+    stand_at = args.aufstehen_bei if args.aufstehen_bei is not None else stand_time(meta, read_markers(path))
     befinden = meta.get("wellbeing_0_10")
     garmin = meta.get("garmin_night_hrv_ms")
 
     art, rr_clean = checked_rr(rr_df)
-    stand = stand_test(rr_df, stand_at) if stand_at is not None else None
+    stand = stand_test(rr_clean, stand_at) if stand_at is not None else None
     settle, end, seg_rr, raw_win = analysis_window(meta, rr_df, rr_clean, stand_at)
     td_raw = time_domain(raw_win.rr_ms.to_numpy(float))
     td = time_domain(seg_rr)
@@ -1267,9 +1309,12 @@ def analyse(path, args):
         msgs.append(f"Der Puls {'sank' if trend < 0 else 'stieg'} während der Messung um etwa {abs(trend):.0f} Schläge pro Minute "
                     f"und Minute – du warst {'noch nicht ganz zur Ruhe gekommen' if trend < 0 else 'eher unruhiger werdend'}.")
     if stand:
-        rises = [stand[f"anstieg_{m}min"] for m in (3, 5, 10) if not np.isnan(stand[f"anstieg_{m}min"])]
+        rises = [(m, stand[f"anstieg_{m}min"]) for m in (3, 5, 10) if not np.isnan(stand[f"anstieg_{m}min"])]
         if rises:
-            msgs.append(f"Stehtest: Anstieg {min(rises):.0f}–{max(rises):.0f} Schläge/min zwischen Minute 3 und 10.")
+            lo, hi = f0(min(v for _, v in rises)), f0(max(v for _, v in rises))
+            span = lo if lo == hi else f"{lo}–{hi}"
+            msgs.append(f"Stehtest: Anstieg {span} Schläge/min nach {rises[0][0]} Minuten Stehen." if len(rises) == 1 else
+                        f"Stehtest: Anstieg {span} Schläge/min von Minute {rises[0][0]} bis {rises[-1][0]}.")
 
     trend_txt = ("stabil, du warst zur Ruhe gekommen" if abs(trend) < 1 else
                  ("fallend: am Anfang noch nicht ganz ruhig; nächstes Mal 1–2 Minuten länger warten" if trend < 0
@@ -1287,7 +1332,7 @@ def analyse(path, args):
     row["strecke"] = ""
     row["befinden"] = befinden if befinden is not None else np.nan
     row["garmin_nacht_hrv"] = garmin if garmin is not None else np.nan
-    for k in ("puls_liegend", "anstieg_1min", "anstieg_3min", "anstieg_5min", "anstieg_10min"):
+    for k in ("puls_liegend", "anstieg_1min", "anstieg_3min", "anstieg_5min", "anstieg_10min", "stehtest_min"):
         row[k] = stand.get(k) if stand else np.nan
 
     os.makedirs(args.out, exist_ok=True)

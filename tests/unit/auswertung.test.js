@@ -28,7 +28,30 @@ describe('Auswertung: Klartext und Struktur', () => {
     const r = await load('synth_05_stehtest.zip');
     expect(r.window).toEqual([60, 355]);
     expect(r.stand.anstieg_10min).toBeGreaterThan(21);
-    expect(r.msgs.join(' ')).toMatch(/Stehtest: Anstieg 22–22/);
+    expect(r.row.stehtest_min).toBe(10);
+    expect(r.msgs.join(' ')).toMatch(/Stehtest: Anstieg 22 Schläge\/min von Minute 3 bis 10\./);
+  });
+  it('Stehtest: bereinigte RR, letzter Wert aus den letzten 30 s, Marker „Aufstehen“ hat Vorrang', async () => {
+    const rec = await parseRecordingZip(fs.readFileSync('tests/fixtures/synthetic/synth_05_stehtest.zip'));
+    const a0 = analyseRecording(rec, { timeZone: 'Europe/Berlin' });
+    // nach 3 min 5 s Stehen beenden, ein Schlag im 3-min-Fenster doppelt gezählt (geteilt)
+    const keep = []; for (let i = 0; i < rec.rr.t_ms.length; i++) if (rec.rr.t_ms[i] <= (360 + 185) * 1000) keep.push(i);
+    const cut = (a) => Float64Array.from(keep, (i) => a[i]);
+    const rr = { t_ms: cut(rec.rr.t_ms), rr_ms: cut(rec.rr.rr_ms), contact_supported: cut(rec.rr.contact_supported), contact_detected: cut(rec.rr.contact_detected), arrival_ms: cut(rec.rr.arrival_ms) };
+    const j = rr.t_ms.findIndex((t) => t > 535000);
+    const split = (a, f) => Float64Array.from([...a.slice(0, j), ...f(a[j]), ...a.slice(j + 1)]);
+    const rrs = { ...rr, rr_ms: split(rr.rr_ms, (v) => [v * 0.45, v * 0.55]), t_ms: split(rr.t_ms, (v) => [v - rr.rr_ms[j] * 0.55, v]),
+      contact_supported: split(rr.contact_supported, (v) => [v, v]), contact_detected: split(rr.contact_detected, (v) => [v, v]), arrival_ms: split(rr.arrival_ms, (v) => [v, v]) };
+    const a = analyseRecording({ ...rec, rr: rrs }, { timeZone: 'Europe/Berlin' });
+    expect(a.row.stehtest_min).toBe(3);
+    expect(a.row.anstieg_5min).toBeNull();
+    expect(Math.abs(a.row.anstieg_3min - a0.row.anstieg_3min)).toBeLessThan(1);
+    expect(a.msgs.join(' ')).toMatch(/Stehtest: Anstieg 2\d Schläge\/min nach 3 Minuten Stehen\./);
+    expect(a.notes.join(' ')).toMatch(/kürzer als 10 Minuten/);
+    const markers = { header: ['t_ms', 'ecg_sample', 'ecg_time_s', 'label', 'uncertain'], rows: [['370000', '0', '0', 'Aufstehen', '0']] };
+    const b = analyseRecording({ ...rec, markers }, { timeZone: 'Europe/Berlin' });
+    expect(b.stand_at).toBe(370);
+    expect(b.window).toEqual([60, 365]);
   });
 });
 

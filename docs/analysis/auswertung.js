@@ -1,6 +1,6 @@
 // Gesamtauswertung einer Aufnahme, entspricht analyse() in reference/kardio_report.py (ohne Grafiken/Verlauf).
 import { F, isNum, max, min } from './num.js';
-import { checkedRr, timeDomain, spectrum, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest, quality, qualityMsg } from './hrv.js';
+import { checkedRr, timeDomain, spectrum, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest, standTime, quality, qualityMsg } from './hrv.js';
 import { ecgAnalysis, classifyEctopic, estimateRrEcgMap, ecgSlots, ecgWindow, ECG_GAP_MAX_FRAC } from './ecg.js';
 import { fmt, signed, zword, f0 } from './format.js';
 import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk } from './walk.js';
@@ -28,7 +28,7 @@ export const EXTRA_COLS = ['quelle', 'qualitaet', 'rohdaten', 'symptome', 'mahlz
   // ab 3.2: Ende der Erholung beim Gehen, Atemübung mit Taktgeber
   'erholung_puls_60s', 'erholung_rmssd_60s', 'puls_hub_takt', 'puls_hub_vorher',
   // ab 3.3: EKG-Lücken und Datenqualität im Auswertefenster
-  'ekg_luecken', 'ekg_luecken_s', 'korrigiert_anteil_pct', 'rr_luecken', 'qualitaet_unsicher'];
+  'ekg_luecken', 'ekg_luecken_s', 'korrigiert_anteil_pct', 'rr_luecken', 'qualitaet_unsicher', 'stehtest_min'];
 
 /** Messmodus aus study_meta (mode), für ältere Aufnahmen aus dem Protokoll abgeleitet */
 export function modeOf(meta) {
@@ -63,13 +63,13 @@ export function analyseRecording(rec, { timeZone } = {}) {
   const lage = meta.posture || 'liegend';
   const kontext = meta.context || autoContext(when.hour);
   const notiz = meta.note || '';
-  const standAt = isNum(meta.stand_at_seconds) ? meta.stand_at_seconds : null;
+  const standAt = standTime(meta, rec.markers);
 
   if (rr.rr_ms.length < 30) throw new Error('Zu wenige Herzschläge für eine Auswertung');
   const { art, rrClean } = checkedRr(rr);
   if (isWalk(meta)) return analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz });
   if (meta.protocol === 'aktivitaet') return analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz });
-  const stand = standAt != null ? standTest(rr, standAt) : null;
+  const stand = standAt != null ? standTest(rrClean, standAt) : null;
   const win = analysisWindow(meta, rr, rrClean, standAt);
   if (win.seg.length < 30) throw new Error('Auswertefenster zu kurz (weniger als 30 Schläge)');
   const tdRaw = timeDomain(win.raw.rr_ms);
@@ -120,8 +120,13 @@ export function analyseRecording(rec, { timeZone } = {}) {
   }
   if (Math.abs(trend) >= 1) msgs.push(`Der Puls ${trend < 0 ? 'sank' : 'stieg'} während der Messung um etwa ${f0(Math.abs(trend))} Schläge pro Minute und Minute – du warst ${trend < 0 ? 'noch nicht ganz zur Ruhe gekommen' : 'eher unruhiger werdend'}.`);
   if (stand) {
-    const rises = [3, 5, 10].map((m) => stand[`anstieg_${m}min`]).filter((v) => !Number.isNaN(v));
-    if (rises.length) msgs.push(`Stehtest: Anstieg ${f0(Math.min(...rises))}–${f0(Math.max(...rises))} Schläge/min zwischen Minute 3 und 10.`);
+    const rises = [3, 5, 10].map((m) => [m, stand[`anstieg_${m}min`]]).filter(([, v]) => !Number.isNaN(v));
+    if (rises.length) {
+      const lo = f0(Math.min(...rises.map(([, v]) => v))), hi = f0(Math.max(...rises.map(([, v]) => v)));
+      const span = lo === hi ? lo : `${lo}–${hi}`;
+      msgs.push(rises.length === 1 ? `Stehtest: Anstieg ${span} Schläge/min nach ${rises[0][0]} Minuten Stehen.`
+        : `Stehtest: Anstieg ${span} Schläge/min von Minute ${rises[0][0]} bis ${rises[rises.length - 1][0]}.`);
+    }
   }
   // zusätzliche Hinweise (in der Referenz in den Abschnitten „Frequenzanalyse“ und „Datenqualität“)
   const mayer = !Number.isNaN(breath) && breath >= 10.5 && fd.lf >= fd.hf * 0.8 && fd.lf_peak < SLOW_BREATH;
@@ -148,8 +153,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
       (ecgres.gap_frac > ECG_GAP_MAX_FRAC ? `; es fehlen ${fmt(100 * ecgres.gap_frac)} % des EKG, Atmung und Puls-Hub sind deshalb nicht bestimmbar.` : '.'));
   }
   if (stand && meta.protocol === 'stehtest') {
-    const lastT = rr.t_ms[rr.t_ms.length - 1] / 1000;
-    if (lastT - standAt < 600 - 15) notes.push('Stehtest kürzer als 10 Minuten: Übliche Kriterien beziehen sich auf 10 Minuten Stehen.');
+    if (!(stand.stehtest_min >= 10)) notes.push('Stehtest kürzer als 10 Minuten: Übliche Kriterien beziehen sich auf 10 Minuten Stehen.');
   }
 
   const trendTxt = Math.abs(trend) < 1 ? 'stabil, du warst zur Ruhe gekommen'
@@ -164,6 +168,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
     puls_liegend: stand ? nz(stand.puls_liegend) : null,
     anstieg_1min: stand ? nz(stand.anstieg_1min) : null, anstieg_3min: stand ? nz(stand.anstieg_3min) : null,
     anstieg_5min: stand ? nz(stand.anstieg_5min) : null, anstieg_10min: stand ? nz(stand.anstieg_10min) : null,
+    stehtest_min: stand ? nz(stand.stehtest_min) : null,
     befinden: nz(meta.wellbeing_0_10), garmin_nacht_hrv: nz(meta.garmin_night_hrv_ms),
     // angehängt
     protokoll: meta.protocol || (standAt != null ? 'stehtest' : 'ruhe'), strecke: '',

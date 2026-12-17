@@ -2,7 +2,7 @@
 """Erzeugt zusätzliche, rein synthetische Härtefälle (zufällige Puls-/Atemparameter, Extraschläge,
 Messfehler, unruhiger Start, geschätzte Abtastrate 129,75 Hz) für den erweiterten Paritätstest in CI,
 Atemübungen mit langsamem Takt (5/min und 4,3/min), EKG mit Paketverlusten (Lücken in time_s),
-Schläge ohne Hautkontakt und verlorene Herzschlag-Meldungen (arrival_ms).
+Schläge ohne Hautkontakt und verlorene Herzschlag-Meldungen (arrival_ms), Stehtests 3/5/10 min.
 Dazu Spaziergänge (Protokoll "gehen") mit zufälliger Geh- und Erholungsdauer, Pulsgrenze oder keiner,
 Extraschlag-Muster und Messfehlern, auch so kurz, dass Erholung oder α1-Fenster fehlen.
 
@@ -76,6 +76,23 @@ for seed, n_lost, n_drop in ((60, 12, 0), (61, 0, 3), (62, 25, 2)):
         rr = rr.copy(); rr[i0:i0 + n_lost] = rr[i0:i0 + n_lost] * rng.uniform(0.6, 1.4, n_lost)   # Gerät rät
     meta = ms.base_meta(f"stress-qualitaet-{seed}", "2027-02-01T11:00:00Z", 360, protocol="ruhe", settle_seconds=60, posture="liegend")
     ms.write_zip(f"{out}/stress_qualitaet_{seed}.zip", meta, rr, tt, e, contact=contact, arrival=arrival)
+
+# Stehtest 3, 5 und 10 min (Aufnahme endet mit dem Stehen), teils mit Marker "Aufstehen" einige Sekunden nach dem
+# Signal und mit Messfehlern in der Stehphase (Stehtest rechnet mit den bereinigten RR)
+for seed, stand_min, marker_s, errors in ((70, 3, None, 0), (71, 5, 4.0, 2), (72, 10, 2.5, 3)):
+    rng = np.random.default_rng(seed)
+    stand_at = 240.0
+    dur = stand_at + stand_min * 60
+    up = dict(hr=float(rng.uniform(80, 100)), breath=14, rsa=15, mayer=30, noise=8)
+    rr, k = ms.make_rr(dur + 1, [(0, REST), (stand_at + (marker_s or 0), up)], seed=seed)
+    tt, e = ms.make_ecg(rr, k, lambda t: 12 if t < stand_at else 14, dur, seed=seed)
+    for _ in range(errors):
+        i = int(np.searchsorted(np.cumsum(rr) / 1000, stand_at + rng.uniform(30, stand_min * 60 - 10)))
+        rr = np.r_[rr[:i], rr[i] * 0.45, rr[i] * 0.55, rr[i + 1:]]
+    meta = ms.base_meta(f"stress-stehtest-{seed}", "2027-02-01T06:30:00Z", dur, protocol="stehtest", settle_seconds=60,
+                        stand_at_seconds=stand_at, posture="liegend", context="morgens")
+    ms.write_zip(f"{out}/stress_stehtest_{seed}.zip", meta, rr, tt, e,
+                 markers=[(1000 * (stand_at + marker_s), "Aufstehen")] if marker_s else None)
 
 # Spaziergänge
 for seed in range(30, 38):
