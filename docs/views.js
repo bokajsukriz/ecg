@@ -100,7 +100,7 @@ const TERMS = `<details class="terms"><summary>Was bedeuten die Werte?</summary>
   <dt>RMSSD</dt><dd>Wie stark sich aufeinanderfolgende Herzschlag-Abstände unterscheiden, in ms. Höher heißt mehr Einfluss des Vagusnervs (Ruhenerv). „Bereinigt“: Extraschläge und Erkennungsfehler sind herausgerechnet.</dd>
   <dt>Atmung</dt><dd>Atemzüge pro Minute, bestimmt aus der Formänderung des EKG, nicht aus dem Puls.</dd>
   <dt>Stressindex (Baevsky)</dt><dd>Wie schmal die Verteilung der Herzschlag-Abstände ist. Nach Baevsky gelten 80–150 in Ruhe als normal; feste Normwerte für moderne Messungen gibt es nicht.</dd>
-  <dt>PNS-Index</dt><dd>Ruhenerv-Seite. Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = mehr Vagus-Aktivität. Zwischen −2 und +2 gilt als normal.</dd>
+  <dt>PNS-Index</dt><dd>Vagus-Seite (Ruhenerv). Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = mehr Vagus-Aktivität. Zwischen −2 und +2 gilt als normal.</dd>
   <dt>SNS-Index</dt><dd>Aktivierungs-Seite. Mittelwert aus Puls, Stressindex und SD2. Umstritten: Die HRV kann den Sympathikus nur indirekt abbilden.</dd>
   <dt>DFA α1</dt><dd>Wie stark kurze Folgen von 4–16 Schlägen einander ähneln. In Ruhe meist um 1–1,5; unter 0,75 eher zufällig.</dd>
   <dt>Bremsfähigkeit (DC)</dt><dd>Wie stark das Herz von Schlag zu Schlag abbremst (Bauer et al. 2006). Referenzwerte stammen aus 24-h-EKGs; hier nur für den eigenen Verlauf.</dd>

@@ -159,6 +159,7 @@ svg.tc-svg text { font-family: system-ui, sans-serif; }
 .tc-tick { font-size: 12px; fill: var(--c-tick); font-variant-numeric: tabular-nums; }
 .tc-lab { font-size: 11.5px; fill: var(--c-tick); }
 .tc-normal { fill: var(--c-band); }
+.tc-reflab { paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
 .tc-ref { stroke: var(--c-ref); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .tc-mean { fill: none; stroke: var(--c-mean); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
 .tc-dot { fill: var(--c-dot); stroke: var(--card); stroke-width: 1.5; }

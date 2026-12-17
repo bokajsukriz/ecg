@@ -178,10 +178,11 @@ export function trendChart({ title, unit = '', points, mean7 = [], band = null, 
   }
   for (const t of yt) s += `<line class="tc-grid" x1="${m.l}" x2="${w - m.r}" y1="${f1(Y(t))}" y2="${f1(Y(t))}"/><text class="tc-tick" x="${m.l - 5}" y="${f1(Y(t) + 4)}" text-anchor="end">${fmtTick(t)}</text>`;
   for (const t of xt.ticks) s += `<line class="tc-grid" x1="${f1(X(t))}" x2="${f1(X(t))}" y1="${m.t}" y2="${h - m.b}"/><text class="tc-tick" x="${f1(X(t))}" y="${h - 7}" text-anchor="middle">${xt.fmt(t)}</text>`;
+  let refLabs = ''; // Beschriftungen der Bezugslinien zuletzt, über Punkten und Mittel-Linie
   for (const r of refs) {
     if (tf(r.v) < D.lo || tf(r.v) > D.hi) continue;
     s += `<line class="tc-ref" x1="${m.l}" x2="${w - m.r}" y1="${f1(Y(r.v))}" y2="${f1(Y(r.v))}"/>`;
-    if (r.label) s += `<text class="tc-lab" x="${w - m.r - 3}" y="${f1(Y(r.v) - 4)}" text-anchor="end">${esc(r.label)}</text>`;
+    if (r.label) refLabs += `<text class="tc-lab tc-reflab" x="${w - m.r - 3}" y="${f1(Y(r.v) - 4)}" text-anchor="end">${esc(r.label)}</text>`;
   }
   const tip = [];
   const vis = points.filter((p) => p.time >= t0 && p.time <= t1);
@@ -209,10 +210,11 @@ export function trendChart({ title, unit = '', points, mean7 = [], band = null, 
     }
     s += `<path class="tc-halo" d="${d}"/><path class="tc-mean" d="${d}"/>`;
   }
+  s += refLabs;
   if (!vis.length) s += `<text class="tc-tick" x="${w / 2}" y="${h / 2}" text-anchor="middle">keine Werte im Zeitraum</text>`;
   const lastM = [...mean7].reverse().find((p) => p.time <= t1);
   const head = `<figcaption><b>${esc(title)}</b>${unit ? ` <span class="tc-unit">${esc(unit)}</span>` : ''}${lastSolid ? `<span class="tc-now">zuletzt <b>${n1(lastSolid.v)}</b>${lastM && mean7.length > 2 ? ` · 7-T.-Mittel ${n1(lastM.v)}` : ''}</span>` : ''}</figcaption>`;
-  const aria = `${title}${unit ? ' in ' + unit : ''}: ${vis.length} Werte${vis.length ? ` vom ${dfmtLong(vis[0].time)} bis ${dfmtLong(vis[vis.length - 1].time)}` : ''}${lastSolid ? `, zuletzt ${n1(lastSolid.v)}` : ''}${lastM ? `, 7-Tage-Mittel ${n1(lastM.v)}` : ''}${normal ? `, Normalbereich ${n1(normal[0])} bis ${n1(normal[1])}` : ''}.`;
+  const aria = `${title}${unit ? ' in ' + unit : ''}: ${vis.length} Werte${vis.length ? ` vom ${dfmtLong(vis[0].time)} bis ${dfmtLong(vis[vis.length - 1].time)}` : ''}${lastSolid ? `, zuletzt ${n1(lastSolid.v)}` : ''}${lastM ? `, 7-Tage-Mittel ${n1(lastM.v)}` : ''}${normal ? `, üblicher Bereich ${n1(normal[0])} bis ${n1(normal[1])}` : ''}.`;
   return `<figure class="tc">${head}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(aria)}" class="chart tc-svg" data-tc='${esc(JSON.stringify(tip))}'>${s}</svg></figure>`;
 }
 const fmt1 = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d).replace('.', ',').replace('-', '−') : '–');
