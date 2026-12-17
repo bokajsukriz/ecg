@@ -4,7 +4,7 @@ import { fmt, signed, zword, esc, fmtDur } from './analysis/format.js';
 import { NUNAN } from './analysis/hrv.js';
 import { SLOW_BREATH, POTS_HINT, HUB_NOTE } from './analysis/auswertung.js';
 import { setChartWidth, hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts } from './charts.js';
-import { normalRange, normalRangeText, modeLabel, isWalkRow, walkRows, isRestProtocol } from './history.js';
+import { normalRange, normalRangeText, modeLabel, isWalkRow, walkRows, isRestProtocol, rowMode } from './history.js';
 import { APP, APP_VERSION } from './recfiles.js';
 import { recoveryVsRest } from './views.js';
 
@@ -119,7 +119,10 @@ ${[10, 5, 3, 1].map((m) => st[`anstieg_${m}min`]).find(Number.isFinite) >= POTS_
   ? `<p class="small warn">Anstieg ab ${POTS_HINT} Schlägen/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen. Das ist keine Diagnose; übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung.</p>`
   : `<p class="small">Orientierung: Übliche Kriterien für eine ärztliche Abklärung beginnen bei einem dauerhaften Anstieg ab ${POTS_HINT} Schlägen/min innerhalb von 10 Minuten Stehen. Keine Diagnose.</p>`}`;
   }
-  const same = rows.filter((r) => r.lage === row.lage && r.rohdaten === 1 && r.protocol !== 'uebung' && !isWalkRow(r) && Number.isFinite(r.puls));
+  // wie der Verlauf in der App: nur Ruhe und Stehtest, Morgen und Ruhe getrennt, gleiche Lage
+  const restMode = ['morgen', 'ruhe'].includes(rowMode(cur)) ? rowMode(cur) : null;
+  const same = rows.filter((r) => r.lage === row.lage && r.rohdaten === 1 && isRestProtocol(r) && !isWalkRow(r) && Number.isFinite(r.puls)
+    && (restMode ? rowMode(r) === restMode : ['morgen', 'ruhe'].includes(rowMode(r))));
   if (same.length >= 2) {
     const t0 = same[0].time, t1 = same[same.length - 1].time, pad = Math.max((t1 - t0) * 0.06, 1800000);
     const pts = (k) => same.filter((r) => Number.isFinite(r[k])).map((r) => ({ time: r.time, v: r[k], highlight: r.id === a.id, title: `${r.datum} ${r.uhrzeit}: ${fmt(r[k], 1)}` }));

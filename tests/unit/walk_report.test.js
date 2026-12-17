@@ -43,3 +43,17 @@ describe('Gehen: α1-Aussage zu VT1 (Rogers et al. 2021)', () => {
   it('Median des gleichmäßigen Abschnitts unter 0,75: VT1 vermutlich erreicht', () => expect(txt({ alpha_median: 0.7 })).toMatch(/erreichte vermutlich zeitweise VT1/));
   it('nie unter 0,75: lockerer Bereich', () => expect(txt({ alpha_min: 0.8, alpha_below_indep: 0 })).toMatch(/blieb über 0,75/));
 });
+
+describe('Bericht: Verlauf wie in der App (U-15)', async () => {
+  const rec = await parseRecordingZip(new Uint8Array(fs.readFileSync(path.join(FIX, 'synth_01_ruhe_normal.zip'))));
+  const a = { ...analyseRecording(rec, { timeZone: 'Europe/Berlin' }), id: 'r0' };
+  const t0 = Date.parse(rec.meta.study_datetime);
+  const mk = (id, d, o) => ({ ...a.row, id, kind: 'rec', rohdaten: 1, protocol: 'ruhe', modus: 'ruhe', time: t0 - d * 864e5, datum: `2026-12-${String(30 - d).padStart(2, '0')}`, ...o });
+  const rows = [mk('r2', 2), mk('f1', 3, { protocol: 'frei' }), mk('m1', 4, { modus: 'morgen' }), mk('u1', 5, { protocol: 'uebung', modus: 'atemuebung' }),
+    mk('s1', 6, { lage: 'sitzend' }), { ...mk('r0', 0), datum: a.row.datum }].sort((p, q) => p.time - q.time);
+  it('nur Ruhe und Stehtest gleicher Lage und gleichen Modus', () => {
+    const html = buildReport(a, rows, rec.meta);
+    expect(html).toContain('2026-12-28');
+    for (const d of ['2026-12-27', '2026-12-26', '2026-12-25', '2026-12-24']) expect(html).not.toContain(d);
+  });
+});
