@@ -738,3 +738,45 @@ test('Speicher voll: deutliche Meldung, nichts verworfen, Messung endet trotzdem
   expect(cs.map((c) => c[0])).toEqual(cs.map((_, i) => i));
   expect(cs.reduce((a, c) => a + c[1], 0)).toBe(m.rrCount);
 });
+
+test('Live-Dashboard: Werte, Verlaufsumschaltung, Alarm-Haken, Capture als Aufnahme', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await emptyStart(page, '?demo&speed=40');
+  await page.click('nav [data-go="live"]');
+  await expect(page.locator('[data-view="live"]')).toBeVisible();
+  await expect(page.locator('#lv-connect')).toBeVisible();
+  await page.click('#lv-connect');
+  await expect(page.locator('#lv-main')).toBeVisible();
+  // Puls, RMSSD, α1 und Stressindex erscheinen (Demo läuft 40-fach)
+  await expect(page.locator('#lv-hr')).toHaveText(/^\d+$/, { timeout: 20000 });
+  await expect(page.locator('#lv-rm')).toHaveText(/^\d+$/, { timeout: 30000 });
+  await expect(page.locator('#lv-al')).toHaveText(/^\d,\d\d$/, { timeout: 40000 });
+  await expect(page.locator('#lv-si')).toHaveText(/^\d+$/, { timeout: 40000 });
+  // Verlauf umschalten: jeder Tab zeichnet ein Diagramm
+  for (const c of ['hr', 'rmssd', 'alpha', 'si', 'ecg']) {
+    await page.click(`#lv-tabs [data-c="${c}"]`);
+    await expect(page.locator('#lv-chart svg')).toBeVisible();
+    await expect(page.locator('#lv-chart svg path').first()).toBeAttached();
+  }
+  await page.click('#lv-tabs [data-c="hr"]');
+  await page.click('#lv-range [data-r="1800"]');
+  await expect(page.locator('#lv-range [data-r="1800"]')).toHaveClass(/on/);
+  // Alarm-Haken bleibt erhalten
+  await page.check('#lv-alarm');
+  expect(await page.evaluate(() => window.__ekg.store.getSetting('liveAlarm'))).toBe(true);
+  // Capture: erst ab 1 min Zwischenspeicher, dann normale Aufnahme „Ruhe (offen)“
+  await expect(page.locator('#lv-capture')).toBeEnabled({ timeout: 30000 });
+  const before = (await metas(page)).length;
+  await page.selectOption('#lv-lage', 'sitzend');
+  await page.click('#lv-capture');
+  await expect(page.locator('[data-view="result"]')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('#result')).toContainText('Ruhe (offen)', { timeout: 60000 });
+  const ms = await metas(page);
+  expect(ms.length).toBe(before + 1);
+  const m = ms.find((x) => x.capture);
+  expect(m.protocol).toBe('frei'); expect(m.patch.posture).toBe('sitzend'); expect(m.duration).toBeGreaterThan(55);
+  const a = await analysis(page, m.id);
+  expect(a.error ?? null).toBeNull();
+  expect(errors).toEqual([]);
+});

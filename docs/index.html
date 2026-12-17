@@ -20,6 +20,7 @@
     <h1>EKG-Logger</h1>
     <nav>
       <button data-go="home" class="nav">Messen</button>
+      <button data-go="live" class="nav">Live</button>
       <button data-go="diary" class="nav">Tagebuch</button>
       <button data-go="history" class="nav">Verlauf</button>
       <button data-go="more" class="nav">Mehr</button>
@@ -68,6 +69,46 @@
     <div class="card" id="recent-card" hidden>
       <h2>Letzte Messungen</h2>
       <ul id="recent" class="list"></ul>
+    </div>
+  </section>
+
+  <!-- Live-Dashboard -->
+  <section data-view="live" hidden>
+    <p class="small status"><span id="lv-status" role="status">Nicht verbunden</span> <span id="lv-battery"></span> <span id="lv-contact"></span>
+      <button id="lv-disconnect" class="link" hidden>trennen</button></p>
+    <div id="lv-connect-box" class="card">
+      <p class="small">Live zeigt Puls, RMSSD, DFA α1, Stressindex und EKG, ohne zu speichern. Gurt anfeuchten und anlegen.</p>
+      <button id="lv-connect" class="big">Mit Gurt verbinden</button>
+    </div>
+    <div id="lv-main" hidden>
+      <div class="hero">
+        <div class="kpi pulse"><div class="k"><span>Puls</span><span id="lv-hr-trend"></span></div>
+          <div><div class="v" id="lv-hr">–</div><div class="u">Schläge/min</div></div>
+          <div class="side"><div id="lv-hr-avg"></div><div id="lv-hr-mm"></div></div></div>
+        <div class="kpi"><div class="k"><span>RMSSD</span><span>60 s</span></div><div class="v" id="lv-rm">–</div><div class="u">ms</div><div class="sub" id="lv-rm-sub"></div></div>
+        <div class="kpi"><div class="k"><span>DFA α1</span><span>2 min</span></div><div class="v" id="lv-al">–</div><span class="chip wait" id="lv-al-chip">sammelt …</span><div class="sub" id="lv-al-sub"></div></div>
+        <div class="kpi"><div class="k"><span>Stressindex</span></div><div class="v" id="lv-si">–</div><span class="chip wait" id="lv-si-chip">Baevsky</span><div class="sub" id="lv-si-sub"></div></div>
+      </div>
+      <div class="card">
+        <div class="lv-tabs" id="lv-tabs" role="tablist"><button data-c="hr">Puls</button><button data-c="rmssd">HRV</button><button data-c="alpha">α1</button><button data-c="si">Stress</button><button data-c="ecg">EKG</button></div>
+        <div class="lv-range" id="lv-range"><span>Zeitraum</span><button data-r="120">2 min</button><button data-r="300">5 min</button><button data-r="900">15 min</button><button data-r="1800">alles</button></div>
+        <div id="lv-chart" class="lv-chart"></div>
+        <div class="lv-legend"><span id="lv-leg-l"></span><span id="lv-leg-r"></span></div>
+      </div>
+      <div id="lv-alert" role="alert" class="alert" hidden></div>
+      <div class="card">
+        <div class="lv-q"><div><b id="lv-q1">–</b>Schläge korrigiert</div><div><b id="lv-q2">0</b>Lücken</div><div><b id="lv-q3">0:00</b>Live seit</div></div>
+        <label class="check"><input id="lv-alarm" type="checkbox"> <span>Alarm mit Vibration</span></label>
+        <p class="small muted">Vibriert, wenn der Puls über der Pulsgrenze liegt (10-s-Mittel) oder DFA α1 in zwei Fenstern unter der Schwelle. <span id="lv-alarm-info"></span></p>
+        <p class="small muted">Live-Werte sind vorläufig (schneller Fehlerfilter). Der Bericht nach einer Aufnahme rechnet mit der vollständigen Korrektur. Nichts wird gespeichert, solange keine Aufnahme läuft und „Capture“ nicht gedrückt wird.</p>
+        <label class="lv-lage">Lage für Aufnahme und Capture
+          <select id="lv-lage"><option value="liegend">liegend</option><option value="sitzend">sitzend</option><option value="stehend">stehend</option></select></label>
+        <div class="lv-rec">
+          <button id="lv-rec" class="big">Aufnahme starten</button>
+          <button id="lv-capture" class="big secondary">Capture<br><span class="small">letzte <span id="lv-cap-min">0:00</span> min speichern</span></button>
+        </div>
+        <div class="lv-buf"><div class="bar"><i id="lv-bufbar"></i></div><span>Zwischenspeicher im Gerät: <span id="lv-buf-txt">0:00</span> von 15:00 min (RR und EKG)</span></div>
+      </div>
     </div>
   </section>
 

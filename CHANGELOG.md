@@ -2,6 +2,18 @@
 
 ## Unveröffentlicht
 
+### App 2.5.0: Live-Dashboard (neuer Menüpunkt „Live“)
+- Verbindet den Gurt ohne Aufnahme und zeigt Puls (10-s-Mittel, Ø/min/max der letzten 5 min), RMSSD (60 s), DFA α1 (2 min),
+  Stressindex nach Baevsky (5 min, nicht trendbereinigt) und das Roh-EKG. Verlauf umschaltbar (Puls, HRV, α1, Stress, EKG),
+  Zeitraum 2 / 5 / 15 min oder „alles“ (höchstens 30 min). Werte sind vorläufig (schneller Fehlerfilter, Fenster mit mehr
+  als 3 % ersetzten Schlägen gelten als ungültig; Stressindex dann „unsicher“ ab 5 %).
+- Haken „Alarm mit Vibration“: gilt für den Puls über der Pulsgrenze (höchstens einmal pro Minute) und für DFA α1 unter der
+  Schwelle (zwei Fenster, danach 2 min Pause). Grenzen kommen aus den persönlichen Einstellungen.
+- „Aufnahme starten“ (offene Ruhemessung ohne Einschwingphase) und „Capture“: Die letzten bis zu 15 min (RR und EKG) liegen
+  nur im Arbeitsspeicher und werden erst mit Capture als normale Aufnahme „Ruhe (offen)“ gespeichert und ausgewertet
+  (Lage wählbar und nachträglich änderbar; Mindestlänge 1 min; Hinweis in den Warnungen der Aufnahme).
+- Neu: `docs/livedash.js`, `docs/liveview.js`, Tests `tests/unit/livedash.test.js`, End-zu-Ende-Test „Live-Dashboard“.
+
 Umsetzung der Audit-Befunde (Analyse-Version 3.4.0, Bericht `doku/AUDIT.md`). Die Python-Referenz und die Sollwerte der
 Paritätstests wurden mit geändert; die Abweichungen gegenüber 3.3.0 sind klein (Stressindex −3 %, SDNN +0,2 %).
 

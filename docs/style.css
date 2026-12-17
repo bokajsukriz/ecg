@@ -229,3 +229,41 @@ label.check input[type="checkbox"] { width: 22px; height: 22px; flex: none; }
 .ble-help ul { margin: 6px 0 0; padding-left: 18px; }
 details.terms { margin: 8px 0; }
 details.terms dl { margin: 6px 0; } details.terms dt { font-weight: 600; margin-top: 8px; } details.terms dd { margin: 2px 0 0; color: var(--mut); font-size: .9rem; }
+
+/* Live-Dashboard */
+.hero { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px 9px; min-width: 0; }
+.kpi.pulse { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: center; }
+.kpi.pulse .k { grid-column: 1 / -1; }
+.kpi.pulse .side { text-align: right; font-size: .8rem; color: var(--mut); }
+.kpi.pulse .v { font-size: 3.6rem; color: var(--acc); }
+.kpi .k { font-size: .72rem; color: var(--mut); display: flex; justify-content: space-between; gap: 4px; }
+.kpi .v { font-size: 2rem; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.kpi .u { font-size: .7rem; color: var(--mut); }
+.kpi .sub { font-size: .7rem; color: var(--mut); margin-top: 4px; border-top: 1px solid var(--line); padding-top: 3px; min-height: 1.2em; }
+.kpi.unsure .v { opacity: .55; }
+.chip { display: inline-block; font-size: .7rem; padding: 1px 8px; border-radius: 10px; margin-top: 3px; background: #2e7d3222; color: var(--ok); font-weight: 600; }
+.chip.low { background: #c6282822; color: #c62828; } .chip.wait { background: #8883; color: var(--mut); }
+.lv-tabs { display: flex; border: 1px solid var(--acc); border-radius: 10px; overflow: hidden; margin: 2px 0 8px; padding: 0; background: transparent; gap: 0; }
+.lv-tabs button { flex: 1; background: transparent; color: var(--acc); border-radius: 0; padding: 8px 4px; font-size: .9rem; }
+.lv-tabs button.on { background: var(--acc); color: #fff; }
+.lv-range { display: flex; gap: 6px; align-items: center; font-size: .8rem; color: var(--mut); margin-bottom: 4px; flex-wrap: wrap; }
+.lv-range button { background: transparent; color: var(--fg); border: 1px solid var(--line); padding: 3px 10px; border-radius: 14px; font-size: .8rem; }
+.lv-range button.on { border-color: var(--acc); color: var(--acc); font-weight: 600; }
+.lv-chart { min-height: 200px; } .lv-chart svg { display: block; max-width: 100%; height: auto; }
+.lv-legend { display: flex; justify-content: space-between; font-size: .75rem; color: var(--mut); margin-top: 4px; gap: 8px; }
+.lv-q { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: .75rem; color: var(--mut); text-align: center; margin-bottom: 8px; }
+.lv-q b { display: block; color: var(--fg); font-size: 1rem; }
+.lv-lage { display: flex; flex-direction: row; gap: 8px; align-items: center; justify-content: flex-start; font-size: .85rem; margin: 8px 0; }
+.lv-rec { display: flex; gap: 8px; } .lv-rec > * { flex: 1; margin: 0; padding: 12px 8px; font-size: 1.05rem; }
+.lv-rec .small { display: block; font-size: .75rem; font-weight: 400; line-height: 1.25; margin-top: 2px; }
+.lv-rec button:disabled { opacity: .45; }
+.lv-buf { font-size: .72rem; color: var(--mut); margin-top: 8px; }
+.lv-buf .bar { height: 6px; background: #8883; border-radius: 3px; overflow: hidden; margin-bottom: 3px; }
+.lv-buf .bar i { display: block; height: 100%; background: var(--acc); width: 0; }
+.lc-grid { stroke: var(--line); stroke-width: 1; } .lc-txt { fill: var(--mut); font-size: 10px; }
+.lc-line { stroke-width: 2; } .lc-dot { stroke: none; }
+.lc-hr { stroke: var(--acc); fill: var(--acc); } .lc-rmssd { stroke: #257de0; fill: #257de0; } .lc-alpha { stroke: #8e24aa; fill: #8e24aa; } .lc-si { stroke: #e65100; fill: #e65100; }
+.lc-line.lc-hr, .lc-line.lc-rmssd, .lc-line.lc-alpha, .lc-line.lc-si { fill: none; }
+.lc-thr { stroke: var(--acc); stroke-dasharray: 5 4; stroke-width: 1.2; } .lc-thr-t { fill: var(--acc); font-size: 10px; }
+.lc-ecg { stroke: var(--fg); stroke-width: 1.2; } .lc-ecg-g { stroke: #e57373; stroke-opacity: .25; stroke-width: 1; } .lc-peak { fill: var(--acc); }
