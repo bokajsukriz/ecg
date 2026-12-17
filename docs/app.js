@@ -267,7 +267,7 @@ function liveTick() {
   const unsure = D.isUnsure('si'); set('lv-si', si ? fInt(si[1]) : '–');
   $('lv-si').parentElement.classList.toggle('unsure', unsure);
   set('lv-si-chip', unsure ? 'unsicher (Störungen)' : 'Baevsky'); $('lv-si-chip').className = 'chip wait';
-  set('lv-si-sub', si ? '5 min · Ruhe oft 50–150' : `sammelt … noch ${Math.max(0, Math.ceil(DASH.siFirst - T))} s`);
+  set('lv-si-sub', si ? 'Fenster 5 min' : `sammelt … noch ${Math.max(0, Math.ceil(DASH.siFirst - T))} s`);
   const q = D.quality(); set('lv-q1', q.n ? `${q.pct.toFixed(1).replace('.', ',')} %` : '–'); set('lv-q2', D.gaps); set('lv-q3', fmtDur(Math.round((Date.now() - liveStart) / 1000)));
   const sec = cbuf.seconds();
   set('lv-cap-min', fmtDur(Math.floor(sec))); set('lv-buf-txt', fmtDur(Math.floor(sec))); $('lv-bufbar').style.width = `${Math.min(100, (sec / DASH.bufferS) * 100)}%`;
