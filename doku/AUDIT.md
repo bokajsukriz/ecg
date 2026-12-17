@@ -22,6 +22,21 @@ NeuroKit2 (nicht die Referenzskript-Funktionen) sowie der Vergleich mit dem Gurt
 Reale Daten erlauben nur die Ebenen 1 (numerische Korrektheit) und teilweise 2 (Gurt gegen eigenes EKG-Signal).
 Ebene 3 (physiologische/klinische Validität) wird durch dieses Audit **nicht** belegt.
 
+## Umsetzungsstand (nach Einarbeiten von `main` 2.4.0 und diesem Branch)
+
+| Befund | Stand |
+|---|---|
+| 1 EDR unter 0,1 Hz | auf `main` bereits behoben (Suchband 0,05–0,5 Hz); Regressionstest in `tests/unit/audit.test.js` ergänzt |
+| 2 Kohärenz bei wenigen Segmenten | behoben: erst ab 6 Segmenten (Analyse 3.4.0) |
+| 3 EKG-Lücken | auf `main` bereits behoben (`ecgSlots`, Auswertung je lückenlosem Abschnitt); `tools/audit/gaps.mjs` bestätigt Versatz 0,00 s |
+| 4 Roh-RR in Stehtest/Pulstrend | Stehtest auf `main` bereits behoben; Pulstrend in 3.4.0 |
+| 6 Sinusrhythmus-Satz | auf `main` bereits entschärft |
+| 7 Vorhof/Kammer | behoben: „QRS ähnlich/abweichend“ |
+| 8 PNS/SNS | Beschreibung angepasst; Formeln unverändert |
+| 10 α1 0,75 | Hinweis ergänzt; Methode (Trendbereinigung wie Kubios) auf `main` bereits vorhanden |
+| 5, 9, 11, 12 | offen bzw. nur dokumentiert (Zeitachse `time_s`, LF/HF-Ausblendung, Validierung der Korrektur beim Gehen) |
+| zusätzlich | Stressindex/SDNN durch die Trendbereinigung von 2.4.0 verfälscht (gemeldet vom Nutzer, reale Aufnahme 225 statt 112): behoben |
+
 ## A. Zusammenfassung
 
 - **Solide (belegt):** BLE-Dekodierung (RR in 1/1024 s, Flags, 24-Bit-Vorzeichen, Zeitstempel des letzten Samples) stimmt

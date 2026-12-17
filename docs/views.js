@@ -70,8 +70,8 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
     ...(a.hub ? [tile('Puls-Hub im Takt', fmt(a.hub.during, 1), '/min je Atemzug, Median'), tile('Puls-Hub vorher', fmt(a.hub.before, 1), '/min, ohne Takt')]
       : [tile('Puls-Hub', fmt(r.rsa_bpm, 1), '/min je Atemzug (RSA)')]), tile('Kopplung', fmt(r.kohaerenz, 2), 'Herz–Atmung, 0–1'), tile('Extraschläge', String(r.extraschlaege), 'in dieser Messung')]
     : [tile('Puls', fmt(td.puls), 'Schläge/min'), tile('RMSSD', fmt(td.rmssd), 'ms, bereinigt'),
-    tile('Atmung', fmt(r.atmung_min, 1), 'Züge/min, aus EKG'), tile('Extraschläge', String(r.extraschlaege), a.ecto_rows.map((x) => x.kind === 'vorhof' ? 'eher Vorhof' : x.kind === 'kammer' ? 'eher Kammer' : '').filter(Boolean).join(', ') || 'in dieser Messung'),
-    tile('Stressindex', fmt(a.bv.si), 'nach Baevsky'), tile('PNS-Index', signed(a.pns, 1), 'Vagus-Seite, 0 = Mittel')];
+    tile('Atmung', fmt(r.atmung_min, 1), 'Züge/min, aus EKG'), tile('Extraschläge', String(r.extraschlaege), a.ecto_rows.map((x) => x.kind === 'aehnlich' ? 'QRS ähnlich' : x.kind === 'abweichend' ? 'QRS abweichend' : '').filter(Boolean).join(', ') || 'in dieser Messung'),
+    tile('Stressindex', fmt(a.bv.si), 'nach Baevsky'), tile('PNS-Index', signed(a.pns, 1), 'abgeleiteter Index, 0 = Mittel')];
   let standWarn = '';
   if (a.stand && !breathing) {
     const rise = [10, 5, 3, 1].map((m) => [m, a.stand[`anstieg_${m}min`]]).find(([, v]) => Number.isFinite(v));
@@ -105,12 +105,12 @@ const TERMS = `<details class="terms"><summary>Was bedeuten die Werte?</summary>
   <dt>RMSSD</dt><dd>Wie stark sich aufeinanderfolgende Herzschlag-Abstände unterscheiden, in ms. Höher heißt mehr Einfluss des Vagusnervs (Ruhenerv). „Bereinigt“: Extraschläge und Erkennungsfehler sind herausgerechnet.</dd>
   <dt>Atmung</dt><dd>Atemzüge pro Minute, bestimmt aus der Formänderung des EKG, nicht aus dem Puls.</dd>
   <dt>Stressindex (Baevsky)</dt><dd>Wie schmal die Verteilung der Herzschlag-Abstände ist. Nach Baevsky gelten 80–150 in Ruhe als normal; feste Normwerte für moderne Messungen gibt es nicht.</dd>
-  <dt>PNS-Index</dt><dd>Vagus-Seite (Ruhenerv). Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = mehr Vagus-Aktivität. Zwischen −2 und +2 gilt als normal.</dd>
+  <dt>PNS-Index</dt><dd>Abgeleiteter Index (Ruhenerv-Seite). Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = Werte, wie sie bei stärkerer Vagus-Beteiligung üblich sind. Rechenindex aus HRV-Werten, keine direkte Messung der Vagus-Aktivität. Zwischen −2 und +2 gilt als normal.</dd>
   <dt>SNS-Index</dt><dd>Aktivierungs-Seite. Mittelwert aus Puls, Stressindex und SD2. Umstritten: Die HRV kann den Sympathikus nur indirekt abbilden.</dd>
   <dt>DFA α1</dt><dd>Wie stark kurze Folgen von 4–16 Schlägen einander ähneln. In Ruhe meist um 1–1,5; unter 0,75 eher zufällig.</dd>
   <dt>Bremsfähigkeit (DC)</dt><dd>Wie stark das Herz von Schlag zu Schlag abbremst (Bauer et al. 2006). Referenzwerte stammen aus 24-h-EKGs; hier nur für den eigenen Verlauf.</dd>
 </dl><p class="small muted">Ausführlicher im Bericht („Bericht teilen“).</p></details>`;
-export const ROGERS_NOTE = 'α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.';
+export const ROGERS_NOTE = 'α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung, als Gruppenbefund (die Streuung zwischen Personen ist groß, keine persönliche Schwellenbestimmung) und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.';
 
 /** Ende der Erholung neben dem Mittel der letzten 3 Ruhemessungen in derselben Haltung */
 export function recoveryVsRest(W, r, rows, time) {

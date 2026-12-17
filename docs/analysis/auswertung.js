@@ -1,5 +1,5 @@
 // Gesamtauswertung einer Aufnahme, entspricht analyse() in reference/kardio_report.py (ohne Grafiken/Verlauf).
-import { F, isNum, max, min } from './num.js';
+import { F, isNum, max, min, cumsum } from './num.js';
 import { checkedRr, detrendRr, timeDomain, spectrum, freqGate, freqMsg, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest, standTime, quality, qualityMsg } from './hrv.js';
 import { ecgAnalysis, classifyEctopic, estimateRrEcgMap, ecgSlots, ecgWindow, ECG_GAP_MAX_FRAC } from './ecg.js';
 import { fmt, signed, zword, f0, fmtDur } from './format.js';
@@ -7,7 +7,7 @@ import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctop
 import { hubSummary } from '../live.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
-export const ANALYSIS_VERSION = '3.3.0';
+export const ANALYSIS_VERSION = '3.4.0';
 export const REFERENCE = 'kardio_report.py Version 3.3';
 export const SLOW_BREATH = 9.0;
 /** Mayer-Hinweis nur bei einem echten LF-Gipfel: ab 4,5/min (darunter eher langsame Drift) und mindestens 3-mal über dem Median des LF-Bands */
@@ -76,16 +76,20 @@ export function analyseRecording(rec, { timeZone } = {}) {
   const win = analysisWindow(meta, rr, rrClean, standAt);
   if (win.seg.length < 30) throw new Error('Auswertefenster zu kurz (weniger als 30 Schläge)');
   const tdRaw = timeDomain(win.raw.rr_ms);
-  // HRV-Werte aus der trendbereinigten Folge (Kubios); RR-Mittel und Puls aus der ungefilterten
-  const seg = detrendRr(win.seg), tdS = timeDomain(win.seg);
-  const td = { ...timeDomain(seg), mean_rr: tdS.mean_rr, puls: tdS.puls };
+  // Zeitbereich (SDNN, RMSSD, SD1/SD2) und Stressindex aus der bereinigten, NICHT trendbereinigten Folge: Die Normwerte
+  // (Nunan 2010, Baevsky) stammen aus unbereinigten Kurzzeitmessungen; die Trendbereinigung (λ = 500) verkleinert SDNN
+  // und die Spannweite MxDMn deutlich und verdoppelte den Stressindex (Audit, doku/AUDIT.md). Spektrum, α1 und
+  // Bremsfähigkeit nutzen weiter die trendbereinigte Folge (Kubios).
+  const seg = detrendRr(win.seg);
+  const td = timeDomain(win.seg);
   const sp = spectrum(seg, 4.0, win.seg), f = sp.f, p = sp.p;
   const winLen = win.seg.reduce((a, b) => a + b, 0) / 1000;
-  const bv = baevsky(seg);
+  const bv = baevsky(win.seg);
   const { pns, sns } = pnsSns(td, bv.si_sqrt);
   const dfa = dfaAlpha1(seg);
   const dc = decelerationCapacity(seg);
-  const trend = hrTrend(win.raw.t_ms, win.raw.rr_ms);
+  // Pulstrend aus der bereinigten Folge: ein einzelner verpasster oder doppelter Schlag verfälscht die Regression sonst
+  const trend = hrTrend(cumsum(win.seg), win.seg);
 
   const fs = Number(meta.ecg_sampling_rate_estimated_hz || meta.ecg_sampling_rate_hz || 130);
   let ecgres = null, ecgError = null;
@@ -206,7 +210,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
   const ecgSummary = ecgres ? {
     n_beats: ecgres.n_beats, p_amp: ecgres.p_amp, p_ms: ecgres.p_ms, p_visible: ecgres.p_visible, p_snr: ecgres.p_snr, r_amp: ecgres.r_amp,
     qrs_on: ecgres.qrs_on, qrs_off: ecgres.qrs_off, qrs_ms: ecgres.qrs_ms, start_drift: ecgres.start_drift,
-    breath_min: nz(ecgres.breath_min), breath_raw_min: ecgres.breath_raw_min, breath_prom: ecgres.breath_prom, breath_coh: ecgres.breath_coh,
+    breath_min: nz(ecgres.breath_min), breath_raw_min: ecgres.breath_raw_min, breath_prom: ecgres.breath_prom, breath_coh: ecgres.breath_coh, breath_coh_nseg: ecgres.breath_coh_nseg,
     breath_cv: nz(ecgres.breath_cv), rsa_bpm: nz(ecgres.rsa_bpm), n_breaths: ecgres.n_breaths,
     gap_n: ecgres.gap_n, gap_s: ecgres.gap_s, gap_frac: ecgres.gap_frac,
     median_t: Array.from(ecgres.median_t), median: Array.from(ecgres.median),

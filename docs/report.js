@@ -2,6 +2,7 @@
 // Grafiken als SVG direkt in der Datei; keine externen Ressourcen.
 import { fmt, signed, zword, esc, fmtDur } from './analysis/format.js';
 import { NUNAN } from './analysis/hrv.js';
+import { COH_MIN_SEG } from './analysis/ecg.js';
 import { SLOW_BREATH, POTS_HINT, HUB_NOTE } from './analysis/auswertung.js';
 import { setChartWidth, hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts } from './charts.js';
 import { normalRange, normalRangeText, modeLabel, isWalkRow, walkRows, isRestProtocol, rowMode } from './history.js';
@@ -37,7 +38,7 @@ export function buildReport(a, rows, meta = {}) {
   const datum = `${d}.${mo}.${y}`;
   const breath = row.atmung_min;
   const tiles = [['Puls', fmt(td.puls), 'Schläge/min'], ['RMSSD', fmt(td.rmssd), 'ms, bereinigt'], ['Atmung', fmt(breath, 1), 'Züge/min, aus EKG'],
-    ['Extraschläge', String(row.extraschlaege), 'in dieser Messung'], ['PNS-Index', signed(a.pns, 1), 'Vagus-Seite, 0 = Mittel'],
+    ['Extraschläge', String(row.extraschlaege), 'in dieser Messung'], ['PNS-Index', signed(a.pns, 1), 'abgeleiteter Index, 0 = Mittel'],
     ['SNS-Index', signed(a.sns, 1), 'Aktivierung, 0 = Mittel (umstritten)'], ['Stressindex', fmt(bv.si), 'nach Baevsky'], ['DFA α1', fmt(a.dfa, 2), 'Muster der Schlagfolge, Ruhe um 1']];
   const flaggedIdx = [{ label: 'Extraschlag', idx: a.art.ectopic }, { label: 'Erkennungsfehler', idx: [...a.art.missed, ...a.art.extra].sort((p, q) => p - q), color: '#888' }];
   const zr = (td.rmssd - NUNAN.rmssd[0]) / NUNAN.rmssd[1];
@@ -67,7 +68,7 @@ ${!nan(breath) && breath < SLOW_BREATH ? '<div class="note">Du hast in dieser Me
 <h2>Autonomes Profil</h2>
 <p class="expl">Drei zusammengesetzte Kennzahlen, wie sie auch die Forschungssoftware Kubios ausgibt. Sie eignen sich vor allem für den Vergleich deiner eigenen Messungen untereinander und können sich, besonders in kurzen Messungen, widersprechen. Maßgeblich ist dein eigener Verlauf von Puls und RMSSD.</p>
 ${table([
-    ['PNS-Index', signed(a.pns, 2), 'Vagus-Seite (Ruhenerv). Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = mehr Vagus-Aktivität. Zwischen −2 und +2 gilt als normal.'],
+    ['PNS-Index', signed(a.pns, 2), 'Abgeleiteter Index (Ruhenerv-Seite). Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = Werte, wie sie bei stärkerer Vagus-Beteiligung üblich sind. Rechenindex aus HRV-Werten, keine direkte Messung der Vagus-Aktivität. Zwischen −2 und +2 gilt als normal.'],
     ['SNS-Index', signed(a.sns, 2), 'Aktivierungs-Seite. Mittelwert aus Puls, Stressindex und SD2. <b>Umstritten:</b> Die HRV kann den Sympathikus nur indirekt abbilden.'],
     ['Stressindex (Baevsky)', fmt(bv.si), `Wie schmal die Verteilung der Herzschlag-Abstände ist. Nach Baevsky gelten 80–150 in Ruhe als normal; feste Normwerte für moderne Messungen gibt es nicht. Dein Wert: ${siWord}. Kubios zeigt die Wurzel davon: ${fmt(bv.si_sqrt, 1)}.`],
   ])}
@@ -84,7 +85,7 @@ ${a.mayer ? '<div class="note">Der LF-Gipfel liegt nicht bei deiner Atemfrequenz
 ${a.border ? '<div class="note">Du hast nur knapp schneller als 9-mal pro Minute geatmet. Ein Teil der Atemschwankung kann deshalb ins LF-Band rutschen; LF und LF/HF fallen dann etwas zu hoch aus.</div>' : ''}`;
 
   if (ecg) {
-    const coh = ecg.breath_coh, cohWord = coh >= 0.7 ? 'eng' : coh >= 0.4 ? 'mäßig' : 'schwach';
+    const coh = ecg.breath_coh, cohWord = !Number.isFinite(coh) ? `nicht bestimmbar: zu kurz (mindestens ${COH_MIN_SEG} Segmente à 64 s mit Überlappung nötig, hier ${ecg.breath_coh_nseg ?? 0})` : coh >= 0.7 ? 'eng' : coh >= 0.4 ? 'mäßig' : 'schwach';
     const paced = rowMode({ ...row, protocol: row.protokoll }) === 'atemuebung';
     html += `<h2>Atmung und Herz-Atem-Kopplung</h2>
 <p class="expl">Beim Einatmen wird der Puls schneller, beim Ausatmen langsamer (respiratorische Sinusarrhythmie). Die Atmung wird aus der Formänderung des EKG bestimmt, nicht aus dem Puls.</p>
@@ -181,7 +182,7 @@ export function buildWalkReport(a, rows, meta = {}) {
 ${a.row.extraschlaege > 0 ? `<p class="small">${ECTO_NOTE}</p>` : ''}
 ${recoveryVsRest(W, row, rows, Date.parse(meta.started || row.datum))}
 <p class="small">${NOT_REST}</p>
-<p class="note">α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.</p>
+<p class="note">α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung, als Gruppenbefund (die Streuung zwischen Personen ist groß, keine persönliche Schwellenbestimmung) und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.</p>
 <h2>Puls und DFA α1</h2>
 <p class="expl">Oben der Puls, unten DFA α1. Der Wert sinkt mit steigender Anstrengung; bei etwa 0,75 liegt in Studien mit Gesunden die erste ventilatorische Schwelle (VT1), also grob die Grenze zwischen locker und anstrengend. Hohle Punkte: Fenster mit mehr als 3 % korrigierten Schlägen, unsicher. Grau: Erholung nach dem Stehenbleiben${row.erholung_haltung ? ' (' + esc(row.erholung_haltung) + ')' : ''}.${a.alarms?.length ? ' Dreiecke: Hinweis „α1 unter der Schwelle“ während des Gehens, Rauten: Hinweis Pulsgrenze.' : ''}</p>
 ${walkCharts(W, undefined, { alarms: a.alarms })}

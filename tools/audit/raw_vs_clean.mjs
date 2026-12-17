@@ -12,9 +12,9 @@ dirty.splice(i3, 2, rr[i3] + rr[i3 + 1]);                  // verpasster Schlag:
 const j = tAt(dirty, 600 + 180 + 8); dirty.splice(j, 1, dirty[j] * 0.45, dirty[j] * 0.55);  // zusätzlich erkannter Schlag (Teilung)
 const clean = artifactCheck(dirty).rrClean;
 const f = (o) => `Puls liegend ${o.puls_liegend.toFixed(1)}  Anstieg 1/3/5/10 min: ${[1, 3, 5, 10].map((m) => o[`anstieg_${m}min`].toFixed(1)).join(' / ')}`;
-console.log('ohne Artefakte (Referenz):', f(standTest(mk(rr), 600)));
-console.log('mit 2 Artefakten, Roh-RR (App):', f(standTest(mk(dirty), 600)));
-console.log('mit 2 Artefakten, bereinigt   :', f(standTest(mk(Array.from(clean)), 600)));
+console.log('ohne Artefakte (Referenz):', f(standTest(rr, 600)));
+console.log('mit 2 Artefakten, Roh-RR (alter Stand):', f(standTest(dirty, 600)));
+console.log('mit 2 Artefakten, bereinigt   :', f(standTest(Array.from(clean), 600)));
 const base = hrTrend(mk(rr).t_ms.slice(0, 400), rr.slice(0, 400));
 const d2 = dirty.slice(0, 400); d2[200] *= 2; d2[201] *= 0.3;
 console.log(`Pulstrend /min je min: sauber ${base.toFixed(2)}, ein Fehlschlagpaar (2×, 0,3×) roh ${hrTrend(mk(d2).t_ms, d2).toFixed(2)}, bereinigt ${hrTrend(mk(Array.from(artifactCheck(d2).rrClean)).t_ms, Array.from(artifactCheck(d2).rrClean)).toFixed(2)}`);

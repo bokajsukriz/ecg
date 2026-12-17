@@ -30,7 +30,10 @@ console.log(`parseEcg: größter Sprung in time_s = ${maxJump.toFixed(2)} s (Lü
   const { estimateRrEcgMap } = await import('../../docs/analysis/ecg.js');
   for (const gap of [0, 3, 8, 30]) {
     const y = gap ? cut(100, 100 + gap) : x;
-    const res = ecgAnalysis(y, fs); res.offset_s = 0;
+    // Plätze auf dem Abtastraster wie ecgSlots() aus time_s: nach der Lücke um die fehlenden Samples verschoben
+    const g0 = Math.round(100 * fs), gn = gap ? Math.round(gap * fs) : 0;
+    const pos = Float64Array.from({ length: y.length }, (_, i) => (i < g0 ? i : i + gn));
+    const res = ecgAnalysis(y, fs, pos); res.offset_s = 0;
     const t_ms = beats.filter((b) => b < 299).map((b) => b * 1000);
     const m = estimateRrEcgMap({ t_ms }, res, fs);
     const rt = res.rpeaks.map((p) => p / fs);

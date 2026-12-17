@@ -2,6 +2,24 @@
 
 ## Unveröffentlicht
 
+Umsetzung der Audit-Befunde (Analyse-Version 3.4.0, Bericht `doku/AUDIT.md`). Die Python-Referenz und die Sollwerte der
+Paritätstests wurden mit geändert; die Abweichungen gegenüber 3.3.0 sind klein (Stressindex −3 %, SDNN +0,2 %).
+
+- **Stressindex, SDNN, SD1/SD2, RMSSD, pNN50 ohne Trendbereinigung.** Seit 2.4.0 liefen sie auf der trendbereinigten
+  Folge (λ = 500). Das verkleinert die Spannweite MxDMn und SDNN und trieb den Stressindex bei langsam driftendem Puls
+  etwa auf das Doppelte (reale Aufnahme: 225 statt 112; SDNN 26 statt 40 ms). Die Normwerte (Baevsky, Nunan 2010)
+  gelten für unbereinigte Kurzzeitmessungen. Spektrum, DFA α1 und Bremsfähigkeit bleiben trendbereinigt.
+- **Kohärenz Herz–Atmung** wird nur noch mit mindestens 6 Welch-Segmenten ausgegeben (bei 4 Hz und 256er-Segmenten ab
+  etwa 3,7 min). Mit einem Segment ist die Magnitude-Squared-Coherence mathematisch immer 1; bei wenigen Segmenten stark
+  nach oben verzerrt. Darunter „nicht bestimmbar“, Segmentzahl in `breath_coh_nseg`.
+- **Pulstrend** aus der bereinigten statt der Roh-RR-Folge.
+- **Extraschläge:** „QRS ähnlich/abweichend vom Referenz-QRS“ statt „eher Vorhof/Kammer“ (`kind`: `aehnlich`/`abweichend`).
+  Aus einer einzelnen H10-Ableitung ist die Herkunft nicht sicher bestimmbar.
+- **PNS-Index** als abgeleiteter Index beschrieben, nicht als Messung der Vagus-Aktivität; α1-0,75-Hinweis ergänzt um
+  „Gruppenbefund, keine persönliche Schwellenbestimmung“.
+- Neue Regressionstests `tests/unit/audit.test.js` (Stressindex bei Drift, Pulstrend mit verpasstem Schlag, Kohärenz bei
+  kurzem Fenster und bei 300 s gekoppelt/ungekoppelt, EDR bei 4,5/5/6 Atemzügen je Minute).
+
 - Live-α1 groß: eigene Anzeige (Wert in großer Schrift, darunter „locker“ / „unter der Schwelle“ mit Rand, Schwelle
   als Hinweis) statt einer kleinen Textzeile.
 - Live-α1 und α1-Hinweis jetzt bei jeder Aktivität (Spaziergang, Arztbesuch, Haushalt, Sonstiges), nicht nur beim Gehen.

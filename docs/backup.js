@@ -189,7 +189,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
       for (const r of w.slice(-10)) lines.push(`| ${r.datum} ${r.uhrzeit || ''} | ${r1(r.gehen_dauer_s / 60, 1)} | ${r1(r.gehen_puls_gleichmaessig)} | ${r1(r.erholung_60s)} | ${r1(r.gehen_dfa_a1_median, 2)} |`);
       lines.push('');
     }
-    lines.push('α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.');
+    lines.push('α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung, als Gruppenbefund (die Streuung zwischen Personen ist groß, keine persönliche Schwellenbestimmung) und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.');
   }
   lines.push('', '## Hinweise je Messung (Datenqualität und Besonderheiten, keine Befunde)', '');
   const auff = [];
@@ -198,7 +198,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
     const bits = [];
     if (r.extraschlaege) {
       // Form je Schlag nur, wenn das EKG sie einordnen konnte; sonst einmal „Form unklar“ (Gehen und Aktivität ohne EKG-Teil)
-      const forms = (a.ecto_rows || []).map((x) => (x.kind === 'vorhof' ? 'eher Vorhof' : x.kind === 'kammer' ? 'eher Kammer' : 'unklar'));
+      const forms = (a.ecto_rows || []).map((x) => (x.kind === 'aehnlich' ? 'QRS ähnlich' : x.kind === 'abweichend' ? 'QRS abweichend' : 'nicht sicher klassifizierbar'));
       const known = forms.filter((x) => x !== 'unklar'), nUnk = forms.length - known.length;
       const formTxt = known.length ? `Form: ${known.join(', ')}${nUnk ? `, ${nUnk}× unklar` : ''}` : 'Form unklar';
       bits.push(`${r.extraschlaege} ${r.extraschlaege === 1 ? 'Extraschlag' : 'Extraschläge'} (${formTxt})`);

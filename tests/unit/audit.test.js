@@ -1,0 +1,75 @@
+// Regressionstests aus dem Audit (doku/AUDIT.md). Nur synthetische Signale, keine Paritätstests.
+import { describe, it, expect } from 'vitest';
+import { analyseRecording } from '../../docs/analysis/auswertung.js';
+import { ecgAnalysis } from '../../docs/analysis/ecg.js';
+import { baevsky, detrendRr, timeDomain, checkedRr, analysisWindow } from '../../docs/analysis/hrv.js';
+import { makeEcg, rng, gauss } from '../../tools/audit/synth.mjs';
+
+/** Aufnahme ohne EKG aus einer RR-Folge */
+const recFrom = (rr, extra = {}) => {
+  let s = 0;
+  return { meta: { study_datetime: '2027-01-01T07:00:00Z', study_id: 'x', settle_seconds: 0, protocol: 'ruhe', ...extra }, rr: { t_ms: rr.map((v) => (s += v)), rr_ms: rr }, ecg: null, markers: null };
+};
+/** 6 min Ruhe-RR: Atemschwankung (RSA, 0,25 Hz) plus langsame Drift des Pulses, drift = Änderung in ms über die Messung */
+const rrSeries = (drift, seed = 3) => {
+  const r = rng(seed), out = []; let t = 0;
+  while (t < 360) { const v = 900 - drift * (t / 360) + 18 * Math.sin(2 * Math.PI * 0.25 * t) + 6 * gauss(r) / 3; out.push(v); t += v / 1000; }
+  return out;
+};
+
+describe('Audit 2.4.0: Stressindex und SDNN ohne Trendbereinigung', () => {
+  it('Stressindex = Baevsky der bereinigten, nicht trendbereinigten Folge; SDNN ebenso', () => {
+    const a = analyseRecording(recFrom(rrSeries(80)), { timeZone: 'Europe/Berlin' });
+    const rec = recFrom(rrSeries(80)), { rrClean } = checkedRr(rec.rr);
+    const seg = analysisWindow(rec.meta, rec.rr, rrClean, null).seg; // Auswertefolge (bereinigt, nicht trendbereinigt)
+    expect(a.bv.si).toBeCloseTo(baevsky(seg).si, 6);
+    expect(a.td.sdnn).toBeCloseTo(timeDomain(seg).sdnn, 6);
+  });
+  it('langsame Drift verdoppelt den Stressindex nicht mehr', () => {
+    const calm = analyseRecording(recFrom(rrSeries(0)), { timeZone: 'Europe/Berlin' }).bv.si;
+    const drift = analyseRecording(recFrom(rrSeries(80)), { timeZone: 'Europe/Berlin' }).bv.si;
+    // Gegenprobe: die trendbereinigte Folge würde den Index stark verändern (Fehler des alten Stands)
+    const rec = recFrom(rrSeries(80)), { rrClean } = checkedRr(rec.rr);
+    const seg = analysisWindow(rec.meta, rec.rr, rrClean, null).seg;
+    expect(baevsky(detrendRr(seg)).si / baevsky(seg).si).toBeGreaterThan(1.3);
+    expect(drift).toBeLessThan(calm * 1.2);   // Drift vergrößert die Spannweite → Index sinkt, nicht steigt
+  });
+});
+
+describe('Audit: Pulstrend aus bereinigter Folge', () => {
+  it('ein verpasster Schlag verändert den Pulstrend nicht', () => {
+    const rr = rrSeries(0), dirty = rr.slice();
+    dirty.splice(100, 2, rr[100] + rr[101]);
+    const t0 = analyseRecording(recFrom(rr), { timeZone: 'Europe/Berlin' }).trend;
+    const t1 = analyseRecording(recFrom(dirty), { timeZone: 'Europe/Berlin' }).trend;
+    expect(Math.abs(t1 - t0)).toBeLessThan(0.15);
+  });
+});
+
+describe('Audit: Kohärenz Atmung–Herz bei wenigen Welch-Segmenten', () => {
+  it('kurzes Fenster, nicht gekoppelt: keine Kohärenz ausgeben (früher immer 1,00)', () => {
+    for (const dur of [70, 90]) for (const seed of [1, 2]) {
+      const { x, fs } = makeEcg({ dur, breathBpm: 12, coupled: false, seed });
+      const r = ecgAnalysis(x, fs);
+      expect(Number.isNaN(r.breath_coh)).toBe(true);
+      expect(r.breath_coh_nseg).toBeLessThan(6);
+    }
+  });
+  it('300 s: nicht gekoppelt niedrig, gekoppelt hoch, Segmentzahl ≥ 6', () => {
+    const un = ecgAnalysis(...Object.values((({ x, fs }) => ({ x, fs }))(makeEcg({ dur: 300, breathBpm: 12, coupled: false, seed: 2 }))));
+    expect(un.breath_coh_nseg).toBeGreaterThanOrEqual(6);
+    expect(un.breath_coh).toBeLessThan(0.6);
+    const co = ecgAnalysis(...Object.values((({ x, fs }) => ({ x, fs }))(makeEcg({ dur: 300, breathBpm: 12, coupled: true, seed: 2 }))));
+    expect(co.breath_coh).toBeGreaterThan(0.7);
+  });
+});
+
+describe('Audit: EDR-Atemfrequenz unter 6/min', () => {
+  it('4/8-Atmung (5/min) wird als etwa 5/min erkannt, nicht als 6/min', () => {
+    for (const [b, seed] of [[5, 3], [4.5, 4], [6, 5]]) {
+      const { x, fs } = makeEcg({ dur: 300, breathBpm: b, seed });
+      const r = ecgAnalysis(x, fs);
+      expect(Math.abs(r.breath_raw_min - b)).toBeLessThan(0.6);
+    }
+  });
+});

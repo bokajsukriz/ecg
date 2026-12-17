@@ -73,8 +73,8 @@ for fn in files:
     settle, end, seg, raw_win = k.analysis_window(meta, rr_df, rc, stand_at)
     q = k.quality(rr_df, meta, art, raw_win.index)
     segd = k.detrend_rr(seg)
-    td = {**k.time_domain(segd), **{x: v for x, v in k.time_domain(seg).items() if x in ("mean_rr", "puls")}}
-    bv = k.baevsky(segd); pns, sns = k.pns_sns(td, bv["si_sqrt"])
+    td = k.time_domain(seg)   # Zeitbereich und Stressindex ohne Trendbereinigung (doku/AUDIT.md)
+    bv = k.baevsky(seg); pns, sns = k.pns_sns(td, bv["si_sqrt"])
     fd = k.freq_gate(k.spectrum(segd, rr_time=seg)[0], float(np.sum(seg)) / 1000, q["korrigiert_anteil_pct"])
     fs = float(meta.get("ecg_sampling_rate_estimated_hz") or meta.get("ecg_sampling_rate_hz", 130))
     slots = k.ecg_slots(ecg, float(meta.get("ecg_sampling_rate_hz") or k.ECG_FS_DEFAULT))
@@ -102,7 +102,7 @@ for fn in files:
         "hfnu": r(fd["hfnu"]), "lf_peak_min": r(fd["lf_peak"]), "hf_peak_min": r(fd["hf_peak"]),
         "stressindex": r(bv["si"]), "stressindex_wurzel": r(bv["si_sqrt"]), "pns_index": r(pns), "sns_index": r(sns),
         "dfa_a1": r(k.dfa_alpha1(segd)), "deceleration_capacity": r(k.deceleration_capacity(segd)),
-        "pulstrend_pro_min": r(k.hr_trend(raw_win)),
+        "pulstrend_pro_min": r(k.hr_trend(seg)),
         "atmung_min": r(E["breath_min"]), "atmung_cv_prozent": r(E["breath_cv"]), "rsa_bpm": r(E["rsa_bpm"]),
         "kohärenz": r(E["breath_coh"]), "ekg_r_zacken": ei("n_beats"), "qrs_ms": r(E["qrs_ms"], 1),
         "p_welle_sichtbar": None if er is None else bool(er["p_visible"]),
