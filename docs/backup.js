@@ -204,7 +204,13 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
     '- Gehen: Puls im Hauptabschnitt (Mittel ab 5:00, bei 3–7 min Gehen ab 2:00, darunter ganze Gehzeit; nicht auf Gleichmäßigkeit geprüft), Spitze (10-s-Mittel), Erholung 1 und 2 min nach dem Marker, DFA α1 in 2-min-Fenstern; keine Ruhewerte.',
     '- Nicht ausgewertet: QT-Zeit, ST-Strecke, „Emotionen“.',
     '', '## Dateien', '', '- `verlauf.csv`: alle Messungen und Einträge; Spalten wie `HIST_COLS` in kardio_report.py, neue Felder hinten angehängt (`rohdaten` = 0 bei Einträgen ohne Rohdaten).',
-    '- `rohdaten/*.zip`: die letzten Messungen im Einzelexport-Format (KardioAS-kompatibel).', '');
+    '- `rohdaten/*.zip`: die letzten Messungen im Einzelexport-Format (KardioAS-kompatibel).', '',
+    '### Leicht verwechselbare Spalten in `verlauf.csv`', '',
+    '- `puls` /min, `rmssd` ms, `ln_rmssd` natürlicher Logarithmus von RMSSD in ms, `atmung_min` Atemzüge/min, `dauer_s` s.',
+    '- `erholung_60s`: Pulsabfall in den ersten 60 s nach dem Stehenbleiben (/min). `erholung_puls_60s`: mittlerer Puls in den letzten 60 s der Erholung (/min). `erholung_rmssd_60s`: RMSSD dort (ms).',
+    '- `rsa_bpm`: Puls-Hub je Atemzug aus dem EKG-Atemsignal über die ganze Messung (/min, Median). `puls_hub_takt` / `puls_hub_vorher`: Puls-Hub je Atemzug während des Taktgebers bzw. im Ausgangswert davor (/min, nur Atemübung).',
+    '- `anstieg_3min`, `anstieg_5min`, `anstieg_10min`: Pulsanstieg nach so vielen Minuten Stehen (/min). `anstieg_stehtest`: der längste vorhandene davon; nur Tests gleicher Dauer vergleichen.',
+    '- `gehen_zeit_ueber_grenze_s`, `aktiv_zeit_ueber_grenze_s`: Sekunden über der eigenen Pulsgrenze.', '');
   return lines.join('\n');
 }
 
