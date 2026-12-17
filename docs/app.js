@@ -166,8 +166,19 @@ async function connectReal() {
       }
     }
   }
-  try { await d.connect(); dev = d; useChooser = false; return true; }
-  catch (e) { handlers.status(e.name === 'NotFoundError' ? 'Keine Auswahl getroffen.' : `Fehler: ${e.message}`); return false; }
+  try { await d.connect(); dev = d; useChooser = false; if ($('ble-help')) $('ble-help').hidden = true; return true; }
+  catch (e) { bleHelp(e); return false; }
+}
+/** Verständliche Hilfe bei Bluetooth-Fehlern statt Browsertext */
+function bleHelp(e) {
+  const tips = '<ul><li>Gurt anfeuchten und anlegen: Er sendet nur mit Hautkontakt.</li><li>Bluetooth und Standort am Handy einschalten.</li><li>Andere Apps, die den Gurt nutzen (z. B. Polar Beat), schließen.</li></ul>';
+  const msg = !navigator.bluetooth ? '<b>Dieser Browser kann kein Bluetooth.</b> Bitte die App in Chrome auf Android öffnen.'
+    : e.name === 'NotFoundError' ? `<b>Kein Gurt ausgewählt.</b> Steht der Polar H10 nicht in der Liste?${tips}Dann erneut „Messung starten“ tippen.`
+    : e.name === 'NotAllowedError' || e.name === 'SecurityError' ? '<b>Bluetooth ist für diese Seite gesperrt.</b> In Chrome: Schloss-Symbol neben der Adresse → Berechtigungen → Bluetooth erlauben, dann erneut tippen.'
+    : `<b>Verbindung fehlgeschlagen.</b>${tips}<span class="small muted">Technische Meldung: ${esc(e.message)}</span>`;
+  handlers.status(e.name === 'NotFoundError' ? 'Kein Gurt ausgewählt.' : 'Verbindung fehlgeschlagen.');
+  let box = $('ble-help'); if (!box) { box = document.createElement('div'); box.id = 'ble-help'; box.className = 'ble-help'; box.setAttribute('role', 'alert'); $('status').closest('p').after(box); }
+  box.innerHTML = msg; box.hidden = false;
 }
 function demoOptions() {
   const p = (params.get('demo') || '').split(',');
