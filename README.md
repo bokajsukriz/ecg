@@ -63,26 +63,34 @@ Live-Anzeigen. Jedes Feld mit Hilfetext und „Voreinstellung“; die Voreinstel
 Pulsgrenze aus, Bezugswerte leer). Die Seite zeigt, welcher Bezug gerade gilt. Export als `settings.json`,
 Import mit Vergleich alt → neu. Persönliche Werte stehen nur im Browser-Speicher und in Backups.
 
-**Ergebnis:** direkt nach der Messung eine Karte mit Kennzahlen, Klartext und dem persönlichen Normalbereich.
-Bezug: ln RMSSD Mittel ± 1 SD und Puls über die letzten 30 Messungen, in dieser Rangfolge: mindestens 5 Messungen
-gleicher Lage und Tageszeit, sonst mindestens 5 gleicher Lage, sonst der „Startwert aus den Einstellungen“ (wenn
-die Lage passt), sonst keiner. Nach jeder Morgen- und Ruhemessung ein **Tageshinweis** (auch auf der Startseite,
-mit Datum): auffällig sind ln RMSSD unter Mittel − SD, Puls über Mittel + max(5, 2·SD) und Nacht-HRV unter der
-eingestellten Untergrenze. Darunter Details (Puls mit markierten
+**Ergebnis:** direkt nach der Messung eine Karte mit Kennzahlen, Klartext, aufklappbarer Erklärung der Werte und
+deinem **üblichen Bereich** (ln RMSSD Mittel ± 1 SD; etwa jede dritte Messung liegt außerhalb).
+Bezug: je Tag die erste Messung aus den letzten 60 Tagen (bei seltenen Messungen die letzten 30 Tage mit Messung),
+in dieser Rangfolge: mindestens 5 Tage der eigenen Gruppe (Morgen gegen Morgen gleicher Lage, Ruhe gegen Ruhe gleicher
+Lage und Tageszeit; „vorläufig“ bis 14 Tage), sonst mindestens 5 Tage gleicher Lage, sonst der „Startwert aus den
+Einstellungen“ (wenn die Lage passt), sonst keiner. Demo-Messungen, unsichere Messungen und Messungen mit Mahlzeit in
+den letzten 2 h oder Koffein am Messtag zählen nicht. Nach jeder Morgen- und Ruhemessung ein **Tageshinweis** (auch auf der Startseite, mit
+Datum), ab 10 Tagen Bezug, angelehnt an Plews et al. 2012/2013: außerhalb sind das 7-Tage-Mittel von ln RMSSD unter
+Mittel − 0,5 SD, ein einzelner Tag unter Mittel − 2 SD oder zwei Tage in Folge unter Mittel − 1 SD, Puls über
+Mittel + max(5, 2·SD) und Nacht-HRV unter der eingestellten Untergrenze. Ab einem Stehtest-Anstieg von 30/min steht
+ein Hinweis zur ärztlichen Abklärung in Karte und Bericht. Messungen mit fester Dauer enden mit drei Tönen und
+Vibration (abschaltbar). Darunter Details (Puls mit markierten
 Extraschlägen, Spektrum mit Atemfrequenz, Poincaré-Diagramm, Medianschlag) und ein eigenständiger HTML-Bericht.
 Atemübung: Puls, RMSSD, Atmung gegen Vorgabe, Puls-Hub im Takt und vorher (Median je Atemzyklus) und Kopplung Herz–Atmung; nicht mit Ruhewerten vergleichen, weil langsames Atmen die Schwankung ins LF-Band verschiebt und RMSSD erhöht.
 
-Beim **Spaziergang** eine eigene Karte (Gehdauer, Puls gleichmäßig, Spitze, Zeit über der Grenze, DFA-α1-Median,
+Beim **Spaziergang** eine eigene Karte (Gehdauer, Puls im Hauptabschnitt, Spitze, Zeit über der Grenze, DFA-α1-Median,
 Erholung 1 min), Pulsverlauf mit Grenzlinie und markierter Erholung, darunter α1 je 2-min-Fenster mit Linie bei
 0,75, und ein eigener Geh-Bericht. α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et
 al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten
 vergleichen.
 
-**Verlauf:** oben Tabs je Modus. Morgen und Ruhe: kleine Diagramme mit gemeinsamer Zeitachse, 7-Tage-Mittel,
-Normalbereich, Befinden und Garmin-Wert aus dem Tagebuch, Tabelle (Ruhe mit Lage-Filter). Aktivität: je Strecke
-(Puls gleichmäßig, Erholung 1 min, α1-Median) und je Art. Atemübung: eigener Verlauf je Übung (RMSSD, Puls-Hub,
+**Verlauf:** oben Tabs je Modus und Zeitraum (4 Wochen, 3 Monate, 1 Jahr, Alles). Morgen und Ruhe: RMSSD
+(logarithmische Achse), Puls und Stehtest-Anstieg als Punkte mit 7-Tage-Mittel (ein Wert je Tag, RMSSD auf ln
+gerechnet, nur innerhalb einer Lage) und üblichem Bereich als Fläche; Ausreißer am Rand mit Zahl; Antippen zeigt
+Datum und Wert; Stehtests verschiedener Dauer je Zeitpunkt in eigenen Diagrammen; Stressindex und PNS-Index eingeklappt; Tabelle mit fixierter Datumsspalte (Ruhe mit Lage-Filter).
+Aktivität: je Strecke (Puls im Hauptabschnitt, Erholung 1 min, α1-Median) und je Art. Atemübung: eigener Verlauf je Übung (RMSSD, Puls-Hub,
 Puls). Tagebuch: Befinden und Nacht-HRV im Zeitverlauf, Symptome und Aktivitäten der letzten 4 Wochen als
-Stufen-Raster und eine Liste aller Tage. Aktivitäten und Atemübungen zählen nie zu Ruhe-Trends, Normalbereich oder Ruhe-Mitteln.
+Stufen-Raster und eine Liste aller Tage. Aktivitäten und Atemübungen zählen nie zu Ruhe-Trends, üblichem Bereich oder Ruhe-Mitteln.
 
 ## Daten sichern
 
@@ -105,6 +113,9 @@ Stufen-Raster und eine Liste aller Tage. Aktivitäten und Atemübungen zählen n
 JavaScript-Portierung von `reference/kardio_report.py` im Web Worker, ohne Bibliotheken. Parität mit dem
 Python-Referenzskript ist durch Tests gesichert (`doku/PARITAET.md`). Jede Auswertung wird mit
 `analysis_version` gespeichert und bei neuer Version automatisch neu berechnet; Rohdaten bleiben unverändert.
+Ab Auswertung 3.3 wird die RR-Reihe für das Spektrum mit kubischem Spline interpoliert (HF höher, LF/HF niedriger als
+mit 3.2) und vor allen HRV-Werten wie bei Kubios trendbereinigt (Smoothness Priors, λ = 500; RR-Mittel und Puls
+ungefiltert); Frequenzwerte erst ab Mindestdauer, Messqualität (`korrigiert_anteil_pct`, `qualitaet_unsicher`) wird gespeichert.
 Ein Spike mit Pyodide (Python im Browser) wurde verworfen (`doku/SPIKE_PYODIDE.md`).
 
 Nicht ausgewertet: QT-Zeit, ST-Strecke, „Emotionen“ und ähnliche Profile.

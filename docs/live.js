@@ -75,7 +75,7 @@ export function rmssdOf(rr) {
   return Math.sqrt(s / (rr.length - 1));
 }
 
-export const LIVE = { rmssdWin: 60, rmssdStep: 5, rmssdMin: 20, alphaWin: 120, alphaStep: 20, alphaFirst: 120, alphaMin: 50, maxReplacedPct: 5, alphaGap: 120 };
+export const LIVE = { rmssdWin: 60, rmssdStep: 5, rmssdMin: 20, alphaWin: 120, alphaStep: 20, alphaFirst: 120, alphaMin: 50, maxReplacedPct: 3, alphaGap: 120 };
 
 /**
  * Ein Live-Rechner je Aufnahme. feed(rrList) → Ereignisse:

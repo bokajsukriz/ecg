@@ -1,6 +1,7 @@
 # Parität der JS-Auswertung mit dem Referenzskript
 
-Quelle aller Definitionen: `reference/kardio_report.py` (Version 3) mit NeuroKit2 0.3.0, SciPy 1.18.1,
+Quelle aller Definitionen: `reference/kardio_report.py` (Version 3.3, `ANALYSIS_VERSION = "3.3.0"`, gleich
+`ANALYSIS_VERSION` in `docs/analysis/auswertung.js`) mit NeuroKit2 0.3.0, SciPy 1.18.1,
 NumPy 2.5, Pandas 3.1 (`tools/requirements-reference.txt`). Die JS-Portierung liegt in `docs/analysis/`.
 
 ## Ergebnis
@@ -8,7 +9,7 @@ NumPy 2.5, Pandas 3.1 (`tools/requirements-reference.txt`). Die JS-Portierung li
 | Prüfung | Fälle | Ergebnis |
 |---|---|---|
 | `tests/fixtures/synthetic/*.zip` gegen `expected_values.json` | 5 | alle Kennzahlen innerhalb der Toleranzen |
-| synthetische Härtefälle `tools/make_stress.py` (CI, Job `paritaet-erweitert`) | 12 Ruhe + 8 Gehen | alle Kennzahlen innerhalb der Toleranzen |
+| synthetische Härtefälle `tools/make_stress.py` (CI, Job `paritaet-erweitert`) | 26 Ruhe/Stehtest/Übung + 8 Gehen | alle Kennzahlen innerhalb der Toleranzen |
 
 Die Fixtures enthalten 5 Ruhe-/Stehtest-Aufnahmen und 2 Spaziergänge (`synth_06`, `synth_07`).
 
@@ -18,7 +19,10 @@ P-Welle und unruhiger Start stimmen exakt. Keine Toleranz musste aufgeweitet wer
 
 Über die Datei hinaus prüft der Test streng (siehe `tests/parity/expected.js`): `anzahl_rr`,
 `extraschlag_rr_indizes`, `messfehler`, `auswertefenster_s`, `ekg_r_zacken`, `startdrift` exakt;
-`ln_rmssd` ±0,01; `vlf` ±10 %; `lfnu`/`hfnu` ±1; Pulstrend ±0,05.
+`ln_rmssd` ±0,01; `vlf` ±10 %; `lfnu`/`hfnu` ±1; Pulstrend ±0,05. Ab 3.3 zusätzlich exakt:
+`extraschlag_form` (nur wenn die App die 1:1-Zuordnung RR ↔ EKG der Referenz nutzt, siehe unten), `ekg_luecken`,
+`rr_luecken`, `kontaktverlust`, `qualitaet_unsicher`, `frequenz_unsicher`, beim Gehen
+`dfa_a1_unabhaengig_unter_075`; `ekg_luecken_s` und `korrigiert_anteil_pct` ±0,001, `ekg_fehlend_anteil` ±0,0001.
 
 ### Gehen (`analysis/walk.js`, entspricht `walk_analysis`/`analyse_walk`)
 
@@ -64,7 +68,7 @@ Kammer-Extraschlag erschiene dann als „eher Vorhof“. Die App schätzt deshal
 eine R-Zacke fallen (±30 ms). Übernommen wird die Schätzung nur, wenn sie klar besser passt als die Referenz
 (1:1); sonst bleibt alles wie im Referenzskript. Ergebnis wird als `rr_ecg_map` in der Auswertung gespeichert.
 Auf den synthetischen Sollwerten ändert sich dadurch nichts (Versatz dort 0).
-- Pulstrend und Stehtest rechnen mit den unkorrigierten RR-Abständen.
+- Der Pulstrend rechnet mit den unkorrigierten RR-Abständen (der Stehtest ab 3.3 mit den bereinigten).
 
 ## Echte Daten lokal prüfen (nie committen)
 
@@ -96,3 +100,50 @@ eine Ruhemessung.
 - **Puls-Hub im Takt** (`puls_hub_takt`, `puls_hub_vorher`): eigene Auswertung der App aus den RR-Abständen
   nach dem Live-Filter, Median je Atemzyklus ab `pacer_start_seconds`; Ausgangswert als Median über
   10-s-Abschnitte vor dem Taktstart.
+
+## Version 3.3 (Auswertung 3.3.0): geänderte Definitionen
+
+App und Referenz wurden gemeinsam geändert; die Sollwerte sind mit `tools/make_expected.py` neu erzeugt. Gegenüber
+Version 3 ändern sich deshalb Werte, die Parität JS = Referenz bleibt. Gespeicherte Auswertungen mit älterer
+`analysis_version` rechnet die App neu.
+
+| Bereich | Neu | Warum, Quelle |
+|---|---|---|
+| Trendbereinigung | Vor allen HRV-Werten außer RR-Mittel und Puls: `detrend_rr`/`detrendRr` = rr − Trend + Mittel des Trends (RR-Mittel bleibt gleich); Trend = Smoothness Priors (λ = 500) der 4-Hz-Spline-Kurve, `(I + λ²·D₂ᵀD₂)·x = z`, an den Schlagzeiten linear abgelesen. Python `scipy.linalg.solveh_banded`, JS Band-Cholesky (`smoothnessPriorsTrend`), Abweichung ≤ 10⁻⁹ relativ. Das Spektrum nimmt die Zeitachse aus der ungefilterten Folge. Auch jedes 2-min-α1-Fenster (Gehen, Aktivität) und die RMSSD der Erholungsminute (nur App). Bei konstanter Folge keine Bereinigung. | Kubios HRV Scientific (User's Guide 4.x, Voreinstellung „Smoothness priors, λ = 500, fc ≈ 0,035 Hz“; Tarvainen, Ranta-aho & Karjalainen 2002, IEEE Trans Biomed Eng 49:172). Ohne sie gingen langsame Driften in SDNN, Stressindex, VLF und α1 ein. |
+| Spektrum (S-01) | RR-Folge mit kubischem Spline (natürliche Randbedingung, `scipy.interpolate.CubicSpline(bc_type="natural")`) statt linear auf 4 Hz; JS `cubicSplineNatural` in `analysis/num.js` (Thomas-Verfahren, Abweichung zu SciPy ≤ 3·10⁻¹³, `tests/unit/scipy_ref.json`). Außerhalb der Stützstellen setzt sich das Randpolynom fort (wie SciPy `extrapolate=True`). | Lineare Interpolation dämpft HF je nach Puls um 20–60 %. Kubios HRV interpoliert mit kubischem Spline auf 4 Hz (Tarvainen et al. 2014, Comput Methods Programs Biomed 113:210). |
+| Atmung aus dem EKG (S-02) | Suchband 0,05–0,5 Hz (3–30/min) statt ab 6/min, Bandpass 0,04–0,6 Hz, längster gezählter Atemzug 20 s. | Atemübung 4/8 (5/min) lag unterhalb des alten Bands. Eine Plausibilitätsprüfung gegen den Takt (`pacer_*`) ist nicht umgesetzt (optional). |
+| EKG-Lücken (S-03, P-03) | Das EKG wird über `time_s` auf das Abtastraster gelegt; Sprünge über 1,5 Abtastintervalle sind Lücken. Gefiltert und gesucht wird nur in lückenlosen Abschnitten ≥ 2 s; fehlen mehr als 20 % des Fensters, sind Atmung und Puls-Hub nicht bestimmbar; ein Extraschlag in einer Lücke heißt „unklar“. Ohne `time_s` oder bei nicht steigender Zeit wie bisher fortlaufend. | Vorher wurden Pakete über Lücken hinweg aneinandergehängt (Atmung bei 6,6 % Paketverlust 32,6 statt 12,2/min). |
+| Extraschläge beim Gehen (E-04) | `extraschlaege` beim Gehen zählt nur Extraschlag-Muster ohne Erkennungsfehler (`missed`, `extra`) in ±3 Schlägen (`moving_ectopic`); korrigiert werden alle. | Mit echten Aufnahmen: von 14 gemeldeten lagen 5 direkt neben Erkennungsfehlern in Bewegungsstörungen. |
+| Mayer-Hinweis (E-03) | `lf_peak_rel` = höchster Wert im LF-Band / Median des LF-Bands (Welch-Spektrum). Hinweis nur bei Atmung ≥ 10,5/min, LF ≥ 0,8 × HF, LF-Gipfel 4,5–9/min und `lf_peak_rel` ≥ 3. | Mit echten Aufnahmen: Gipfel bei 2,8/min am Bandrand (Drift) löste den Hinweis aus; Mayer-Wellen liegen um 6/min (0,1 Hz). |
+| Datenqualität (P-02, P-04, P-09, P-10) | Schläge ohne Hautkontakt (`contact_supported = 1`, `contact_detected = 0`) werden wie Messfehler ersetzt. Neue Felder `korrigiert_anteil_pct`, `rr_luecken` (Sprung des gleitenden Medians von `arrival_ms` − `t_ms`, je 15 Schläge davor und danach, um mehr als 0,6 × Median-RR über mindestens 5 aufeinanderfolgende Stellen, nicht an „Neu verbunden ab RR-Index N“; nicht beurteilbar bei Rückstau – mehr als 3 Schläge mit gleicher Ankunftszeit – oder wenn die Differenz ebenso stark fällt, etwa weil die App im Hintergrund lief; mit echten H10-Aufnahmen geprüft: 1 verlorener Schlag zu 93–99 %, 2–3 zu 100 % erkannt, kein Fehlalarm), `qualitaet_unsicher` (mehr als 5 % korrigiert oder RR-Lücke). | Ein Satz im Klartext, wenn die Messung unsicher ist. |
+| Stehtest (S-07, P-08) | Bereinigte RR; Bezug ist der Marker „Aufstehen“ (sonst `stand_at_seconds`); Ausgangswert [s−60, s−5); Minute m = Mittel [m·60−15, m·60+15) nach dem Aufstehen, reicht das Stehen nicht so weit, die letzten 30 s (nur wenn mindestens m·60−10 s gestanden); neues Feld `stehtest_min`. | Vorher ging ein halbes Fenster am Ende und jeder Messfehler in den Anstieg ein. |
+| Gehen, DFA α1 (S-04, S-05) | Fenster gelten bis 3 % korrigierte Schläge (vorher 5 %); „erreichte vermutlich zeitweise VT1“ erst bei zwei nicht überlappenden Fenstern unter 0,75 oder Median unter 0,75; sonst ein eigener Satz. Neuer Wert `alpha_below_indep`. | Rogers et al. 2021 (Front Physiol 11:596567; Sensors 21:821): α1 reagiert schon auf wenige Prozent korrigierter Schläge; ein einzelnes 2-min-Fenster ist zu unsicher. |
+| Frequenzwerte (S-06, S-08) | VLF erst ab 290 s Fenster, LF, LF/HF, LF/HF-Anteile ab 110 s, HF ab 50 s (sonst fehlend); neues Feld `frequenz_unsicher` (Fenster unter 290 s oder mehr als 3 % korrigiert). | Task Force 1996 (Circulation 93:1043): etwa 1 min für HF, 2 min für LF, VLF aus Kurzzeitmessungen meiden; je 10 s Toleranz, weil das Fenster nach dem Einschwingen knapp unter 5 min liegen kann. 3 %: in synthetischen Folgen hebt schon 2 Extraschläge/min (≈ 3 %) LF/HF um etwa ein Viertel. |
+| Grenzfälle (S-09) | Baevsky bei < 2 Schlägen oder ganz gleichmäßiger Folge: NaN statt unendlich bzw. Fehler; ln RMSSD und SD1/SD2 bei 0 ebenfalls NaN; SNS-Index folgt. | |
+| Klartext (T-03, T-04, T-18) | „P-Welle im Mittelschlag sichtbar (Vorhoferregung erkennbar; keine Rhythmusdiagnose).“, RMSSD „vor allem vom Vagus gesteuert“, „Bezug nicht nach Alter getrennt“, bei der Atemübung ohne Vergleich mit Gesunden; Spanne im Stehtest nur bei min ≠ max, „Minute 3 bis {letzte}“; Pulstrend „/min pro Minute“ mit „vermutlich“; „Keine EKG-Aufnahme“; „1 Extraschlag“/„n Extraschläge“. Zahlformat: exakte Hälften runden wie Python zur geraden Ziffer, fehlende Werte „–“. | Wortgleich in Referenz und App. |
+
+Neue Felder der Ergebniszeile (`EXTRA_COLS`, hinten angehängt, `HIST_COLS` unverändert): `ekg_luecken`,
+`ekg_luecken_s`, `korrigiert_anteil_pct`, `rr_luecken`, `qualitaet_unsicher`, `stehtest_min`, `frequenz_unsicher`.
+
+Typische Werte der synthetischen Fixtures, Version 3 → 3.3:
+
+| Fixture | HF ms² | LF/HF | Atmung /min | Stehtest Anstieg 10 min |
+|---|---|---|---|---|
+| synth_01 Ruhe | 762 → 975 | 0,148 → 0,123 | 12,19 → 12,19 | – |
+| synth_02 langsame Atmung | 18 → 27 | 132 → 93 | 6,09 → 6,09 | – |
+| synth_03 Extraschläge | 705 → 907 | 0,145 → 0,122 | 12,19 → 12,19 | – |
+| synth_04 Messfehler | 760 → 977 | 0,142 → 0,117 | 12,19 → 12,19 | – |
+| synth_05 Stehtest | 814 → 1043 | 0,159 → 0,131 | 12,19 → 12,19 | 22,15 → 21,78 |
+
+Atemübung 4/8 (5/min, synthetisch): Atmung 6,09 → 5,16/min; Takt 6/8 (4,3/min): vorher nicht bestimmbar, jetzt 4,22/min.
+
+### Abweichungen App ↔ Referenz ab 3.3
+
+- **Form der Extraschläge** wird nur verglichen, wenn die App die 1:1-Zuordnung RR ↔ EKG nutzt (`rr_ecg_map`
+  mit Faktor 1 und Versatz 0). Bei geschätzter Abtastrate (z. B. 129,75 Hz) wählt die App teils eine bessere
+  Zuordnung (siehe oben); dann kann die Einordnung von der Referenz abweichen.
+- **Nur in der App:** Puls-Hub im Takt, letzte Minute der Erholung, Hinweise zu Hintergrund, Lücken und
+  Kontaktverlust, Protokoll `aktivitaet`.
+- **RR-Lücken** setzen eine Ankunftszeit `arrival_ms` in Echtzeit voraus; im Demo-Gerät mit veränderter
+  Geschwindigkeit können Sprünge entstehen, die keine verlorenen Meldungen sind. Lief die App im Hintergrund
+  (Rückstau, stehende Uhr), ist `rr_luecken` leer (nicht beurteilbar) und zählt nicht für `qualitaet_unsicher`.

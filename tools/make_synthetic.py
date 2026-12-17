@@ -100,17 +100,24 @@ def make_ecg(rr, kinds, breath_fn, duration_s, seed, start_drift=False, noise_uv
     return tt, np.round(ecg).astype(int)
 
 
-def write_zip(path, meta, rr, tt, ecg):
+def write_zip(path, meta, rr, tt, ecg, contact=None, arrival=None, markers=None):
+    """contact: optional 0/1 je Schlag (contact_detected); arrival: optional Ankunftszeit je Schlag in ms
+    (Voreinstellung: t_ms, also keine verlorenen Meldungen); markers: optional [(t_ms, label)] als markers.csv."""
     t_ms = np.round(np.cumsum(rr)).astype(int)
     lines = ["# EKG-Logger (synthetische Testdaten, keine echten Messwerte)",
              "index,t_ms,rr_raw,rr_ms,hr_bpm,flags,contact_supported,contact_detected,arrival_ms"]
     for i, (r, t) in enumerate(zip(rr, t_ms)):
-        lines.append(f"{i},{t},{int(round(r * 1.024))},{r:.2f},{int(round(60000 / r))},0x16,1,1,{t:.1f}")
+        c = 1 if contact is None else int(contact[i])
+        a = float(t) if arrival is None else float(arrival[i])
+        lines.append(f"{i},{t},{int(round(r * 1.024))},{r:.2f},{int(round(60000 / r))},0x16,1,{c},{a:.1f}")
     ecg_lines = ["time_s\tecg_uV"] + [f"{a:.6f}\t{b}" for a, b in zip(tt, ecg)]
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("study_meta.json", json.dumps(meta, indent=1, ensure_ascii=False))
         z.writestr("rr_raw.csv", "\n".join(lines) + "\n")
         z.writestr("ecg_raw.tsv", "\n".join(ecg_lines) + "\n")
+        if markers:
+            z.writestr("markers.csv", "t_ms,ecg_sample,ecg_time_s,label,uncertain\n"
+                       + "".join(f"{int(t)},{int(round(t / 1000 * FS))},{t / 1000:.3f},{lab},0\n" for t, lab in markers))
 
 
 def base_meta(sid, when, dur, **kw):

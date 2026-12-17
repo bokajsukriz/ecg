@@ -4,8 +4,9 @@ import * as prefs from './prefs.js';
 import { recordingZipBytes, exportName, APP, APP_VERSION } from './recfiles.js';
 import { makeZipAsync, sha256Hex } from './zip.js';
 import { SUMMARY_COLS } from './importer.js';
-import { buildRows, verlaufCsv, meanLastDays, modeLabel, restRows, walkRows, walkRoutes } from './history.js';
-import { ANALYSIS_VERSION } from './analysis/auswertung.js';
+import { buildRows, verlaufCsv, meanLastDays, modeLabel, restRows, walkRows, walkRoutes, refUsable, firstPerDay, rowMode } from './history.js';
+import { ANALYSIS_VERSION, POTS_HINT } from './analysis/auswertung.js';
+import { fmt } from './analysis/format.js';
 
 const csvCell = (v) => {
   if (v === null || v === undefined) return '';
@@ -122,7 +123,7 @@ export async function autoBackup() {
 }
 
 // ------------------------------------------------------------------ Chat-Paket
-const r1 = (v, d = 0) => (Number.isFinite(v) ? Number(v).toFixed(d) : '–');
+const r1 = (v, d = 0) => (Number.isFinite(v) ? fmt(v, d) : '–');
 
 export function summaryMarkdown(rows, analyses, now = Date.now()) {
   const amap = new Map(analyses.map((a) => [a.id, a]));
@@ -131,37 +132,58 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
   const d = (t) => new Date(t).toLocaleDateString('de-DE');
   const count = {};
   for (const r of rows) { const k = r.kind === 'rec' ? modeLabel(r) : r.kind === 'day' ? 'Tagebuch' : 'ohne Rohdaten'; count[k] = (count[k] || 0) + 1; }
-  const rest = restRows(rows).filter((r) => r.rohdaten === 1);
-  const m7 = (k) => meanLastDays(rest, k, 7, now);
-  const p7 = (k) => meanLastDays(rest, k, 7, now - 7 * 86400000);
+  // 7-Tage-Mittel je Gruppe (Modus und Lage), ein Wert je Tag, nur Messungen, die auch im Bezug zählen; RMSSD auf ln gerechnet
+  const rest = restRows(rows).filter((r) => r.rohdaten === 1 && refUsable(r));
+  const groups = new Map();
+  for (const r of rest) { const g = `${rowMode(r) === 'morgen' ? 'Morgen' : 'Ruhe'}, ${r.lage || 'Lage unbekannt'}`; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); }
+  const wmean = (sel, k, end) => {
+    const v = firstPerDay(sel.filter((r) => r.time > end - 7 * 86400000 && r.time <= end && Number.isFinite(r[k]) && (k !== 'rmssd' || r[k] > 0))).map((r) => r[k]);
+    if (!v.length) return null;
+    return k === 'rmssd' ? Math.exp(v.reduce((a, b) => a + Math.log(b), 0) / v.length) : v.reduce((a, b) => a + b, 0) / v.length;
+  };
   const lines = [];
   lines.push('# HRV-Verlauf – Zusammenfassung', '');
   lines.push(`Erstellt ${new Date(now).toLocaleString('de-DE')} mit ${APP} ${APP_VERSION}, Auswertung ${ANALYSIS_VERSION}. **Kein Medizinprodukt, keine Diagnose.**`, '');
   lines.push(`- Zeitraum: ${d(t0)} bis ${d(t1)}`);
   lines.push(`- Einträge: ${Object.entries(count).map(([k, v]) => `${k} ${v}`).join(', ') || 'keine'}`);
-  lines.push('', '## 7-Tage-Mittel (Ruhemessungen mit Rohdaten, ohne Atemübung und Aktivität)', '', '| Kennzahl | letzte 7 Tage | 7 Tage davor |', '|---|---|---|');
-  for (const [k, lab, dd] of [['puls', 'Puls (/min)', 0], ['rmssd', 'RMSSD (ms)', 0], ['stressindex', 'Stressindex', 0], ['pns_index', 'PNS-Index', 2], ['atmung_min', 'Atmung (/min)', 1], ['befinden', 'Befinden (0–10)', 1], ['garmin_nacht_hrv', 'Garmin-Nacht-HRV (ms)', 0]]) {
-    const a = k === 'befinden' || k === 'garmin_nacht_hrv' ? meanLastDays(rows, k, 7, now) : m7(k);
-    const b = k === 'befinden' || k === 'garmin_nacht_hrv' ? meanLastDays(rows, k, 7, now - 7 * 86400000) : p7(k);
-    lines.push(`| ${lab} | ${r1(a, dd)} | ${r1(b, dd)} |`);
+  lines.push('', '## 7-Tage-Mittel (Ruhemessungen mit Rohdaten, je Gruppe, ein Wert je Tag)', '',
+    'Nur innerhalb einer Zeile vergleichen: Lage und Tageszeit verschieben Puls und RMSSD. RMSSD als geometrisches Mittel (auf ln gerechnet).', '');
+  const recentGroups = [...groups.entries()].filter(([, sel]) => sel.some((r) => r.time > now - 14 * 86400000));
+  if (!recentGroups.length) lines.push('- keine Ruhemessungen in den letzten 14 Tagen');
+  for (const [g, sel] of recentGroups) {
+    lines.push(`### ${g}`, '', '| Kennzahl | letzte 7 Tage | 7 Tage davor |', '|---|---|---|');
+    for (const [k, lab, dd] of [['puls', 'Puls (/min)', 0], ['rmssd', 'RMSSD (ms)', 0], ['stressindex', 'Stressindex', 0], ['pns_index', 'PNS-Index', 2], ['atmung_min', 'Atmung (/min)', 1]]) {
+      lines.push(`| ${lab} | ${r1(wmean(sel, k, now), dd)} | ${r1(wmean(sel, k, now - 7 * 86400000), dd)} |`);
+    }
+    lines.push('');
+  }
+  lines.push('### Tagebuch', '', '| Kennzahl | letzte 7 Tage | 7 Tage davor |', '|---|---|---|');
+  for (const [k, lab, dd] of [['befinden', 'Befinden (0–10)', 1], ['garmin_nacht_hrv', 'Garmin-Nacht-HRV (ms)', 0]]) {
+    lines.push(`| ${lab} | ${r1(meanLastDays(rows, k, 7, now), dd)} | ${r1(meanLastDays(rows, k, 7, now - 7 * 86400000), dd)} |`);
   }
   const walks = walkRows(rows);
   if (walks.length) {
     lines.push('', '## Gehen (je Strecke, nur innerhalb derselben Strecke vergleichen)', '');
     for (const route of walkRoutes(rows)) {
       const w = walkRows(rows, route);
-      lines.push(`### ${route || 'ohne Strecke'}`, '', '| Datum | Gehdauer (min) | Puls gleichmäßig | Erholung 1 min | α1 Median |', '|---|---|---|---|---|');
+      lines.push(`### ${route || 'ohne Strecke'}`, '', '| Datum | Gehdauer (min) | Puls Hauptabschnitt | Erholung 1 min | α1 Median |', '|---|---|---|---|---|');
       for (const r of w.slice(-10)) lines.push(`| ${r.datum} ${r.uhrzeit || ''} | ${r1(r.gehen_dauer_s / 60, 1)} | ${r1(r.gehen_puls_gleichmaessig)} | ${r1(r.erholung_60s)} | ${r1(r.gehen_dfa_a1_median, 2)} |`);
       lines.push('');
     }
     lines.push('α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.');
   }
-  lines.push('', '## Auffälligkeiten', '');
+  lines.push('', '## Hinweise je Messung (Datenqualität und Besonderheiten, keine Befunde)', '');
   const auff = [];
   for (const r of recs) {
     const a = amap.get(r.id); if (!a) continue;
     const bits = [];
-    if (r.extraschlaege) bits.push(`${r.extraschlaege} Extraschlag/-schläge (${(a.ecto_rows || []).map((x) => x.kind || 'unklar').join(', ')})`);
+    if (r.extraschlaege) {
+      // Form je Schlag nur, wenn das EKG sie einordnen konnte; sonst einmal „Form unklar“ (Gehen und Aktivität ohne EKG-Teil)
+      const forms = (a.ecto_rows || []).map((x) => (x.kind === 'vorhof' ? 'eher Vorhof' : x.kind === 'kammer' ? 'eher Kammer' : 'unklar'));
+      const known = forms.filter((x) => x !== 'unklar'), nUnk = forms.length - known.length;
+      const formTxt = known.length ? `Form: ${known.join(', ')}${nUnk ? `, ${nUnk}× unklar` : ''}` : 'Form unklar';
+      bits.push(`${r.extraschlaege} ${r.extraschlaege === 1 ? 'Extraschlag' : 'Extraschläge'} (${formTxt})`);
+    }
     if (r.messfehler) bits.push(`${r.messfehler} Erkennungsfehler korrigiert`);
     if (Number.isFinite(r.atmung_min) && r.atmung_min < 9) bits.push(`Atmung ${r1(r.atmung_min, 1)}/min (LF/HF nicht deutbar)`);
     if (a.mayer) bits.push('Mayer-Wellen');
@@ -170,7 +192,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
     if (r.luecken) bits.push(`${r.luecken} Lücken im EKG`);
     if (Math.abs(r.pulstrend) >= 1) bits.push(`Pulstrend ${r1(r.pulstrend, 1)}/min je Minute`);
     if (Number.isFinite(r.gehen_zeit_ueber_grenze_s) && r.gehen_zeit_ueber_grenze_s > 0) bits.push(`${r1(r.gehen_zeit_ueber_grenze_s)} s über der Pulsgrenze`);
-    if (Number.isFinite(r.anstieg_stehtest)) bits.push(`Stehtest-Anstieg ${r1(r.anstieg_stehtest)}/min`);
+    if (Number.isFinite(r.anstieg_stehtest) && r.anstieg_stehtest >= POTS_HINT) bits.push(`Stehtest-Anstieg ${r1(r.anstieg_stehtest)}/min (ab ${POTS_HINT}/min)`);
     if (bits.length) auff.push(`- ${r.datum} ${r.uhrzeit} (${modeLabel(r)}): ${bits.join('; ')}`);
   }
   lines.push(...(auff.length ? auff : ['- keine']));
@@ -181,13 +203,21 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
     '- RR-Abstände vom Polar H10 (Bluetooth Heart Rate), Roh-EKG 130 Hz (geschätzte echte Abtastrate wird verwendet).',
     '- Auswertefenster nach der Einschwingphase; beim Stehtest bis 5 s vor dem Aufstehen.',
     '- Extraschläge nach festem Muster (zu früh, danach Pause), übrige Artefakte nach Lipponen & Tarvainen (2019, wie NeuroKit2/Kubios).',
-    '- Zeitbereich (RMSSD, SDNN, pNN50, SD1/SD2), Welch-Spektrum (4 Hz, VLF/LF/HF), Stressindex nach Baevsky, PNS-/SNS-Index angelehnt an Kubios (SNS umstritten), DFA α1, Bremsfähigkeit (Bauer 2006).',
-    '- Atmung aus der R-Zacken-Amplitude des EKG; gilt nur bei deutlichem Gipfel.',
-    '- Persönlicher Normalbereich: Mittel ± 1 SD von ln(RMSSD) der letzten 30 vergleichbaren Messungen (gleiche Lage und Tageszeit), ab 5 Messungen.',
-    '- Gehen: Puls im gleichmäßigen Abschnitt (ab Minute 5), Spitze (10-s-Mittel), Erholung 1 und 2 min nach dem Marker, DFA α1 in 2-min-Fenstern; keine Ruhewerte.',
+    '- Langsame Driften vorher entfernt wie bei Kubios (Smoothness Priors, λ = 500); RR-Mittel und Puls ungefiltert.',
+    '- Zeitbereich (RMSSD, SDNN, pNN50, SD1/SD2), Welch-Spektrum (kubischer Spline auf 4 Hz, VLF/LF/HF; LF ab 2, VLF ab 5 min Fenster), Stressindex nach Baevsky, PNS-/SNS-Index angelehnt an Kubios (SNS umstritten), DFA α1, Bremsfähigkeit (Bauer 2006).',
+    '- Atmung aus der R-S-Amplitude des EKG; gilt nur bei deutlichem Gipfel.',
+    '- Üblicher Bereich: Mittel ± 1 SD von ln(RMSSD), je Tag die erste Messung, aus den letzten 60 Tagen: Morgen gegen Morgen gleicher Lage, Ruhe gegen Ruhe gleicher Lage und Tageszeit (ab 5 Tagen, vorläufig bis 14), sonst gleiche Lage, sonst Startwert aus den Einstellungen. Ohne Demo-Messungen, unsichere Messungen und Messungen mit Mahlzeit in den letzten 2 h oder Koffein am Messtag.',
+    '- Tageshinweis (ab 10 Tagen Bezug): 7-Tage-Mittel von ln(RMSSD) unter Mittel − 0,5 SD (Plews et al. 2012/2013), heute unter Mittel − 2 SD oder zwei Tage in Folge unter Mittel − 1 SD; Puls über Mittel + max(5, 2 SD).',
+    '- Gehen: Puls im Hauptabschnitt (Mittel ab 5:00, bei 3–7 min Gehen ab 2:00, darunter ganze Gehzeit; nicht auf Gleichmäßigkeit geprüft), Spitze (10-s-Mittel), Erholung 1 und 2 min nach dem Marker, DFA α1 in 2-min-Fenstern; keine Ruhewerte.',
     '- Nicht ausgewertet: QT-Zeit, ST-Strecke, „Emotionen“.',
     '', '## Dateien', '', '- `verlauf.csv`: alle Messungen und Einträge; Spalten wie `HIST_COLS` in kardio_report.py, neue Felder hinten angehängt (`rohdaten` = 0 bei Einträgen ohne Rohdaten).',
-    '- `rohdaten/*.zip`: die letzten Messungen im Einzelexport-Format (KardioAS-kompatibel).', '');
+    '- `rohdaten/*.zip`: die letzten Messungen im Einzelexport-Format (KardioAS-kompatibel).', '',
+    '### Leicht verwechselbare Spalten in `verlauf.csv`', '',
+    '- `puls` /min, `rmssd` ms, `ln_rmssd` natürlicher Logarithmus von RMSSD in ms, `atmung_min` Atemzüge/min, `dauer_s` s.',
+    '- `erholung_60s`: Pulsabfall in den ersten 60 s nach dem Stehenbleiben (/min). `erholung_puls_60s`: mittlerer Puls in den letzten 60 s der Erholung (/min). `erholung_rmssd_60s`: RMSSD dort (ms).',
+    '- `rsa_bpm`: Puls-Hub je Atemzug aus dem EKG-Atemsignal über die ganze Messung (/min, Median). `puls_hub_takt` / `puls_hub_vorher`: Puls-Hub je Atemzug während des Taktgebers bzw. im Ausgangswert davor (/min, nur Atemübung).',
+    '- `anstieg_3min`, `anstieg_5min`, `anstieg_10min`: Pulsanstieg nach so vielen Minuten Stehen (/min). `anstieg_stehtest`: der längste vorhandene davon; nur Tests gleicher Dauer vergleichen.',
+    '- `gehen_zeit_ueber_grenze_s`, `aktiv_zeit_ueber_grenze_s`: Sekunden über der eigenen Pulsgrenze.', '');
   return lines.join('\n');
 }
 
