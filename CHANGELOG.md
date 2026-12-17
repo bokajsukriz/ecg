@@ -1,5 +1,13 @@
 # Changelog
 
+## Unveröffentlicht
+
+- Automatisches Backup: Schreibfehler im Backup-Ordner werden nicht mehr verschluckt, die Meldung nennt jetzt Fehlername
+  und Text (z. B. `NotAllowedError`). Schlägt das Schreiben fehl, wird die vorhandene `hrv-backup.zip` gelöscht und neu
+  angelegt (häufige Ursache auf Android: Datei gesperrt oder von anderer App angelegt) und das Schreiben einmal wiederholt.
+  Die genaue Ursache des gemeldeten Fehlers ließ sich ohne Gerät nicht reproduzieren; die neue Meldung zeigt sie.
+- Audit-Skripte (nur synthetische Daten) unter `tools/audit/`, Bericht in `doku/AUDIT.md`.
+
 ## 2.3.0
 
 - Tagebuch: Knopf „Vom Vortag übernehmen“ auf einem noch leeren Tag (übernimmt Befinden, Aktivitäten und
