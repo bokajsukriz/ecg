@@ -1,6 +1,6 @@
 // Geh-Auswertung, entspricht walk_analysis() und analyse_walk() in reference/kardio_report.py (Version 3).
 import { F, cumsum, interp, mean, median, polyfit1, corrcoef, isNum } from './num.js';
-import { dfaAlpha1 } from './hrv.js';
+import { dfaAlpha1, detrendRr } from './hrv.js';
 import { fmt, f0 } from './format.js';
 
 /** DFA α1 ≈ erste ventilatorische Schwelle (VT1), Rogers et al. 2021 */
@@ -62,9 +62,9 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
   if (tEndAll - 60 >= walkEnd + 30) {
     const idx = []; for (let i = 0; i < t.length; i++) if (t[i] > tEndAll - 60) idx.push(i);
     if (idx.length >= 20) {
-      const seg = idx.map((i) => rrClean[i]);
-      let ss = 0; for (let i = 1; i < seg.length; i++) ss += (seg[i] - seg[i - 1]) ** 2;
-      res.rec60 = { start_s: tEndAll - 60, hr: 60000 / mean(Float64Array.from(seg)), rmssd: Math.sqrt(ss / (seg.length - 1)) };
+      const seg = idx.map((i) => rrClean[i]), sd = detrendRr(seg);
+      let ss = 0; for (let i = 1; i < sd.length; i++) ss += (sd[i] - sd[i - 1]) ** 2;
+      res.rec60 = { start_s: tEndAll - 60, hr: 60000 / mean(Float64Array.from(seg)), rmssd: Math.sqrt(ss / (sd.length - 1)) };
     }
   }
   // DFA α1 in 2-min-Fenstern alle 30 s; Fenster mit > 3 % markierten Schlägen gelten als unsicher
@@ -77,7 +77,7 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
     const idx = []; for (let i = 0; i < t.length; i++) if (t[i] >= s0 && t[i] < s0 + 120) idx.push(i);
     if (idx.length < 50) continue;
     const nArt = tFlag.filter((x) => x >= s0 && x < s0 + 120).length;
-    windows.push({ t_mid: s0 + 60, alpha: dfaAlpha1(idx.map((i) => rrClean[i])), hr: mean(Float64Array.from(idx, (i) => hr[i])), artifact_pct: (100 * nArt) / idx.length });
+    windows.push({ t_mid: s0 + 60, alpha: dfaAlpha1(detrendRr(idx.map((i) => rrClean[i]))), hr: mean(Float64Array.from(idx, (i) => hr[i])), artifact_pct: (100 * nArt) / idx.length });
   }
   res.windows = windows;
   const ok = windows.filter((x) => x.artifact_pct <= WALK_SAFE_PCT);

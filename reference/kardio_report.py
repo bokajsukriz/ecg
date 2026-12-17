@@ -40,6 +40,7 @@ import pandas as pd
 import neurokit2 as nk
 from scipy.signal import welch, detrend, coherence, butter, filtfilt, find_peaks
 from scipy.interpolate import CubicSpline
+from scipy.linalg import solveh_banded
 
 import matplotlib
 matplotlib.use("Agg")
@@ -236,6 +237,40 @@ def quality_msg(q):
             + ". Die Werte sind nur vorsichtig mit anderen Messungen vergleichbar.")
 
 
+DETREND_LAMBDA = 500
+
+
+def smoothness_priors_trend(z, lam=DETREND_LAMBDA):
+    """Trend nach Tarvainen et al. 2002: (I + lam^2 D2'D2) trend = z, D2 = zweite Differenz (fuenfbandig)."""
+    z = np.asarray(z, float)
+    n = len(z)
+    if n < 3:
+        return z.copy()
+    a0, a1, a2 = np.zeros(n), np.zeros(n - 1), np.zeros(n - 2)
+    a0[:-2] += 1; a0[1:-1] += 4; a0[2:] += 1
+    a1[:-1] += -2; a1[1:] += -2
+    a2 += 1
+    l2 = lam * lam
+    ab = np.zeros((3, n))
+    ab[0, 2:] = l2 * a2
+    ab[1, 1:] = l2 * a1
+    ab[2] = 1 + l2 * a0
+    return solveh_banded(ab, z)
+
+
+def detrend_rr(rr, fs=4.0, lam=DETREND_LAMBDA):
+    """Trendbereinigung wie Kubios: Trend der 4-Hz-Kurve (Smoothness Priors, lam = 500, etwa 0,035 Hz)
+    an den Schlagzeiten abziehen, Mittelwert erhalten. Gleich zu detrendRr() in hrv.js."""
+    rr = np.asarray(rr, float)
+    t = np.cumsum(rr) / 1000.0
+    ti = np.arange(t[0], t[-1], 1 / fs)
+    if len(ti) < 3 or rr.max() == rr.min():
+        return rr.copy()
+    trend = smoothness_priors_trend(CubicSpline(t, rr, bc_type="natural")(ti), lam)
+    tb = np.interp(t, ti, trend)
+    return rr - tb + tb.mean()
+
+
 def time_domain(rr):
     d = np.diff(rr)
     rmssd = float(np.sqrt(np.mean(d ** 2)))
@@ -247,10 +282,11 @@ def time_domain(rr):
                 sdnn=sdnn, pnn50=float(np.mean(np.abs(d) > 50) * 100), sd1=sd1, sd2=sd2, sd_ratio=sd1 / sd2 if sd2 > 0 else np.nan)
 
 
-def spectrum(rr, fs=4.0):
+def spectrum(rr, fs=4.0, rr_time=None):
     """Welch-Spektrum. Die RR-Folge wird wie bei Kubios mit einem kubischen Spline auf 4 Hz gebracht
-    (natürliche Randbedingung); lineare Interpolation dämpft HF je nach Puls um 20-60 %."""
-    t = np.cumsum(rr) / 1000.0
+    (natürliche Randbedingung); lineare Interpolation dämpft HF je nach Puls um 20-60 %.
+    rr_time: Abstaende fuer die Zeitachse (die ungefilterten), wenn rr trendbereinigt ist."""
+    t = np.cumsum(rr if rr_time is None else rr_time) / 1000.0
     ti = np.arange(t[0], t[-1], 1 / fs)
     ri = CubicSpline(t, rr, bc_type="natural")(ti)
     nper = min(512, len(ri))
@@ -1123,7 +1159,7 @@ def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
         if m.sum() < 50:
             continue
         n_art = int(np.sum((t_flag >= s0) & (t_flag < s0 + 120)))
-        wins.append(dict(t_mid=float(s0 + 60), alpha=dfa_alpha1(rr_clean[m]), hr=float(np.mean(hr[m])),
+        wins.append(dict(t_mid=float(s0 + 60), alpha=dfa_alpha1(detrend_rr(rr_clean[m])), hr=float(np.mean(hr[m])),
                          artifact_pct=100.0 * n_art / m.sum()))
     res["windows"] = wins
     ok = [x for x in wins if x["artifact_pct"] <= WALK_SAFE_PCT]
@@ -1373,13 +1409,15 @@ def analyse(path, args):
     stand = stand_test(rr_clean, stand_at) if stand_at is not None else None
     settle, end, seg_rr, raw_win = analysis_window(meta, rr_df, rr_clean, stand_at)
     td_raw = time_domain(raw_win.rr_ms.to_numpy(float))
-    td = time_domain(seg_rr)
-    fd, fp = spectrum(seg_rr)
+    # HRV-Werte aus der trendbereinigten Folge (Kubios); RR-Mittel und Puls aus der ungefilterten
+    seg_d = detrend_rr(seg_rr)
+    td = {**time_domain(seg_d), **{k: v for k, v in time_domain(seg_rr).items() if k in ("mean_rr", "puls")}}
+    fd, fp = spectrum(seg_d, rr_time=seg_rr)
     win_len = float(np.sum(seg_rr)) / 1000
-    bv = baevsky(seg_rr)
+    bv = baevsky(seg_d)
     pns, sns = pns_sns(td, bv["si_sqrt"])
-    dfa = dfa_alpha1(seg_rr)
-    dc = deceleration_capacity(seg_rr)
+    dfa = dfa_alpha1(seg_d)
+    dc = deceleration_capacity(seg_d)
     trend = hr_trend(raw_win)
 
     fs = float(meta.get("ecg_sampling_rate_estimated_hz") or meta.get("ecg_sampling_rate_hz", ECG_FS_DEFAULT))
@@ -1475,7 +1513,7 @@ def analyse(path, args):
                 norms=plot_norms(dict(ibi=td["mean_rr"], rmssd=td["rmssd"], sdnn=td["sdnn"], lf=fd["lf"],
                                       lfnu=fd["lfnu"], hfnu=fd["hfnu"])),
                 spec=plot_spectrum(fp, breath),
-                poinc=plot_poincare(seg_rr, td))
+                poinc=plot_poincare(seg_d, td))
     if ecgres:
         imgs["median"] = plot_median(ecgres)
         if not np.isnan(breath):

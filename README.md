@@ -114,7 +114,8 @@ JavaScript-Portierung von `reference/kardio_report.py` im Web Worker, ohne Bibli
 Python-Referenzskript ist durch Tests gesichert (`doku/PARITAET.md`). Jede Auswertung wird mit
 `analysis_version` gespeichert und bei neuer Version automatisch neu berechnet; Rohdaten bleiben unverändert.
 Ab Auswertung 3.3 wird die RR-Reihe für das Spektrum mit kubischem Spline interpoliert (HF höher, LF/HF niedriger als
-mit 3.2); Frequenzwerte erst ab Mindestdauer, Messqualität (`korrigiert_anteil_pct`, `qualitaet_unsicher`) wird gespeichert.
+mit 3.2) und vor allen HRV-Werten wie bei Kubios trendbereinigt (Smoothness Priors, λ = 500; RR-Mittel und Puls
+ungefiltert); Frequenzwerte erst ab Mindestdauer, Messqualität (`korrigiert_anteil_pct`, `qualitaet_unsicher`) wird gespeichert.
 Ein Spike mit Pyodide (Python im Browser) wurde verworfen (`doku/SPIKE_PYODIDE.md`).
 
 Nicht ausgewertet: QT-Zeit, ST-Strecke, „Emotionen“ und ähnliche Profile.

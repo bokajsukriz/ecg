@@ -1,6 +1,6 @@
 // Gesamtauswertung einer Aufnahme, entspricht analyse() in reference/kardio_report.py (ohne Grafiken/Verlauf).
 import { F, isNum, max, min } from './num.js';
-import { checkedRr, timeDomain, spectrum, freqGate, freqMsg, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest, standTime, quality, qualityMsg } from './hrv.js';
+import { checkedRr, detrendRr, timeDomain, spectrum, freqGate, freqMsg, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest, standTime, quality, qualityMsg } from './hrv.js';
 import { ecgAnalysis, classifyEctopic, estimateRrEcgMap, ecgSlots, ecgWindow, ECG_GAP_MAX_FRAC } from './ecg.js';
 import { fmt, signed, zword, f0, fmtDur } from './format.js';
 import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctopic, oddMsg } from './walk.js';
@@ -76,13 +76,15 @@ export function analyseRecording(rec, { timeZone } = {}) {
   const win = analysisWindow(meta, rr, rrClean, standAt);
   if (win.seg.length < 30) throw new Error('Auswertefenster zu kurz (weniger als 30 Schläge)');
   const tdRaw = timeDomain(win.raw.rr_ms);
-  const td = timeDomain(win.seg);
-  const sp = spectrum(win.seg), f = sp.f, p = sp.p;
+  // HRV-Werte aus der trendbereinigten Folge (Kubios); RR-Mittel und Puls aus der ungefilterten
+  const seg = detrendRr(win.seg), tdS = timeDomain(win.seg);
+  const td = { ...timeDomain(seg), mean_rr: tdS.mean_rr, puls: tdS.puls };
+  const sp = spectrum(seg, 4.0, win.seg), f = sp.f, p = sp.p;
   const winLen = win.seg.reduce((a, b) => a + b, 0) / 1000;
-  const bv = baevsky(win.seg);
+  const bv = baevsky(seg);
   const { pns, sns } = pnsSns(td, bv.si_sqrt);
-  const dfa = dfaAlpha1(win.seg);
-  const dc = decelerationCapacity(win.seg);
+  const dfa = dfaAlpha1(seg);
+  const dc = decelerationCapacity(seg);
   const trend = hrTrend(win.raw.t_ms, win.raw.rr_ms);
 
   const fs = Number(meta.ecg_sampling_rate_estimated_hz || meta.ecg_sampling_rate_hz || 130);
@@ -219,7 +221,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
     plot: {
       hr: { t: Array.from(hrT), hr: Array.from(hrV) },
       spec: { f: sub(f, specIdx), p: sub(p, specIdx) },
-      poinc: Array.from(win.seg),
+      poinc: Array.from(seg),
       rsa: rsaPlot,
       hr_range: [min(hrV), max(hrV)],
     },

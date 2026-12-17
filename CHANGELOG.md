@@ -49,6 +49,12 @@ Umsetzung eines Reviews (UI/UX, Diagramme, Auswertung, Messprotokoll, Texte). Al
 - Spektrum: RR-Reihe mit kubischem Spline statt linear auf 4 Hz interpoliert (wie Kubios). HF steigt um etwa 25–30 %,
   LF/HF sinkt entsprechend: **Sprung im Verlauf ab dieser Version**. LF erst ab 2, VLF ab 5 Minuten Fenster;
   Frequenzwerte bei vielen korrigierten Schlägen als unsicher gekennzeichnet (`frequenz_unsicher`).
+- Trendbereinigung wie Kubios (Smoothness Priors, λ = 500 auf der 4-Hz-Kurve, etwa 0,035 Hz; Tarvainen et al. 2002)
+  vor allen HRV-Werten außer RR-Mittel und Puls, auch für die α1-Fenster beim Gehen und in der Aktivität. Langsame
+  Driften (Einschwingen, Haltungswechsel) zählen nicht mehr als Variabilität. An einer echten Ruhe-Aufnahme mit
+  Drift: SDNN 53 → 35 ms, Stressindex 73 → 108, SNS-Index +0,24 → −0,18, α1 1,15 → 1,04; RMSSD und HF fast
+  unverändert. α1 beim Gehen fällt um etwa 0,05–0,25, was dem Vorgehen der α1-Studien näherkommt.
+  Keine neuen Spalten: die Werte ersetzen die bisherigen (**Sprung im Verlauf** bei SDNN, Stressindex, VLF, LF, α1).
 - Atmung aus dem EKG ab 3 Atemzügen/min (vorher ab 6): Atemübung 4/8 ergibt 5,2 statt 6,1/min.
 - EKG-Lücken werden über `time_s` erkannt; Atmung, Puls-Hub und Form der Extraschläge nur aus lückenlosen
   Abschnitten (`ekg_luecken`, `ekg_luecken_s`).

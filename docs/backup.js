@@ -203,6 +203,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
     '- RR-Abstände vom Polar H10 (Bluetooth Heart Rate), Roh-EKG 130 Hz (geschätzte echte Abtastrate wird verwendet).',
     '- Auswertefenster nach der Einschwingphase; beim Stehtest bis 5 s vor dem Aufstehen.',
     '- Extraschläge nach festem Muster (zu früh, danach Pause), übrige Artefakte nach Lipponen & Tarvainen (2019, wie NeuroKit2/Kubios).',
+    '- Langsame Driften vorher entfernt wie bei Kubios (Smoothness Priors, λ = 500); RR-Mittel und Puls ungefiltert.',
     '- Zeitbereich (RMSSD, SDNN, pNN50, SD1/SD2), Welch-Spektrum (kubischer Spline auf 4 Hz, VLF/LF/HF; LF ab 2, VLF ab 5 min Fenster), Stressindex nach Baevsky, PNS-/SNS-Index angelehnt an Kubios (SNS umstritten), DFA α1, Bremsfähigkeit (Bauer 2006).',
     '- Atmung aus der R-S-Amplitude des EKG; gilt nur bei deutlichem Gipfel.',
     '- Üblicher Bereich: Mittel ± 1 SD von ln(RMSSD), je Tag die erste Messung, aus den letzten 60 Tagen: Morgen gegen Morgen gleicher Lage, Ruhe gegen Ruhe gleicher Lage und Tageszeit (ab 5 Tagen, vorläufig bis 14), sonst gleiche Lage, sonst Startwert aus den Einstellungen. Ohne Demo-Messungen, unsichere Messungen und Messungen mit Mahlzeit in den letzten 2 h oder Koffein am Messtag.',

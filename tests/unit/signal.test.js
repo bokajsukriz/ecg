@@ -61,3 +61,26 @@ describe('LF-Gipfel: Lage und Deutlichkeit (Mayer-Hinweis)', () => {
     expect(fd.lf_peak).toBeLessThan(4.5);
   });
 });
+
+import { smoothnessPriorsTrend, detrendRr, timeDomain as tdOf } from '../../docs/analysis/hrv.js';
+describe('Trendbereinigung wie Kubios (Smoothness Priors, λ = 500)', () => {
+  it('eine Gerade ist ganz Trend', () => {
+    const z = Array.from({ length: 300 }, (_, i) => 800 + 0.5 * i);
+    const tr = smoothnessPriorsTrend(z);
+    for (let i = 0; i < z.length; i += 37) expect(tr[i]).toBeCloseTo(z[i], 6);
+  });
+  it('entfernt langsame Drift, lässt Atemschwankung und Mittelwert', () => {
+    // 6 min: Drift von 1000 auf 850 ms plus Atemschwankung 0,25 Hz mit ±30 ms
+    const rr = []; let t = 0;
+    while (t < 360) { const v = 1000 - 150 * (t / 360) + 30 * Math.sin(2 * Math.PI * 0.25 * t); rr.push(v); t += v / 1000; }
+    const d = detrendRr(rr), raw = tdOf(rr), det = tdOf(d);
+    expect(det.mean_rr).toBeCloseTo(raw.mean_rr, 6);
+    expect(raw.sdnn).toBeGreaterThan(40);
+    expect(det.sdnn).toBeGreaterThan(18);
+    expect(det.sdnn).toBeLessThan(24); // nur die Atemschwankung, ≈ 30/√2
+    expect(Math.abs(det.rmssd - raw.rmssd) / raw.rmssd).toBeLessThan(0.02);
+  });
+  it('konstante Folge bleibt unverändert', () => {
+    expect(Array.from(detrendRr(new Array(100).fill(900)))).toEqual(new Array(100).fill(900));
+  });
+});

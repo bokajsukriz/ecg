@@ -135,6 +135,48 @@ export function qualityMsg(q) {
   return `Messqualität eingeschränkt: ${parts.join(' und ')}. Die Werte sind nur vorsichtig mit anderen Messungen vergleichbar.`;
 }
 
+/**
+ * Trendbereinigung wie Kubios (Smoothness Priors, Tarvainen et al. 2002): Der Trend der auf 4 Hz gebrachten
+ * RR-Kurve ist die Lösung von (I + λ²·DᵀD)·trend = z mit der zweiten Differenz D; λ = 500 entspricht einer
+ * Grenzfrequenz von etwa 0,035 Hz. Zurückgegeben wird die Schlagfolge rr − Trend(Schlagzeit) + Mittel des Trends
+ * (so bleibt das RR-Mittel gleich).
+ * Langsame Driften (Einschwingen, Haltungswechsel) fließen so nicht in SDNN, Stressindex, VLF und α1 ein.
+ */
+export const DETREND_LAMBDA = 500;
+export function smoothnessPriorsTrend(zIn, lambda = DETREND_LAMBDA) {
+  const z = F(zIn), n = z.length;
+  if (n < 3) return z.slice();
+  // A = I + λ²·DᵀD ist symmetrisch fünfbandig: Hauptdiagonale a0, Nebendiagonalen a1, a2
+  const a0 = new Float64Array(n), a1 = new Float64Array(n - 1), a2 = new Float64Array(n - 2), c = [1, -2, 1], l2 = lambda * lambda;
+  for (let k = 0; k < n - 2; k++) {
+    for (let i = 0; i < 3; i++) a0[k + i] += c[i] * c[i];
+    a1[k] += c[0] * c[1]; a1[k + 1] += c[1] * c[2]; a2[k] += c[0] * c[2];
+  }
+  for (let i = 0; i < n; i++) a0[i] = 1 + l2 * a0[i];
+  for (let i = 0; i < n - 1; i++) a1[i] *= l2;
+  for (let i = 0; i < n - 2; i++) a2[i] *= l2;
+  // Band-Cholesky A = L·Lᵀ; d = Diagonale von L, e = L[i][i-1], g = L[i][i-2]
+  const d = new Float64Array(n), e = new Float64Array(n), g = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    if (i >= 2) g[i] = a2[i - 2] / d[i - 2];
+    if (i >= 1) e[i] = (a1[i - 1] - (i >= 2 ? g[i] * e[i - 1] : 0)) / d[i - 1];
+    d[i] = Math.sqrt(a0[i] - e[i] * e[i] - g[i] * g[i]);
+  }
+  const y = new Float64Array(n), x = new Float64Array(n);
+  for (let i = 0; i < n; i++) y[i] = (z[i] - (i >= 1 ? e[i] * y[i - 1] : 0) - (i >= 2 ? g[i] * y[i - 2] : 0)) / d[i];
+  for (let i = n - 1; i >= 0; i--) x[i] = (y[i] - (i + 1 < n ? e[i + 1] * x[i + 1] : 0) - (i + 2 < n ? g[i + 2] * x[i + 2] : 0)) / d[i];
+  return x;
+}
+export function detrendRr(rrIn, fs = 4.0, lambda = DETREND_LAMBDA) {
+  const rr = F(rrIn);
+  const t = cumsum(rr).map((v) => v / 1000);
+  const ti = arange(t[0], t[t.length - 1], 1 / fs);
+  if (ti.length < 3 || max(rr) === min(rr)) return rr.slice();
+  const trend = smoothnessPriorsTrend(cubicSplineNatural(ti, t, rr), lambda);
+  const tb = interp(t, ti, trend), m = mean(tb);
+  return rr.map((v, i) => v - tb[i] + m);
+}
+
 export function timeDomain(rrIn) {
   const rr = F(rrIn), d = diff(rr);
   const rmssd = Math.sqrt(mean(d.map((v) => v * v)));
@@ -146,10 +188,13 @@ export function timeDomain(rrIn) {
   return { mean_rr: mrr, puls: 60000 / mrr, rmssd, ln_rmssd: rmssd > 0 ? Math.log(rmssd) : NaN, sdnn, pnn50: (n50 / d.length) * 100, sd1, sd2, sd_ratio: sd1 / sd2 };
 }
 
-/** Spektrum nach Welch: RR-Folge mit kubischem Spline (natürliche Randbedingung) auf 4 Hz gebracht, wie Kubios */
-export function spectrum(rrIn, fs = 4.0) {
+/**
+ * Spektrum nach Welch: RR-Folge mit kubischem Spline (natürliche Randbedingung) auf 4 Hz gebracht, wie Kubios.
+ * rrTime: Abstände für die Zeitachse (die ungefilterten), wenn rrIn trendbereinigt ist.
+ */
+export function spectrum(rrIn, fs = 4.0, rrTime = rrIn) {
   const rr = F(rrIn);
-  const t = cumsum(rr).map((v) => v / 1000);
+  const t = cumsum(F(rrTime)).map((v) => v / 1000);
   const ti = arange(t[0], t[t.length - 1], 1 / fs);
   const ri = cubicSplineNatural(ti, t, rr);
   const nper = Math.min(512, ri.length);
