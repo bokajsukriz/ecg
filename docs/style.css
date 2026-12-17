@@ -199,3 +199,22 @@ svg.chart { background: var(--card); }
   svg.chart [fill="#257de0"] { fill: var(--c-dot); }
 }
 
+/* Touchflächen ≥ 48 px, Tabs ohne Abschneiden, Querformat, Kontrast dunkel, reduzierte Bewegung */
+button.nav { min-height: 48px; }
+.seg button, .opt .seg button { min-height: 48px; }
+.seg.wb { grid-template-columns: repeat(6, 1fr); }
+.seg.wb button { min-height: 48px; }
+.chips button, .chips label { min-height: 44px; padding: 8px 12px; }
+label.check { min-height: 48px; }
+label.check input[type="checkbox"] { width: 22px; height: 22px; flex: none; }
+.tabs button { min-height: 48px; }
+@media (max-width: 400px) { .tabs button { padding: 10px 3px; font-size: .84rem; } }
+.setting .line input, .setting .line select { min-width: 0; }
+.list li button { min-height: 44px; }
+@media (max-height: 500px) and (orientation: landscape) { footer { position: static; } body { padding-bottom: env(safe-area-inset-bottom); } }
+@media (prefers-color-scheme: dark) {
+  button, .button { color: #1b1b1b; }  /* dunkler Text auf hellem Rot: 7:1 statt 2,8:1 */
+  button.nav.active { color: #1b1b1b; }
+  .warn, .alert { color: #ff8a80; }
+}
+@media (prefers-reduced-motion: reduce) { .stand-signal { animation: none; } .pacer-dot { transition-duration: 1s; } }
