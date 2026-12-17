@@ -17,6 +17,7 @@ def r(x, n=3):
 
 out = {"_info": {
     "erzeugt_mit": "reference/kardio_report.py (Python, NeuroKit2)",
+    "analysis_version": k.ANALYSIS_VERSION,
     "hinweis": "Sollwerte fuer Paritaetstests der JS-Implementierung. Toleranzen siehe 'toleranz'.",
     "toleranz": {"puls": "±0.2 /min", "mean_rr": "±1 ms", "rmssd": "±1 %", "sdnn": "±1 %", "sd1": "±1 %", "sd2": "±1 %",
                  "pnn50": "±1 Prozentpunkt", "lf": "±10 %", "hf": "±10 %", "lf_hf": "±10 %", "lf_peak_min": "±0.5",

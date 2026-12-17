@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { butterSos, sosfiltfilt, welch, coherence, detrendLinear, findPeaks } from '../../docs/analysis/signal.js';
-import { rollingQuantile, uniformFilterNearest, roundHalfEven, percentile, median } from '../../docs/analysis/num.js';
+import { rollingQuantile, uniformFilterNearest, roundHalfEven, percentile, median, cubicSplineNatural, arange } from '../../docs/analysis/num.js';
 
 const ref = JSON.parse(fs.readFileSync(new URL('./scipy_ref.json', import.meta.url)));
 const x = Float64Array.from(ref.x);
@@ -20,6 +20,13 @@ describe('Spektren wie scipy', () => {
     const y = x.map((_, i) => x[(i - 3 + 200) % 200] + Math.sin(i));
     close(every(coherence(x, y, 4, 64).c, 4), ref.coh, 1e-6);
   });
+});
+describe('Interpolation wie scipy', () => {
+  it('kubischer Spline, natürliche Randbedingung (CubicSpline bc_type="natural")', () => {
+    const tx = Float64Array.from(ref.spline_x), ti = arange(tx[0], tx[tx.length - 1], 0.25);
+    close(every(cubicSplineNatural(ti, tx, ref.spline_y), 5), ref.spline, 1e-9);
+  });
+  it('Spline mit zwei Stützstellen ist linear', () => expect(Array.from(cubicSplineNatural([0, 0.5, 1], [0, 1], [2, 4]))).toEqual([2, 3, 4]));
 });
 describe('find_peaks', () => {
   it('distance + prominence', () => {

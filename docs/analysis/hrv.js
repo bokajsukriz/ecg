@@ -1,5 +1,5 @@
 // HRV-Kennzahlen aus RR-Abständen, Portierung von reference/kardio_report.py (Abschnitt RR / HRV).
-import { F, mean, std, median, diff, cumsum, argmax, roundHalfEven, polyfit1, interp, arange, max, min } from './num.js';
+import { F, mean, std, median, diff, cumsum, argmax, roundHalfEven, polyfit1, cubicSplineNatural, arange, max, min } from './num.js';
 import { welch, detrendLinear } from './signal.js';
 import { fixpeaksKubios } from './fixpeaks.js';
 
@@ -50,11 +50,12 @@ export function timeDomain(rrIn) {
   return { mean_rr: mrr, puls: 60000 / mrr, rmssd, ln_rmssd: Math.log(rmssd), sdnn, pnn50: (n50 / d.length) * 100, sd1, sd2, sd_ratio: sd1 / sd2 };
 }
 
+/** Spektrum nach Welch: RR-Folge mit kubischem Spline (natürliche Randbedingung) auf 4 Hz gebracht, wie Kubios */
 export function spectrum(rrIn, fs = 4.0) {
   const rr = F(rrIn);
   const t = cumsum(rr).map((v) => v / 1000);
   const ti = arange(t[0], t[t.length - 1], 1 / fs);
-  const ri = interp(ti, t, rr);
+  const ri = cubicSplineNatural(ti, t, rr);
   const nper = Math.min(512, ri.length);
   const { f, p } = welch(detrendLinear(ri), fs, nper, Math.floor(nper * 3 / 4));
   const df = f[1] - f[0];

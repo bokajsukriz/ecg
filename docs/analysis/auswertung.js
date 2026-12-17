@@ -7,8 +7,8 @@ import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk } from './wa
 import { hubSummary } from '../live.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
-export const ANALYSIS_VERSION = '3.2.0';
-export const REFERENCE = 'kardio_report.py Version 3';
+export const ANALYSIS_VERSION = '3.3.0';
+export const REFERENCE = 'kardio_report.py Version 3.3';
 export const SLOW_BREATH = 9.0;
 export const POTS_HINT = 30;
 export const HUB_NOTE = 'Nicht mit Ruhewerten vergleichen; langsames Atmen verschiebt die Schwankung ins LF-Band und erhöht RMSSD.';

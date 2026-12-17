@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-kardio_report.py (Version 3) - HRV-Bericht aus KardioAS-Rohdaten (Polar H10)
+kardio_report.py (Version 3.3) - HRV-Bericht aus KardioAS-Rohdaten (Polar H10)
 
 Liest den ZIP-Export von KardioAS (rr_raw.csv, ecg_raw.tsv, study_meta.json) und schreibt
   * einen HTML-Bericht mit Kernwerten, Normvergleich, autonomen Indizes, Spektrum,
@@ -39,6 +39,7 @@ import numpy as np
 import pandas as pd
 import neurokit2 as nk
 from scipy.signal import welch, detrend, coherence, butter, filtfilt, find_peaks
+from scipy.interpolate import CubicSpline
 
 import matplotlib
 matplotlib.use("Agg")
@@ -54,6 +55,7 @@ SERIOUS = "#f18a59"
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 BAND1, BAND2 = "#e9eef5", "#f4f6f9"
 
+ANALYSIS_VERSION = "3.3.0"   # gleich ANALYSIS_VERSION in docs/analysis/auswertung.js
 ECG_FS_DEFAULT = 130
 SLOW_BREATH = 9.0       # /min; darunter liegt die Atmung im LF-Band
 POTS_HINT = 30          # Schlaege/min, Orientierungswert Stehtest
@@ -142,9 +144,11 @@ def time_domain(rr):
 
 
 def spectrum(rr, fs=4.0):
+    """Welch-Spektrum. Die RR-Folge wird wie bei Kubios mit einem kubischen Spline auf 4 Hz gebracht
+    (natürliche Randbedingung); lineare Interpolation dämpft HF je nach Puls um 20-60 %."""
     t = np.cumsum(rr) / 1000.0
     ti = np.arange(t[0], t[-1], 1 / fs)
-    ri = np.interp(ti, t, rr)
+    ri = CubicSpline(t, rr, bc_type="natural")(ti)
     nper = min(512, len(ri))
     f, p = welch(detrend(ri), fs=fs, nperseg=nper, noverlap=nper * 3 // 4)
     df = f[1] - f[0]
@@ -807,7 +811,7 @@ SNS-Index und LF/HF fehlen hier bewusst.</p>
 
     methods = f"""<h2>Methode und Grenzen</h2>
 <p class="small">RR-Abstände vom Polar H10. Extraschläge nach festem Muster (zu früh, danach Pause) erkannt und rechnerisch
-verschoben; übrige Fehler nach Lipponen &amp; Tarvainen (2019) über NeuroKit2. Spektrum nach Welch (4 Hz, Fenster 128 s).
+verschoben; übrige Fehler nach Lipponen &amp; Tarvainen (2019) über NeuroKit2. Spektrum nach Welch (kubischer Spline auf 4 Hz, Fenster 128 s).
 Atmung aus der R-S-Amplitude des EKG. DFA α1 mit nicht überlappenden Fenstern. PNS-/SNS-Index angelehnt an Kubios (Bezugswerte nach Nunan et al. 2010; SD1/SD2 auf
 den mittleren RR-Abstand normiert). Stressindex nach Baevsky mit 50-ms-Klassen. DFA α1 über 4–16 Schläge. Bremsfähigkeit
 durch phasengleichgerichtete Mittelung (Bauer et al. 2006). Nicht enthalten: Ayurveda-, TCM-, Emotions- und
