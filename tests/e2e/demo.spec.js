@@ -676,3 +676,37 @@ test('Tagebuch: Vom Vortag übernehmen und eigener Verlaufsreiter', async ({ pag
   await page.click('#history tr[data-kind="day"] >> nth=1');
   await expect(page.locator('#day-sub')).toContainText('gestern');
 });
+
+test('Ton am Ende: feste Dauer endet mit drei Tönen, abschaltbar, nicht bei offener Dauer', async ({ page }) => {
+  // AudioContext zählen statt abspielen
+  await page.addInitScript(() => {
+    window.__tones = [];
+    class FakeCtx {
+      constructor() { this.currentTime = 0; this.destination = {}; }
+      resume() { return Promise.resolve(); }
+      createGain() { return { gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} }, connect: (x) => x }; }
+      createOscillator() { const o = { type: '', frequency: { value: 0, setValueAtTime() {} }, connect: (x) => x, start: () => window.__tones.push(o.frequency.value), stop() {} }; return o; }
+    }
+    window.AudioContext = FakeCtx;
+  });
+  await emptyStart(page, '?demo&speed=40');
+  await page.click('[data-mode="ruhe"]');
+  await opt(page, 'restMin', '3');
+  await expect(page.locator('[data-set="endSound"][data-val="true"]')).toHaveAttribute('aria-checked', 'true');
+  await page.click('#start');
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  expect(await page.evaluate(() => window.__tones)).toEqual([523.25, 659.25, 783.99]);
+  // abgeschaltet: kein Ton
+  await page.goto('./?demo&speed=40');
+  await page.click('[data-mode="ruhe"]');
+  await opt(page, 'endSound', 'false');
+  await page.evaluate(() => { window.__tones = []; });
+  await page.click('#start');
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  expect(await page.evaluate(() => window.__tones)).toEqual([]);
+  // offene Dauer: keine Auswahl „Ton am Ende“
+  await page.goto('./?demo');
+  await page.click('[data-mode="ruhe"]');
+  await opt(page, 'restMin', '0');
+  await expect(page.locator('[data-set="endSound"]')).toHaveCount(0);
+});

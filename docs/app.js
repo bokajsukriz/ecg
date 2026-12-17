@@ -21,7 +21,7 @@ let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
 const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
   mode: 'morgen', morningStand: false, standMin: 10, restPosture: 'liegend', restMin: 5,
   activity: 'spaziergang', walkMin: 0, recoveryPosture: 'stehend', hrLimit: null, age: null, routes: [], route: '',
-  breath: '4-6', breathMin: null, sound: true, breathVibrate: false, histTab: 'morgen', histLage: '', histSummaries: true, histRange: '91',
+  breath: '4-6', breathMin: null, sound: true, breathVibrate: false, histTab: 'morgen', histLage: '', histSummaries: true, histRange: '91', endSound: true,
   customSymptoms: [], customActivities: [] };
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
@@ -416,7 +416,7 @@ async function tickWalk(el) {
     label = 'Gehen'; left = walkDur ? walkDur - el : null;
   } else {
     left = Math.max(0, RECOVERY_S - (el - w.endEl));
-    if (strapS() - w.endEl >= RECOVERY_S) { await stopRecording('completed'); return; }
+    if (strapS() - w.endEl >= RECOVERY_S) { endSignal(); await stopRecording('completed'); return; }
     label = rec.phases[1].label;
   }
   if ($('phase').textContent !== label) $('phase').textContent = label;
@@ -424,7 +424,7 @@ async function tickWalk(el) {
   $('countdown').textContent = cd;
   $('pocket-info').textContent = `${label} · ${cd}`;
   const total = walkDur ? walkDur + RECOVERY_S : (w.endEl != null ? w.endEl + RECOVERY_S : 0);
-  $('progress').value = total ? Math.min(1, el / total) : 0;
+  $('progress').value = total ? Math.min(1, el / total) : 0; $('progress').hidden = !total;
   const h = hr10(), lim = rec.meta.hrLimit;
   $('walk-hr').textContent = h ? Math.round(h) : '–';
   const over = !!(lim && h && h > lim && w.endEl == null);
@@ -455,9 +455,9 @@ async function tickRecording() {
     return flushIfDue();
   }
   // feste Dauer endet, wenn die Gurtzeit (ohne Hochrechnung) sie erreicht
-  if (rec.meta.planned && strapS() >= rec.meta.planned) { await stopRecording('completed'); return; }
+  if (rec.meta.planned && strapS() >= rec.meta.planned) { endSignal(); await stopRecording('completed'); return; }
   const ph = phaseAt(Math.min(el, rec.meta.planned ? rec.meta.planned - 0.01 : el));
-  if (!ph) { await stopRecording('completed'); return; }
+  if (!ph) { endSignal(); await stopRecording('completed'); return; }
   if (ph.i !== rec.phaseIdx) {
     rec.phaseIdx = ph.i;
     $('phase').textContent = ph.p.label;
@@ -465,7 +465,7 @@ async function tickRecording() {
     if (ph.i > 0) navigator.vibrate?.(120);
   }
   $('countdown').textContent = ph.left != null ? fmtDur(Math.ceil(ph.left)) : fmtDur(el);
-  $('progress').value = rec.meta.planned ? Math.min(1, el / rec.meta.planned) : 0;
+  $('progress').value = rec.meta.planned ? Math.min(1, el / rec.meta.planned) : 0; $('progress').hidden = !rec.meta.planned;
   $('recinfo').textContent = `${fmtDur(el)}${rec.meta.planned ? ' / ' + fmtDur(rec.meta.planned) : ''} · ${rec.meta.rrCount} Herzschläge · Lücken ${rec.meta.gaps}`;
   $('skip-settle').hidden = ph.p.key !== 'settle';
   if (ph.p.pacer) pacer(el - ph.start);
@@ -595,6 +595,21 @@ function beep() {
   } catch { /* egal */ }
 }
 
+/** Ende einer Messung mit fester Dauer: drei aufsteigende Töne (anders als das Aufsteh-Signal) und Vibration */
+function endSignal() {
+  navigator.vibrate?.([200, 100, 200, 100, 400]);
+  if (!S.endSound || !audio) return;
+  try {
+    audio.resume?.();
+    [523.25, 659.25, 783.99].forEach((f, k) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + 0.05 + k * 0.28;
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + (k === 2 ? 0.9 : 0.26));
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + (k === 2 ? 0.92 : 0.28));
+    });
+  } catch { /* ohne Ton */ }
+}
+
 async function stopRecording(reason) {
   if (!rec) return;
   const r = rec; clearInterval(r.timer);
@@ -680,7 +695,7 @@ window.addEventListener('beforeunload', (e) => { if (rec) { e.preventDefault(); 
 const segBtns = (key, opts, cur) => `<div class="seg" role="radiogroup">${opts.map(([v, l]) =>
   `<button type="button" role="radio" data-set="${key}" data-val="${esc(String(v))}" aria-checked="${String(cur) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
 const optRow = (label, html) => `<div class="opt"><span class="small muted">${label}</span>${html}</div>`;
-const NUM_KEYS = new Set(['standMin', 'restMin', 'walkMin', 'breathMin']), BOOL_KEYS = new Set(['morningStand', 'sound', 'breathVibrate']);
+const NUM_KEYS = new Set(['standMin', 'restMin', 'walkMin', 'breathMin']), BOOL_KEYS = new Set(['morningStand', 'sound', 'breathVibrate', 'endSound']);
 function renderOpts() {
   const m = S.mode;
   let h = '';
@@ -706,6 +721,9 @@ function renderOpts() {
     h += optRow('Klangschale', segBtns('sound', [[true, 'an'], [false, 'aus']], S.sound));
     h += optRow('Vibration', segBtns('breathVibrate', [[true, 'an'], [false, 'aus']], S.breathVibrate));
   }
+  // Ton am Ende nur, wenn die Messung von selbst endet (feste Dauer bzw. Erholung nach dem Gehen)
+  const endsByItself = m === 'morgen' || (m === 'ruhe' && S.restMin > 0) || (m === 'aktivitaet' && S.activity === 'spaziergang') || (m === 'atemuebung' && breathMin() > 0);
+  if (endsByItself) h += optRow('Ton am Ende', segBtns('endSound', [[true, 'an'], [false, 'aus']], S.endSound));
   $('opts').innerHTML = h;
 }
 async function renderHome() {
