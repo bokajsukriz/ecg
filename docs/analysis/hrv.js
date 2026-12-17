@@ -1,5 +1,6 @@
 // HRV-Kennzahlen aus RR-Abständen, Portierung von reference/kardio_report.py (Abschnitt RR / HRV).
-import { F, mean, std, median, diff, cumsum, argmax, roundHalfEven, polyfit1, interp, arange, max, min } from './num.js';
+import { F, mean, std, median, diff, cumsum, argmax, roundHalfEven, polyfit1, cubicSplineNatural, interp, arange, max, min } from './num.js';
+import { fmt, f0 } from './format.js';
 import { welch, detrendLinear } from './signal.js';
 import { fixpeaksKubios } from './fixpeaks.js';
 
@@ -39,6 +40,143 @@ export function artifactCheck(rrMs) {
   return { art: res, rrClean: diff(clean) };
 }
 
+/** Ab mehr korrigierten Schlägen im Fenster (%) gilt die Messung als unsicher */
+export const QUAL_MAX_PCT = 5;
+/** RR-Lücke: Ankunft springt dauerhaft um mehr als 0,6 × Median-RR */
+export const RR_GAP_FACTOR = 0.6, RR_GAP_WIN = 15, RR_GAP_RUN = 5;
+/**
+ * Mindestdauer des Auswertefensters je Frequenzband in s (Task Force 1996: etwa 1 min für HF, 2 min für LF; VLF erst
+ * ab 5 min sinnvoll), jeweils 10 s Toleranz, weil das Fenster nach der Einschwingphase knapp unter 5 min liegen kann
+ */
+export const FREQ_MIN_S = { vlf: 290, lf: 110, hf: 50 };
+/** Ab mehr korrigierten Schlägen (%) sind HF und LF/HF unsicher (2 Extraschläge/min ≈ 3 % heben LF/HF schon um etwa ein Viertel) */
+export const FREQ_MAX_PCT = 3;
+
+/** contact_lost(): Indizes der Schläge ohne Hautkontakt (contact_supported = 1, contact_detected = 0) */
+export function contactLost(rr) {
+  if (!rr.contact_supported || !rr.contact_detected) return [];
+  const out = [];
+  for (let i = 0; i < rr.rr_ms.length; i++) if (rr.contact_supported[i] === 1 && rr.contact_detected[i] === 0) out.push(i);
+  return out;
+}
+
+/** checked_rr(): Schläge ohne Hautkontakt wie Messfehler (Wert linear aus den Nachbarn mit Kontakt), dann artifactCheck */
+export function checkedRr(rr) {
+  const x = F(rr.rr_ms).slice();
+  const lost = contactLost(rr), ls = new Set(lost);
+  const good = []; for (let i = 0; i < x.length; i++) if (!ls.has(i)) good.push(i);
+  if (lost.length && good.length >= 2) {
+    const v = interp(F(lost), F(good), F(good.map((i) => x[i])));
+    lost.forEach((i, k) => { x[i] = v[k]; });
+  }
+  const res = artifactCheck(x);
+  res.art.contact = lost;
+  return res;
+}
+
+/**
+ * rr_gap_count(): RR-Lücken ohne Verbindungsabbruch. Fehlen Herzschlag-Meldungen, läuft die Ankunftszeit (arrival_ms)
+ * der Summe der RR-Abstände (t_ms) dauerhaft davon. Stufe = gleitender Median der Differenz der RR_GAP_WIN Schläge
+ * danach minus der RR_GAP_WIN davor. Ein Ereignis sind mindestens RR_GAP_RUN aufeinanderfolgende Stufen über
+ * 0,6 × Median-RR (Stelle: Mitte), nicht in der Nähe einer Neuverbindung (±RR_GAP_WIN Schläge), nur im Fenster idx.
+ * Nicht beurteilbar (NaN): ohne arrival_ms, bei Rückstau (mehr als 3 Schläge mit gleicher Ankunftszeit) oder wenn die
+ * Differenz ebenso stark fällt (Uhr stand still, App im Hintergrund) – verlorene Meldungen heben sie nur an.
+ */
+export function rrGapCount(rr, meta, idx) {
+  const a = rr.arrival_ms, n = rr.rr_ms.length, w = RR_GAP_WIN;
+  if (!a || n < 3) return NaN;
+  const d = new Float64Array(n);
+  for (let i = 0; i < n; i++) { d[i] = a[i] - rr.t_ms[i]; if (!Number.isFinite(d[i])) return NaN; }
+  for (let i = 0; i < n;) {
+    let j = i; while (j + 1 < n && a[j + 1] === a[i]) j++;
+    if (j - i + 1 > 3) return NaN;
+    i = j + 1;
+  }
+  const thr = RR_GAP_FACTOR * median(rr.rr_ms);
+  const step = []; for (let k = w; k < n - w; k++) step.push(median(d.slice(k, k + w)) - median(d.slice(k - w, k)));
+  const runs = (sign) => {
+    const out = []; let cur = [];
+    step.forEach((v, m) => {
+      if (sign * v > thr) cur.push(m + w);
+      else { if (cur.length >= RR_GAP_RUN) out.push(cur); cur = []; }
+    });
+    if (cur.length >= RR_GAP_RUN) out.push(cur);
+    return out;
+  };
+  if (runs(-1).length) return NaN;
+  const rec = [];
+  for (const x of meta.warnings || []) for (const m of String(x).matchAll(/ab RR-Index (\d+)/g)) rec.push(Number(m[1]));
+  const sel = new Set(idx);
+  let k = 0;
+  for (const g of runs(1)) {
+    const p = Math.floor((g[0] + g[g.length - 1]) / 2);
+    if (sel.has(p) && rec.every((r) => Math.abs(p - r) > w)) k++;
+  }
+  return k;
+}
+
+/** quality(): Datenqualität im Auswertefenster (idx: Indizes der Roh-RR im Fenster) */
+export function quality(rr, meta, art, idx) {
+  const contact = new Set(art.contact || []);
+  const flagged = new Set([...art.ectopic, ...art.missed, ...art.extra, ...art.longshort, ...contact]);
+  let nf = 0, lost = 0; for (const i of idx) { if (flagged.has(i)) nf++; if (contact.has(i)) lost++; }
+  const pct = idx.length ? (100 * nf) / idx.length : NaN;
+  const gaps = rrGapCount(rr, meta, idx);
+  const unsure = (Number.isFinite(pct) && pct > QUAL_MAX_PCT) || (Number.isFinite(gaps) && gaps > 0) ? 1 : 0;
+  return { korrigiert_anteil_pct: pct, rr_luecken: gaps, kontaktverlust: lost, qualitaet_unsicher: unsure };
+}
+
+/** quality_msg(): ein Satz zur Messqualität, wenn sie unsicher ist (sonst null) */
+export function qualityMsg(q) {
+  if (!q.qualitaet_unsicher) return null;
+  const parts = [];
+  if (q.korrigiert_anteil_pct > QUAL_MAX_PCT) parts.push(`${fmt(q.korrigiert_anteil_pct, 1)} % der Schläge korrigiert`);
+  if (q.rr_luecken > 0) parts.push(`${q.rr_luecken} ${q.rr_luecken === 1 ? 'Lücke' : 'Lücken'} im Pulssignal ohne Verbindungsabbruch`);
+  return `Messqualität eingeschränkt: ${parts.join(' und ')}. Die Werte sind nur vorsichtig mit anderen Messungen vergleichbar.`;
+}
+
+/**
+ * Trendbereinigung wie Kubios (Smoothness Priors, Tarvainen et al. 2002): Der Trend der auf 4 Hz gebrachten
+ * RR-Kurve ist die Lösung von (I + λ²·DᵀD)·trend = z mit der zweiten Differenz D; λ = 500 entspricht einer
+ * Grenzfrequenz von etwa 0,035 Hz. Zurückgegeben wird die Schlagfolge rr − Trend(Schlagzeit) + Mittel des Trends
+ * (so bleibt das RR-Mittel gleich).
+ * Langsame Driften (Einschwingen, Haltungswechsel) fließen so nicht in SDNN, Stressindex, VLF und α1 ein.
+ */
+export const DETREND_LAMBDA = 500;
+export function smoothnessPriorsTrend(zIn, lambda = DETREND_LAMBDA) {
+  const z = F(zIn), n = z.length;
+  if (n < 3) return z.slice();
+  // A = I + λ²·DᵀD ist symmetrisch fünfbandig: Hauptdiagonale a0, Nebendiagonalen a1, a2
+  const a0 = new Float64Array(n), a1 = new Float64Array(n - 1), a2 = new Float64Array(n - 2), c = [1, -2, 1], l2 = lambda * lambda;
+  for (let k = 0; k < n - 2; k++) {
+    for (let i = 0; i < 3; i++) a0[k + i] += c[i] * c[i];
+    a1[k] += c[0] * c[1]; a1[k + 1] += c[1] * c[2]; a2[k] += c[0] * c[2];
+  }
+  for (let i = 0; i < n; i++) a0[i] = 1 + l2 * a0[i];
+  for (let i = 0; i < n - 1; i++) a1[i] *= l2;
+  for (let i = 0; i < n - 2; i++) a2[i] *= l2;
+  // Band-Cholesky A = L·Lᵀ; d = Diagonale von L, e = L[i][i-1], g = L[i][i-2]
+  const d = new Float64Array(n), e = new Float64Array(n), g = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    if (i >= 2) g[i] = a2[i - 2] / d[i - 2];
+    if (i >= 1) e[i] = (a1[i - 1] - (i >= 2 ? g[i] * e[i - 1] : 0)) / d[i - 1];
+    d[i] = Math.sqrt(a0[i] - e[i] * e[i] - g[i] * g[i]);
+  }
+  const y = new Float64Array(n), x = new Float64Array(n);
+  for (let i = 0; i < n; i++) y[i] = (z[i] - (i >= 1 ? e[i] * y[i - 1] : 0) - (i >= 2 ? g[i] * y[i - 2] : 0)) / d[i];
+  for (let i = n - 1; i >= 0; i--) x[i] = (y[i] - (i + 1 < n ? e[i + 1] * x[i + 1] : 0) - (i + 2 < n ? g[i + 2] * x[i + 2] : 0)) / d[i];
+  return x;
+}
+export function detrendRr(rrIn, fs = 4.0, lambda = DETREND_LAMBDA) {
+  const rr = F(rrIn);
+  const t = cumsum(rr).map((v) => v / 1000);
+  const ti = arange(t[0], t[t.length - 1], 1 / fs);
+  if (ti.length < 3 || max(rr) === min(rr)) return rr.slice();
+  const trend = smoothnessPriorsTrend(cubicSplineNatural(ti, t, rr), lambda);
+  const tb = interp(t, ti, trend), m = mean(tb);
+  return rr.map((v, i) => v - tb[i] + m);
+}
+
 export function timeDomain(rrIn) {
   const rr = F(rrIn), d = diff(rr);
   const rmssd = Math.sqrt(mean(d.map((v) => v * v)));
@@ -47,32 +185,68 @@ export function timeDomain(rrIn) {
   const sd2 = Math.sqrt(Math.max(2 * sdnn ** 2 - sd1 ** 2, 0));
   const mrr = mean(rr);
   let n50 = 0; for (const v of d) if (Math.abs(v) > 50) n50++;
-  return { mean_rr: mrr, puls: 60000 / mrr, rmssd, ln_rmssd: Math.log(rmssd), sdnn, pnn50: (n50 / d.length) * 100, sd1, sd2, sd_ratio: sd1 / sd2 };
+  return { mean_rr: mrr, puls: 60000 / mrr, rmssd, ln_rmssd: rmssd > 0 ? Math.log(rmssd) : NaN, sdnn, pnn50: (n50 / d.length) * 100, sd1, sd2, sd_ratio: sd1 / sd2 };
 }
 
-export function spectrum(rrIn, fs = 4.0) {
+/**
+ * Spektrum nach Welch: RR-Folge mit kubischem Spline (natürliche Randbedingung) auf 4 Hz gebracht, wie Kubios.
+ * rrTime: Abstände für die Zeitachse (die ungefilterten), wenn rrIn trendbereinigt ist.
+ */
+export function spectrum(rrIn, fs = 4.0, rrTime = rrIn) {
   const rr = F(rrIn);
-  const t = cumsum(rr).map((v) => v / 1000);
+  const t = cumsum(F(rrTime)).map((v) => v / 1000);
   const ti = arange(t[0], t[t.length - 1], 1 / fs);
-  const ri = interp(ti, t, rr);
+  const ri = cubicSplineNatural(ti, t, rr);
   const nper = Math.min(512, ri.length);
   const { f, p } = welch(detrendLinear(ri), fs, nper, Math.floor(nper * 3 / 4));
   const df = f[1] - f[0];
   const band = (lo, hi) => { let s = 0; for (let k = 0; k < f.length; k++) if (f[k] >= lo && f[k] < hi) s += p[k]; return s * df; };
   const pk = (lo, hi) => { let best = -1; for (let k = 0; k < f.length; k++) if (f[k] >= lo && f[k] < hi && (best < 0 || p[k] > p[best])) best = k; return best < 0 ? NaN : f[best]; };
   const vlf = band(0.0033, 0.04), lf = band(0.04, 0.15), hf = band(0.15, 0.40);
+  // Wie deutlich der LF-Gipfel herausragt: höchster Wert im LF-Band geteilt durch den Median des Bands
+  const lfp = []; for (let k = 0; k < f.length; k++) if (f[k] >= 0.04 && f[k] < 0.15) lfp.push(p[k]);
+  const lfRel = lfp.length ? Math.max(...lfp) / median(lfp) : NaN;
   return {
     fd: {
       vlf, lf, hf, tp: vlf + lf + hf, lf_hf: hf > 0 ? lf / hf : NaN, lfnu: 100 * lf / (lf + hf), hfnu: 100 * hf / (lf + hf),
-      lf_peak: pk(0.04, 0.15) * 60, hf_peak: pk(0.15, 0.40) * 60, rr_peak_min: pk(0.04, 0.40) * 60,
+      lf_peak: pk(0.04, 0.15) * 60, hf_peak: pk(0.15, 0.40) * 60, rr_peak_min: pk(0.04, 0.40) * 60, lf_peak_rel: lfRel,
     },
     f, p,
   };
 }
 
-/** Stressindex nach Baevsky, 50-ms-Klassen (wie np.histogram mit den Kanten aus np.arange) */
+/** freq_gate(): Frequenzwerte nur bei ausreichender Fensterlänge, sonst NaN; unsicher = 1 unter 5 min oder bei mehr als FREQ_MAX_PCT % Korrekturen */
+export function freqGate(fdIn, winS, korrPct) {
+  const fd = { ...fdIn };
+  if (winS < FREQ_MIN_S.vlf) { fd.vlf = NaN; fd.tp = NaN; }
+  if (winS < FREQ_MIN_S.lf) for (const k of ['lf', 'lf_hf', 'lfnu', 'hfnu', 'lf_peak', 'lf_peak_rel', 'rr_peak_min']) fd[k] = NaN;
+  if (winS < FREQ_MIN_S.hf) { fd.hf = NaN; fd.hf_peak = NaN; }
+  fd.unsicher = (winS < FREQ_MIN_S.vlf || (Number.isFinite(korrPct) && korrPct > FREQ_MAX_PCT)) ? 1 : 0;
+  return fd;
+}
+
+/** freq_msg(): Hinweise zu kurzen Messungen und vielen Korrekturen für die Frequenzwerte */
+export function freqMsg(winS, korrPct, planned = 0, dur = 0) {
+  const out = [];
+  if (winS < FREQ_MIN_S.vlf) {
+    const head = `Kurze Messung: nur etwa ${fmt(winS / 60, 1)} Minuten auswertbar` + (planned && dur < planned - 10 ? ` (geplant waren ${f0(planned / 60)})` : '') +
+      '. Puls und RMSSD sind ab 1–2 Minuten verlässlich; ';
+    const tail = winS >= FREQ_MIN_S.lf ? 'LF, LF/HF und Stressindex brauchen eher die vollen 5 Minuten und sind hier nur eingeschränkt vergleichbar; VLF fehlt (erst ab 5 Minuten).'
+      : winS >= FREQ_MIN_S.hf ? 'LF und LF/HF fehlen (erst ab 2 Minuten); HF und Stressindex sind nur eingeschränkt vergleichbar.'
+        : 'LF, HF und LF/HF fehlen (HF erst ab 1 Minute, LF ab 2 Minuten).';
+    out.push(head + tail);
+  }
+  if (Number.isFinite(korrPct) && korrPct > FREQ_MAX_PCT) {
+    out.push(`HF und LF/HF sind unsicher: Bei ${fmt(korrPct, 1)} % korrigierten Schlägen verschieben Extraschläge und Korrekturen Leistung von HF nach LF.`);
+  }
+  return out;
+}
+
+/** Stressindex nach Baevsky, 50-ms-Klassen (wie np.histogram mit den Kanten aus np.arange); bei < 2 Schlägen oder MxDMn = 0 NaN statt unendlich */
 export function baevsky(rrIn) {
-  const rr = F(rrIn), lo = Math.floor(min(rr) / 50) * 50, hiV = max(rr);
+  const rr0 = F(rrIn);
+  if (rr0.length < 2 || max(rr0) === min(rr0)) return { si: NaN, si_sqrt: NaN, amo: NaN, mo: NaN, mxdmn: rr0.length ? 0 : NaN };
+  const rr = rr0, lo = Math.floor(min(rr) / 50) * 50, hiV = max(rr);
   const edges = arange(lo, hiV + 50.0001, 50);
   const nb = edges.length - 1, cnt = new Float64Array(nb);
   for (const v of rr) {
@@ -151,15 +325,39 @@ export function analysisWindow(meta, rr, rrClean, standAt = null) {
   };
 }
 
-export function standTest(rr, standS) {
-  const t = rr.t_ms.map((v) => v / 1000), hr = rr.rr_ms.map((v) => 60000 / v);
-  const meanAt = (a, b) => { let s = 0, n = 0; for (let i = 0; i < t.length; i++) if (t[i] >= a && t[i] < b) { s += hr[i]; n++; } return n ? s / n : NaN; };
-  const base = meanAt(standS - 60, standS - 5);
-  const res = { puls_liegend: base };
+/** stand_time(): Aufstehzeitpunkt (s, RR-Achse) aus dem Marker „Aufstehen“, sonst stand_at_seconds */
+export function standTime(meta, markers = null) {
+  if (markers && markers.header) {
+    const jl = markers.header.indexOf('label'), jt = markers.header.indexOf('t_ms');
+    if (jl >= 0 && jt >= 0) {
+      for (const r of markers.rows) {
+        const v = Number(r[jt]);
+        if ((r[jl] || '').trim() === 'Aufstehen' && r[jt] !== undefined && r[jt].trim() !== '' && Number.isFinite(v)) return v / 1000;
+      }
+    }
+  }
+  const v = meta.stand_at_seconds;
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+/**
+ * stand_test(): Puls je Zeitpunkt aus den bereinigten RR (eigene Zeitachse): liegend = Mittel 60–5 s vor dem Aufstehen,
+ * nach m min = Mittel m min ± 15 s. Reicht die Aufnahme nicht bis m min + 15 s, zählen die letzten 30 s (sofern mindestens
+ * m min − 10 s gestanden); kürzer gestanden: NaN. stehtest_min = tatsächliche Stehdauer, auf ganze Minuten gerundet.
+ */
+export function standTest(rrCleanIn, standS) {
+  const rr = F(rrCleanIn), t = cumsum(rr).map((v) => v / 1000), hr = rr.map((v) => 60000 / v);
+  const tLast = t[t.length - 1];
+  const meanIf = (f) => { let s = 0, n = 0; for (let i = 0; i < t.length; i++) if (f(t[i])) { s += hr[i]; n++; } return n ? s / n : NaN; };
+  const base = meanIf((x) => x >= standS - 60 && x < standS - 5);
+  const standing = tLast - standS;
+  const res = { puls_liegend: base, stehtest_min: standing > 0 ? roundHalfEven(standing / 60) : NaN };
   for (const m of [1, 3, 5, 10]) {
     const c = standS + m * 60;
-    res[`puls_${m}min`] = meanAt(c - 15, c + 15);
-    res[`anstieg_${m}min`] = res[`puls_${m}min`] - base;
+    const p = standing < m * 60 - 10 ? NaN
+      : c + 15 <= tLast ? meanIf((x) => x >= c - 15 && x < c + 15) : meanIf((x) => x >= tLast - 30 && x <= tLast);
+    res[`puls_${m}min`] = p;
+    res[`anstieg_${m}min`] = p - base;
   }
   return res;
 }

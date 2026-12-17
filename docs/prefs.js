@@ -23,7 +23,7 @@ export const FIELDS = [
   { path: 'rest_reference.n', def: null, type: 'int', min: 1, max: 1000, label: 'Startwert Ruhe: Anzahl Messungen', help: '' },
   { path: 'rest_reference.source', def: null, type: 'text', label: 'Startwert Ruhe: Quelle', help: 'Woher die Werte stammen.' },
   { path: 'night_hrv_reference.typical_ms', def: null, type: 'num', min: 5, max: 250, step: 1, label: 'Nacht-HRV üblich (ms)', help: 'z. B. Garmin-Nachtwert.' },
-  { path: 'night_hrv_reference.low_ms', def: null, type: 'num', min: 5, max: 250, step: 1, label: 'Nacht-HRV Untergrenze (ms)', help: 'Darunter zählt der Tageswert im Tageshinweis als auffällig.' },
+  { path: 'night_hrv_reference.low_ms', def: null, type: 'num', min: 5, max: 250, step: 1, label: 'Nacht-HRV Untergrenze (ms)', help: 'Darunter zählt der Tageswert im Tageshinweis als außerhalb deines üblichen Bereichs.' },
   { path: 'display.live_rmssd_free', def: true, type: 'bool', label: 'Live-RMSSD bei Ruhe ohne feste Dauer', help: 'Bei Ruhe mit fester Dauer und bei Morgen bleibt der Blindmodus, damit Zuschauen die Messung nicht beeinflusst.' },
   { path: 'display.live_rmssd_exercise', def: true, type: 'bool', label: 'Live-RMSSD bei der Atemübung', help: '' },
   { path: 'display.live_alpha1_walk', def: true, type: 'bool', label: 'Live-α1 bei Aktivität', help: 'Gilt für Spaziergang, Arztbesuch, Haushalt und Sonstiges.' },

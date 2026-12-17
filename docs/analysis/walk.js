@@ -1,10 +1,12 @@
 // Geh-Auswertung, entspricht walk_analysis() und analyse_walk() in reference/kardio_report.py (Version 3).
 import { F, cumsum, interp, mean, median, polyfit1, corrcoef, isNum } from './num.js';
-import { dfaAlpha1 } from './hrv.js';
+import { dfaAlpha1, detrendRr } from './hrv.js';
 import { fmt, f0 } from './format.js';
 
 /** DFA α1 ≈ erste ventilatorische Schwelle (VT1), Rogers et al. 2021 */
 export const WALK_ALPHA_THR = 0.75;
+/** α1-Fenster mit mehr korrigierten Schlägen (%) gelten als unsicher (Rogers et al. 2021, Sensors 21:821) */
+export const WALK_SAFE_PCT = 3;
 
 /** pandas rolling(w, center=True, min_periods=1).mean(): Fenster [i − ⌊w/2⌋, i − ⌊w/2⌋ + w − 1] */
 export function rollingMeanCenter(a, w) {
@@ -60,13 +62,13 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
   if (tEndAll - 60 >= walkEnd + 30) {
     const idx = []; for (let i = 0; i < t.length; i++) if (t[i] > tEndAll - 60) idx.push(i);
     if (idx.length >= 20) {
-      const seg = idx.map((i) => rrClean[i]);
-      let ss = 0; for (let i = 1; i < seg.length; i++) ss += (seg[i] - seg[i - 1]) ** 2;
-      res.rec60 = { start_s: tEndAll - 60, hr: 60000 / mean(Float64Array.from(seg)), rmssd: Math.sqrt(ss / (seg.length - 1)) };
+      const seg = idx.map((i) => rrClean[i]), sd = detrendRr(seg);
+      let ss = 0; for (let i = 1; i < sd.length; i++) ss += (sd[i] - sd[i - 1]) ** 2;
+      res.rec60 = { start_s: tEndAll - 60, hr: 60000 / mean(Float64Array.from(seg)), rmssd: Math.sqrt(ss / (sd.length - 1)) };
     }
   }
-  // DFA α1 in 2-min-Fenstern alle 30 s; Fenster mit > 5 % markierten Schlägen gelten als unsicher
-  const flagged = [...new Set([...art.ectopic, ...art.missed, ...art.extra, ...art.longshort])].sort((a, b) => a - b);
+  // DFA α1 in 2-min-Fenstern alle 30 s; Fenster mit > 3 % markierten Schlägen gelten als unsicher
+  const flagged = [...new Set([...art.ectopic, ...art.missed, ...art.extra, ...art.longshort, ...(art.contact || [])])].sort((a, b) => a - b);
   const tFlag = flagged.filter((i) => i < rr.t_ms.length).map((i) => rr.t_ms[i] / 1000);
   const windows = [];
   const stop = walkEnd - 120 + 1e-9;
@@ -75,15 +77,20 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
     const idx = []; for (let i = 0; i < t.length; i++) if (t[i] >= s0 && t[i] < s0 + 120) idx.push(i);
     if (idx.length < 50) continue;
     const nArt = tFlag.filter((x) => x >= s0 && x < s0 + 120).length;
-    windows.push({ t_mid: s0 + 60, alpha: dfaAlpha1(idx.map((i) => rrClean[i])), hr: mean(Float64Array.from(idx, (i) => hr[i])), artifact_pct: (100 * nArt) / idx.length });
+    windows.push({ t_mid: s0 + 60, alpha: dfaAlpha1(detrendRr(idx.map((i) => rrClean[i]))), hr: mean(Float64Array.from(idx, (i) => hr[i])), artifact_pct: (100 * nArt) / idx.length });
   }
   res.windows = windows;
-  const ok = windows.filter((x) => x.artifact_pct <= 5);
+  const ok = windows.filter((x) => x.artifact_pct <= WALK_SAFE_PCT);
   let steady = ok.filter((x) => x.t_mid - 60 >= steadyStart);
   if (!steady.length) steady = ok;
   res.alpha_median = steady.length ? median(steady.map((x) => x.alpha)) : NaN;
   res.alpha_min = ok.length ? Math.min(...ok.map((x) => x.alpha)) : NaN;
   res.alpha_below_share = ok.length ? (100 * ok.filter((x) => x.alpha < WALK_ALPHA_THR).length) / ok.length : NaN;
+  // nicht überlappende sichere Fenster unter der Schwelle (Fensterbeginn ≥ 120 s nach dem zuletzt gezählten)
+  let nInd = 0, last = -Infinity;
+  for (const x of ok) if (x.alpha < WALK_ALPHA_THR && x.t_mid >= last + 120) { nInd++; last = x.t_mid; }
+  res.alpha_below_indep = nInd;
+  res.alpha_n_ok = ok.length; res.alpha_n_all = windows.length;
   // Schwellenpuls: Regression α1 gegen Puls über alle sicheren Fenster, Puls bei α1 = 0,75
   res.hr_at_thr = NaN; res.hr_at_thr_r2 = NaN;
   if (ok.length >= 4) {
@@ -111,27 +118,45 @@ export function walkEndOf(meta, rrClean) {
   return Number(meta.walk_end_seconds) || Math.max(total - 120, total * 0.8);
 }
 
+/** Bewegung (E-04): Extraschlag-Muster direkt neben einem Erkennungsfehler (±3 Schläge) sind meist Störungen und zählen
+ *  nicht als Extraschlag (korrigiert werden sie trotzdem). Gibt die gezählten Indizes zurück. */
+export const MOVE_ECTO_NEAR = 3;
+export function movingEctopic(art) {
+  const err = [...art.missed, ...art.extra];
+  return art.ectopic.filter((i) => !err.some((j) => Math.abs(i - j) <= MOVE_ECTO_NEAR));
+}
+/** Satz zu den nicht gezählten auffälligen Abständen (leer bei 0) */
+export const oddMsg = (n) => (!n ? '' : n === 1
+  ? '1 weiterer auffälliger Abstand direkt neben einem Erkennungsfehler (vermutlich Bewegungsstörung) wurde korrigiert, aber nicht als Extraschlag gezählt.'
+  : `${n} weitere auffällige Abstände direkt neben Erkennungsfehlern (vermutlich Bewegungsstörungen) wurden korrigiert, aber nicht als Extraschläge gezählt.`);
+
 /** Klartext wie analyse_walk() */
-export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null) {
+export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null, nOdd = 0) {
   const msgs = [];
-  msgs.push(`${f0(W.walk_s / 60)} Minuten gegangen, Puls im gleichmäßigen Abschnitt ${f0(W.hr_steady)}, Spitze ${f0(W.hr_peak10)}.`);
+  msgs.push(`${f0(W.walk_s / 60)} Minuten gegangen, Puls im Hauptabschnitt ${f0(W.hr_steady)}, Spitze ${f0(W.hr_peak10)}.`);
   if (hrLimit) {
     msgs.push(W.time_above_s === 0 ? `Die ganze Zeit unter deiner Grenze von ${f0(hrLimit)}.`
       : `Etwa ${fmt(W.time_above_s / 60, 1)} Minuten über deiner Grenze von ${f0(hrLimit)}.`);
   }
   if (!Number.isNaN(W.alpha_median)) {
     if (W.alpha_min >= WALK_ALPHA_THR) msgs.push(`DFA α1 blieb über 0,75 (Median ${fmt(W.alpha_median, 2)}): Die Belastung lag vermutlich unter VT1, also im lockeren Bereich.`);
-    else msgs.push(`DFA α1 fiel zeitweise unter 0,75 (Minimum ${fmt(W.alpha_min, 2)}, ${fmt(W.alpha_below_share)} % der Fenster): Die Belastung erreichte vermutlich zeitweise VT1 oder lag darüber.`);
+    else if (W.alpha_below_indep >= 2 || W.alpha_median < WALK_ALPHA_THR) msgs.push(`DFA α1 fiel zeitweise unter 0,75 (Minimum ${fmt(W.alpha_min, 2)}, ${fmt(W.alpha_below_share)} % der Fenster): Die Belastung erreichte vermutlich zeitweise VT1 oder lag darüber.`);
+    else msgs.push(`DFA α1 lag nur in einem 2-min-Abschnitt unter 0,75 (Minimum ${fmt(W.alpha_min, 2)}, Median ${fmt(W.alpha_median, 2)}). Ein einzelner Abschnitt ist zu unsicher für eine Aussage über VT1.`);
+    if (W.alpha_n_ok < W.alpha_n_all) msgs.push(`α1 aus ${W.alpha_n_ok} von ${W.alpha_n_all} 2-min-Fenstern; die übrigen hatten mehr als ${WALK_SAFE_PCT} % korrigierte Schläge.`);
     if (!Number.isNaN(W.hr_at_thr)) msgs.push(`Geschätzter Puls bei α1 = 0,75: etwa ${f0(W.hr_at_thr)} (nur Orientierung, nicht für Menschen nach Infekten geprüft).`);
   }
   if (!Number.isNaN(W.hrr60)) {
-    msgs.push(`Nach dem Stehenbleiben fiel der Puls in 1 Minute um ${f0(W.hrr60)}` + (!Number.isNaN(W.hrr120) ? `, in 2 Minuten um ${f0(W.hrr120)}.` : '.'));
+    // hrr = Puls am Ende minus Puls danach: positiv = Abfall, negativ = Anstieg (oft eine Störung am Ende des Gehens)
+    const chg = (v, lab) => (Math.abs(v) < 0.5 ? `${lab} kaum verändert` : `${lab} um ${f0(Math.abs(v))} ${v > 0 ? 'gefallen' : 'gestiegen'}`);
+    msgs.push(`Nach dem Stehenbleiben: Puls ${chg(W.hrr60, 'nach 1 Minute')}` + (!Number.isNaN(W.hrr120) ? `, ${chg(W.hrr120, 'nach 2 Minuten')}.` : '.')
+      + ((W.hrr60 <= -0.5 || W.hrr120 <= -0.5) ? ' Ein Anstieg nach dem Stehenbleiben ist ungewöhnlich; oft verfälscht eine Messstörung am Ende des Gehens den Ausgangswert.' : ''));
   }
   if (W.rec60) msgs.push(`Letzte Minute der Erholung: Puls ${f0(W.rec60.hr)}, RMSSD ${f0(W.rec60.rmssd)} ms.`);
   if (!Number.isNaN(W.hrr60) && (recoveryPosture === 'sitzend' || recoveryPosture === 'liegend')) {
     msgs.push(`Erholung im ${recoveryPosture === 'sitzend' ? 'Sitzen' : 'Liegen'}: Der Pulsabfall enthält den Lagewechsel und ist nicht mit Erholung im Stehen vergleichbar.`);
   }
-  msgs.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto} Extraschlag/-schläge erkannt und herausgerechnet.`);
+  msgs.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto === 1 ? '1 Extraschlag' : `${nEcto} Extraschläge`} erkannt und herausgerechnet.`);
+  if (nOdd) msgs.push(oddMsg(nOdd));
   if (nErr) msgs.push(`${nErr} Erkennungsfehler korrigiert.`);
   return msgs;
 }
@@ -144,7 +169,7 @@ export function walkSummary(W) {
     hr_steady: nz(W.hr_steady), hr_peak10: nz(W.hr_peak10), hr_mean: nz(W.hr_mean), hr_limit: W.hr_limit,
     time_above_s: nz(W.time_above_s), hr_end: nz(W.hr_end), hrr60: nz(W.hrr60), hrr120: nz(W.hrr120),
     windows: W.windows.map((w) => ({ t_mid: w.t_mid, alpha: nz(w.alpha), hr: nz(w.hr), artifact_pct: w.artifact_pct })),
-    alpha_median: nz(W.alpha_median), alpha_min: nz(W.alpha_min), alpha_below_share: nz(W.alpha_below_share),
+    alpha_median: nz(W.alpha_median), alpha_min: nz(W.alpha_min), alpha_below_share: nz(W.alpha_below_share), alpha_below_indep: W.alpha_below_indep,
     hr_at_thr: nz(W.hr_at_thr), hr_at_thr_r2: nz(W.hr_at_thr_r2),
     rec60: W.rec60 ? { start_s: W.rec60.start_s, hr: nz(W.rec60.hr), rmssd: nz(W.rec60.rmssd) } : null,
     grid: { t: Array.from(W.grid_t), roll10: Array.from(W.grid_roll10, (v) => Math.round(v * 100) / 100) },

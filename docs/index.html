@@ -55,7 +55,7 @@
       <div id="opts" class="opts"></div>
       <p id="protocol-info" class="small muted"></p>
       <button id="start" class="big">Messung starten</button>
-      <p class="small status"><span id="status">Nicht verbunden</span> <span id="battery"></span> <span id="contact"></span>
+      <p class="small status"><span id="status" role="status" aria-live="polite">Nicht verbunden</span> <span id="battery"></span> <span id="contact"></span>
         <button id="disconnect" class="link" hidden>trennen</button></p>
       <p id="nobt" class="warn" hidden>Dieser Browser kann kein Web Bluetooth (z. B. iOS, Firefox). Bitte Chrome auf Android verwenden.</p>
       <details id="ctx-details">
@@ -99,7 +99,7 @@
       <p id="breath-hint" class="small muted" hidden>Bequem atmen, nicht pressen. Bei Schwindel normal weiteratmen.</p>
       <div id="pacer" class="pacer" hidden><div class="pacer-dot" id="pacer-dot"></div><span id="pacer-txt">ein</span></div>
       <button id="sound-toggle" class="secondary small-btn" hidden>Klang aus</button>
-      <div id="alert" class="alert" hidden></div>
+      <div id="alert" role="alert" class="alert" hidden></div>
       <div id="live" hidden>
         <div class="live"><div><span id="hr" class="big">–</span> <span class="muted">/min</span></div><div class="muted">RR <span id="rr">–</span></div></div>
         <canvas id="ecg" aria-label="Live-EKG, letzte 6 Sekunden"></canvas>
