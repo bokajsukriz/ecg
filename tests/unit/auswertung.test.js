@@ -21,9 +21,9 @@ describe('Auswertung: Klartext und Struktur', () => {
     expect(r.msgs.join(' ')).toMatch(/langsamer als 9\/min/);
     expect(r.notes.join(' ')).toMatch(/Unruhiger Start/);
   });
-  it('Extraschläge: Form Vorhof/Kammer', async () => {
+  it('Extraschläge: QRS ähnlich oder abweichend (keine Vorhof-/Kammer-Aussage)', async () => {
     const r = await load('synth_03_extraschlaege.zip');
-    expect(r.ecto_rows.map((x) => x.kind)).toEqual(['vorhof', 'kammer', 'vorhof']);
+    expect(r.ecto_rows.map((x) => x.kind)).toEqual(['aehnlich', 'abweichend', 'aehnlich']);
     expect(r.msgs[0]).toMatch(/^3 Extraschläge erkannt/);
   });
   it('Stehtest: Fenster bis 5 s vor dem Aufstehen, Anstieg', async () => {
@@ -126,12 +126,12 @@ describe('EKG-Lücken (time_s springt)', () => {
     expect(a0.row.ekg_luecken).toBe(0);
     expect(a.notes.join(' ')).toMatch(/EKG-Lücken im Auswertefenster/);
   });
-  it('Lücke alle 10 s: Kammer-Extraschlag bleibt „eher Kammer“; Schlag in einer Lücke bleibt unklar', async () => {
+  it('Lücke alle 10 s: abweichender Extraschlag bleibt „abweichend“; Schlag in einer Lücke bleibt unklar', async () => {
     const rec = await zip('synth_03_extraschlaege.zip');
     const cut = (t) => !((t * 1000) % 10000 >= 0 && (t * 1000) % 10000 < 73 / 0.13 && t >= 10);
-    expect(analyseRecording(drop(rec, (i, t) => cut(t)), { timeZone: 'Europe/Berlin' }).ecto_rows.map((x) => x.kind)).toEqual(['vorhof', 'kammer', 'vorhof']);
+    expect(analyseRecording(drop(rec, (i, t) => cut(t)), { timeZone: 'Europe/Berlin' }).ecto_rows.map((x) => x.kind)).toEqual(['aehnlich', 'abweichend', 'aehnlich']);
     const a = analyseRecording(drop(rec, (i, t) => t < 100 || t >= 130), { timeZone: 'Europe/Berlin' });
-    expect(a.ecto_rows.map((x) => x.kind)).toEqual(['vorhof', null, 'vorhof']);
+    expect(a.ecto_rows.map((x) => x.kind)).toEqual(['aehnlich', null, 'aehnlich']);
   });
 });
 

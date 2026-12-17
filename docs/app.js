@@ -12,6 +12,8 @@ import { buildReport, reportName } from './report.js';
 import { setChartWidth } from './charts.js';
 import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
+import { LiveDash, CaptureBuffer, EcgRing, showPeaks, DASH } from './livedash.js';
+import { lineChartSvg, ecgSvg } from './liveview.js';
 /** Innenbreite einer Karte in CSS-Pixeln: Grafiken werden in dieser Breite gezeichnet */
 const cardW = () => Math.max(260, Math.min(720, (document.querySelector('main')?.clientWidth || 400) - 56));
 
@@ -22,7 +24,7 @@ const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx:
   mode: 'morgen', morningStand: false, standMin: 10, restPosture: 'liegend', restMin: 5,
   activity: 'spaziergang', walkMin: 0, recoveryPosture: 'stehend', hrLimit: null, age: null, routes: [], route: '',
   breath: '4-6', breathMin: null, sound: true, breathVibrate: false, histTab: 'morgen', histLage: '', histSummaries: true, histRange: '91', endSound: true,
-  customSymptoms: [], customActivities: [] };
+  customSymptoms: [], customActivities: [], liveChart: 'hr', liveRange: 300, liveAlarm: false, liveLage: 'liegend' };
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
 const RECOVERY_S = 125; // Erholung nach dem Stehenbleiben, danach automatisches Ende
@@ -34,7 +36,7 @@ const breathMin = () => (S.breathMin ?? pv('breathing.duration_min'));
 const TRASH_DAYS = 30;
 
 // ---------- Navigation
-const VIEWS = ['welcome', 'home', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings'];
+const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings'];
 let routeSeq = 0; // spätere Ansichtswechsel (auch der Import) gewinnen gegen noch laufende Aufbauten
 function show(view) { routeSeq++; showView(view); }
 function showView(view) {
@@ -65,6 +67,7 @@ async function routeInner(my) {
   const [view, arg] = location.hash.slice(1).split('/');
   if (rec) return show('measure');
   switch (view) {
+    case 'live': renderLive(); return show('live');
     case 'history': await renderHistory(); return show('history');
     case 'more': await renderMore(); return show('more');
     case 'trash': await renderTrash(); return show('trash');
@@ -119,8 +122,8 @@ requestAnimationFrame(draw);
 // ---------- Geräte-Ereignisse
 function alertMsg(msg) { const a = $('alert'); a.hidden = !msg; a.textContent = msg || ''; }
 const handlers = {
-  status: (t) => { $('status').textContent = t; },
-  battery: (b) => { $('battery').textContent = `· Akku ${b} %`; },
+  status: (t) => { $('status').textContent = t; $('lv-status').textContent = t; },
+  battery: (b) => { $('battery').textContent = `· Akku ${b} %`; $('lv-battery').textContent = `· Akku ${b} %`; },
   connected: () => setConnected(true),
   disconnected: () => {
     setConnected(false);
@@ -128,19 +131,22 @@ const handlers = {
   },
   reconnected: () => {
     setConnected(true);
+    liveReconnected();
     if (!rec) return;
     alertMsg('');
     rec.meta.reconnects++;
     rec.meta.warnings.push(`Neu verbunden ab RR-Index ${rec.rrIndex} / EKG-Sample ${rec.seq}: RR-Zeitachse (t_ms) ab hier nicht lückenlos`);
   },
   error: (e) => log(e.message),
-  ecg: (f, arrival) => { pushLive(f.samples); if (rec) recordEcg(f, arrival); },
+  ecg: (f, arrival) => { pushLive(f.samples); liveEcg(f, arrival); if (rec) recordEcg(f, arrival); },
   hr: (m, arrival) => {
     $('hr').textContent = m.hr || '–';
     if (m.rr.length) $('rr').textContent = `${(m.rr.at(-1) / 1.024).toFixed(0)} ms`;
     const lost = m.contactSupported && !m.contactDetected;
     $('contact').textContent = m.contactSupported ? (lost ? '· kein Hautkontakt!' : '· Hautkontakt ✓') : '';
     $('contact').className = lost ? 'warn' : '';
+    $('lv-contact').textContent = $('contact').textContent; $('lv-contact').className = $('contact').className;
+    liveHr(m, arrival);
     if (rec) {
       recordHr(m, arrival);
       if (lost && !rec.contactLost) { rec.contactLost = true; alertMsg('Kein Hautkontakt – Gurt anfeuchten und fester anlegen'); navigator.vibrate?.([200, 100, 200]); }
@@ -148,7 +154,7 @@ const handlers = {
     }
   },
 };
-function setConnected(on) { $('disconnect').hidden = !on; }
+function setConnected(on) { $('disconnect').hidden = !on; $('lv-disconnect').hidden = !on; }
 
 async function connectReal() {
   const d = new PolarH10(handlers);
@@ -190,7 +196,7 @@ function demoOptions() {
 }
 async function connectDemo() { dev = new DemoH10(handlers, demoOptions()); await dev.connect(); }
 
-$('disconnect').onclick = async () => { await dev?.disconnect(); dev = null; setConnected(false); handlers.status('Getrennt'); };
+$('disconnect').onclick = async () => { await dev?.disconnect(); dev = null; liveReset(); setConnected(false); handlers.status('Getrennt'); };
 $('start').onclick = async () => {
   unlockAudio();
   if (!dev) {
@@ -198,6 +204,130 @@ $('start').onclick = async () => {
     else if (!(await connectReal())) return;
   }
   await startRecording();
+};
+
+
+// ---------- Live-Dashboard (Puls, RMSSD, α1, Stressindex, EKG; Zwischenspeicher für Capture)
+let dash = null, cbuf = null, liveSkip = true, lastHrBpm = null, liveStart = 0, alertTimer = null;
+const ecgRingLive = new EcgRing(8);
+function ensureLive() {
+  if (dash) return;
+  dash = new LiveDash(liveOpts()); cbuf = new CaptureBuffer(); liveSkip = true; liveStart = Date.now(); lastHrBpm = null;
+}
+function liveOpts() { return { alarm: !!S.liveAlarm, hrLimit: hrLimit(), alphaThreshold: Number(pv('walk.alpha1_threshold')) || 0.75 }; }
+function liveReset() { dash = null; cbuf = null; liveSkip = true; lastHrBpm = null; }
+function liveReconnected() { if (!dash) return; dash.gap(); cbuf.reconnected(); liveSkip = true; }
+function liveEcg(f, arrival) { ensureLive(); ecgRingLive.push(f.samples); cbuf.addEcg(f, arrival); }
+function liveHr(m, arrival) {
+  ensureLive();
+  cbuf.addRr(m, arrival);
+  if (m.hr) lastHrBpm = m.hr;
+  if (liveSkip) { liveSkip = false; return; }
+  if (!m.rr.length) return;
+  for (const e of dash.feed(m.rr.map((r) => r / 1.024))) liveAlarm(e);
+}
+function liveAlarm(e) {
+  if (rec) return; // während einer Aufnahme gelten deren eigene Hinweise
+  const a = $('lv-alert');
+  if (e.type === 'pulse') { navigator.vibrate?.([250, 100, 250]); a.textContent = `Puls ${Math.round(e.value)}/min über der Pulsgrenze ${hrLimit()}/min`; }
+  else { navigator.vibrate?.([90, 110, 90, 110, 90]); a.textContent = `DFA α1 ${f2(e.value)} unter der Schwelle ${f2(liveOpts().alphaThreshold)}`; }
+  a.hidden = false; clearTimeout(alertTimer); alertTimer = setTimeout(() => { a.hidden = true; }, 20000);
+}
+const LV_DESC = { hr: 'Puls, 10-s-Mittel', rmssd: 'RMSSD, Fenster 60 s, alle 5 s', alpha: 'DFA α1, Fenster 2 min, alle 20 s', si: 'Stressindex nach Baevsky, Fenster 5 min, alle 10 s', ecg: 'Roh-EKG 130 Hz, letzte 8 s' };
+const LV_UNIT = { hr: '/min', rmssd: 'ms', alpha: '', si: '' };
+const fInt = (v) => (v == null || !Number.isFinite(v) ? '–' : String(Math.round(v)));
+function renderLive() {
+  const d = $('lv-alarm'); d.checked = !!S.liveAlarm;
+  $('lv-lage').value = S.liveLage;
+  const o = liveOpts();
+  $('lv-alarm-info').textContent = (o.hrLimit ? `Pulsgrenze ${o.hrLimit}/min` : 'Pulsgrenze nicht gesetzt (Mehr → Persönliche Einstellungen)') + `, α1-Schwelle ${f2(o.alphaThreshold)}.`;
+  for (const b of document.querySelectorAll('#lv-tabs button')) b.classList.toggle('on', b.dataset.c === S.liveChart);
+  for (const b of document.querySelectorAll('#lv-range button')) b.classList.toggle('on', +b.dataset.r === +S.liveRange);
+  $('lv-range').hidden = S.liveChart === 'ecg';
+  liveTick();
+}
+const liveVisible = () => !document.querySelector('[data-view="live"]').hidden;
+function liveTick() {
+  if (!liveVisible()) return;
+  $('lv-connect-box').hidden = !!dev; $('lv-main').hidden = !dev;
+  if (!dev) return;
+  const D = dash;
+  const set = (id, t) => { $(id).textContent = t; };
+  if (!D) { set('lv-hr', lastHrBpm ?? '–'); return; }
+  const T = D.T, hr = D.last('hr'), rm = D.last('rmssd'), al = D.s.alpha.at(-1), si = D.last('si');
+  set('lv-hr', hr ? fInt(hr[1]) : (lastHrBpm ?? '–'));
+  const tr = D.hrTrend(); set('lv-hr-trend', tr != null && Math.abs(tr) >= 1 ? `${tr > 0 ? '▲' : '▼'} ${fInt(Math.abs(tr))} in 1 min` : '');
+  const ha = D.avg('hr', 300), hm = D.range('hr', 300);
+  set('lv-hr-avg', ha != null ? `Ø 5 min: ${fInt(ha)}` : ''); set('lv-hr-mm', hm ? `min ${fInt(hm.min)} · max ${fInt(hm.max)}` : '');
+  set('lv-rm', rm ? fInt(rm[1]) : '–');
+  const ra = D.avg('rmssd', 300); set('lv-rm-sub', rm ? `Ø 5 min: ${fInt(ra)}` : `sammelt … noch ${Math.max(0, Math.ceil(DASH.rmssdFirst - T))} s`);
+  const thr = D.o.alphaThreshold, chip = $('lv-al-chip');
+  if (al && al[1] != null) { set('lv-al', f2(al[1])); const below = al[1] < thr; set('lv-al-chip', below ? 'unter der Schwelle' : 'über der Schwelle'); chip.className = 'chip' + (below ? ' low' : ''); set('lv-al-sub', `Schwelle ${f2(thr)}`); }
+  else { set('lv-al', '–'); chip.className = 'chip wait'; set('lv-al-chip', al ? 'ungültig (Störungen)' : `sammelt … noch ${Math.max(0, Math.ceil(DASH.alphaFirst - T))} s`); set('lv-al-sub', `Schwelle ${f2(thr)}`); }
+  const unsure = D.isUnsure('si'); set('lv-si', si ? fInt(si[1]) : '–');
+  $('lv-si').parentElement.classList.toggle('unsure', unsure);
+  set('lv-si-chip', unsure ? 'unsicher (Störungen)' : 'Baevsky'); $('lv-si-chip').className = 'chip wait';
+  set('lv-si-sub', si ? '5 min · Ruhe oft 50–150' : `sammelt … noch ${Math.max(0, Math.ceil(DASH.siFirst - T))} s`);
+  const q = D.quality(); set('lv-q1', q.n ? `${q.pct.toFixed(1).replace('.', ',')} %` : '–'); set('lv-q2', D.gaps); set('lv-q3', fmtDur(Math.round((Date.now() - liveStart) / 1000)));
+  const sec = cbuf.seconds();
+  set('lv-cap-min', fmtDur(Math.floor(sec))); set('lv-buf-txt', fmtDur(Math.floor(sec))); $('lv-bufbar').style.width = `${Math.min(100, (sec / DASH.bufferS) * 100)}%`;
+  $('lv-capture').disabled = sec < DASH.captureMinS; $('lv-capture').title = sec < DASH.captureMinS ? 'Mindestens 1 min nötig' : '';
+  if (S.liveChart === 'ecg') { ecgTick(); set('lv-leg-l', LV_DESC.ecg); set('lv-leg-r', '25 mm/s'); return; }
+  const k = S.liveChart, pts = D.points(k, S.liveRange), first = D.s[k].find((p) => p[1] != null)?.[0] ?? T;
+  const T0 = Math.max(T - S.liveRange, Math.min(first, T - 30));
+  $('lv-chart').innerHTML = lineChartSvg(pts, T0, T, { cls: k === 'rmssd' ? 'rmssd' : k, thr: k === 'alpha' ? thr : null, w: cardW() });
+  set('lv-leg-l', LV_DESC[k]);
+  const r = D.range(k, S.liveRange); set('lv-leg-r', r ? `min ${k === 'alpha' ? f2(r.min) : fInt(r.min)} · max ${k === 'alpha' ? f2(r.max) : fInt(r.max)} ${LV_UNIT[k]}` : '');
+}
+function ecgTick() {
+  const sig = ecgRingLive.snapshot();
+  $('lv-chart').innerHTML = ecgSvg(sig, showPeaks(sig), { w: cardW(), sec: 8 });
+}
+setInterval(liveTick, 1000);
+setInterval(() => { if (liveVisible() && S.liveChart === 'ecg' && dev) ecgTick(); }, 250);
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('#lv-tabs button'), r = e.target.closest('#lv-range button');
+  if (t) { S.liveChart = t.dataset.c; await store.setSetting('liveChart', S.liveChart); renderLive(); }
+  if (r) { S.liveRange = +r.dataset.r; await store.setSetting('liveRange', S.liveRange); renderLive(); }
+});
+$('lv-alarm').onchange = async () => { S.liveAlarm = $('lv-alarm').checked; await store.setSetting('liveAlarm', S.liveAlarm); dash?.set(liveOpts()); if (S.liveAlarm) navigator.vibrate?.(40); };
+$('lv-lage').onchange = async () => { S.liveLage = $('lv-lage').value; await store.setSetting('liveLage', S.liveLage); };
+$('lv-connect').onclick = async () => {
+  unlockAudio();
+  if (!dev) { if (DEMO) await connectDemo(); else if (!(await connectReal())) return; }
+  renderLive();
+};
+$('lv-disconnect').onclick = () => $('disconnect').onclick();
+/** Offene Aufnahme „Ruhe (offen)“ direkt aus dem Live-Bild, ohne Einschwingphase (die Person schaut schon zu) */
+$('lv-rec').onclick = async () => {
+  if (rec || !dev) return;
+  unlockAudio();
+  const keep = { mode: S.mode, restMin: S.restMin, settle: S.settle, restPosture: S.restPosture };
+  Object.assign(S, { mode: 'ruhe', restMin: 0, settle: 0, restPosture: S.liveLage });
+  try { await renderHome(); await startRecording(); } finally { Object.assign(S, keep); }
+};
+/** Die letzten Minuten aus dem Zwischenspeicher als normale Aufnahme sichern („Ruhe (offen)“, Lage nachträglich änderbar) */
+$('lv-capture').onclick = async () => {
+  if (rec || !cbuf) return;
+  const snap = cbuf.snapshot();
+  if (!snap || snap.seconds < DASH.captureMinS) return;
+  const now = new Date();
+  const meta = {
+    id: crypto.randomUUID(), started: new Date(now.getTime() - snap.seconds * 1000).toISOString(), planned: 0, status: 'completed',
+    device: dev?.name || '', appVersion: APP_VERSION, note: '', samples: snap.samples, rrCount: snap.rr.length, gaps: snap.gaps,
+    missingSamples: snap.missingSamples, duplicates: 0, disconnects: snap.reconnects, reconnects: snap.reconnects, markers: 0,
+    duration: snap.seconds, wallDuration: snap.seconds, battery: $('battery').textContent.replace(/^· /, ''),
+    warnings: [`Capture aus dem Live-Zwischenspeicher (${fmtDur(Math.round(snap.seconds))} min); keine Einschwingphase`, ...snap.warnings],
+    protocol: 'frei', mode: 'ruhe', settle: 0, standAt: null, background: [], demo: !!dev?.isDemo, fsEst: snap.fsEst, capture: true,
+    patch: { posture: S.liveLage, context: autoContext(now.getHours()) },
+  };
+  $('lv-capture').disabled = true;
+  try {
+    await store.putMeta(meta);
+    await store.putChunk({ recId: meta.id, n: 0, frames: snap.frames, rr: snap.rr, markers: [] });
+  } catch (err) { banner(`Capture konnte nicht gespeichert werden: ${err.message}`); return; }
+  navigator.vibrate?.(60);
+  await afterRecording(meta);
 };
 
 // ---------- Messmodi

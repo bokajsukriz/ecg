@@ -2,7 +2,7 @@
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
 import { hrChart, spectrumChart, poincareChart, medianChart, trendChart, walkCharts, walkTrendCharts } from './charts.js';
-import { normalRange, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, ACTIVITIES, parseLevels, levelsString, LEVELS } from './history.js';
+import { normalRange, weekMean, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, ACTIVITIES, parseLevels, levelsString, LEVELS } from './history.js';
 import { BREATH } from './breath.js';
 import { HUB_NOTE, POTS_HINT } from './analysis/auswertung.js';
 import { WALK_SAFE_PCT } from './analysis/walk.js';
@@ -46,7 +46,7 @@ export function readCtx(el, prefix) {
 }
 
 // ------------------------------------------------------------------ Ergebnis / Einzelansicht
-const tile = (k, v, u) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`;
+const tile = (k, v, u, w = '') => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div>${w ? `<div class="w">${w}</div>` : ''}</div>`;
 
 /** Einordnung bei Extraschlägen (T-05): an der Stelle, wo sie gemeldet werden */
 export const ECTO_NOTE = 'Einzelne Extraschläge kommen auch bei Gesunden häufig vor. Treten sie oft auf oder zusammen mit Schwindel, Atemnot oder Brustschmerz: ärztlich abklären lassen; bei Brustschmerz oder Ohnmacht 112.';
@@ -65,13 +65,17 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
   const breathing = rowMode(cur) === 'atemuebung';
   const offen = !breathing && !isRestProtocol(cur);
   const nr = breathing || offen ? null : normalRange(rows, cur);
-  const tiles = breathing ? [tile('Puls', fmt(td.puls), 'Schläge/min'), tile('RMSSD', fmt(td.rmssd), 'ms, bereinigt'),
-    tile('Atmung', fmt(r.atmung_min, 1), `Züge/min${BREATH[r.atemuebung] ? ', Vorgabe ' + (60 / BREATH[r.atemuebung].phases.reduce((x, p) => x + p.s, 0)).toFixed(1).replace('.', ',') : ''}`),
-    ...(a.hub ? [tile('Puls-Hub im Takt', fmt(a.hub.during, 1), '/min je Atemzug, Median'), tile('Puls-Hub vorher', fmt(a.hub.before, 1), '/min, ohne Takt')]
-      : [tile('Puls-Hub', fmt(r.rsa_bpm, 1), '/min je Atemzug (RSA)')]), tile('Kopplung', fmt(r.kohaerenz, 2), 'Herz–Atmung, 0–1'), tile('Extraschläge', String(r.extraschlaege), 'in dieser Messung')]
-    : [tile('Puls', fmt(td.puls), 'Schläge/min'), tile('RMSSD', fmt(td.rmssd), 'ms, bereinigt'),
-    tile('Atmung', fmt(r.atmung_min, 1), 'Züge/min, aus EKG'), tile('Extraschläge', String(r.extraschlaege), a.ecto_rows.map((x) => x.kind === 'vorhof' ? 'eher Vorhof' : x.kind === 'kammer' ? 'eher Kammer' : '').filter(Boolean).join(', ') || 'in dieser Messung'),
-    tile('Stressindex', fmt(a.bv.si), 'nach Baevsky'), tile('PNS-Index', signed(a.pns, 1), 'Vagus-Seite, 0 = Mittel')];
+  // Durchschnitt der letzten 7 Tage (gleiche Art von Messung, ohne diese) unter dem Wert
+  const wk = (key, d = 0, opts = {}) => { const m = weekMean(rows, cur, key, opts); return m ? `Ø 7 Tage: ${opts.signed ? signed(m.v, d) : fmt(m.v, d)} (${m.n}×)` : 'Ø 7 Tage: –'; };
+  const tiles = breathing ? [tile('Puls', fmt(td.puls), 'Schläge/min', wk('puls')), tile('RMSSD', fmt(td.rmssd), 'ms, bereinigt', wk('rmssd', 0, { log: true })),
+    tile('Atmung', fmt(r.atmung_min, 1), `Züge/min${BREATH[r.atemuebung] ? ', Vorgabe ' + (60 / BREATH[r.atemuebung].phases.reduce((x, p) => x + p.s, 0)).toFixed(1).replace('.', ',') : ''}`, wk('atmung_min', 1)),
+    ...(a.hub ? [tile('Puls-Hub im Takt', fmt(a.hub.during, 1), '/min je Atemzug, Median', wk('puls_hub_takt', 1)), tile('Puls-Hub vorher', fmt(a.hub.before, 1), '/min, ohne Takt', wk('puls_hub_vorher', 1))]
+      : [tile('Puls-Hub', fmt(r.rsa_bpm, 1), '/min je Atemzug (RSA)', wk('rsa_bpm', 1))]), tile('Kopplung', fmt(r.kohaerenz, 2), 'Herz–Atmung, 0–1', wk('kohaerenz', 2)),
+    tile('DFA α1', fmt(a.dfa, 2), 'Kurzzeit-Skalierung', wk('dfa_a1', 2)), tile('Extraschläge', String(r.extraschlaege), 'in dieser Messung')]
+    : [tile('Puls', fmt(td.puls), 'Schläge/min', wk('puls')), tile('RMSSD', fmt(td.rmssd), 'ms, bereinigt', wk('rmssd', 0, { log: true })),
+    tile('Atmung', fmt(r.atmung_min, 1), 'Züge/min, aus EKG', wk('atmung_min', 1)), tile('Extraschläge', String(r.extraschlaege), a.ecto_rows.map((x) => x.kind === 'aehnlich' ? 'QRS ähnlich' : x.kind === 'abweichend' ? 'QRS abweichend' : '').filter(Boolean).join(', ') || 'in dieser Messung'),
+    tile('Stressindex', fmt(a.bv.si), 'nach Baevsky', wk('stressindex')), tile('PNS-Index', signed(a.pns, 1), 'abgeleiteter Index, 0 = Mittel', wk('pns_index', 1, { signed: true })),
+    tile('DFA α1', fmt(a.dfa, 2), 'Kurzzeit-Skalierung', wk('dfa_a1', 2))];
   let standWarn = '';
   if (a.stand && !breathing) {
     const rise = [10, 5, 3, 1].map((m) => [m, a.stand[`anstieg_${m}min`]]).find(([, v]) => Number.isFinite(v));
@@ -86,7 +90,7 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
     ${ectoNote(a.row.extraschlaege)}
     ${breathing ? '<p class="small muted">Atemübungen zählen nicht zu den Ruhe-Trends und zum Normalbereich; eigener Verlauf unter „Verlauf → Atemübung“.</p>'
       : offen ? '<p class="small muted">Messungen ohne feste Dauer zählen nicht zum Ruhe-Verlauf und zum Normalbereich.</p>' : `<p class="small">${esc(normalRangeText(nr))}</p>`}
-    <p class="small muted">SNS-Index ${signed(a.sns, 1)} (umstritten: die HRV bildet den Sympathikus nur indirekt ab) · DFA α1 ${fmt(a.dfa, 2)} · Bremsfähigkeit ${fmt(a.dc, 1)} ms · Auswertung ${esc(a.analysis_version)}</p>
+    <p class="small muted">SNS-Index ${signed(a.sns, 1)} (umstritten: die HRV bildet den Sympathikus nur indirekt ab) · Bremsfähigkeit ${fmt(a.dc, 1)} ms · Auswertung ${esc(a.analysis_version)}</p>
     ${TERMS}
     ${backupLine(backupInfo)}
     ${actions(meta, true)}</div>
@@ -95,7 +99,7 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
       <h3>Puls während der Messung</h3>${hrChart({ t: a.plot.hr.t, hr: a.plot.hr.hr, marks: [{ label: 'Extraschlag', idx: a.art.ectopic }, { label: 'Erkennungsfehler', idx: [...a.art.missed, ...a.art.extra], color: '#666', hollow: true }], standAt: a.stand_at, settle: a.window[0] })}
       <p class="tc-legend"><span><i class="k-ecto"></i>Extraschlag</span><span><i class="k-err"></i>Erkennungsfehler (korrigiert)</span></p>
       <h3>Spektrum</h3>${spectrumChart({ f: a.plot.spec.f, p: a.plot.spec.p, breath: r.atmung_min })}
-      <p class="small muted">LF ${fmt(a.fd.lf)} ms² · HF ${fmt(a.fd.hf)} ms² · LF/HF ${fmt(a.fd.lf_hf, 2)}${r.frequenz_unsicher ? ' (unsicher, siehe Hinweise oben)' : ''}${Number.isFinite(r.atmung_min) && r.atmung_min < 9 ? ' (bei Atmung unter 9/min nicht deutbar)' : ''}</p>
+      <p class="small muted">LF ${fmt(a.fd.lf)} ms² · HF ${fmt(a.fd.hf)} ms² · LF/HF ${fmt(a.fd.lf_hf, 2)}${r.frequenz_unsicher ? ' (unsicher, siehe Hinweise oben)' : ''}${a.fd.atmung_langsam ? ' (bei Atmung unter 9/min nicht angezeigt)' : ''}</p>
       <h3>Poincaré-Diagramm</h3>${poincareChart({ rr: a.plot.poinc, sd1: td.sd1, sd2: td.sd2 })}
       ${a.ecg ? `<h3>Medianschlag</h3>${medianChart({ t: a.ecg.median_t, v: a.ecg.median, qrsOn: a.ecg.qrs_on, qrsOff: a.ecg.qrs_off, pVisible: a.ecg.p_visible, pMs: a.ecg.p_ms, pAmp: a.ecg.p_amp })}
         <p class="small muted">${a.ecg.p_visible ? 'P-Welle sichtbar' : `${a.row.extraschlaege ? 'Mit Extraschlägen' : 'Ohne Extraschläge'}; P-Welle zu klein für eine sichere Erkennung (je nach Gurtlage und Haltung, im Liegen oft)`} · QRS ≈ ${fmt(Math.round(a.ecg.qrs_ms / 5) * 5)} ms (±10 ms)${a.ecto_rows.length ? ' · ' + a.ecto_rows.map((x) => `${fmtDur(x.t)} ${esc(x.form)}`).join(' · ') : ''}</p>` : '<p class="small muted">Kein EKG in dieser Aufnahme.</p>'}
@@ -105,12 +109,12 @@ const TERMS = `<details class="terms"><summary>Was bedeuten die Werte?</summary>
   <dt>RMSSD</dt><dd>Wie stark sich aufeinanderfolgende Herzschlag-Abstände unterscheiden, in ms. Höher heißt mehr Einfluss des Vagusnervs (Ruhenerv). „Bereinigt“: Extraschläge und Erkennungsfehler sind herausgerechnet.</dd>
   <dt>Atmung</dt><dd>Atemzüge pro Minute, bestimmt aus der Formänderung des EKG, nicht aus dem Puls.</dd>
   <dt>Stressindex (Baevsky)</dt><dd>Wie schmal die Verteilung der Herzschlag-Abstände ist. Nach Baevsky gelten 80–150 in Ruhe als normal; feste Normwerte für moderne Messungen gibt es nicht.</dd>
-  <dt>PNS-Index</dt><dd>Vagus-Seite (Ruhenerv). Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = mehr Vagus-Aktivität. Zwischen −2 und +2 gilt als normal.</dd>
+  <dt>PNS-Index</dt><dd>Abgeleiteter Index (Ruhenerv-Seite). Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = Werte, wie sie bei stärkerer Vagus-Beteiligung üblich sind. Rechenindex aus HRV-Werten, keine direkte Messung der Vagus-Aktivität. Zwischen −2 und +2 gilt als normal.</dd>
   <dt>SNS-Index</dt><dd>Aktivierungs-Seite. Mittelwert aus Puls, Stressindex und SD2. Umstritten: Die HRV kann den Sympathikus nur indirekt abbilden.</dd>
   <dt>DFA α1</dt><dd>Wie stark kurze Folgen von 4–16 Schlägen einander ähneln. In Ruhe meist um 1–1,5; unter 0,75 eher zufällig.</dd>
   <dt>Bremsfähigkeit (DC)</dt><dd>Wie stark das Herz von Schlag zu Schlag abbremst (Bauer et al. 2006). Referenzwerte stammen aus 24-h-EKGs; hier nur für den eigenen Verlauf.</dd>
 </dl><p class="small muted">Ausführlicher im Bericht („Bericht teilen“).</p></details>`;
-export const ROGERS_NOTE = 'α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.';
+export const ROGERS_NOTE = 'α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung, als Gruppenbefund (die Streuung zwischen Personen ist groß, keine persönliche Schwellenbestimmung) und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.';
 
 /** Ende der Erholung neben dem Mittel der letzten 3 Ruhemessungen in derselben Haltung */
 export function recoveryVsRest(W, r, rows, time) {

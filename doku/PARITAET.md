@@ -147,3 +147,10 @@ Atemübung 4/8 (5/min, synthetisch): Atmung 6,09 → 5,16/min; Takt 6/8 (4,3/min
 - **RR-Lücken** setzen eine Ankunftszeit `arrival_ms` in Echtzeit voraus; im Demo-Gerät mit veränderter
   Geschwindigkeit können Sprünge entstehen, die keine verlorenen Meldungen sind. Lief die App im Hintergrund
   (Rückstau, stehende Uhr), ist `rr_luecken` leer (nicht beurteilbar) und zählt nicht für `qualitaet_unsicher`.
+
+## Version 3.4 (Auswertung 3.4.0): Änderungen aus dem Audit (`doku/AUDIT.md`)
+
+Referenz und App gemeinsam geändert, Sollwerte neu erzeugt (nur erwartete Abweichungen: Stressindex −3 %, SDNN/SD1/SD2 ≤ 0,5 %).
+Zeitbereich (SDNN, RMSSD, pNN50, SD1/SD2) und Stressindex nun aus der bereinigten, **nicht** trendbereinigten Folge;
+Kohärenz nur ab 6 Welch-Segmenten (`COH_MIN_SEG`), sonst NaN; Pulstrend aus der bereinigten Folge; Form der Extraschläge
+„QRS ähnlich/abweichend vom Referenz-QRS“. Übereinstimmung der beiden Implementierungen ist kein Nachweis der fachlichen Richtigkeit.

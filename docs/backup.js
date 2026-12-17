@@ -88,17 +88,35 @@ export async function requestDir() {
   try { return (await dir.requestPermission({ mode: 'readwrite' })) === 'granted'; } catch { return false; }
 }
 
-/** In den gewählten Ordner schreiben (File System Access, wo verfügbar und erlaubt), ohne Nutzergeste */
+/** Fehlertext für die Anzeige: Name und Meldung der Ausnahme (z. B. „NoModificationAllowedError: …“) */
+export const errText = (e) => `${e?.name || 'Fehler'}${e?.message ? ': ' + e.message : ''}`.slice(0, 160);
+
+async function writeOnce(dir, blob, name) {
+  const fh = await dir.getFileHandle(name, { create: true });
+  const w = await fh.createWritable({ keepExistingData: false });
+  try { await w.write(blob); await w.close(); } catch (e) { try { await w.abort(); } catch { /* egal */ } throw e; }
+}
+
+/**
+ * Datei in einen Ordner-Handle (File System Access) schreiben. Chrome schreibt selbst in eine Zwischendatei und ersetzt
+ * die Zieldatei erst beim close(). Schlägt das fehl (Android/Chrome: vorhandene Datei gesperrt oder von einer anderen
+ * App angelegt), wird die alte Datei entfernt und neu angelegt – das Backup liegt vorher vollständig im Speicher.
+ * Ergebnis { ok } oder { ok: false, error } mit dem Fehler des ersten Versuchs (früher wurde er verschluckt).
+ */
+export async function writeFileToDir(dir, blob, name) {
+  let err;
+  try { await writeOnce(dir, blob, name); return { ok: true }; } catch (e) { err = e; }
+  try { await dir.removeEntry(name); await writeOnce(dir, blob, name); return { ok: true, recreated: true }; } catch (e) { return { ok: false, error: errText(err), retry: errText(e) }; }
+}
+
+/** In den gewählten Ordner schreiben, ohne Nutzergeste. Ergebnis { ok } oder { ok: false, error } */
 export async function writeToDir(blob, name) {
   const dir = await store.getSetting('backupDir');
-  if (!dir?.getFileHandle) return false;
+  if (!dir?.getFileHandle) return { ok: false, error: 'kein Ordner gewählt' };
   try {
-    if ((await dir.queryPermission?.({ mode: 'readwrite' })) !== 'granted') return false;
-    // erst vollständig in eine Zwischendatei schreiben, dann ersetzen: ein abgebrochener Schreibvorgang zerstört das letzte Backup nicht
-    const fh = await dir.getFileHandle(name, { create: true });
-    const w = await fh.createWritable({ keepExistingData: false }); await w.write(blob); await w.close();
-    return true;
-  } catch { return false; }
+    if ((await dir.queryPermission?.({ mode: 'readwrite' })) !== 'granted') return { ok: false, error: 'Erlaubnis fehlt' };
+  } catch (e) { return { ok: false, error: errText(e) }; }
+  return writeFileToDir(dir, blob, name);
 }
 
 let running = null;
@@ -113,7 +131,8 @@ export async function autoBackup() {
     if (state === 'none') return { ok: false, state, text: 'Kein Backup-Ordner gewählt: unter „Mehr → Sichern“ einmal einrichten, dann sichert die App automatisch.' };
     if (state !== 'granted') return { ok: false, state, text: 'Der Backup-Ordner braucht wieder deine Erlaubnis: „Jetzt sichern“ tippen.' };
     const { blob, count, entries } = await buildBackup();
-    if (!(await writeToDir(blob, AUTO_BACKUP_NAME))) return { ok: false, state: 'prompt', text: 'Backup konnte nicht geschrieben werden: „Jetzt sichern“ tippen.' };
+    const w = await writeToDir(blob, AUTO_BACKUP_NAME);
+    if (!w.ok) return { ok: false, state: 'prompt', text: `Backup konnte nicht geschrieben werden (${w.error}): „Jetzt sichern“ tippen oder unter „Mehr“ ein Vollbackup herunterladen.` };
     const at = new Date().toISOString();
     await store.setSetting('lastAutoBackup', { at, name: AUTO_BACKUP_NAME, how: 'Backup-Ordner', count, entries, size: blob.size });
     await store.setSetting('lastFullBackup', at);
@@ -170,7 +189,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
       for (const r of w.slice(-10)) lines.push(`| ${r.datum} ${r.uhrzeit || ''} | ${r1(r.gehen_dauer_s / 60, 1)} | ${r1(r.gehen_puls_gleichmaessig)} | ${r1(r.erholung_60s)} | ${r1(r.gehen_dfa_a1_median, 2)} |`);
       lines.push('');
     }
-    lines.push('α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.');
+    lines.push('α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung, als Gruppenbefund (die Streuung zwischen Personen ist groß, keine persönliche Schwellenbestimmung) und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.');
   }
   lines.push('', '## Hinweise je Messung (Datenqualität und Besonderheiten, keine Befunde)', '');
   const auff = [];
@@ -179,7 +198,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
     const bits = [];
     if (r.extraschlaege) {
       // Form je Schlag nur, wenn das EKG sie einordnen konnte; sonst einmal „Form unklar“ (Gehen und Aktivität ohne EKG-Teil)
-      const forms = (a.ecto_rows || []).map((x) => (x.kind === 'vorhof' ? 'eher Vorhof' : x.kind === 'kammer' ? 'eher Kammer' : 'unklar'));
+      const forms = (a.ecto_rows || []).map((x) => (x.kind === 'aehnlich' ? 'QRS ähnlich' : x.kind === 'abweichend' ? 'QRS abweichend' : 'nicht sicher klassifizierbar'));
       const known = forms.filter((x) => x !== 'unklar'), nUnk = forms.length - known.length;
       const formTxt = known.length ? `Form: ${known.join(', ')}${nUnk ? `, ${nUnk}× unklar` : ''}` : 'Form unklar';
       bits.push(`${r.extraschlaege} ${r.extraschlaege === 1 ? 'Extraschlag' : 'Extraschläge'} (${formTxt})`);

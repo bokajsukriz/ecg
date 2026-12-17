@@ -227,6 +227,42 @@ describe('Bezug und Tageshinweis (erfundene Testwerte)', async () => {
   });
 });
 
+describe('Backup in Ordner schreiben (File System Access, Attrappe)', () => {
+  const fakeDir = (opts = {}) => {
+    const files = new Map(); const log = [];
+    return {
+      files, log,
+      async getFileHandle(name, { create }) {
+        if (!files.has(name) && !create) throw Object.assign(new Error('nicht da'), { name: 'NotFoundError' });
+        if (!files.has(name)) files.set(name, { locked: false, data: null });
+        return { async createWritable() {
+          const f = files.get(name);
+          if (f.locked) throw Object.assign(new Error('gesperrt'), { name: 'NoModificationAllowedError' });
+          return { async write(b) { f.pending = b; }, async close() { f.data = f.pending; }, async abort() { log.push('abort'); } };
+        } };
+      },
+      async removeEntry(name) { log.push('remove'); files.delete(name); },
+    };
+  };
+  it('schreibt normal', async () => {
+    const { writeFileToDir } = await import('../../docs/backup.js');
+    const d = fakeDir(); const r = await writeFileToDir(d, 'x', 'a.zip');
+    expect(r.ok).toBe(true); expect(d.files.get('a.zip').data).toBe('x');
+  });
+  it('legt eine gesperrte alte Datei neu an', async () => {
+    const { writeFileToDir } = await import('../../docs/backup.js');
+    const d = fakeDir({ lockedExisting: true }); d.files.set('a.zip', { locked: true });
+    const r = await writeFileToDir(d, 'y', 'a.zip');
+    expect(r).toMatchObject({ ok: true, recreated: true }); expect(d.files.get('a.zip').data).toBe('y');
+  });
+  it('meldet den Fehler mit Namen statt ihn zu verschlucken', async () => {
+    const { writeFileToDir } = await import('../../docs/backup.js');
+    const d = { async getFileHandle() { throw Object.assign(new Error('Zugriff verweigert'), { name: 'NotAllowedError' }); }, async removeEntry() { throw Object.assign(new Error('x'), { name: 'NotAllowedError' }); } };
+    const r = await writeFileToDir(d, 'z', 'a.zip');
+    expect(r.ok).toBe(false); expect(r.error).toMatch(/NotAllowedError: Zugriff verweigert/);
+  });
+});
+
 describe('Chat-Zusammenfassung', () => {
   it('7-Tage-Mittel je Modus und Lage, RMSSD geometrisch, Demo ausgenommen', () => {
     const rows = [

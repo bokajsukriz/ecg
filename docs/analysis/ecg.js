@@ -46,6 +46,12 @@ export function ecgPeaks(sig, fs, { smoothwindow = 0.1, avgwindow = 0.75, gradth
 
 /** Suchband der Atemfrequenz (Hz): 3–30 Züge/min, damit auch die langsamen Takte der Atemübung (4/8 = 5/min) passen */
 export const BREATH_BAND = [0.05, 0.5];
+/**
+ * Mindestzahl von Welch-Segmenten für die Kohärenz. Mit einem einzigen Segment ist die Magnitude-Squared-Coherence
+ * mathematisch immer 1 (|Sxy|² = Sxx·Syy), mit wenigen Segmenten stark nach oben verzerrt (Erwartung unter H0 ≈ 1/K).
+ * Bei 6 Segmenten liegt die 95-%-Schwelle unter H0 bei etwa 0,45 (1 − 0,05^(1/(K−1))).
+ */
+export const COH_MIN_SEG = 6;
 /** Bandpass für einzelne Atemzüge (Hz) und längste Atemzugdauer (s) */
 export const BREATH_FILTER = [0.04, 0.6];
 export const BREATH_MAX_S = 20;
@@ -187,8 +193,8 @@ export function ecgAnalysis(xIn, fs, posIn = null) {
   const kk = argmax(pb);
   const prominence = pb[kk] / median(pb);
   const breath = fe[band[kk]] * 60;
-  const { f: fc, c: C } = coherence(detrendLinear(rg), detrendLinear(eg), 4, Math.min(256, eg.length));
-  const coh = C[argmin(fc.map((v) => Math.abs(v - breath / 60)))];
+  const { f: fc, c: C, nseg: cohSeg } = coherence(detrendLinear(rg), detrendLinear(eg), 4, Math.min(256, eg.length));
+  const coh = cohSeg >= COH_MIN_SEG ? C[argmin(fc.map((v) => Math.abs(v - breath / 60)))] : NaN;
   // einzelne Atemzüge
   const egm = mean(eg);
   const ef = sosfiltfilt(butterSos(2, [BREATH_FILTER[0] / 2, BREATH_FILTER[1] / 2], 'band'), eg.map((v) => v - egm));
@@ -202,7 +208,7 @@ export function ecgAnalysis(xIn, fs, posIn = null) {
   }
   const valid = prominence >= 5 && out.gap_frac <= ECG_GAP_MAX_FRAC;
   Object.assign(out, {
-    breath_min: valid ? breath : NaN, breath_raw_min: breath, breath_prom: prominence, breath_coh: coh,
+    breath_min: valid ? breath : NaN, breath_raw_min: breath, breath_prom: prominence, breath_coh: coh, breath_coh_nseg: cohSeg,
     breath_cv: valid && rates.length > 5 ? std(rates) / mean(rates) * 100 : NaN,
     rsa_bpm: valid && rsa.length > 5 ? median(rsa) : NaN,
     n_breaths: rates.length, edr_t: tg, edr: ef, hr_g: hrG, breath_peaks: pk,
@@ -260,8 +266,8 @@ export function classifyEctopic(rr, idxList, ecgres, fs, map = { scale: 1, lag: 
       const seg = qwin.map((k) => cl[rp[j] + k]);
       if (!seg.some(Number.isNaN)) {
         corr = corrcoef(seg, tpl);
-        if (corr >= 0.9) { form = 'QRS normal geformt (eher Vorhof)'; kind = 'vorhof'; }
-        else { form = 'QRS anders geformt (eher Kammer)'; kind = 'kammer'; }
+        if (corr >= 0.9) { form = 'QRS ähnlich dem Referenz-QRS'; kind = 'aehnlich'; }
+        else { form = 'QRS abweichend vom Referenz-QRS'; kind = 'abweichend'; }
       }
     }
     return { t, form, kind, corr };

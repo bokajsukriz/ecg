@@ -218,7 +218,7 @@ function segmentsSpectra(x, y, fs, nperseg, noverlap) {
     }
     return a;
   };
-  return { f, pxx: fin(pxx), pyy: y ? fin(pyy) : null, pxyRe: y ? fin(pxyRe) : null, pxyIm: y ? fin(pxyIm) : null };
+  return { f, nseg, pxx: fin(pxx), pyy: y ? fin(pyy) : null, pxyRe: y ? fin(pxyRe) : null, pxyIm: y ? fin(pxyIm) : null };
 }
 
 /** scipy.signal.welch(x, fs, nperseg, noverlap) mit Standardeinstellungen (Hann, constant detrend, density) */
@@ -236,7 +236,7 @@ export function coherence(xin, yin, fs, nperseg) {
   const r = segmentsSpectra(x, y, fs, nperseg, Math.floor(nperseg / 2));
   const c = new Float64Array(r.f.length);
   for (let k = 0; k < c.length; k++) c[k] = (r.pxyRe[k] ** 2 + r.pxyIm[k] ** 2) / (r.pxx[k] * r.pyy[k]);
-  return { f: r.f, c };
+  return { f: r.f, c, nseg: r.nseg };
 }
 
 // ---------------------------------------------------------------- Gipfelsuche

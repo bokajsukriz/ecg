@@ -2,6 +2,42 @@
 
 ## Unveröffentlicht
 
+### App 2.5.0: Live-Dashboard (neuer Menüpunkt „Live“)
+- Verbindet den Gurt ohne Aufnahme und zeigt Puls (10-s-Mittel, Ø/min/max der letzten 5 min), RMSSD (60 s), DFA α1 (2 min),
+  Stressindex nach Baevsky (5 min, nicht trendbereinigt) und das Roh-EKG. Verlauf umschaltbar (Puls, HRV, α1, Stress, EKG),
+  Zeitraum 2 / 5 / 15 min oder „alles“ (höchstens 30 min). Werte sind vorläufig (schneller Fehlerfilter, Fenster mit mehr
+  als 3 % ersetzten Schlägen gelten als ungültig; Stressindex dann „unsicher“ ab 5 %).
+- Haken „Alarm mit Vibration“: gilt für den Puls über der Pulsgrenze (höchstens einmal pro Minute) und für DFA α1 unter der
+  Schwelle (zwei Fenster, danach 2 min Pause). Grenzen kommen aus den persönlichen Einstellungen.
+- „Aufnahme starten“ (offene Ruhemessung ohne Einschwingphase) und „Capture“: Die letzten bis zu 15 min (RR und EKG) liegen
+  nur im Arbeitsspeicher und werden erst mit Capture als normale Aufnahme „Ruhe (offen)“ gespeichert und ausgewertet
+  (Lage wählbar und nachträglich änderbar; Mindestlänge 1 min; Hinweis in den Warnungen der Aufnahme).
+- Neu: `docs/livedash.js`, `docs/liveview.js`, Tests `tests/unit/livedash.test.js`, End-zu-Ende-Test „Live-Dashboard“.
+
+Umsetzung der Audit-Befunde (Analyse-Version 3.4.0, Bericht `doku/AUDIT.md`). Die Python-Referenz und die Sollwerte der
+Paritätstests wurden mit geändert; die Abweichungen gegenüber 3.3.0 sind klein (Stressindex −3 %, SDNN +0,2 %).
+
+- **Stressindex, SDNN, SD1/SD2, RMSSD, pNN50 ohne Trendbereinigung.** Seit 2.4.0 liefen sie auf der trendbereinigten
+  Folge (λ = 500). Das verkleinert die Spannweite MxDMn und SDNN und trieb den Stressindex bei langsam driftendem Puls
+  etwa auf das Doppelte (reale Aufnahme: 225 statt 112; SDNN 26 statt 40 ms). Die Normwerte (Baevsky, Nunan 2010)
+  gelten für unbereinigte Kurzzeitmessungen. Spektrum, DFA α1 und Bremsfähigkeit bleiben trendbereinigt.
+- **Kohärenz Herz–Atmung** wird nur noch mit mindestens 6 Welch-Segmenten ausgegeben (bei 4 Hz und 256er-Segmenten ab
+  etwa 3,7 min). Mit einem Segment ist die Magnitude-Squared-Coherence mathematisch immer 1; bei wenigen Segmenten stark
+  nach oben verzerrt. Darunter „nicht bestimmbar“, Segmentzahl in `breath_coh_nseg`.
+- **Pulstrend** aus der bereinigten statt der Roh-RR-Folge.
+- **Extraschläge:** „QRS ähnlich/abweichend vom Referenz-QRS“ statt „eher Vorhof/Kammer“ (`kind`: `aehnlich`/`abweichend`).
+  Aus einer einzelnen H10-Ableitung ist die Herkunft nicht sicher bestimmbar.
+- **PNS-Index** als abgeleiteter Index beschrieben, nicht als Messung der Vagus-Aktivität; α1-0,75-Hinweis ergänzt um
+  „Gruppenbefund, keine persönliche Schwellenbestimmung“.
+- **LF/HF** und die normierten Anteile (LF n.u., HF n.u.) werden bei gemessener Atmung unter 9/min nicht mehr ausgegeben
+  (`fd.atmung_langsam`), weil die Atemschwankung dann im LF-Band liegt; LF und HF in ms² bleiben.
+- **Ergebniskarte nach der Messung:** neue Kachel **DFA α1** (auch bei Atemübungen) und unter den Werten (Puls, RMSSD,
+  Atmung, Stressindex, PNS-Index, α1, Puls-Hub, Kopplung) der **Durchschnitt der letzten 7 Tage** mit Anzahl der Messungen:
+  gleiche Art von Messung (Modus, Lage; bei Ruhe gleiche Tageszeit, bei Atemübung gleiches Muster), ohne diese Messung,
+  ohne Demo und unsichere Messungen, RMSSD als geometrisches Mittel. DFA α1 steht nicht mehr in der Fußzeile.
+- Neue Regressionstests `tests/unit/audit.test.js` (Stressindex bei Drift, Pulstrend mit verpasstem Schlag, Kohärenz bei
+  kurzem Fenster und bei 300 s gekoppelt/ungekoppelt, EDR bei 4,5/5/6 Atemzügen je Minute).
+
 - Live-α1 groß: eigene Anzeige (Wert in großer Schrift, darunter „locker“ / „unter der Schwelle“ mit Rand, Schwelle
   als Hinweis) statt einer kleinen Textzeile.
 - Live-α1 und α1-Hinweis jetzt bei jeder Aktivität (Spaziergang, Arztbesuch, Haushalt, Sonstiges), nicht nur beim Gehen.
@@ -95,6 +131,11 @@ Umsetzung eines Reviews (UI/UX, Diagramme, Auswertung, Messprotokoll, Texte). Al
 - Einheitlich „eher Vorhof/Kammer“, „Stressindex“, „Erkennungsfehler“, Dezimalkomma, Einheiten; Geh-Bericht ohne
   Kausalaussage, „Puls Hauptabschnitt“ statt „Puls gleichmäßig“; Mayer-Wellen „vermutlich“; zusammenfassung.md
   „Hinweise je Messung“ statt „Auffälligkeiten“.
+- Automatisches Backup: Schreibfehler im Backup-Ordner werden nicht mehr verschluckt, die Meldung nennt jetzt Fehlername
+  und Text (z. B. `NotAllowedError`). Schlägt das Schreiben fehl, wird die vorhandene `hrv-backup.zip` gelöscht und neu
+  angelegt (häufige Ursache auf Android: Datei gesperrt oder von anderer App angelegt) und das Schreiben einmal wiederholt.
+  Die genaue Ursache des gemeldeten Fehlers ließ sich ohne Gerät nicht reproduzieren; die neue Meldung zeigt sie.
+- Audit-Skripte (nur synthetische Daten) unter `tools/audit/`, Bericht in `doku/AUDIT.md`.
 
 ## 2.3.0
 

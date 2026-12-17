@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { ECG_FS } from './ble.js';
 import { makeZipAsync, readZip } from './zip.js';
 
-export const APP = 'EKG-Logger', APP_VERSION = '2.4.0';
+export const APP = 'EKG-Logger', APP_VERSION = '2.5.0';
 /** Felder, die nachträglich änderbar sind (Schlüssel wie in study_meta.json) */
 export const PATCH_KEYS = ['posture', 'context', 'note', 'wellbeing_0_10', 'garmin_night_hrv_ms', 'symptoms', 'meal_last_2h', 'caffeine', 'route'];
 
@@ -66,6 +66,7 @@ function ownFiles(meta, chunks) {
     ...(meta.wallDuration != null ? { wall_duration_seconds: Math.round(meta.wallDuration * 10) / 10, time_base: 'strap' } : {}),
     ...(meta.pacerInhale ? { pacer_inhale_s: meta.pacerInhale, pacer_exhale_s: meta.pacerExhale, pacer_start_seconds: meta.pacerStart ?? null } : {}),
     ...(meta.alpha1Threshold ? { alpha1_threshold: meta.alpha1Threshold, alpha1_alert: !!meta.alpha1Alert } : {}),
+    ...(meta.capture ? { capture_from_live_buffer: true } : {}),
     ...(meta.demo ? { synthetic: true, demo: true } : {}),
   };
   for (const k of PATCH_KEYS) if (k !== 'note' && p[k] !== undefined && p[k] !== null && p[k] !== '') study[k] = p[k];

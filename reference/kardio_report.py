@@ -56,11 +56,12 @@ SERIOUS = "#f18a59"
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 BAND1, BAND2 = "#e9eef5", "#f4f6f9"
 
-ANALYSIS_VERSION = "3.3.0"   # gleich ANALYSIS_VERSION in docs/analysis/auswertung.js
+ANALYSIS_VERSION = "3.4.0"   # gleich ANALYSIS_VERSION in docs/analysis/auswertung.js
 ECG_FS_DEFAULT = 130
 SLOW_BREATH = 9.0       # /min; darunter liegt die Atmung im LF-Band
 MAYER_MIN, MAYER_REL = 4.5, 3.0   # Mayer-Hinweis: LF-Gipfel ab 4,5/min und mind. 3-mal ueber dem Median des LF-Bands
 POTS_HINT = 30          # Schlaege/min, Orientierungswert Stehtest
+COH_MIN_SEG = 6             # Mindestzahl Welch-Segmente fuer die Kohaerenz (JS: COH_MIN_SEG)
 BREATH_BAND = (0.05, 0.5)   # Hz, Suchband der Atemfrequenz aus dem EKG: 3-30 Zuege/min (Atemuebung 4/8 = 5/min)
 BREATH_FILTER = (0.04, 0.6) # Hz, Bandpass fuer einzelne Atemzuege
 BREATH_MAX_S = 20           # s, laengster gezaehlter Atemzug (3/min)
@@ -304,6 +305,15 @@ def spectrum(rr, fs=4.0, rr_time=None):
                 rr_peak_min=pk(0.04, 0.40) * 60, lf_peak_rel=lf_rel), (f, p)
 
 
+def gate_slow_breath(fd, breath):
+    """Gemessene Atmung unter SLOW_BREATH: LF/HF und n.u.-Anteile werden nicht ausgegeben."""
+    fd = dict(fd)
+    fd["atmung_langsam"] = int(not np.isnan(breath) and breath < SLOW_BREATH)
+    if fd["atmung_langsam"]:
+        fd["lf_hf"] = fd["lfnu"] = fd["hfnu"] = np.nan
+    return fd
+
+
 def freq_gate(fd, win_s, korr_pct):
     """Frequenzwerte nur bei ausreichender Fensterlaenge (FREQ_MIN_S); sonst NaN. unsicher = 1, wenn das Fenster
     kuerzer als 5 min ist oder mehr als FREQ_MAX_PCT % der Schlaege korrigiert wurden."""
@@ -392,9 +402,10 @@ def deceleration_capacity(rr):
     return float((X[2] + X[3] - X[1] - X[0]) / 4)
 
 
-def hr_trend(rr_df):
-    t = rr_df.t_ms.to_numpy() / 60000.0
-    hr = 60000 / rr_df.rr_ms.to_numpy()
+def hr_trend(rr_ms):
+    rr_ms = np.asarray(rr_ms, float)
+    t = np.cumsum(rr_ms) / 60000.0
+    hr = 60000 / rr_ms
     return float(np.polyfit(t, hr, 1)[0])          # Schlaege/min pro Minute
 
 
@@ -546,8 +557,11 @@ def ecg_analysis(ecg, fs, pos=None):
     k = np.argmax(pe[m])
     prominence = pe[m][k] / np.median(pe[m])
     breath = float(fe[m][k] * 60)
-    fc, C = coherence(detrend(rg), detrend(eg), fs=4, nperseg=min(256, len(eg)))
-    coh = float(C[np.argmin(abs(fc - breath / 60))])
+    cper = min(256, len(eg))
+    fc, C = coherence(detrend(rg), detrend(eg), fs=4, nperseg=cper)
+    coh_nseg = (len(eg) - cper // 2) // (cper - cper // 2) if cper > 1 else 0
+    # mit < COH_MIN_SEG Segmenten ist die Kohaerenz entartet (ein Segment: immer 1), siehe doku/AUDIT.md
+    coh = float(C[np.argmin(abs(fc - breath / 60))]) if coh_nseg >= COH_MIN_SEG else np.nan
     # einzelne Atemzuege
     b, a = butter(2, [BREATH_FILTER[0] / 2, BREATH_FILTER[1] / 2], "band")
     ef = filtfilt(b, a, eg - eg.mean())
@@ -560,7 +574,7 @@ def ecg_analysis(ecg, fs, pos=None):
             rsa.append(seg.max() - seg.min())
             rates.append(60 / dur)
     valid = prominence >= 5 and out["gap_frac"] <= ECG_GAP_MAX_FRAC
-    out.update(breath_min=breath if valid else np.nan, breath_prom=float(prominence), breath_coh=coh,
+    out.update(breath_min=breath if valid else np.nan, breath_prom=float(prominence), breath_coh=coh, breath_coh_nseg=int(coh_nseg),
                breath_cv=float(np.std(rates) / np.mean(rates) * 100) if valid and len(rates) > 5 else np.nan,
                rsa_bpm=float(np.median(rsa)) if valid and len(rsa) > 5 else np.nan,
                n_breaths=len(rates), edr_t=tg, edr=ef, hr_g=hr_g, breath_peaks=pk)
@@ -583,7 +597,7 @@ def classify_ectopic(rr_df, idx_list, ecgres, fs):
             seg = cl[rp[j] + ecgres["qwin"]]
             if not np.isnan(seg).any():
                 c = np.corrcoef(seg, tpl)[0, 1]
-                form = "QRS normal geformt (eher Vorhof)" if c >= 0.9 else "QRS anders geformt (eher Kammer)"
+                form = "QRS ähnlich dem Referenz-QRS" if c >= 0.9 else "QRS abweichend vom Referenz-QRS"
         rows.append(dict(t=t, form=form))
     return rows
 
@@ -1409,16 +1423,17 @@ def analyse(path, args):
     stand = stand_test(rr_clean, stand_at) if stand_at is not None else None
     settle, end, seg_rr, raw_win = analysis_window(meta, rr_df, rr_clean, stand_at)
     td_raw = time_domain(raw_win.rr_ms.to_numpy(float))
-    # HRV-Werte aus der trendbereinigten Folge (Kubios); RR-Mittel und Puls aus der ungefilterten
+    # Zeitbereich und Stressindex aus der bereinigten, nicht trendbereinigten Folge (Normwerte stammen aus unbereinigten
+    # Kurzzeitmessungen); Spektrum, alpha1 und Bremsfaehigkeit aus der trendbereinigten Folge (Kubios). Siehe doku/AUDIT.md
     seg_d = detrend_rr(seg_rr)
-    td = {**time_domain(seg_d), **{k: v for k, v in time_domain(seg_rr).items() if k in ("mean_rr", "puls")}}
+    td = time_domain(seg_rr)
     fd, fp = spectrum(seg_d, rr_time=seg_rr)
     win_len = float(np.sum(seg_rr)) / 1000
-    bv = baevsky(seg_d)
+    bv = baevsky(seg_rr)
     pns, sns = pns_sns(td, bv["si_sqrt"])
     dfa = dfa_alpha1(seg_d)
     dc = deceleration_capacity(seg_d)
-    trend = hr_trend(raw_win)
+    trend = hr_trend(seg_rr)   # aus der bereinigten Folge
 
     fs = float(meta.get("ecg_sampling_rate_estimated_hz") or meta.get("ecg_sampling_rate_hz", ECG_FS_DEFAULT))
     ecgres = None
@@ -1437,6 +1452,8 @@ def analyse(path, args):
     n_err = len(art["missed"]) + len(art["extra"])
     qual = quality(rr_df, meta, art, raw_win.index)
     fd = freq_gate(fd, win_len, qual["korrigiert_anteil_pct"])
+    # Atmung unter 9/min: Atemschwankung im LF-Band, LF/HF und n.u.-Anteile nicht ausgeben (doku/AUDIT.md)
+    fd = gate_slow_breath(fd, breath)
 
     # ---------------- Klartext
     msgs = []
@@ -1462,7 +1479,7 @@ def analyse(path, args):
         msgs.append("Atmung aus dem EKG nicht sicher bestimmbar; LF/HF daher nur eingeschränkt deutbar.")
     elif breath < SLOW_BREATH:
         msgs.append(f"Atmung etwa {f0(breath)}/min, also langsamer als 9/min. Die Atemschwankung fällt ins LF-Band; "
-                    "LF/HF ist in dieser Messung nicht als Stressmaß deutbar.")
+                    "LF/HF wird deshalb nicht angezeigt.")
     elif breath < 10.5:
         msgs.append(f"Atmung etwa {fmt(breath, 1)}/min, knapp über der Grenze von 9/min. Ein Teil der Atemschwankung "
                     "rutscht ins LF-Band; LF/HF" + ("" if np.isnan(fd["lf_hf"]) else f" ({fmt(fd['lf_hf'], 1)})")
