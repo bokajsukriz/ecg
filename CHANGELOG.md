@@ -65,6 +65,9 @@ Umsetzung eines Reviews (UI/UX, Diagramme, Auswertung, Messprotokoll, Texte). Al
 - Aufnahmen mit weniger als 30 Schlägen: die Ergebnisseite nennt den Grund („Zu wenige Herzschläge …“) statt „noch
   nicht ausgewertet“; die Referenz bricht mit derselben Meldung ab statt mit einem Indexfehler.
 - Stressindex, SNS und PNS null statt unendlich bei konstanter Folge.
+- Gehen und Aktivität: Extraschlag-Muster direkt neben einem Erkennungsfehler (±3 Schläge) zählen nicht als
+  Extraschlag (meist Bewegungsstörungen); sie werden korrigiert und als „auffällige Abstände“ genannt.
+  zusammenfassung.md nennt die Form nur, wenn das EKG sie einordnen konnte, sonst einmal „Form unklar“.
 - Mayer-Wellen-Hinweis nur noch bei einem deutlichen LF-Gipfel zwischen 4,5 und 9/min (mindestens 3-mal über dem
   Median des LF-Bands) und mit „vermutlich“; vorher stand er bei fast jeder Ruhemessung (langsame Drift am
   unteren Bandrand).

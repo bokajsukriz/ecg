@@ -1265,13 +1265,34 @@ im Notfall 112. Studie {meta.get('study_id', '')}</p>
 </body></html>"""
 
 
+MOVE_ECTO_NEAR = 3          # Bewegung: Extraschlag-Muster bis 3 Schlaege neben einem Erkennungsfehler zaehlen nicht
+
+
+def moving_ectopic(art):
+    """Bewegung (E-04): Extraschlag-Muster direkt neben einem Erkennungsfehler sind meist Stoerungen und zaehlen nicht
+    als Extraschlag (korrigiert werden sie trotzdem)."""
+    err = list(art["missed"]) + list(art["extra"])
+    return [i for i in art["ectopic"] if not any(abs(i - j) <= MOVE_ECTO_NEAR for j in err)]
+
+
+def odd_msg(n):
+    if not n:
+        return ""
+    return ("1 weiterer auffälliger Abstand direkt neben einem Erkennungsfehler (vermutlich Bewegungsstörung) wurde korrigiert, "
+            "aber nicht als Extraschlag gezählt." if n == 1 else
+            f"{n} weitere auffällige Abstände direkt neben Erkennungsfehlern (vermutlich Bewegungsstörungen) wurden korrigiert, "
+            "aber nicht als Extraschläge gezählt.")
+
+
 def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz):
     art, rr_clean = checked_rr(rr_df)
     total = float(np.sum(rr_clean)) / 1000
     walk_end = float(meta.get("walk_end_seconds") or max(total - 120, total * 0.8))
     hr_limit = meta.get("hr_limit_bpm")
     W = walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit)
-    n_ecto, n_err = len(art["ectopic"]), len(art["missed"]) + len(art["extra"])
+    ecto = moving_ectopic(art)
+    n_ecto, n_err = len(ecto), len(art["missed"]) + len(art["extra"])
+    n_odd = len(art["ectopic"]) - n_ecto
     msgs = []
     msgs.append(f"{W['walk_s'] / 60:.0f} Minuten gegangen, Puls im Hauptabschnitt {W['hr_steady']:.0f}, Spitze {W['hr_peak10']:.0f}.")
     if hr_limit:
@@ -1299,6 +1320,8 @@ def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz):
                        if W["hrr60"] <= -0.5 or (not np.isnan(W["hrr120"]) and W["hrr120"] <= -0.5) else ""))
     msgs.append("Keine Extraschläge." if not n_ecto else
                 ("1 Extraschlag" if n_ecto == 1 else f"{n_ecto} Extraschläge") + " erkannt und herausgerechnet.")
+    if n_odd:
+        msgs.append(odd_msg(n_odd))
     if n_err:
         msgs.append(f"{n_err} Erkennungsfehler korrigiert.")
     qual = quality(rr_df, meta, art, range(len(rr_df)))

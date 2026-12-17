@@ -69,7 +69,7 @@ export function loadExpected(dir) {
 export function walkValues(res) {
   const W = res.walk;
   return {
-    study_id: res.study_id, protokoll: 'gehen', anzahl_rr: res.n_rr, extraschlaege: res.art.ectopic.length,
+    study_id: res.study_id, protokoll: 'gehen', anzahl_rr: res.n_rr, extraschlaege: res.row.extraschlaege,
     messfehler: res.art.missed.length + res.art.extra.length, gehdauer_s: W.walk_s, gleichmaessig_ab_s: W.steady_start_s,
     puls_mittel: W.hr_mean, puls_gleichmaessig: W.hr_steady, puls_spitze_10s: W.hr_peak10, puls_je_minute: W.minutes.map((m) => m.hr),
     zeit_ueber_grenze_s: W.time_above_s, puls_ende: W.hr_end, erholung_60s: W.hrr60, erholung_120s: W.hrr120,

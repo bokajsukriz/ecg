@@ -123,3 +123,15 @@ describe('Zeitpunkt des Stehtest-Anstiegs', () => {
     expect(standRiseMin({})).toBeNull();
   });
 });
+
+import { movingEctopic, oddMsg } from '../../docs/analysis/walk.js';
+describe('Gehen: Extraschläge neben Erkennungsfehlern zählen nicht (E-04)', () => {
+  it('±3 Schläge Abstand zu einem Erkennungsfehler', () => {
+    expect(movingEctopic({ ectopic: [10, 50, 100, 104], missed: [53], extra: [107] })).toEqual([10, 100]);
+  });
+  it('Satz zu den nicht gezählten', () => {
+    expect(oddMsg(0)).toBe('');
+    expect(oddMsg(1)).toMatch(/^1 weiterer auffälliger Abstand .* nicht als Extraschlag gezählt\.$/);
+    expect(oddMsg(5)).toMatch(/^5 weitere auffällige Abstände .* nicht als Extraschläge gezählt\.$/);
+  });
+});

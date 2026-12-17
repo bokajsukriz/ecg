@@ -118,8 +118,20 @@ export function walkEndOf(meta, rrClean) {
   return Number(meta.walk_end_seconds) || Math.max(total - 120, total * 0.8);
 }
 
+/** Bewegung (E-04): Extraschlag-Muster direkt neben einem Erkennungsfehler (±3 Schläge) sind meist Störungen und zählen
+ *  nicht als Extraschlag (korrigiert werden sie trotzdem). Gibt die gezählten Indizes zurück. */
+export const MOVE_ECTO_NEAR = 3;
+export function movingEctopic(art) {
+  const err = [...art.missed, ...art.extra];
+  return art.ectopic.filter((i) => !err.some((j) => Math.abs(i - j) <= MOVE_ECTO_NEAR));
+}
+/** Satz zu den nicht gezählten auffälligen Abständen (leer bei 0) */
+export const oddMsg = (n) => (!n ? '' : n === 1
+  ? '1 weiterer auffälliger Abstand direkt neben einem Erkennungsfehler (vermutlich Bewegungsstörung) wurde korrigiert, aber nicht als Extraschlag gezählt.'
+  : `${n} weitere auffällige Abstände direkt neben Erkennungsfehlern (vermutlich Bewegungsstörungen) wurden korrigiert, aber nicht als Extraschläge gezählt.`);
+
 /** Klartext wie analyse_walk() */
-export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null) {
+export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null, nOdd = 0) {
   const msgs = [];
   msgs.push(`${f0(W.walk_s / 60)} Minuten gegangen, Puls im Hauptabschnitt ${f0(W.hr_steady)}, Spitze ${f0(W.hr_peak10)}.`);
   if (hrLimit) {
@@ -144,6 +156,7 @@ export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null) {
     msgs.push(`Erholung im ${recoveryPosture === 'sitzend' ? 'Sitzen' : 'Liegen'}: Der Pulsabfall enthält den Lagewechsel und ist nicht mit Erholung im Stehen vergleichbar.`);
   }
   msgs.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto === 1 ? '1 Extraschlag' : `${nEcto} Extraschläge`} erkannt und herausgerechnet.`);
+  if (nOdd) msgs.push(oddMsg(nOdd));
   if (nErr) msgs.push(`${nErr} Erkennungsfehler korrigiert.`);
   return msgs;
 }

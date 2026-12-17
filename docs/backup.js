@@ -177,7 +177,13 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
   for (const r of recs) {
     const a = amap.get(r.id); if (!a) continue;
     const bits = [];
-    if (r.extraschlaege) bits.push(`${r.extraschlaege} ${r.extraschlaege === 1 ? 'Extraschlag' : 'Extraschläge'} (Form: ${(a.ecto_rows || []).map((x) => (x.kind === 'vorhof' ? 'eher Vorhof' : x.kind === 'kammer' ? 'eher Kammer' : 'unklar')).join(', ')})`);
+    if (r.extraschlaege) {
+      // Form je Schlag nur, wenn das EKG sie einordnen konnte; sonst einmal „Form unklar“ (Gehen und Aktivität ohne EKG-Teil)
+      const forms = (a.ecto_rows || []).map((x) => (x.kind === 'vorhof' ? 'eher Vorhof' : x.kind === 'kammer' ? 'eher Kammer' : 'unklar'));
+      const known = forms.filter((x) => x !== 'unklar'), nUnk = forms.length - known.length;
+      const formTxt = known.length ? `Form: ${known.join(', ')}${nUnk ? `, ${nUnk}× unklar` : ''}` : 'Form unklar';
+      bits.push(`${r.extraschlaege} ${r.extraschlaege === 1 ? 'Extraschlag' : 'Extraschläge'} (${formTxt})`);
+    }
     if (r.messfehler) bits.push(`${r.messfehler} Erkennungsfehler korrigiert`);
     if (Number.isFinite(r.atmung_min) && r.atmung_min < 9) bits.push(`Atmung ${r1(r.atmung_min, 1)}/min (LF/HF nicht deutbar)`);
     if (a.mayer) bits.push('Mayer-Wellen');
