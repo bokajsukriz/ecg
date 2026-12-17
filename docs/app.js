@@ -827,7 +827,7 @@ async function dayEntry(key) {
   const all = (await store.allEntries()).filter((e) => e.kind === 'day' && !e.deleted_at && dateKey(new Date(e.datetime)) === key);
   return all.find((e) => e.entry_id === 'day-' + key) || all[0] || null;
 }
-async function renderDiary(key) {
+async function renderDiary(key, { copyFrom = null } = {}) {
   if (key > today()) key = today();
   diaryDate = key;
   const [y, m, d] = key.split('-').map(Number), dt = new Date(y, m - 1, d);
@@ -836,10 +836,14 @@ async function renderDiary(key) {
   $('day-sub').textContent = diff === 0 ? 'heute' : diff === 1 ? 'gestern' : `vor ${diff} Tagen`;
   $('day-next').disabled = key >= today();
   const e = await dayEntry(key);
+  // Neuer Tag: Befinden, Aktivitäten und Symptome vom Vortag übernehmen (Knopf, nur wenn der Vortag etwas hat)
+  const prev = e ? null : await dayEntry(shiftDay(key, -1));
+  const canCopyPrev = !copyFrom && !!prev && (prev.wellbeing_0_10 != null || !!prev.symptoms || !!prev.activities);
+  const shown = copyFrom ? { wellbeing_0_10: copyFrom.wellbeing_0_10 ?? null, symptoms: copyFrom.symptoms || null, activities: copyFrom.activities || null } : e;
   const { rows, metas } = await loadRows();
   const recs = rows.filter((r) => r.kind === 'rec' && r.datum === key);
-  $('diary').innerHTML = diaryHtml(e, { symptoms: S.customSymptoms, activities: S.customActivities },
-    recs.map((r) => listItem(r, metas.find((x) => x.id === r.id))).join(''));
+  $('diary').innerHTML = diaryHtml(shown, { symptoms: S.customSymptoms, activities: S.customActivities },
+    recs.map((r) => listItem(r, metas.find((x) => x.id === r.id))).join(''), { canCopyPrev });
   history.replaceState(null, '', `#diary/${key}`);
 }
 async function saveDiary() {
@@ -862,6 +866,11 @@ async function saveDiary() {
 }
 const queueDiarySave = () => { $('diary-saved').textContent = '…'; clearTimeout(diarySaveTimer); diarySaveTimer = setTimeout(() => saveDiary().catch(showError), 600); };
 $('diary').addEventListener('click', async (e) => {
+  if (e.target.closest('#diary-copy-prev')) {
+    const prev = await dayEntry(shiftDay(diaryDate, -1));
+    if (prev) { await renderDiary(diaryDate, { copyFrom: prev }); await saveDiary(); }
+    return;
+  }
   const lv = e.target.closest('[data-level]');
   if (lv) { const n = (Number(lv.dataset.level) + 1) % 4; lv.dataset.level = n; lv.setAttribute('aria-pressed', String(n > 0)); lv.querySelector('i').textContent = ['', 'leicht', 'mittel', 'stark'][n]; queueDiarySave(); return; }
   const wb = e.target.closest('[data-wb]');

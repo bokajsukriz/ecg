@@ -189,6 +189,7 @@ export function historyTabHtml(tab, rows, { lage = '', includeSummaries = true }
     return { filter: '', body: body || '<div class="card"><p class="muted">Noch keine Aktivitäten. Unter „Messen → Aktivität“ starten.</p></div>' };
   }
   if (tab === 'atemuebung') return { filter: '', body: breathingHistoryHtml(rows) };
+  if (tab === 'tagebuch') return { filter: '', body: diaryHistoryHtml(rows) };
   const lagen = tab === 'ruhe' ? [['', 'alle'], ['liegend', 'liegend'], ['sitzend', 'sitzend'], ['stehend', 'stehend']] : [];
   const filter = `<div class="card filter">${lagen.length ? `<div class="seg">${lagen.map(([v, l]) => `<button type="button" data-hlage="${v}" aria-checked="${lage === v}">${l}</button>`).join('')}</div>` : ''}
     <label class="check"><input type="checkbox" id="f-summaries"${includeSummaries ? ' checked' : ''}> Einträge ohne Rohdaten zeigen (hohl)</label>
@@ -285,18 +286,56 @@ function breathingHistoryHtml(rows) {
 }
 
 // ------------------------------------------------------------------ Tagebuch
+const DAY_MS = 86400000;
+const keyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dmy = (k) => `${k.slice(8)}.${k.slice(5, 7)}.`;
+/** Stufen je Tag als Raster: Zeilen = Einträge (häufigste zuerst), Spalten = Tage; nur Graustufen, keine Wertung */
+function levelGrid(title, days, key, keys) {
+  const count = {};
+  for (const d of days) for (const [n, v] of Object.entries(d[key] || {})) if (v > 0) count[n] = (count[n] || 0) + 1;
+  const names = Object.keys(count).sort((a, b) => count[b] - count[a] || a.localeCompare(b, 'de'));
+  if (!names.length) return `<h3>${title}</h3><p class="small muted">Im Zeitraum nichts eingetragen.</p>`;
+  const byKey = Object.fromEntries(days.map((d) => [d.datum, d]));
+  const head = keys.map((k) => { const wd = new Date(k + 'T12:00:00').getDay(); return `<th class="${wd === 1 ? 'mon' : ''}" title="${dmy(k)}">${Number(k.slice(8))}</th>`; }).join('');
+  const body = names.map((n) => `<tr><th class="name">${esc(n)} <span class="muted">${count[n]}</span></th>${keys.map((k) => {
+    const v = byKey[k]?.[key]?.[n] || 0;
+    return `<td class="lv lv${v}" title="${dmy(k)} ${esc(n)}${v ? ': ' + LEVELS[v] : ''}"></td>`;
+  }).join('')}</tr>`).join('');
+  return `<h3>${title}</h3><div class="scroll"><table class="grid"><tr><th class="name muted">Tage</th>${head}</tr>${body}</table></div>`;
+}
+/** Verlauf des Tagebuchs: Befinden, Nacht-HRV, Symptome und Aktivitäten mit Stufen, Liste der Tage */
+function diaryHistoryHtml(rows) {
+  const days = rows.filter((r) => r.kind === 'day');
+  if (!days.length) return '<div class="card"><p class="muted">Noch keine Tagebuch-Einträge. Unter „Tagebuch“ eintragen.</p></div>';
+  const last = new Date(); last.setHours(12, 0, 0, 0);
+  const keys = []; for (let i = 0; i < 28; i++) keys.push(keyOf(new Date(last.getTime() - i * DAY_MS)));
+  const recent = days.filter((d) => d.datum >= keys[keys.length - 1]);
+  const t0 = days[0].time, t1 = Math.max(days[days.length - 1].time, Date.now()), pad = Math.max((t1 - t0) * 0.04, 12 * 3600000);
+  const pts = (k) => days.filter((r) => Number.isFinite(r[k])).map((r) => ({ time: r.time, v: r[k], title: `${dmy(r.datum)}: ${fmt(r[k])}` }));
+  const wb = pts('befinden'), gn = pts('garmin_nacht_hrv');
+  const charts = trendChart({ title: 'Befinden (0–10)', points: wb, mean7: mean7(days, 'befinden'), t0: t0 - pad, t1: t1 + pad, minSpan: 2 })
+    + (gn.length ? trendChart({ title: 'Garmin-Nacht-HRV (ms)', points: gn, t0: t0 - pad, t1: t1 + pad, minSpan: 10 }) : '');
+  const lv = (o) => Object.entries(o || {}).filter(([, v]) => v > 0).map(([n, v]) => `${esc(n)} <span class="muted">${LEVELS[v]}</span>`).join(', ');
+  return `<div class="card"><h2>Befinden</h2>${charts}<p class="small muted">Gestrichelt: 7-Tage-Mittel.</p></div>
+    <div class="card"><h2>Letzte 4 Wochen</h2><p class="small muted">Links heute, nach rechts zurück. Je dunkler, desto stärker (leicht, mittel, stark). Zahl hinter dem Namen: an wie vielen Tagen.</p>
+      ${levelGrid('Symptome', recent, 'sym_levels', keys)}${levelGrid('Aktivitäten', recent, 'act_levels', keys)}</div>
+    <div class="card"><h2>Alle Tage</h2><div class="scroll"><table><tr><th>Datum</th><th>Befinden</th><th>Symptome</th><th>Aktivitäten</th><th>Notiz</th></tr>
+      ${[...days].reverse().map((d) => `<tr data-id="${esc(d.id)}" data-kind="day" data-date="${d.datum}"><td>${dmy(d.datum)}</td><td class=n>${fmt(d.befinden)}</td><td>${lv(d.sym_levels)}</td><td>${lv(d.act_levels)}</td><td>${esc(d.notiz || '')}</td></tr>`).join('')}</table></div></div>`;
+}
 export const DIARY_SYMPTOMS = ['Erschöpfung', 'Crash/PEM', 'Schwindel', 'Herzstolpern', 'Herzrasen', 'Kurzatmigkeit', 'Kopfschmerz', 'Konzentration', 'Schlafprobleme', 'Muskelschmerz', 'Übelkeit'];
 export const DIARY_ACTIVITIES = ['Spaziergang', 'Haushalt', 'Einkaufen', 'Arbeit', 'Arzttermin', 'Besuch/Treffen', 'Bildschirm', 'Autofahren', 'Sport', 'Hinlegen/Pause'];
 const levelChips = (kind, names, cur) => `<div class="chips levels">${names.map((n) => {
   const v = cur[n] || 0;
   return `<button type="button" data-kind="${kind}" data-name="${esc(n)}" data-level="${v}" aria-pressed="${v > 0}">${esc(n)} <i>${LEVELS[v]}</i></button>`;
 }).join('')}</div>`;
-export function diaryHtml(e, custom, recsHtml) {
+export function diaryHtml(e, custom, recsHtml, { canCopyPrev = false } = {}) {
   const sym = parseLevels(e?.symptoms), act = parseLevels(e?.activities);
   const symNames = [...new Set([...DIARY_SYMPTOMS, ...custom.symptoms, ...Object.keys(sym)])];
   const actNames = [...new Set([...DIARY_ACTIVITIES, ...custom.activities, ...Object.keys(act)])];
   const wb = e?.wellbeing_0_10;
   return `
+    ${canCopyPrev ? `<div class="copy-prev"><button type="button" id="diary-copy-prev" class="secondary">Vom Vortag übernehmen</button>
+      <span class="small muted">Befinden, Aktivitäten und Symptome von gestern; danach anpassen.</span></div>` : ''}
     <h3>Befinden <span class="small muted">0 = sehr schlecht, 10 = sehr gut</span></h3>
     <div class="seg wb">${Array.from({ length: 11 }, (_, i) => `<button type="button" data-wb="${i}" aria-checked="${wb === i}">${i}</button>`).join('')}</div>
     <h3>Aktivitäten <span class="small muted">tippen: leicht → mittel → stark → aus</span></h3>

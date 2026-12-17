@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.0
+
+- Tagebuch: Knopf „Vom Vortag übernehmen“ auf einem noch leeren Tag (übernimmt Befinden, Aktivitäten und
+  Symptome mit Stufen; Garmin-Nacht-HRV und Notiz gelten nur für den Tag und werden nicht übernommen).
+- Verlauf: neuer Reiter „Tagebuch“ mit Befinden (und 7-Tage-Mittel), Garmin-Nacht-HRV, Symptomen und Aktivitäten
+  der letzten 4 Wochen als Stufen-Raster (Graustufen, häufigste zuerst, Anzahl Tage) und einer Liste aller Tage.
+  Datenformat unverändert.
+
 ## 2.2.0
 
 ### Zeitbasis und Korrekturen

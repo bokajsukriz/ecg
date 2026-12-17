@@ -54,7 +54,8 @@ Ziele, keine Belohnung für längeres oder schnelleres Gehen.
 
 **Tagebuch:** ein Tag pro Seite, mit Wischen (oder ‹ ›) durch die Tage, um auch vergangene Tage nachzutragen.
 Befinden 0–10, Aktivitäten und Symptome als Chips mit Stufen (Tippen: leicht → mittel → stark → aus), eigene
-Einträge ergänzbar, Garmin-Nacht-HRV und Notiz. Wird sofort gespeichert; darunter die Messungen des Tages.
+Einträge ergänzbar, Garmin-Nacht-HRV und Notiz. Wird sofort gespeichert; darunter die Messungen des Tages. Auf
+einem noch leeren Tag übernimmt „Vom Vortag übernehmen“ Befinden, Aktivitäten und Symptome von gestern.
 
 **Persönliche Einstellungen** (unter „Mehr“): Alter, Pulsgrenze, α1-Hinweis und -Schwelle, eigener Atemtakt,
 Dauer und Ausgangswert der Atemübung, Startwert für Ruhe (Lage, Puls, ln RMSSD mit SD, Quelle), Nacht-HRV,
@@ -80,7 +81,8 @@ vergleichen.
 **Verlauf:** oben Tabs je Modus. Morgen und Ruhe: kleine Diagramme mit gemeinsamer Zeitachse, 7-Tage-Mittel,
 Normalbereich, Befinden und Garmin-Wert aus dem Tagebuch, Tabelle (Ruhe mit Lage-Filter). Aktivität: je Strecke
 (Puls gleichmäßig, Erholung 1 min, α1-Median) und je Art. Atemübung: eigener Verlauf je Übung (RMSSD, Puls-Hub,
-Puls). Aktivitäten und Atemübungen zählen nie zu Ruhe-Trends, Normalbereich oder Ruhe-Mitteln.
+Puls). Tagebuch: Befinden und Nacht-HRV im Zeitverlauf, Symptome und Aktivitäten der letzten 4 Wochen als
+Stufen-Raster und eine Liste aller Tage. Aktivitäten und Atemübungen zählen nie zu Ruhe-Trends, Normalbereich oder Ruhe-Mitteln.
 
 ## Daten sichern
 

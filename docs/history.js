@@ -75,6 +75,7 @@ export function buildRows(metas, analyses, entries) {
       rohdaten: 0, quelle: e.source || '', qualitaet: e.quality || '',
       strecke: e.route || '', gehen_puls_gleichmaessig: num(e.walk_hr_steady_bpm), erholung_60s: num(e.walk_hrr60_bpm),
       symptome: levelsText(e.symptoms), aktivitaeten: levelsText(e.activities),
+      sym_levels: parseLevels(e.symptoms), act_levels: parseLevels(e.activities),
     });
   }
   return rows.sort((a, b) => a.time - b.time);

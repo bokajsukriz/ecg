@@ -640,3 +640,39 @@ test('Zeitbasis: performance.now() steht 40 s still, Daten kommen gesammelt – 
   expect(Math.abs(mk.ecg_sample / 129.75 - mk.t_ms / 1000)).toBeLessThan(3);
   expect(mk.uncertain).toBe(0);
 });
+
+test('Tagebuch: Vom Vortag übernehmen und eigener Verlaufsreiter', async ({ page }) => {
+  await emptyStart(page);
+  await page.click('nav [data-go="diary"]');
+  await expect(page.locator('#diary-copy-prev')).toHaveCount(0); // gestern leer → kein Knopf
+  await page.click('#day-prev');
+  await expect(page.locator('#day-sub')).toContainText('gestern');
+  await page.click('[data-wb="5"]');
+  await page.click('[data-kind="sym"][data-name="Schwindel"]');
+  await page.click('[data-kind="sym"][data-name="Schwindel"]');
+  await page.click('[data-kind="act"][data-name="Haushalt"]');
+  await page.fill('[data-d="garmin"]', '44');
+  await page.fill('[data-d="note"]', 'nur gestern');
+  await expect(page.locator('#diary-saved')).toContainText('gespeichert', { timeout: 5000 });
+  await page.click('#day-next');
+  await expect(page.locator('#day-sub')).toContainText('heute');
+  await page.click('#diary-copy-prev');
+  await expect(page.locator('#diary-copy-prev')).toHaveCount(0);
+  await expect(page.locator('[data-wb="5"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('[data-kind="sym"][data-name="Schwindel"]')).toHaveAttribute('data-level', '2');
+  await expect(page.locator('[data-kind="act"][data-name="Haushalt"]')).toHaveAttribute('data-level', '1');
+  await expect(page.locator('[data-d="garmin"]')).toHaveValue(''); // Nacht-HRV und Notiz gelten nur für den Tag
+  await expect(page.locator('[data-d="note"]')).toHaveValue('');
+  const es = await page.evaluate(() => window.__ekg.store.allEntries());
+  expect(es).toHaveLength(2);
+  expect(es.every((e) => e.symptoms === 'Schwindel:2' && e.wellbeing_0_10 === 5)).toBe(true);
+  // Verlauf → Tagebuch
+  await page.click('nav [data-go="history"]');
+  await page.click('[data-tab="tagebuch"]');
+  await expect(page.locator('#history')).toContainText('Befinden');
+  await expect(page.locator('#history table.grid').first()).toContainText('Schwindel');
+  await expect(page.locator('#history td.lv2')).toHaveCount(2);
+  await expect(page.locator('#history')).toContainText('Haushalt');
+  await page.click('#history tr[data-kind="day"] >> nth=1');
+  await expect(page.locator('#day-sub')).toContainText('gestern');
+});

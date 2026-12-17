@@ -97,8 +97,8 @@ button.link { background: none; color: var(--acc); padding: 0 4px; text-decorati
 .opt > span { color: var(--mut); font-size: .9rem; }
 .opt .seg { grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); }
 .opt .seg button { padding: 7px 4px; font-size: .9rem; }
-.tabs { display: flex; gap: 4px; overflow-x: auto; margin: 0 0 12px; border-bottom: 1px solid var(--line); }
-.tabs button { background: transparent; color: var(--mut); border-radius: 0; padding: 10px 12px; border-bottom: 3px solid transparent; white-space: nowrap; }
+.tabs { display: flex; gap: 0; overflow-x: auto; margin: 0 0 12px; border-bottom: 1px solid var(--line); }
+.tabs button { flex: 1 1 auto; background: transparent; color: var(--mut); border-radius: 0; padding: 10px 6px; font-size: .92rem; border-bottom: 3px solid transparent; white-space: nowrap; }
 .tabs button[aria-selected="true"] { color: var(--acc); border-bottom-color: var(--acc); font-weight: 600; }
 .filter { display: grid; gap: 8px; }
 .day-nav { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; gap: 8px; margin-bottom: 6px; }
@@ -134,3 +134,13 @@ button.link { background: none; color: var(--acc); padding: 0 4px; text-decorati
 .setting .def { font-size: .8rem; color: var(--mut); }
 #settings-form h3 { margin: 18px 0 2px; }
 .note { background: #8881; border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+/* Tagebuch-Verlauf: Stufen-Raster (Graustufen, keine Wertung) */
+.copy-prev { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 8px; }
+table.grid { border-collapse: separate; border-spacing: 2px; font-size: .75rem; }
+table.grid th { font-weight: 400; color: var(--mut); padding: 0 1px; text-align: center; min-width: 14px; }
+table.grid th.mon { color: var(--fg); font-weight: 600; }
+table.grid th.name { text-align: left; white-space: nowrap; padding-right: 6px; color: var(--fg); }
+table.grid td.lv { width: 14px; height: 14px; padding: 0; border-radius: 3px; background: var(--line); }
+table.grid td.lv1 { background: #c9ced6; }
+table.grid td.lv2 { background: #8b939f; }
+table.grid td.lv3 { background: #4a525e; }
