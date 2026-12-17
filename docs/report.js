@@ -138,6 +138,9 @@ ${last.map((r) => `<tr><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrze
     ['Pulstrend', (q.trend >= 0 ? '+' : '−') + fmt(Math.abs(q.trend), 1), 'Schläge/min je Minute: ' + a.trend_txt],
     ['Start', q.drift ? 'unruhig' : 'ruhig', q.drift ? 'Signal in den ersten Sekunden stark verschoben: Gurt vor dem Start 1–2 Minuten einschwingen lassen' : 'Signal von Beginn an stabil'],
     ['Hautkontakt', q.contact_lost ? `${q.contact_lost} Schläge ohne Kontakt` : 'durchgehend', ''],
+    ...(Number.isFinite(q.korrigiert_anteil_pct) ? [['Korrigiert im Fenster', `${fmt(q.korrigiert_anteil_pct, 1)} %`, 'Anteil der Schläge, die als Extraschlag oder Erkennungsfehler ersetzt wurden; ab 5 % gilt die Messung als unsicher']] : []),
+    ...(Number.isFinite(q.rr_luecken) && q.rr_luecken > 0 ? [['Lücken im RR-Strom', String(q.rr_luecken), 'ohne Verbindungsabbruch, z. B. kurz kein Hautkontakt']] : []),
+    ...(q.qualitaet_unsicher ? [['Bewertung', 'unsicher', 'zählt nicht für deinen üblichen Bereich und den Tageshinweis; am besten wiederholen']] : []),
     ['Auswertefenster', `${fmt(a.window[0])} s bis ${a.window[1] == null ? 'Ende' : fmt(a.window[1]) + ' s'}`, 'nach der Einschwingphase; beim Stehtest bis 5 s vor dem Aufstehen'],
   ], ['', '', ''])}
 <h2>Methode und Grenzen</h2>
