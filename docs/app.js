@@ -305,7 +305,7 @@ async function startRecording() {
       protocol, mode, settle: ['settle', 'baseline'].includes(phases[0]?.key) ? phases[0].dur : 0, standAt: null, background: [], patch: ctx, demo: !!dev.isDemo,
       ...(mode === 'aktivitaet' ? { activity: S.activity, hrLimit: hrLimit() } : {}),
       ...(mode === 'atemuebung' ? { breathing: S.breath, pacerInhale: inhaleExhale(S.breath).inhale, pacerExhale: inhaleExhale(S.breath).exhale, pacerStart: null } : {}),
-      ...(walk && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
+      ...((walk || activity) && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
       ...(walk ? { walkEnd: null, recoveryPosture: S.recoveryPosture, plannedWalk: phases[0].dur || null } : {}),
     },
     walk: walk || activity ? { endEl: null, lastVib: -Infinity, recent: [], activity } : null,
@@ -501,13 +501,14 @@ async function flushIfDue() {
 // ---------- Live-Werte (Worker live-worker.js, nur Anzeige)
 function startLive({ protocol }) {
   const rmssd = (protocol === 'frei' && !!pv('display.live_rmssd_free')) || (protocol === 'uebung' && !!pv('display.live_rmssd_exercise'));
-  const alpha = protocol === 'gehen' && !!pv('display.live_alpha1_walk');
+  const alpha = (protocol === 'gehen' || protocol === 'aktivitaet') && !!pv('display.live_alpha1_walk');
   const breathing = protocol === 'uebung';
   $('live-vals').hidden = !rmssd && !breathing; $('lv-rmssd-box').hidden = !rmssd; $('lv-hub-box').hidden = !breathing;
   $('lv-alpha').hidden = !alpha;
+  $('lv-alpha-val').textContent = '–'; $('lv-alpha-state').textContent = alpha ? 'sammelt …' : ''; $('lv-alpha').classList.remove('below', 'stale');
+  $('lv-alpha-thr').textContent = alpha ? `Schwelle ${f2(Number(pv('walk.alpha1_threshold')))}` : '';
   $('lv-rmssd').textContent = '–'; $('lv-rmssd').classList.remove('stale'); $('lv-note').textContent = rmssd ? 'sammelt …' : '';
   $('lv-first').textContent = ''; $('lv-spark').innerHTML = ''; $('lv-hub').textContent = '–'; $('lv-hub-base').textContent = '';
-  $('lv-alpha').textContent = alpha ? 'α1 sammelt …' : ''; $('lv-alpha').className = 'small muted';
   if (!rmssd && !alpha && !breathing) return;
   const w = new Worker(new URL('./live-worker.js', import.meta.url), { type: 'module' });
   rec.live = w; rec.liveR = [];
@@ -522,7 +523,7 @@ function onLive(d) {
   for (const e of d.events) {
     if (e.type === 'collect') {
       if (e.what === 'rmssd') $('lv-note').textContent = `sammelt … noch ${e.left} s`;
-      else $('lv-alpha').textContent = `α1 sammelt … noch ${e.left} s`;
+      else $('lv-alpha-state').textContent = `sammelt … noch ${e.left} s`;
     } else if (e.type === 'rmssd') {
       $('lv-rmssd').textContent = e.value != null ? Math.round(e.value) : '–';
       $('lv-rmssd').classList.toggle('stale', !e.valid);
@@ -532,8 +533,9 @@ function onLive(d) {
       $('lv-spark').innerHTML = sparkline(rec.liveR.filter((x) => x.T > e.T - 300));
     } else if (e.type === 'alpha') {
       const el = $('lv-alpha');
-      if (!e.valid) { el.textContent = `α1 ${f2(e.value)} · ungültig (Störungen)`; el.className = 'small stale'; }
-      else { el.textContent = `α1 ${f2(e.value)} · ${e.below ? 'unter der Schwelle' : 'locker'}`; el.className = 'small'; }
+      $('lv-alpha-val').textContent = f2(e.value);
+      $('lv-alpha-state').textContent = !e.valid ? 'ungültig (Störungen)' : e.below ? 'unter der Schwelle' : 'locker';
+      el.classList.toggle('stale', !e.valid); el.classList.toggle('below', !!e.below);
       if (e.alert) { navigator.vibrate?.([90, 110, 90, 110, 90]); addMarker('alarm_alpha1'); }
     } else if (e.type === 'hub') {
       if (e.mean3 != null) $('lv-hub').textContent = f1(e.mean3);

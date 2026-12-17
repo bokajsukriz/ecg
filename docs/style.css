@@ -145,6 +145,13 @@ table.grid td.lv1 { background: #c9ced6; }
 table.grid td.lv2 { background: #8b939f; }
 table.grid td.lv3 { background: #4a525e; }
 
+/* Live-α1 bei Aktivität: groß wie der Puls, Zustand zusätzlich als Text und Rand (nicht nur Farbe) */
+.lv-alpha { margin: 8px 0; padding: 8px 10px; border: 2px solid transparent; border-radius: 12px; text-align: center; }
+.lv-alpha .alpha-big { font-size: 3.4rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.lv-alpha .alpha-state { font-size: 1.15rem; font-weight: 600; }
+.lv-alpha.below { border-color: currentColor; }
+.lv-alpha.stale .alpha-big, .lv-alpha.stale .alpha-state { opacity: .55; }
+
 /* Verlauf (Neuentwurf): Diagramme in echten CSS-Pixeln, Farben über Variablen, auch dunkel */
 :root { --c-dot: #257de0; --c-mean: #1b1b1b; --c-band: #dbe9f9; --c-grid: #e6e6e6; --c-tick: #595959; --c-ref: #767676; --c-out: #b3261e; }
 @media (prefers-color-scheme: dark) { :root { --c-dot: #5aa2f0; --c-mean: #f0f0f0; --c-band: #1f3550; --c-grid: #333; --c-tick: #b5b5b5; --c-ref: #9c9c9c; --c-out: #ff8a80; } }
