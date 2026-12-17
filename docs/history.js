@@ -276,7 +276,7 @@ export function shortMarkdown(rows, days = 14, now = Date.now()) {
   const lines = sel.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${art(r)} | ${r.lage || ''} | ${n(r.puls)} | ${n(r.rmssd)} | ${n(r.atmung_min, 1)} | ${r.extraschlaege ?? ''} | ${n(r.stressindex)} | ${n(r.pns_index, 1)} | ${n(r.anstieg_stehtest)} | ${r.befinden ?? ''} | ${r.garmin_nacht_hrv ?? ''} | ${cell([r.notiz, r.symptome && 'Symptome: ' + r.symptome, r.aktivitaeten && 'Aktivitäten: ' + r.aktivitaeten].filter(Boolean).join(' – '))} |`);
   let out = `HRV-Verlauf, letzte ${days} Tage (${sel.length} Einträge; EKG-Logger, kein Medizinprodukt)\n\n${head}\n${sepOf(head)}\n${lines.join('\n')}\n`;
   if (walks.length) {
-    const wh = '| Datum | Zeit | Strecke | Gehdauer (min) | Puls gleichmäßig | Spitze | über Grenze (min) | α1 Median | Erholung 1 min | Notiz |';
+    const wh = '| Datum | Zeit | Strecke | Gehdauer (min) | Puls Hauptabschnitt | Spitze | über Grenze (min) | α1 Median | Erholung 1 min | Notiz |';
     const wl = walks.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${cell(r.strecke)} | ${n(r.gehen_dauer_s / 60, 1)} | ${n(r.gehen_puls_gleichmaessig)} | ${n(r.gehen_puls_spitze)} | ${n(r.gehen_zeit_ueber_grenze_s / 60, 1)} | ${n(r.gehen_dfa_a1_median, 2)} | ${n(r.erholung_60s)} | ${cell(r.notiz)} |`);
     out += `\nSpaziergänge (${walks.length}; nur innerhalb derselben Strecke vergleichen)\n\n${wh}\n${sepOf(wh)}\n${wl.join('\n')}\n`;
   }

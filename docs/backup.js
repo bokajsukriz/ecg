@@ -5,7 +5,7 @@ import { recordingZipBytes, exportName, APP, APP_VERSION } from './recfiles.js';
 import { makeZipAsync, sha256Hex } from './zip.js';
 import { SUMMARY_COLS } from './importer.js';
 import { buildRows, verlaufCsv, meanLastDays, modeLabel, restRows, walkRows, walkRoutes, refUsable, firstPerDay, rowMode } from './history.js';
-import { ANALYSIS_VERSION } from './analysis/auswertung.js';
+import { ANALYSIS_VERSION, POTS_HINT } from './analysis/auswertung.js';
 import { fmt } from './analysis/format.js';
 
 const csvCell = (v) => {
@@ -166,13 +166,13 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
     lines.push('', '## Gehen (je Strecke, nur innerhalb derselben Strecke vergleichen)', '');
     for (const route of walkRoutes(rows)) {
       const w = walkRows(rows, route);
-      lines.push(`### ${route || 'ohne Strecke'}`, '', '| Datum | Gehdauer (min) | Puls gleichmäßig | Erholung 1 min | α1 Median |', '|---|---|---|---|---|');
+      lines.push(`### ${route || 'ohne Strecke'}`, '', '| Datum | Gehdauer (min) | Puls Hauptabschnitt | Erholung 1 min | α1 Median |', '|---|---|---|---|---|');
       for (const r of w.slice(-10)) lines.push(`| ${r.datum} ${r.uhrzeit || ''} | ${r1(r.gehen_dauer_s / 60, 1)} | ${r1(r.gehen_puls_gleichmaessig)} | ${r1(r.erholung_60s)} | ${r1(r.gehen_dfa_a1_median, 2)} |`);
       lines.push('');
     }
     lines.push('α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.');
   }
-  lines.push('', '## Auffälligkeiten', '');
+  lines.push('', '## Hinweise je Messung (Datenqualität und Besonderheiten, keine Befunde)', '');
   const auff = [];
   for (const r of recs) {
     const a = amap.get(r.id); if (!a) continue;
@@ -186,7 +186,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
     if (r.luecken) bits.push(`${r.luecken} Lücken im EKG`);
     if (Math.abs(r.pulstrend) >= 1) bits.push(`Pulstrend ${r1(r.pulstrend, 1)}/min je Minute`);
     if (Number.isFinite(r.gehen_zeit_ueber_grenze_s) && r.gehen_zeit_ueber_grenze_s > 0) bits.push(`${r1(r.gehen_zeit_ueber_grenze_s)} s über der Pulsgrenze`);
-    if (Number.isFinite(r.anstieg_stehtest)) bits.push(`Stehtest-Anstieg ${r1(r.anstieg_stehtest)}/min`);
+    if (Number.isFinite(r.anstieg_stehtest) && r.anstieg_stehtest >= POTS_HINT) bits.push(`Stehtest-Anstieg ${r1(r.anstieg_stehtest)}/min (ab ${POTS_HINT}/min)`);
     if (bits.length) auff.push(`- ${r.datum} ${r.uhrzeit} (${modeLabel(r)}): ${bits.join('; ')}`);
   }
   lines.push(...(auff.length ? auff : ['- keine']));
@@ -201,7 +201,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
     '- Atmung aus der R-S-Amplitude des EKG; gilt nur bei deutlichem Gipfel.',
     '- Üblicher Bereich: Mittel ± 1 SD von ln(RMSSD), je Tag die erste Messung, aus den letzten 60 Tagen: Morgen gegen Morgen gleicher Lage, Ruhe gegen Ruhe gleicher Lage und Tageszeit (ab 5 Tagen, vorläufig bis 14), sonst gleiche Lage, sonst Startwert aus den Einstellungen. Ohne Demo-Messungen, unsichere Messungen und Messungen mit Mahlzeit in den letzten 2 h.',
     '- Tageshinweis (ab 10 Tagen Bezug): 7-Tage-Mittel von ln(RMSSD) unter Mittel − 0,5 SD (Plews et al. 2012/2013), heute unter Mittel − 2 SD oder zwei Tage in Folge unter Mittel − 1 SD; Puls über Mittel + max(5, 2 SD).',
-    '- Gehen: Puls im gleichmäßigen Abschnitt (ab Minute 5), Spitze (10-s-Mittel), Erholung 1 und 2 min nach dem Marker, DFA α1 in 2-min-Fenstern; keine Ruhewerte.',
+    '- Gehen: Puls im Hauptabschnitt (Mittel ab 5:00, bei 3–7 min Gehen ab 2:00, darunter ganze Gehzeit; nicht auf Gleichmäßigkeit geprüft), Spitze (10-s-Mittel), Erholung 1 und 2 min nach dem Marker, DFA α1 in 2-min-Fenstern; keine Ruhewerte.',
     '- Nicht ausgewertet: QT-Zeit, ST-Strecke, „Emotionen“.',
     '', '## Dateien', '', '- `verlauf.csv`: alle Messungen und Einträge; Spalten wie `HIST_COLS` in kardio_report.py, neue Felder hinten angehängt (`rohdaten` = 0 bei Einträgen ohne Rohdaten).',
     '- `rohdaten/*.zip`: die letzten Messungen im Einzelexport-Format (KardioAS-kompatibel).', '');

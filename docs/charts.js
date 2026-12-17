@@ -276,12 +276,12 @@ export function walkCharts(W, w = DEF_W, { alpha = true, alarms = [] } = {}) {
   return a + svg(w, h, s, 'DFA alpha1 beim Gehen');
 }
 
-/** Eigener Verlauf je Strecke: Puls im gleichmäßigen Abschnitt, Erholung 1 min, α1-Median */
+/** Eigener Verlauf je Strecke: Puls im Hauptabschnitt, Erholung 1 min, α1-Median */
 export function walkTrendCharts(ws, { highlight = null, h = 140, w = 360 } = {}) {
   const t0 = ws[0].time, t1 = ws[ws.length - 1].time, pad = Math.max((t1 - t0) * 0.04, 6 * 3600000);
   const pts = (k, d) => ws.filter((r) => Number.isFinite(r[k])).map((r) => ({ time: r.time, v: r[k], hollow: r.rohdaten !== 1, highlight: r.id === highlight, title: `${r.datum} ${r.uhrzeit}: ${fmtTick(Math.round(r[k] * 10 ** d) / 10 ** d)}` }));
   return [
-    trendChart({ title: 'Puls im gleichmäßigen Abschnitt', unit: '/min', points: pts('gehen_puls_gleichmaessig', 0), t0: t0 - pad, t1: t1 + pad, minSpan: 10, h, w }),
+    trendChart({ title: 'Puls im Hauptabschnitt', unit: '/min', points: pts('gehen_puls_gleichmaessig', 0), t0: t0 - pad, t1: t1 + pad, minSpan: 10, h, w }),
     trendChart({ title: 'Erholung in 1 min (Abfall)', unit: '/min', points: pts('erholung_60s', 0), t0: t0 - pad, t1: t1 + pad, minSpan: 10, h, w }),
     trendChart({ title: 'DFA α1, Median', points: pts('gehen_dfa_a1_median', 2), t0: t0 - pad, t1: t1 + pad, minSpan: 0.4, h, w, decimals: 2, ref: [{ v: 0.75, label: '0,75' }] }),
   ].join('');

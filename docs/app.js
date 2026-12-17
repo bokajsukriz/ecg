@@ -599,7 +599,7 @@ function standSignal() {
   beep();
   const s = $('stand-signal');
   s.hidden = false; s.textContent = 'Jetzt aufstehen';
-  setTimeout(() => { if (rec) s.textContent = 'Ruhig stehen bleiben'; }, 8000);
+  setTimeout(() => { if (rec) s.textContent = 'Ruhig stehen bleiben. Bei Schwindel oder Schwarzwerden vor Augen sofort hinsetzen oder hinlegen und „Beenden“ tippen.'; }, 8000);
 }
 function unlockAudio() {
   try { audio ??= new AudioContext(); audio.resume?.(); } catch { /* ohne Ton */ }

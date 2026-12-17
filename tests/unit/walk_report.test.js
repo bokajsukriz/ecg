@@ -27,7 +27,7 @@ describe('Gehen: Bericht und Ergebniskarte', async () => {
   });
   it('Ergebniskarte mit den sechs Kacheln und zwei Grafiken', () => {
     const html = resultHtml({ a, meta: { started: rec.meta.study_datetime, protocol: 'gehen' }, rows: [row] });
-    for (const k of ['Gehdauer', 'Puls gleichmäßig', 'Spitze', 'Über der Grenze', 'DFA α1 Median', 'Erholung 1 min']) expect(html).toContain(k);
+    for (const k of ['Gehdauer', 'Puls Hauptabschnitt', 'Spitze', 'Über der Grenze', 'DFA α1 Median', 'Erholung 1 min']) expect(html).toContain(k);
     expect(html.match(/<svg/g).length).toBe(2);
   });
 });

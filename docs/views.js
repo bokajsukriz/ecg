@@ -4,7 +4,7 @@ import { fmt, signed, esc, fmtDur } from './analysis/format.js';
 import { hrChart, spectrumChart, poincareChart, medianChart, trendChart, walkCharts, walkTrendCharts } from './charts.js';
 import { normalRange, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, ACTIVITIES, parseLevels, levelsString, LEVELS } from './history.js';
 import { BREATH } from './breath.js';
-import { HUB_NOTE } from './analysis/auswertung.js';
+import { HUB_NOTE, POTS_HINT } from './analysis/auswertung.js';
 
 export const SYMPTOMS = ['Erschöpfung', 'Schwindel', 'Herzstolpern', 'Kurzatmigkeit', 'Kopfschmerz', 'Konzentration', 'Sonstiges'];
 
@@ -68,12 +68,15 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
     : [tile('Puls', fmt(td.puls), 'Schläge/min'), tile('RMSSD', fmt(td.rmssd), 'ms, bereinigt'),
     tile('Atmung', fmt(r.atmung_min, 1), 'Züge/min, aus EKG'), tile('Extraschläge', String(r.extraschlaege), a.ecto_rows.map((x) => x.kind === 'vorhof' ? 'eher Vorhof' : x.kind === 'kammer' ? 'eher Kammer' : '').filter(Boolean).join(', ') || 'in dieser Messung'),
     tile('Stressindex', fmt(a.bv.si), 'nach Baevsky'), tile('PNS-Index', signed(a.pns, 1), 'Vagus-Seite, 0 = Mittel')];
+  let standWarn = '';
   if (a.stand && !breathing) {
     const rise = [10, 5, 3, 1].map((m) => [m, a.stand[`anstieg_${m}min`]]).find(([, v]) => Number.isFinite(v));
     if (rise) tiles.push(tile('Anstieg im Stehtest', signed(rise[1], 0), `/min nach ${rise[0]} min Stehen`));
+    if (rise && rise[1] >= POTS_HINT) standWarn = `Anstieg ab ${POTS_HINT}/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen (übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung). Keine Diagnose.`;
   }
   const hint = breathing || offen ? null : dayHintFor(rows.some((x) => x.id === cur.id) ? rows : [...rows, cur], cur);
   return `${head}<div class="tiles">${tiles.join('')}</div>
+    ${standWarn ? `<p class="warn small">${esc(standWarn)}</p>` : ''}
     ${hint ? `<p class="day-hint"><b>Tageshinweis:</b> ${esc(hint.text)}</p>` : ''}
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
     ${breathing ? '<p class="small muted">Atemübungen zählen nicht zu den Ruhe-Trends und zum Normalbereich; eigener Verlauf unter „Verlauf → Atemübung“.</p>'
@@ -99,7 +102,7 @@ const TERMS = `<details class="terms"><summary>Was bedeuten die Werte?</summary>
   <dt>Stressindex (Baevsky)</dt><dd>Wie schmal die Verteilung der Herzschlag-Abstände ist. Nach Baevsky gelten 80–150 in Ruhe als normal; feste Normwerte für moderne Messungen gibt es nicht.</dd>
   <dt>PNS-Index</dt><dd>Ruhenerv-Seite. Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = mehr Vagus-Aktivität. Zwischen −2 und +2 gilt als normal.</dd>
   <dt>SNS-Index</dt><dd>Aktivierungs-Seite. Mittelwert aus Puls, Stressindex und SD2. Umstritten: Die HRV kann den Sympathikus nur indirekt abbilden.</dd>
-  <dt>DFA α1</dt><dd>Selbstähnlichkeit über 4–16 Schläge. In Ruhe meist um 1–1,5.</dd>
+  <dt>DFA α1</dt><dd>Wie stark kurze Folgen von 4–16 Schlägen einander ähneln. In Ruhe meist um 1–1,5; unter 0,75 eher zufällig.</dd>
   <dt>Bremsfähigkeit (DC)</dt><dd>Wie stark das Herz von Schlag zu Schlag abbremst (Bauer et al. 2006). Referenzwerte stammen aus 24-h-EKGs; hier nur für den eigenen Verlauf.</dd>
 </dl><p class="small muted">Ausführlicher im Bericht („Bericht teilen“).</p></details>`;
 export const ROGERS_NOTE = 'α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.';
@@ -120,7 +123,7 @@ function walkResultHtml({ a, meta, rows, head, backupInfo }) {
   const nOk = W.windows.filter((w) => Number.isFinite(w.alpha) && w.artifact_pct <= 5).length;
   const tiles = [
     tile('Gehdauer', fmtDur(W.walk_s), r.strecke ? esc(r.strecke) : 'ohne Strecke'),
-    tile('Puls gleichmäßig', fmt(W.hr_steady), W.steady_start_s ? `/min ab Minute ${fmt(W.steady_start_s / 60)}` : '/min, ganze Gehzeit'),
+    tile('Puls Hauptabschnitt', fmt(W.hr_steady), W.steady_start_s ? `/min, Mittel ab ${fmtDur(W.steady_start_s)}` : '/min, Mittel der ganzen Gehzeit'),
     tile('Spitze', fmt(W.hr_peak10), '/min, 10-s-Mittel'),
     tile('Über der Grenze', lim ? fmtDur(W.time_above_s || 0) : '–', lim ? `über ${fmt(lim)} /min (min:s)` : 'keine Grenze gesetzt'),
     tile('DFA α1 Median', fmt(W.alpha_median, 2), nOk ? `${nOk} Fenster à 2 min` : 'zu kurz für 2-min-Fenster'),
@@ -274,7 +277,7 @@ function walkHistoryHtml(rows, width = 360) {
   const parts = routes.map((route) => {
     const ws = walkRows(rows, route);
     return `<h3>${esc(route || 'ohne Strecke')} (${ws.length})</h3>${ws.length > 1 ? walkTrendCharts(ws, { w: width }) : ''}
-      <div class="scroll"><table><tr><th>Datum</th><th>Gehdauer</th><th>Puls gleichm.</th><th>Spitze</th><th>Über Grenze</th><th>α1 Median</th><th>Erholung 1 min</th><th>Notiz</th></tr>
+      <div class="scroll"><table><tr><th>Datum</th><th>Gehdauer</th><th>Puls Haupt&shy;abschnitt</th><th>Spitze</th><th>Über Grenze</th><th>α1 Median</th><th>Erholung 1 min</th><th>Notiz</th></tr>
       ${[...ws].reverse().map((r) => `<tr data-id="${esc(r.id)}" data-kind="${r.kind}"><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}</td><td class=n>${Number.isFinite(r.gehen_dauer_s) ? n(r.gehen_dauer_s / 60, 1) + ' min' : ''}</td><td class=n>${n(r.gehen_puls_gleichmaessig)}</td><td class=n>${n(r.gehen_puls_spitze)}</td><td class=n>${Number.isFinite(r.gehen_zeit_ueber_grenze_s) ? n(r.gehen_zeit_ueber_grenze_s / 60, 1) + ' min' : ''}</td><td class=n>${n(r.gehen_dfa_a1_median, 2)}</td><td class=n>${n(r.erholung_60s)}</td><td>${esc(r.notiz || '')}</td></tr>`).join('')}</table></div>`;
   });
   return `<div class="card"><h2>Gehen</h2><p class="small muted">Vergleiche nur innerhalb derselben Strecke. ${esc(ROGERS_NOTE)}</p>${parts.join('')}</div>`;

@@ -38,7 +38,7 @@ export function buildReport(a, rows, meta = {}) {
   const breath = row.atmung_min;
   const tiles = [['Puls', fmt(td.puls), 'Schläge/min'], ['RMSSD', fmt(td.rmssd), 'ms, bereinigt'], ['Atmung', fmt(breath, 1), 'Züge/min, aus EKG'],
     ['Extraschläge', String(row.extraschlaege), 'in dieser Messung'], ['PNS-Index', signed(a.pns, 1), 'Vagus-Seite, 0 = Mittel'],
-    ['SNS-Index', signed(a.sns, 1), 'Aktivierung, 0 = Mittel (umstritten)'], ['Stressindex', fmt(bv.si), 'nach Baevsky'], ['DFA α1', fmt(a.dfa, 2), 'Regelmuster']];
+    ['SNS-Index', signed(a.sns, 1), 'Aktivierung, 0 = Mittel (umstritten)'], ['Stressindex', fmt(bv.si), 'nach Baevsky'], ['DFA α1', fmt(a.dfa, 2), 'Muster der Schlagfolge, Ruhe um 1']];
   const flaggedIdx = [{ label: 'Extraschlag', idx: a.art.ectopic }, { label: 'Erkennungsfehler', idx: [...a.art.missed, ...a.art.extra].sort((p, q) => p - q), color: '#888' }];
   const zr = (td.rmssd - NUNAN.rmssd[0]) / NUNAN.rmssd[1];
   const normRows = [['Puls (aus RR-Abstand)', -(td.mean_rr - 926) / 90, `${fmt(td.puls)} /min`], ['RMSSD', zr, `${fmt(td.rmssd)} ms`],
@@ -60,13 +60,13 @@ export function buildReport(a, rows, meta = {}) {
 ${nr && !nr.missing ? `<p class="small">${esc(normalRangeText(nr))}</p>` : ''}${restOk ? '' : `<p class="small">${NOT_REST}</p>`}
 <h2>Puls während der Messung</h2>${hrChart({ t: a.plot.hr.t, hr: a.plot.hr.hr, marks: flaggedIdx, standAt: a.stand_at, settle: a.window[0] })}
 <h2>Einordnung gegenüber Gesunden</h2>
-<p class="expl">Jeder Punkt zeigt, wo dein Wert im Vergleich zu gesunden Erwachsenen liegt (Nunan et al. 2010, 44 Studien, über 21 000 Teilnehmende; nicht nach Alter getrennt, mit dem Alter sinkt die HRV). Deine RMSSD liegt ${zword(zr)}. Dunkles Band: ±1 Standardabweichung, helles Band: ±2.</p>
+<p class="expl">RMSSD misst, wie stark sich aufeinanderfolgende Herzschlag-Abstände unterscheiden; sie spiegelt vor allem den Einfluss des Vagusnervs. „Bereinigt“ heißt: Extraschläge und Erkennungsfehler sind herausgerechnet. Jeder Punkt zeigt, wo dein Wert im Vergleich zu gesunden Erwachsenen liegt (Nunan et al. 2010, 44 Studien, über 21 000 Teilnehmende; nicht nach Alter getrennt, mit dem Alter sinkt die HRV). Deine RMSSD liegt ${zword(zr)}. Dunkles Band: ±1 Standardabweichung, helles Band: ±2.</p>
 ${normsChart(normRows)}
 ${!nan(breath) && breath < SLOW_BREATH ? '<div class="note">Du hast in dieser Messung langsamer als 9-mal pro Minute geatmet. Dadurch landet die Atemschwankung im LF-Band: LF-Power und LF-Anteil wirken erhöht, der HF-Anteil erniedrigt. Das ist ein Effekt der Atmung, kein Zeichen von Stress.</div>' : ''}
 <h2>Autonomes Profil</h2>
-<p class="expl">Drei zusammengesetzte Kennzahlen, wie sie auch die Forschungssoftware Kubios ausgibt. Sie eignen sich vor allem für den Vergleich deiner eigenen Messungen untereinander.</p>
+<p class="expl">Drei zusammengesetzte Kennzahlen, wie sie auch die Forschungssoftware Kubios ausgibt. Sie eignen sich vor allem für den Vergleich deiner eigenen Messungen untereinander und können sich, besonders in kurzen Messungen, widersprechen. Maßgeblich ist dein eigener Verlauf von Puls und RMSSD.</p>
 ${table([
-    ['PNS-Index', signed(a.pns, 2), 'Ruhenerv-Seite. Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = mehr Vagus-Aktivität. Zwischen −2 und +2 gilt als normal.'],
+    ['PNS-Index', signed(a.pns, 2), 'Vagus-Seite (Ruhenerv). Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = mehr Vagus-Aktivität. Zwischen −2 und +2 gilt als normal.'],
     ['SNS-Index', signed(a.sns, 2), 'Aktivierungs-Seite. Mittelwert aus Puls, Stressindex und SD2. <b>Umstritten:</b> Die HRV kann den Sympathikus nur indirekt abbilden.'],
     ['Stressindex (Baevsky)', fmt(bv.si), `Wie schmal die Verteilung der Herzschlag-Abstände ist. Nach Baevsky gelten 80–150 in Ruhe als normal; feste Normwerte für moderne Messungen gibt es nicht. Dein Wert: ${siWord}. Kubios zeigt die Wurzel davon: ${fmt(bv.si_sqrt, 1)}.`],
   ])}
@@ -79,7 +79,7 @@ ${table([
     ['LF-/HF-Anteil (n.u.)', `${fmt(fd.lfnu)} % / ${fmt(fd.hfnu)} %`, 'Anteil an LF + HF in %'], ['LF/HF', fmt(fd.lf_hf, 2), 'nur bei Atmung über 9/min sinnvoll deutbar; als Stressmaß umstritten'],
     ['VLF-Power', fmt(fd.vlf) + ' ms²', 'sehr langsame Schwankungen; in 5 Minuten kaum verlässlich'],
   ])}
-${a.mayer ? '<div class="note">Der LF-Gipfel liegt nicht bei deiner Atemfrequenz. Das sind Blutdruck-Regelwellen (Mayer-Wellen), die bei Kreislaufbelastung, im Stehen oder nach dem Essen stärker werden.</div>' : ''}
+${a.mayer ? '<div class="note">Der LF-Gipfel liegt nicht bei deiner Atemfrequenz. Das sind vermutlich Blutdruck-Regelwellen (Mayer-Wellen), die bei Kreislaufbelastung, im Stehen oder nach dem Essen stärker werden.</div>' : ''}
 ${a.border ? '<div class="note">Du hast nur knapp schneller als 9-mal pro Minute geatmet. Ein Teil der Atemschwankung kann deshalb ins LF-Band rutschen; LF und LF/HF fallen dann etwas zu hoch aus.</div>' : ''}`;
 
   if (ecg) {
@@ -99,14 +99,14 @@ ${table([['Im Takt (Median)', fmt(a.hub.during, 1) + ' /min', `${a.hub.cycles.le
   html += `<h2>Muster der Herzschlagfolge</h2>
 <div class="two"><div>${poincareChart({ rr: a.plot.poinc, sd1: td.sd1, sd2: td.sd2 })}</div><div><p class="expl">Im <b>Poincaré-Diagramm</b> steht jeder Punkt für zwei aufeinanderfolgende Herzschlag-Abstände. Die Breite quer zur Diagonale (SD1) zeigt schnelle Schwankungen, die Länge entlang der Diagonale (SD2) langsame.</p></div></div>
 ${table([['SD1', fmt(td.sd1) + ' ms', 'schnelle Schwankung'], ['SD2', fmt(td.sd2) + ' ms', 'langsame Schwankung'], ['SD1/SD2', fmt(td.sd_ratio, 2), 'Verhältnis kurz zu lang'],
-    ['DFA α1', fmt(a.dfa, 2), `Selbstähnlichkeit über 4–16 Schläge. In Ruhe meist um 1–1,5. ${dfaWord ? 'Dein Wert: ' + dfaWord + '.' : ''}`],
+    ['DFA α1', fmt(a.dfa, 2), `Wie stark kurze Folgen von 4–16 Schlägen einander ähneln. In Ruhe meist um 1–1,5; unter 0,75 eher zufällig. ${dfaWord ? 'Dein Wert: ' + dfaWord + '.' : ''}`],
     ['Bremsfähigkeit (DC)', fmt(a.dc, 1) + ' ms', 'Wie stark das Herz von Schlag zu Schlag abbremst (Bauer et al. 2006). Referenzwerte stammen aus 24-h-EKGs; hier nur für den eigenen Verlauf.']])}`;
   if (ecg) {
-    const rhythm = ecg.p_visible ? (row.extraschlaege ? 'Sinus mit Extraschlägen' : 'Sinus') : (row.extraschlaege ? 'mit Extraschlägen' : 'ohne Extraschläge');
+    const rhythm = ecg.p_visible ? 'im Mittelschlag erkennbar' : 'nicht sicher erkennbar';
     html += `<h2>EKG: durchschnittlicher Herzschlag</h2>
 <p class="expl">Median aus allen ${ecg.n_beats} Schlägen, gefiltert wie ein diagnostisches EKG (0,05–35 Hz).</p>
 ${medianChart({ t: ecg.median_t, v: ecg.median, qrsOn: ecg.qrs_on, qrsOff: ecg.qrs_off, pVisible: ecg.p_visible, pMs: ecg.p_ms, pAmp: ecg.p_amp })}
-${table([['Rhythmus', rhythm, ecg.p_visible ? `P-Welle vor dem QRS erkennbar (etwa ${fmt(ecg.p_amp)} µV, ${fmt(ecg.p_snr)}-fach über dem Grundrauschen)` : 'P-Welle nicht sicher erkennbar: Sie ist je nach Gurtlage und Haltung, im Liegen oft, zu klein für eine sichere Erkennung.'],
+${table([['P-Welle (Vorhoferregung)', rhythm, ecg.p_visible ? `P-Welle vor dem QRS erkennbar (etwa ${fmt(ecg.p_amp)} µV, ${fmt(ecg.p_snr)}-fach über dem Grundrauschen)` : 'P-Welle nicht sicher erkennbar: Sie ist je nach Gurtlage und Haltung, im Liegen oft, zu klein für eine sichere Erkennung.'],
       ['QRS-Dauer', `≈ ${fmt(Math.round(ecg.qrs_ms / 5) * 5)} ms`, 'Orientierung, ±10 ms; normal unter 120 ms'], ['Extraschläge', String(row.extraschlaege), 'nach Muster: zu früh, danach Pause']], ['', '', ''])}
 ${a.ecto_rows.length ? `<table><tr><th>Zeitpunkt</th><th>Form im EKG</th></tr>${a.ecto_rows.map((r) => `<tr><td>${Math.floor(r.t / 60)}:${String(Math.floor(r.t % 60)).padStart(2, '0')}</td><td>${esc(r.form)}</td></tr>`).join('')}</table>` : ''}
 <div class="note">QT-Zeit und ST-Strecke werden bewusst nicht ausgewertet. Ein einzelner Brustgurt-Kanal mit 130 Hz und unbekannter Gerätefilterung kann sie nicht verlässlich messen.</div>`;
@@ -115,7 +115,9 @@ ${a.ecto_rows.length ? `<table><tr><th>Zeitpunkt</th><th>Form im EKG</th></tr>${
     const st = a.stand;
     html += `<h2>Stehtest</h2><table><tr><th></th><th>Puls</th><th>Anstieg</th></tr><tr><td>liegend</td><td class=n>${fmt(st.puls_liegend)}</td><td></td></tr>
 ${[1, 3, 5, 10].map((m) => `<tr><td>nach ${m} min</td><td class=n>${fmt(st[`puls_${m}min`])}</td><td class=n>${fmt(st[`anstieg_${m}min`])}</td></tr>`).join('')}</table>
-<p class="small">Orientierung: Ein dauerhafter Anstieg ab ${POTS_HINT} Schlägen/min innerhalb von 10 Minuten gehört ärztlich abgeklärt. Das ist keine Diagnose. Übliche Kriterien beziehen sich auf 10 Minuten Stehen.</p>`;
+${[10, 5, 3, 1].map((m) => st[`anstieg_${m}min`]).find(Number.isFinite) >= POTS_HINT
+  ? `<p class="small warn">Anstieg ab ${POTS_HINT} Schlägen/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen. Das ist keine Diagnose; übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung.</p>`
+  : `<p class="small">Orientierung: Übliche Kriterien für eine ärztliche Abklärung beginnen bei einem dauerhaften Anstieg ab ${POTS_HINT} Schlägen/min innerhalb von 10 Minuten Stehen. Keine Diagnose.</p>`}`;
   }
   const same = rows.filter((r) => r.lage === row.lage && r.rohdaten === 1 && r.protocol !== 'uebung' && !isWalkRow(r) && Number.isFinite(r.puls));
   if (same.length >= 2) {
@@ -123,7 +125,7 @@ ${[1, 3, 5, 10].map((m) => `<tr><td>nach ${m} min</td><td class=n>${fmt(st[`puls
     const pts = (k) => same.filter((r) => Number.isFinite(r[k])).map((r) => ({ time: r.time, v: r[k], highlight: r.id === a.id, title: `${r.datum} ${r.uhrzeit}: ${fmt(r[k], 1)}` }));
     const tc = (title, k, minSpan, band, bandLabel, normal) => trendChart({ title, points: pts(k), t0: t0 - pad, t1: t1 + pad, minSpan, band, bandLabel, normal, h: 120 });
     const last = [...same].reverse().slice(0, 10);
-    html += `<h2>Verlauf</h2><p class="expl">Puls und RMSSD sind die verlässlichsten Werte für den Alltag. Stressindex (hellblau: klassischer Ruhebereich 80–150) und PNS-Index (hellblau: −2 bis +2) reagieren gegenläufig.${nr && !nr.missing ? ' Grün: dein persönlicher Normalbereich.' : ''}</p>
+    html += `<h2>Verlauf</h2><p class="expl">Puls und RMSSD sind die verlässlichsten Werte für den Alltag. Stressindex (gestrichelt: klassischer Ruhebereich 80–150) und PNS-Index (gestrichelt: −2 bis +2) reagieren gegenläufig.${nr && !nr.missing ? ' Blaue Fläche: dein üblicher Bereich (Mittel ± 1 SD).' : ''}</p>
 ${tc('Puls (Schläge/min)', 'puls', 10)}${tc('RMSSD (ms) · höher = mehr Vagus', 'rmssd', 10, null, '', nr && !nr.missing ? [nr.lo, nr.hi] : null)}
 ${tc('Stressindex nach Baevsky', 'stressindex', 40, [80, 150], 'Ruhebereich nach Baevsky')}${tc('PNS-Index · höher = mehr Vagus', 'pns_index', 1, [-2, 2], 'Normbereich Gesunder')}
 <div class="scroll"><table><tr><th>Messung</th><th>Lage</th><th>Puls</th><th>RMSSD</th><th>Atmung</th><th>LF/HF</th><th>PNS</th><th>Stressindex</th><th>Befinden</th></tr>
@@ -152,13 +154,13 @@ export function buildWalkReport(a, rows, meta = {}) {
   const row = a.row, W = a.walk;
   const [y, mo, d] = row.datum.split('-');
   const datum = `${d}.${mo}.${y}`;
-  const tiles = [['Gehdauer', fmt(W.walk_s / 60, 1), 'Minuten'], ['Puls gleichmäßig', fmt(W.hr_steady), `ab Minute ${Math.round(W.steady_start_s / 60)}`],
+  const tiles = [['Gehdauer', fmt(W.walk_s / 60, 1), 'Minuten'], ['Puls Hauptabschnitt', fmt(W.hr_steady), W.steady_start_s ? `/min, Mittel ab ${fmtDur(W.steady_start_s)}` : '/min, Mittel der ganzen Gehzeit'],
     ['Puls Spitze', fmt(W.hr_peak10), 'höchstes 10-s-Mittel'],
     ['Über der Grenze', W.hr_limit ? fmt((W.time_above_s || 0) / 60, 1) : '–', W.hr_limit ? `Minuten über ${Math.round(W.hr_limit)}` : 'keine Grenze eingestellt'],
     ['DFA α1', fmt(W.alpha_median, 2), 'Median, gleichmäßiger Abschnitt'], ['Erholung 1 min', fmt(W.hrr60), '/min Pulsabfall']];
   const route = row.strecke || '';
   const same = walkRows(rows, route);
-  const trend = same.length >= 2 ? `<h2>Verlauf${route ? ' – ' + esc(route) : ''}</h2><p class="expl">Sinkt der Puls im gleichmäßigen Abschnitt bei gleicher Strecke und gleichem Tempo, kehrt die Belastbarkeit zurück. Ein größerer Abfall in der ersten Minute spricht für eine schnellere Rückkehr des Vagus.</p>${walkTrendCharts(same, { highlight: a.id, h: 120 })}` : '';
+  const trend = same.length >= 2 ? `<h2>Verlauf${route ? ' – ' + esc(route) : ''}</h2><p class="expl">Sinkt der Puls im Hauptabschnitt auf derselben Strecke und bei ähnlichem Tempo über mehrere Wochen, spricht das für eine bessere Belastungsverträglichkeit; Tempo misst die App nicht, und Wärme, Tageszeit oder Infekte verändern den Puls ebenfalls. Ein größerer Pulsabfall in der ersten Minute nach dem Stehenbleiben gilt als Zeichen einer schnelleren Rückkehr des Vagus.</p>${walkTrendCharts(same, { highlight: a.id, h: 120 })}` : '';
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Geh-Bericht ${datum} ${row.uhrzeit}</title><style>${CSS}</style></head><body>
 <h1>Geh-Bericht</h1>
