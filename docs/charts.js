@@ -1,6 +1,7 @@
 // Kleine SVG-Grafiken ohne Bibliothek. Alle Funktionen liefern SVG-Markup (für App und HTML-Bericht).
 // Gestaltung angelehnt an das Referenzskript: eine Größe pro Grafik, nie zwei y-Achsen.
 import { esc } from './analysis/format.js';
+import { WALK_SAFE_PCT } from './analysis/walk.js';
 
 let DEF_W = 560;
 /** Breite der Grafiken in CSS-Pixeln (App: Breite der Karte), damit Schrift und Linien nicht verkleinert werden */
@@ -267,10 +268,10 @@ export function walkCharts(W, w = DEF_W, { alpha = true, alarms = [] } = {}) {
   fr = frame({ w, h, m, x0: 0, x1, y0, y1, xTicks: xt, yTicks: niceTicks(y0, y1, 3), title: 'DFA α1 (2-min-Fenster)' });
   s = `<rect x="${f1(fr.X(we))}" y="${m.t}" width="${f1(Math.max(0, fr.X(x1) - fr.X(we)))}" height="${h - m.t - m.b}" fill="${COL.band2}"/>` + fr.s;
   s += `<line x1="${m.l}" x2="${w - m.r}" y1="${f1(fr.Y(0.75))}" y2="${f1(fr.Y(0.75))}" stroke="#c9cfd8" stroke-width="1.2"/><text x="${w - m.r - 2}" y="${f1(fr.Y(0.75) - 3)}" text-anchor="end" font-size="11" fill="${COL.text2}">0,75 ≈ VT1</text>`;
-  const good = ws.filter((x) => x.artifact_pct <= 5);
+  const good = ws.filter((x) => x.artifact_pct <= WALK_SAFE_PCT);
   if (good.length > 1) s += `<path d="${path(good.map((x) => [fr.X(x.t_mid / 60), fr.Y(x.alpha)]))}" fill="none" stroke="${COL.blue}" stroke-width="1.4"/>`;
   for (const x of ws) {
-    const ok = x.artifact_pct <= 5, tip = `Minute ${f1(x.t_mid / 60)}: α1 ${x.alpha.toFixed(2)}, Puls ${Math.round(x.hr)}${ok ? '' : ', unsicher'}`;
+    const ok = x.artifact_pct <= WALK_SAFE_PCT, tip = `Minute ${f1(x.t_mid / 60)}: α1 ${x.alpha.toFixed(2)}, Puls ${Math.round(x.hr)}${ok ? '' : ', unsicher'}`;
     s += `<circle cx="${f1(fr.X(x.t_mid / 60))}" cy="${f1(fr.Y(x.alpha))}" r="4" fill="${ok ? COL.blue : '#fff'}" stroke="${ok ? '#fff' : COL.blue}" stroke-width="1.3"><title>${esc(tip)}</title></circle>`;
   }
   if (!ws.length) s += `<text x="${w / 2}" y="${h / 2}" text-anchor="middle" font-size="11" fill="${COL.text2}">zu kurz für 2-min-Fenster</text>`;

@@ -5,6 +5,7 @@ import { hrChart, spectrumChart, poincareChart, medianChart, trendChart, walkCha
 import { normalRange, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, ACTIVITIES, parseLevels, levelsString, LEVELS } from './history.js';
 import { BREATH } from './breath.js';
 import { HUB_NOTE, POTS_HINT } from './analysis/auswertung.js';
+import { WALK_SAFE_PCT } from './analysis/walk.js';
 
 export const SYMPTOMS = ['Erschöpfung', 'Schwindel', 'Herzstolpern', 'Kurzatmigkeit', 'Kopfschmerz', 'Konzentration', 'Sonstiges'];
 
@@ -90,7 +91,7 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
       <h3>Puls während der Messung</h3>${hrChart({ t: a.plot.hr.t, hr: a.plot.hr.hr, marks: [{ label: 'Extraschlag', idx: a.art.ectopic }, { label: 'Erkennungsfehler', idx: [...a.art.missed, ...a.art.extra], color: '#666', hollow: true }], standAt: a.stand_at, settle: a.window[0] })}
       <p class="tc-legend"><span><i class="k-ecto"></i>Extraschlag</span><span><i class="k-err"></i>Erkennungsfehler (korrigiert)</span></p>
       <h3>Spektrum</h3>${spectrumChart({ f: a.plot.spec.f, p: a.plot.spec.p, breath: r.atmung_min })}
-      <p class="small muted">LF ${fmt(a.fd.lf)} ms² · HF ${fmt(a.fd.hf)} ms² · LF/HF ${fmt(a.fd.lf_hf, 2)}${Number.isFinite(r.atmung_min) && r.atmung_min < 9 ? ' (bei Atmung unter 9/min nicht deutbar)' : ''}</p>
+      <p class="small muted">LF ${fmt(a.fd.lf)} ms² · HF ${fmt(a.fd.hf)} ms² · LF/HF ${fmt(a.fd.lf_hf, 2)}${r.frequenz_unsicher ? ' (unsicher, siehe Hinweise oben)' : ''}${Number.isFinite(r.atmung_min) && r.atmung_min < 9 ? ' (bei Atmung unter 9/min nicht deutbar)' : ''}</p>
       <h3>Poincaré-Diagramm</h3>${poincareChart({ rr: a.plot.poinc, sd1: td.sd1, sd2: td.sd2 })}
       ${a.ecg ? `<h3>Medianschlag</h3>${medianChart({ t: a.ecg.median_t, v: a.ecg.median, qrsOn: a.ecg.qrs_on, qrsOff: a.ecg.qrs_off, pVisible: a.ecg.p_visible, pMs: a.ecg.p_ms, pAmp: a.ecg.p_amp })}
         <p class="small muted">${a.ecg.p_visible ? 'P-Welle sichtbar' : `${a.row.extraschlaege ? 'Mit Extraschlägen' : 'Ohne Extraschläge'}; P-Welle zu klein für eine sichere Erkennung (je nach Gurtlage und Haltung, im Liegen oft)`} · QRS ≈ ${fmt(Math.round(a.ecg.qrs_ms / 5) * 5)} ms (±10 ms)${a.ecto_rows.length ? ' · ' + a.ecto_rows.map((x) => `${fmtDur(x.t)} ${esc(x.form)}`).join(' · ') : ''}</p>` : '<p class="small muted">Kein EKG in dieser Aufnahme.</p>'}
@@ -120,7 +121,7 @@ export function recoveryVsRest(W, r, rows, time) {
 function walkResultHtml({ a, meta, rows, head, backupInfo }) {
   const W = a.walk, r = a.row;
   const lim = W.hr_limit;
-  const nOk = W.windows.filter((w) => Number.isFinite(w.alpha) && w.artifact_pct <= 5).length;
+  const nOk = W.windows.filter((w) => Number.isFinite(w.alpha) && w.artifact_pct <= WALK_SAFE_PCT).length;
   const tiles = [
     tile('Gehdauer', fmtDur(W.walk_s), r.strecke ? esc(r.strecke) : 'ohne Strecke'),
     tile('Puls Hauptabschnitt', fmt(W.hr_steady), W.steady_start_s ? `/min, Mittel ab ${fmtDur(W.steady_start_s)}` : '/min, Mittel der ganzen Gehzeit'),

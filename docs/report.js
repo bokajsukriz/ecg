@@ -43,7 +43,7 @@ export function buildReport(a, rows, meta = {}) {
   const zr = (td.rmssd - NUNAN.rmssd[0]) / NUNAN.rmssd[1];
   const normRows = [['Puls (aus RR-Abstand)', -(td.mean_rr - 926) / 90, `${fmt(td.puls)} /min`], ['RMSSD', zr, `${fmt(td.rmssd)} ms`],
     ['SDNN', (td.sdnn - 50) / 16, `${fmt(td.sdnn)} ms`], ['LF-Power', (fd.lf - 519) / 291, `${fmt(fd.lf)} ms²`],
-    ['LF-Anteil (n.u.)', (fd.lfnu - 52) / 10, `${fmt(fd.lfnu)} %`], ['HF-Anteil (n.u.)', (fd.hfnu - 40) / 10, `${fmt(fd.hfnu)} %`]].map(([label, z, text]) => ({ label, z, text }));
+    ['LF-Anteil (n.u.)', (fd.lfnu - 52) / 10, `${fmt(fd.lfnu)} %`], ['HF-Anteil (n.u.)', (fd.hfnu - 40) / 10, `${fmt(fd.hfnu)} %`]].filter(([, z]) => Number.isFinite(z)).map(([label, z, text]) => ({ label, z, text }));
   const siWord = bv.si < 80 ? 'unter dem klassischen Ruhebereich, also viel Variabilität' : bv.si <= 150 ? 'im klassischen Ruhebereich' : 'über dem Ruhebereich, also eher aktiviert';
   const dfaWord = nan(a.dfa) ? '' : a.dfa >= 0.75 && a.dfa <= 1.5 ? 'typisch für Ruhe' : a.dfa > 1.5 ? 'sehr glatt, langsame Wellen überwiegen' : 'eher zufällig, wie bei Belastung oder vielen Störungen';
   const cur = rows.find((r) => r.id === a.id) || { ...row, id: a.id, time: Date.parse(meta.started || 0) };
@@ -77,7 +77,7 @@ ${spectrumChart({ f: a.plot.spec.f, p: a.plot.spec.p, breath })}
 ${table([
     ['LF-Power', fmt(fd.lf) + ' ms²', `Gipfel bei ${fmt(fd.lf_peak, 1)} Wellen/min`], ['HF-Power', fmt(fd.hf) + ' ms²', `Gipfel bei ${fmt(fd.hf_peak, 1)} Wellen/min`],
     ['LF-/HF-Anteil (n.u.)', `${fmt(fd.lfnu)} % / ${fmt(fd.hfnu)} %`, 'Anteil an LF + HF in %'], ['LF/HF', fmt(fd.lf_hf, 2), 'nur bei Atmung über 9/min sinnvoll deutbar; als Stressmaß umstritten'],
-    ['VLF-Power', fmt(fd.vlf) + ' ms²', 'sehr langsame Schwankungen; in 5 Minuten kaum verlässlich'],
+    ['VLF-Power', fmt(fd.vlf) + ' ms²', 'sehr langsame Schwankungen; erst ab 5 Minuten berechnet und auch dann kaum verlässlich'],
   ])}
 ${a.mayer ? '<div class="note">Der LF-Gipfel liegt nicht bei deiner Atemfrequenz. Das sind vermutlich Blutdruck-Regelwellen (Mayer-Wellen), die bei Kreislaufbelastung, im Stehen oder nach dem Essen stärker werden.</div>' : ''}
 ${a.border ? '<div class="note">Du hast nur knapp schneller als 9-mal pro Minute geatmet. Ein Teil der Atemschwankung kann deshalb ins LF-Band rutschen; LF und LF/HF fallen dann etwas zu hoch aus.</div>' : ''}`;
@@ -144,7 +144,7 @@ ${last.map((r) => `<tr><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrze
     ['Auswertefenster', `${fmt(a.window[0])} s bis ${a.window[1] == null ? 'Ende' : fmt(a.window[1]) + ' s'}`, 'nach der Einschwingphase; beim Stehtest bis 5 s vor dem Aufstehen'],
   ], ['', '', ''])}
 <h2>Methode und Grenzen</h2>
-<p class="small">RR-Abstände vom Polar H10. Extraschläge nach festem Muster (zu früh, danach Pause) erkannt und rechnerisch verschoben; übrige Fehler nach Lipponen &amp; Tarvainen (2019) wie in NeuroKit2. Spektrum nach Welch (4 Hz, Fenster 128 s). Atmung aus der R-S-Amplitude des EKG. PNS-/SNS-Index angelehnt an Kubios (Bezugswerte nach Nunan et al. 2010; SD1/SD2 auf den mittleren RR-Abstand normiert). Stressindex nach Baevsky mit 50-ms-Klassen. DFA α1 über 4–16 Schläge. Bremsfähigkeit durch phasengleichgerichtete Mittelung (Bauer et al. 2006). Nicht enthalten: Ayurveda-, TCM-, Emotions- und „Hirnwellen“-Profile sowie QT und ST. Kein Medizinprodukt; ersetzt keine ärztliche Untersuchung.
+<p class="small">RR-Abstände vom Polar H10. Extraschläge nach festem Muster (zu früh, danach Pause) erkannt und rechnerisch verschoben; übrige Fehler nach Lipponen &amp; Tarvainen (2019) wie in NeuroKit2. Spektrum nach Welch (RR mit kubischem Spline auf 4 Hz, Fenster 128 s; LF ab 2, VLF ab 5 Minuten Fenster). Atmung aus der R-S-Amplitude des EKG. PNS-/SNS-Index angelehnt an Kubios (Bezugswerte nach Nunan et al. 2010; SD1/SD2 auf den mittleren RR-Abstand normiert). Stressindex nach Baevsky mit 50-ms-Klassen. DFA α1 über 4–16 Schläge. Bremsfähigkeit durch phasengleichgerichtete Mittelung (Bauer et al. 2006). Nicht enthalten: Ayurveda-, TCM-, Emotions- und „Hirnwellen“-Profile sowie QT und ST. Kein Medizinprodukt; ersetzt keine ärztliche Untersuchung.
 Erstellt mit ${APP} ${APP_VERSION}, Auswertung ${esc(a.analysis_version)} (${esc(a.reference)}), Abtastrate ${fmt(a.fs, 2)} Hz. Studie ${esc(a.id)}.</p>
 </body></html>`;
   return html;
