@@ -352,6 +352,7 @@
    "dfa_a1_median": 0.557,
    "dfa_a1_min": 0.399,
    "dfa_a1_anteil_unter_075_prozent": 23.5,
+   "dfa_a1_unabhaengig_unter_075": 1,
    "schwellenpuls": 101.3,
    "schwellenpuls_r2": 0.703,
    "fenster": [
@@ -494,6 +495,7 @@
    "dfa_a1_median": 1.131,
    "dfa_a1_min": 0.679,
    "dfa_a1_anteil_unter_075_prozent": 11.8,
+   "dfa_a1_unabhaengig_unter_075": 1,
    "schwellenpuls": null,
    "schwellenpuls_r2": null,
    "fenster": [

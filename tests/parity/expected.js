@@ -73,6 +73,7 @@ export function walkValues(res) {
     puls_mittel: W.hr_mean, puls_gleichmaessig: W.hr_steady, puls_spitze_10s: W.hr_peak10, puls_je_minute: W.minutes.map((m) => m.hr),
     zeit_ueber_grenze_s: W.time_above_s, puls_ende: W.hr_end, erholung_60s: W.hrr60, erholung_120s: W.hrr120,
     dfa_a1_median: W.alpha_median, dfa_a1_min: W.alpha_min, dfa_a1_anteil_unter_075_prozent: W.alpha_below_share,
+    dfa_a1_unabhaengig_unter_075: W.alpha_below_indep,
     schwellenpuls: W.hr_at_thr, schwellenpuls_r2: W.hr_at_thr_r2,
     fenster: W.windows.map((w) => ({ t_mitte_s: w.t_mid, alpha: w.alpha, puls: w.hr, korrigiert_prozent: w.artifact_pct })),
     ...qualValues(res),
@@ -88,7 +89,7 @@ export function walkToleranceFor(key, tolTable) {
     dfa_a1_median: tolTable.gehen_dfa_a1, dfa_a1_min: tolTable.gehen_dfa_a1, schwellenpuls: tolTable.gehen_schwellenpuls,
     erholung_60s: tolTable.erholung, erholung_120s: tolTable.erholung,
     anzahl_rr: 'exakt', extraschlaege: 'exakt', messfehler: 'exakt', gehdauer_s: '±0.05', gleichmaessig_ab_s: 'exakt',
-    dfa_a1_anteil_unter_075_prozent: '±0.1', schwellenpuls_r2: '±0.01', protokoll: 'exakt', ...QUAL_TOL,
+    dfa_a1_anteil_unter_075_prozent: '±0.1', dfa_a1_unabhaengig_unter_075: 'exakt', schwellenpuls_r2: '±0.01', protokoll: 'exakt', ...QUAL_TOL,
   };
   return map[key] ? t(map[key]) : null;
 }

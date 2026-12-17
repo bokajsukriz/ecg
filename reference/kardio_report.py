@@ -1005,6 +1005,7 @@ durch phasengleichgerichtete Mittelung (Bauer et al. 2006). Nicht enthalten: Ayu
 
 # ================================================================= Gehen
 WALK_ALPHA_THR = 0.75     # DFA α1 ≈ erste ventilatorische Schwelle (VT1), Rogers et al. 2021
+WALK_SAFE_PCT = 3.0       # %, Fenster mit mehr korrigierten Schlaegen gelten als unsicher (Rogers et al. 2021, Sensors)
 
 
 def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
@@ -1030,7 +1031,7 @@ def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
     res["hr_end"] = end_hr
     res["hrr60"] = end_hr - mean_in(walk_end + 50, walk_end + 60) if have(60) else np.nan
     res["hrr120"] = end_hr - mean_in(walk_end + 110, walk_end + 120) if have(120) else np.nan
-    # DFA α1 in 2-min-Fenstern, alle 30 s; Fenster mit > 5 % korrigierten Schlägen gelten als unsicher
+    # DFA α1 in 2-min-Fenstern, alle 30 s; Fenster mit > 3 % korrigierten Schlägen gelten als unsicher
     t_raw = rr_df.t_ms.to_numpy() / 1000.0
     flagged = sorted(set(art["ectopic"]) | set(art["missed"]) | set(art["extra"]) | set(art["longshort"])
                      | set(art.get("contact", [])))
@@ -1044,11 +1045,17 @@ def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
         wins.append(dict(t_mid=float(s0 + 60), alpha=dfa_alpha1(rr_clean[m]), hr=float(np.mean(hr[m])),
                          artifact_pct=100.0 * n_art / m.sum()))
     res["windows"] = wins
-    ok = [x for x in wins if x["artifact_pct"] <= 5]
+    ok = [x for x in wins if x["artifact_pct"] <= WALK_SAFE_PCT]
     steady = [x for x in ok if x["t_mid"] - 60 >= steady_start] or ok
     res["alpha_median"] = float(np.median([x["alpha"] for x in steady])) if steady else np.nan
     res["alpha_min"] = float(np.min([x["alpha"] for x in ok])) if ok else np.nan
     res["alpha_below_share"] = float(np.mean([x["alpha"] < WALK_ALPHA_THR for x in ok]) * 100) if ok else np.nan
+    # nicht ueberlappende sichere Fenster unter der Schwelle (Fensterbeginn >= 120 s nach dem zuletzt gezaehlten)
+    n_ind, last = 0, -np.inf
+    for x in ok:
+        if x["alpha"] < WALK_ALPHA_THR and x["t_mid"] >= last + 120:
+            n_ind, last = n_ind + 1, x["t_mid"]
+    res["alpha_below_indep"] = n_ind
     # Schwellenpuls: Regression α1 gegen Puls über alle sicheren Fenster, Puls bei α1 = 0,75
     res["hr_at_thr"] = np.nan
     res["hr_at_thr_r2"] = np.nan
@@ -1089,8 +1096,8 @@ def plot_walk(W):
     ax.text(tg[-1] / 60 - 0.1, WALK_ALPHA_THR, "0,75 ≈ VT1", ha="right", va="bottom", fontsize=8, color=TEXT2)
     ws = W["windows"]
     if ws:
-        good = [v for v in ws if v["artifact_pct"] <= 5]
-        bad = [v for v in ws if v["artifact_pct"] > 5]
+        good = [v for v in ws if v["artifact_pct"] <= WALK_SAFE_PCT]
+        bad = [v for v in ws if v["artifact_pct"] > WALK_SAFE_PCT]
         ax.plot([v["t_mid"] / 60 for v in good], [v["alpha"] for v in good], "o-", color=BLUE, ms=5, lw=1.4, mec="white", mew=1.2)
         if bad:
             ax.plot([v["t_mid"] / 60 for v in bad], [v["alpha"] for v in bad], "o", ms=5, mfc="white", mec=BLUE, mew=1.2)
@@ -1162,7 +1169,7 @@ def build_walk_html(R):
 <h2>Puls und DFA α1</h2>
 <p class="expl">Oben der Puls, unten DFA α1. Der Wert sinkt mit steigender Anstrengung; bei etwa 0,75 liegt in Studien mit
 Gesunden die erste ventilatorische Schwelle (VT1), also grob die Grenze zwischen locker und anstrengend. Hohle Punkte:
-Fenster mit mehr als 5 % korrigierten Schlägen, unsicher.</p>
+Fenster mit mehr als 3 % korrigierten Schlägen, unsicher.</p>
 {img(R['imgs']['walk'], 'Puls und DFA alpha1 beim Gehen')}
 <h2>Puls je Minute</h2><table><tr><th></th><th>Puls</th></tr>{mins}</table>
 {trend_sec}
@@ -1191,9 +1198,12 @@ def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz):
     if not np.isnan(W["alpha_median"]):
         if W["alpha_min"] >= WALK_ALPHA_THR:
             msgs.append(f"DFA α1 blieb über 0,75 (Median {fmt(W['alpha_median'], 2)}): Die Belastung lag vermutlich unter VT1, also im lockeren Bereich.")
-        else:
+        elif W["alpha_below_indep"] >= 2 or W["alpha_median"] < WALK_ALPHA_THR:
             msgs.append(f"DFA α1 fiel zeitweise unter 0,75 (Minimum {fmt(W['alpha_min'], 2)}, {fmt(W['alpha_below_share'])} % der Fenster): "
                         "Die Belastung erreichte vermutlich zeitweise VT1 oder lag darüber.")
+        else:
+            msgs.append(f"DFA α1 lag nur in einem 2-min-Abschnitt unter 0,75 (Minimum {fmt(W['alpha_min'], 2)}, Median {fmt(W['alpha_median'], 2)}). "
+                        "Ein einzelner Abschnitt ist zu unsicher für eine Aussage über VT1.")
         if not np.isnan(W["hr_at_thr"]):
             msgs.append(f"Geschätzter Puls bei α1 = 0,75: etwa {W['hr_at_thr']:.0f} (nur Orientierung, nicht für Menschen nach Infekten geprüft).")
     if not np.isnan(W["hrr60"]):

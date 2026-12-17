@@ -62,6 +62,7 @@ for fn in files:
             "erholung_60s": r(W["hrr60"]), "erholung_120s": r(W["hrr120"]),
             "dfa_a1_median": r(W["alpha_median"]), "dfa_a1_min": r(W["alpha_min"]),
             "dfa_a1_anteil_unter_075_prozent": r(W["alpha_below_share"], 1),
+            "dfa_a1_unabhaengig_unter_075": int(W["alpha_below_indep"]),
             "schwellenpuls": r(W["hr_at_thr"], 1), "schwellenpuls_r2": r(W["hr_at_thr_r2"]),
             "fenster": [{"t_mitte_s": r(w["t_mid"], 1), "alpha": r(w["alpha"]), "puls": r(w["hr"], 2),
                          "korrigiert_prozent": r(w["artifact_pct"], 2)} for w in W["windows"]],

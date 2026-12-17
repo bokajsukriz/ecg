@@ -5,6 +5,8 @@ import { fmt, f0 } from './format.js';
 
 /** DFA α1 ≈ erste ventilatorische Schwelle (VT1), Rogers et al. 2021 */
 export const WALK_ALPHA_THR = 0.75;
+/** α1-Fenster mit mehr korrigierten Schlägen (%) gelten als unsicher (Rogers et al. 2021, Sensors 21:821) */
+export const WALK_SAFE_PCT = 3;
 
 /** pandas rolling(w, center=True, min_periods=1).mean(): Fenster [i − ⌊w/2⌋, i − ⌊w/2⌋ + w − 1] */
 export function rollingMeanCenter(a, w) {
@@ -65,7 +67,7 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
       res.rec60 = { start_s: tEndAll - 60, hr: 60000 / mean(Float64Array.from(seg)), rmssd: Math.sqrt(ss / (seg.length - 1)) };
     }
   }
-  // DFA α1 in 2-min-Fenstern alle 30 s; Fenster mit > 5 % markierten Schlägen gelten als unsicher
+  // DFA α1 in 2-min-Fenstern alle 30 s; Fenster mit > 3 % markierten Schlägen gelten als unsicher
   const flagged = [...new Set([...art.ectopic, ...art.missed, ...art.extra, ...art.longshort, ...(art.contact || [])])].sort((a, b) => a - b);
   const tFlag = flagged.filter((i) => i < rr.t_ms.length).map((i) => rr.t_ms[i] / 1000);
   const windows = [];
@@ -78,12 +80,16 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
     windows.push({ t_mid: s0 + 60, alpha: dfaAlpha1(idx.map((i) => rrClean[i])), hr: mean(Float64Array.from(idx, (i) => hr[i])), artifact_pct: (100 * nArt) / idx.length });
   }
   res.windows = windows;
-  const ok = windows.filter((x) => x.artifact_pct <= 5);
+  const ok = windows.filter((x) => x.artifact_pct <= WALK_SAFE_PCT);
   let steady = ok.filter((x) => x.t_mid - 60 >= steadyStart);
   if (!steady.length) steady = ok;
   res.alpha_median = steady.length ? median(steady.map((x) => x.alpha)) : NaN;
   res.alpha_min = ok.length ? Math.min(...ok.map((x) => x.alpha)) : NaN;
   res.alpha_below_share = ok.length ? (100 * ok.filter((x) => x.alpha < WALK_ALPHA_THR).length) / ok.length : NaN;
+  // nicht überlappende sichere Fenster unter der Schwelle (Fensterbeginn ≥ 120 s nach dem zuletzt gezählten)
+  let nInd = 0, last = -Infinity;
+  for (const x of ok) if (x.alpha < WALK_ALPHA_THR && x.t_mid >= last + 120) { nInd++; last = x.t_mid; }
+  res.alpha_below_indep = nInd;
   // Schwellenpuls: Regression α1 gegen Puls über alle sicheren Fenster, Puls bei α1 = 0,75
   res.hr_at_thr = NaN; res.hr_at_thr_r2 = NaN;
   if (ok.length >= 4) {
@@ -121,7 +127,8 @@ export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null) {
   }
   if (!Number.isNaN(W.alpha_median)) {
     if (W.alpha_min >= WALK_ALPHA_THR) msgs.push(`DFA α1 blieb über 0,75 (Median ${fmt(W.alpha_median, 2)}): Die Belastung lag vermutlich unter VT1, also im lockeren Bereich.`);
-    else msgs.push(`DFA α1 fiel zeitweise unter 0,75 (Minimum ${fmt(W.alpha_min, 2)}, ${fmt(W.alpha_below_share)} % der Fenster): Die Belastung erreichte vermutlich zeitweise VT1 oder lag darüber.`);
+    else if (W.alpha_below_indep >= 2 || W.alpha_median < WALK_ALPHA_THR) msgs.push(`DFA α1 fiel zeitweise unter 0,75 (Minimum ${fmt(W.alpha_min, 2)}, ${fmt(W.alpha_below_share)} % der Fenster): Die Belastung erreichte vermutlich zeitweise VT1 oder lag darüber.`);
+    else msgs.push(`DFA α1 lag nur in einem 2-min-Abschnitt unter 0,75 (Minimum ${fmt(W.alpha_min, 2)}, Median ${fmt(W.alpha_median, 2)}). Ein einzelner Abschnitt ist zu unsicher für eine Aussage über VT1.`);
     if (!Number.isNaN(W.hr_at_thr)) msgs.push(`Geschätzter Puls bei α1 = 0,75: etwa ${f0(W.hr_at_thr)} (nur Orientierung, nicht für Menschen nach Infekten geprüft).`);
   }
   if (!Number.isNaN(W.hrr60)) {
@@ -144,7 +151,7 @@ export function walkSummary(W) {
     hr_steady: nz(W.hr_steady), hr_peak10: nz(W.hr_peak10), hr_mean: nz(W.hr_mean), hr_limit: W.hr_limit,
     time_above_s: nz(W.time_above_s), hr_end: nz(W.hr_end), hrr60: nz(W.hrr60), hrr120: nz(W.hrr120),
     windows: W.windows.map((w) => ({ t_mid: w.t_mid, alpha: nz(w.alpha), hr: nz(w.hr), artifact_pct: w.artifact_pct })),
-    alpha_median: nz(W.alpha_median), alpha_min: nz(W.alpha_min), alpha_below_share: nz(W.alpha_below_share),
+    alpha_median: nz(W.alpha_median), alpha_min: nz(W.alpha_min), alpha_below_share: nz(W.alpha_below_share), alpha_below_indep: W.alpha_below_indep,
     hr_at_thr: nz(W.hr_at_thr), hr_at_thr_r2: nz(W.hr_at_thr_r2),
     rec60: W.rec60 ? { start_s: W.rec60.start_s, hr: nz(W.rec60.hr), rmssd: nz(W.rec60.rmssd) } : null,
     grid: { t: Array.from(W.grid_t), roll10: Array.from(W.grid_roll10, (v) => Math.round(v * 100) / 100) },
