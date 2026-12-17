@@ -3,7 +3,7 @@
 import { fmt, signed, zword, esc } from './analysis/format.js';
 import { NUNAN } from './analysis/hrv.js';
 import { SLOW_BREATH, POTS_HINT, HUB_NOTE } from './analysis/auswertung.js';
-import { hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts } from './charts.js';
+import { setChartWidth, hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts } from './charts.js';
 import { normalRange, normalRangeText, modeLabel, isWalkRow, walkRows, isRestProtocol } from './history.js';
 import { APP, APP_VERSION } from './recfiles.js';
 import { recoveryVsRest } from './views.js';
@@ -19,6 +19,7 @@ td,th{padding:5px 10px 5px 0;text-align:left;border-bottom:1px solid #e6e6e6;ver
 td.n{text-align:right;white-space:nowrap}.expl{font-size:13.5px;color:#333;margin:4px 0 8px}.small{font-size:12px;color:#666}
 .note{background:#f6f7f9;border-radius:8px;padding:9px 12px;font-size:13px;margin:8px 0}.scroll{overflow-x:auto}
 .warn{background:#fdecea;border-radius:8px;padding:9px 12px;font-size:13px;margin:8px 0}
+svg.chart{max-width:560px}figure.tc{margin:12px 0 4px;max-width:560px}figure.tc figcaption{display:flex;flex-wrap:wrap;gap:2px 6px;font-size:14px}.tc-unit,.tc-now{color:#666;font-size:13px}.tc-now{margin-left:auto}.tc-grid{stroke:#e6e6e6}.tc-tick{font-size:12px;fill:#595959}.tc-lab{font-size:11.5px;fill:#595959}.tc-normal{fill:#dbe9f9}.tc-ref{stroke:#767676;stroke-width:1.5;stroke-dasharray:6 4}.tc-halo{fill:none;stroke:#fff;stroke-width:5}.tc-mean{fill:none;stroke:#1b1b1b;stroke-width:2.25}.tc-dot{fill:#257de0;stroke:#fff;stroke-width:1.5}.tc-dot.dense{fill-opacity:.6;stroke-width:.8}.tc-dot.hollow{fill:#fff;stroke:#257de0;stroke-width:1.8}.tc-out{fill:#b3261e}
 @media (max-width:600px){.tiles{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}table{font-size:13px}td,th{padding:5px 6px 5px 0}}`;
 
 const NOT_REST = 'Diese Messung zählt nicht zum Ruhe-Verlauf, zum persönlichen Normalbereich und zur Ruhe-Tabelle (nur Ruhe und Stehtest).';
@@ -28,6 +29,7 @@ const nan = (v) => v === null || v === undefined || !Number.isFinite(v);
 
 /** a: Auswertung, rows: Verlaufszeilen (buildRows), meta: Aufnahme-Metadaten */
 export function buildReport(a, rows, meta = {}) {
+  setChartWidth(420);  // Bericht: feste Zeichenbreite, Anzeige höchstens 560 px
   if (a.kind === 'walk') return buildWalkReport(a, rows, meta);
   if (a.kind === 'activity') return buildActivityReport(a, rows, meta);
   const row = a.row, td = a.td, fd = a.fd, bv = a.bv, ecg = a.ecg;
@@ -146,6 +148,7 @@ export const reportName = (a) => `${a.kind === 'walk' ? 'Geh-Bericht' : a.kind =
 
 /** Geh-Bericht wie build_walk_html in kardio_report.py (Version 3); keine Ruhekennzahlen */
 export function buildWalkReport(a, rows, meta = {}) {
+  setChartWidth(420);  // Bericht: feste Zeichenbreite, Anzeige höchstens 560 px
   const row = a.row, W = a.walk;
   const [y, mo, d] = row.datum.split('-');
   const datum = `${d}.${mo}.${y}`;
@@ -168,7 +171,7 @@ ${recoveryVsRest(W, row, rows, Date.parse(meta.started || row.datum))}
 <p class="note">α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.</p>
 <h2>Puls und DFA α1</h2>
 <p class="expl">Oben der Puls, unten DFA α1. Der Wert sinkt mit steigender Anstrengung; bei etwa 0,75 liegt in Studien mit Gesunden die erste ventilatorische Schwelle (VT1), also grob die Grenze zwischen locker und anstrengend. Hohle Punkte: Fenster mit mehr als 5 % korrigierten Schlägen, unsicher. Grau: Erholung nach dem Stehenbleiben${row.erholung_haltung ? ' (' + esc(row.erholung_haltung) + ')' : ''}.${a.alarms?.length ? ' Dreiecke: Hinweis „α1 unter der Schwelle“ während des Gehens, Rauten: Hinweis Pulsgrenze.' : ''}</p>
-${walkCharts(W, 560, { alarms: a.alarms })}
+${walkCharts(W, undefined, { alarms: a.alarms })}
 <h2>Puls je Minute</h2><table><tr><th></th><th>Puls</th></tr>${W.minutes.map((m) => `<tr><td>Minute ${m.minute}</td><td class=n>${fmt(m.hr)}</td></tr>`).join('')}</table>
 ${trend}
 <h2>Methode und Grenzen</h2>
@@ -179,6 +182,7 @@ Erstellt mit ${APP} ${APP_VERSION}, Auswertung ${esc(a.analysis_version)} (${esc
 
 /** Aktivität ohne Erholungsphase (Arztbesuch, Haushalt, Sonstiges): nur Pulsverlauf */
 export function buildActivityReport(a, rows, meta = {}) {
+  setChartWidth(420);  // Bericht: feste Zeichenbreite, Anzeige höchstens 560 px
   const row = a.row, W = a.walk;
   const [y, mo, d] = row.datum.split('-');
   const datum = `${d}.${mo}.${y}`;
@@ -193,7 +197,7 @@ export function buildActivityReport(a, rows, meta = {}) {
 <div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>
 <h2>Auf einen Blick</h2><ul>${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
 <p class="small">${NOT_REST}</p>
-<h2>Puls</h2>${walkCharts(W, 560, { alpha: false })}
+<h2>Puls</h2>${walkCharts(W, undefined, { alpha: false })}
 <h2>Puls je Minute</h2><table><tr><th></th><th>Puls</th></tr>${W.minutes.map((m) => `<tr><td>Minute ${m.minute}</td><td class=n>${fmt(m.hr)}</td></tr>`).join('')}</table>
 <p class="small">RR-Abstände vom Polar H10, Extraschläge und Messfehler korrigiert, Puls auf 1 s interpoliert. Erstellt mit ${APP} ${APP_VERSION}, Auswertung ${esc(a.analysis_version)}. Studie ${esc(a.id)}.</p>
 </body></html>`;

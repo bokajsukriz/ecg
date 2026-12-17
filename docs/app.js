@@ -9,8 +9,11 @@ import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diar
 import { BREATH, BREATH_WORD, phaseAt as breathPhase, perMin, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
 import * as prefs from './prefs.js';
 import { buildReport, reportName } from './report.js';
+import { setChartWidth } from './charts.js';
 import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
+/** Innenbreite einer Karte in CSS-Pixeln: Grafiken werden in dieser Breite gezeichnet */
+const cardW = () => Math.max(260, Math.min(720, (document.querySelector('main')?.clientWidth || 400) - 56));
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -18,7 +21,7 @@ let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
 const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
   mode: 'morgen', morningStand: false, standMin: 10, restPosture: 'liegend', restMin: 5,
   activity: 'spaziergang', walkMin: 0, recoveryPosture: 'stehend', hrLimit: null, age: null, routes: [], route: '',
-  breath: '4-6', breathMin: null, sound: true, breathVibrate: false, histTab: 'morgen', histLage: '', histSummaries: true,
+  breath: '4-6', breathMin: null, sound: true, breathVibrate: false, histTab: 'morgen', histLage: '', histSummaries: true, histRange: '91',
   customSymptoms: [], customActivities: [] };
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
@@ -755,6 +758,7 @@ async function openResult(id, { fresh = false, backupInfo = '' } = {}) {
   // noch nicht (oder mit alter Version) ausgewertet: jetzt auswerten
   if ((!a || a.analysis_version !== ANALYSIS_VERSION) && meta.status !== 'recording') a = await analyzer.analyse(meta).catch(() => a);
   const { rows } = await loadRows();
+  setChartWidth(cardW());
   $('result').innerHTML = resultHtml({ a, meta, rows, fresh, backupInfo });
   const ctxEl = $('result-ctx');
   const eff = await effectiveContext(meta).catch(() => ({}));
@@ -916,7 +920,8 @@ function scheduleBackup() {
 async function renderHistory() {
   const { rows } = await loadRows();
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === S.histTab));
-  const out = historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries });
+  const width = cardW();
+  const out = historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range: S.histRange ?? '91', width });
   $('hist-filter').innerHTML = out.filter;
   $('history').innerHTML = out.body;
 }
@@ -927,7 +932,25 @@ $('hist-tabs').onclick = async (e) => {
 $('hist-filter').onclick = async (e) => {
   const b = e.target.closest('[data-hlage]');
   if (b) { S.histLage = b.dataset.hlage; await store.setSetting('histLage', S.histLage); return renderHistory(); }
+  const rg = e.target.closest('[data-hrange]');
+  if (rg) { S.histRange = rg.dataset.hrange; await store.setSetting('histRange', S.histRange); return renderHistory(); }
 };
+$('history').addEventListener('click', (e) => {
+  if (e.target.closest('[data-act="more-rows"]')) { for (const tr of $('history').querySelectorAll('tr[data-more]')) tr.hidden = false; e.target.remove(); }
+});
+// Touch: Wert unter dem Finger zeigen
+function chartTip(ev) {
+  const svg = ev.target.closest?.('svg[data-tc]'); if (!svg) return;
+  const fig = svg.parentElement, pts = JSON.parse(svg.dataset.tc || '[]'); if (!pts.length) return;
+  const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) * (svg.viewBox.baseVal.width / r.width);
+  let best = pts[0]; for (const p of pts) if (Math.abs(p[0] - x) < Math.abs(best[0] - x)) best = p;
+  let tip = fig.querySelector('.tc-tip'); if (!tip) { tip = document.createElement('div'); tip.className = 'tc-tip'; tip.setAttribute('role', 'status'); fig.append(tip); }
+  let line = svg.querySelector('.tc-cross'); if (!line) { line = document.createElementNS('http://www.w3.org/2000/svg', 'line'); line.setAttribute('class', 'tc-cross'); svg.append(line); }
+  const vb = svg.viewBox.baseVal; line.setAttribute('x1', best[0]); line.setAttribute('x2', best[0]); line.setAttribute('y1', 10); line.setAttribute('y2', vb.height - 24);
+  tip.style.top = (r.top - fig.getBoundingClientRect().top + 4) + 'px'; tip.textContent = best[1]; tip.style.left = Math.min(Math.max(0, best[0] * r.width / vb.width - 60), r.width - 150) + 'px';
+}
+$('history').addEventListener('pointerdown', chartTip);
+$('history').addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'mouse') chartTip(e); });
 $('hist-filter').onchange = async (e) => {
   if (e.target.id === 'f-summaries') { S.histSummaries = e.target.checked; await store.setSetting('histSummaries', S.histSummaries); renderHistory(); }
 };

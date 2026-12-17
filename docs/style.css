@@ -144,3 +144,58 @@ table.grid td.lv { width: 14px; height: 14px; padding: 0; border-radius: 3px; ba
 table.grid td.lv1 { background: #c9ced6; }
 table.grid td.lv2 { background: #8b939f; }
 table.grid td.lv3 { background: #4a525e; }
+
+/* Verlauf (Neuentwurf): Diagramme in echten CSS-Pixeln, Farben über Variablen, auch dunkel */
+:root { --c-dot: #257de0; --c-mean: #1b1b1b; --c-band: #dbe9f9; --c-grid: #e6e6e6; --c-tick: #595959; --c-ref: #767676; --c-out: #b3261e; }
+@media (prefers-color-scheme: dark) { :root { --c-dot: #5aa2f0; --c-mean: #f0f0f0; --c-band: #1f3550; --c-grid: #333; --c-tick: #b5b5b5; --c-ref: #9c9c9c; --c-out: #ff8a80; } }
+figure.tc { margin: 14px 0 6px; position: relative; }
+figure.tc figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: .95rem; margin-bottom: 2px; }
+figure.tc .tc-unit { color: var(--mut); font-size: .85rem; }
+figure.tc .tc-now { margin-left: auto; color: var(--mut); font-size: .85rem; font-variant-numeric: tabular-nums; }
+figure.tc .tc-now b { color: var(--fg); font-size: 1rem; }
+svg.tc-svg { width: 100%; height: auto; background: transparent; margin: 0; touch-action: pan-y; }
+svg.tc-svg text { font-family: system-ui, sans-serif; }
+.tc-grid { stroke: var(--c-grid); stroke-width: 1; }
+.tc-tick { font-size: 12px; fill: var(--c-tick); font-variant-numeric: tabular-nums; }
+.tc-lab { font-size: 11.5px; fill: var(--c-tick); }
+.tc-normal { fill: var(--c-band); }
+.tc-ref { stroke: var(--c-ref); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.tc-mean { fill: none; stroke: var(--c-mean); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
+.tc-dot { fill: var(--c-dot); stroke: var(--card); stroke-width: 1.5; }
+.tc-dot.last { stroke-width: 2; }
+.tc-dot.hollow { fill: var(--card); stroke: var(--c-dot); stroke-width: 1.8; }
+.tc-out { fill: var(--c-out); }
+.tc-cross { stroke: var(--fg); stroke-width: 1; stroke-dasharray: 2 2; }
+.tc-tip { position: absolute; top: 26px; background: var(--fg); color: var(--card); font-size: .85rem; padding: 4px 8px; border-radius: 6px; pointer-events: none; white-space: nowrap; }
+.tc-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .85rem; color: var(--mut); }
+.tc-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.tc-legend i { display: inline-block; }
+.tc-legend .k-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c-dot); }
+.tc-legend .k-hollow { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--c-dot); }
+.tc-legend .k-mean { width: 18px; height: 0; border-top: 2.5px solid var(--c-mean); }
+.tc-legend .k-band { width: 18px; height: 10px; background: var(--c-band); }
+.tc-legend .k-out { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 8px solid var(--c-out); }
+.filter .seg { margin-bottom: 4px; }
+table.sticky1 th[scope="row"] { position: sticky; left: 0; background: var(--card); font-weight: 600; color: var(--fg); }
+table.sticky1 thead th { vertical-align: bottom; line-height: 1.2; }
+.tc-halo { fill: none; stroke: var(--card); stroke-width: 5; stroke-linejoin: round; }
+.tc-dot.dense { fill-opacity: .6; stroke-width: .8; }
+svg.chart:not(.tc-svg) { max-width: 100%; }
+.tc-legend .k-ecto, .tc-legend .k-err { width: 10px; height: 10px; border-radius: 50%; background: #d9534f; }
+.tc-legend .k-err { background: transparent; border: 2px solid #666; }
+/* Detaildiagramme im Dark Mode: Farben der SVG-Attribute per Attributselektor umfärben (keine Blendung durch weiße Fläche) */
+svg.chart { background: var(--card); }
+@media (prefers-color-scheme: dark) {
+  svg.chart text { fill: var(--c-tick); }
+  svg.chart text[fill="#191919"] { fill: var(--fg); }
+  svg.chart [stroke="#e6e6e6"] { stroke: var(--c-grid); }
+  svg.chart [stroke="#c9cfd8"] { stroke: #555; }
+  svg.chart [stroke="#191919"] { stroke: var(--fg); }
+  svg.chart [stroke="#fff"] { stroke: var(--card); }
+  svg.chart [fill="#fff"] { fill: var(--card); }
+  svg.chart [fill="#e9eef5"] { fill: #243142; }
+  svg.chart [fill="#f4f6f9"], svg.chart [fill="#efefef"] { fill: #262a2f; }
+  svg.chart [stroke="#257de0"] { stroke: var(--c-dot); }
+  svg.chart [fill="#257de0"] { fill: var(--c-dot); }
+}
+
