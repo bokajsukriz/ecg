@@ -32,3 +32,22 @@ Aufnahme läuft und ohne zu speichern. Ein Tipp auf „Aufnahme starten“ wechs
 - Soll Live auch eine Pulsgrenze/α1-Warnung vibrieren (wie beim Gehen)? Standard: aus.
 - Zeitraum „alles“ = seit Live-Start, maximal 30 min?
 - Soll der Verlauf auf Wunsch als Aufnahme „nachträglich gespeichert“ werden können (die letzten 15 min)?
+
+## Ergänzung: Stressindex und Capture
+
+### Stressindex (Baevsky)
+- Kachel „Stressindex“ und Verlaufs-Tab „Stress“.
+- Fenster 5 min gleitend, Aktualisierung alle 10 s, erster Wert nach 2 min Daten.
+- Gerechnet auf den nicht detrendeten RR-Werten (wie im Bericht ab Version 3.4.0).
+- Anzeige nur als Zahl mit Hinweis „Ruhe meist 80–150“, ohne Deutung („gestresst“). Bei mehr als 5 % korrigierten Schlägen oder Bewegung als unsicher markiert.
+
+### Capture
+- Button neben „Aufnahme starten“: „Capture – letzte mm:ss min speichern“.
+- Ringpuffer im Gerätespeicher mit RR und EKG, maximal 15 min. Nichts wird dauerhaft gespeichert, bis Capture gedrückt wird. Eine Leiste zeigt die Füllung.
+- Capture legt eine normale Aufnahme an (Modus „live/offen“, Auswertung wie „Ruhe (offen)“). Lage und Kontext sind danach editierbar.
+- Ist der Puffer kürzer als 15 min, kommt ein Hinweis mit der tatsächlichen Länge. Die RR-Zeitachse beginnt am Pufferanfang, es gibt kein Einschwingfenster.
+- Atemtakt rutscht in einen kleineren Zweitbutton.
+
+### Offene Fragen
+- Vibration bei α1 unter der Schwelle (Standard: aus)?
+- Maximaler Zeitraum „alles“ = 30 min?

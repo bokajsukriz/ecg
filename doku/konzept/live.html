@@ -7,11 +7,15 @@
 .mock-badge { font-size: .7rem; color: var(--mut); text-align: center; margin: 4px 0 0; }
 .statusbar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: .85rem; color: var(--mut); margin: 8px 0; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); display: inline-block; margin-right: 5px; }
-.hero { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 8px; margin: 10px 0; }
+.hero { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.kpi.pulse { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: center; }
+.kpi.pulse .k { grid-column: 1 / -1; } .kpi.pulse .side { text-align: right; font-size: .8rem; color: var(--mut); }
 .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px 9px; min-width: 0; }
 .kpi .k { font-size: .72rem; color: var(--mut); display: flex; justify-content: space-between; gap: 4px; }
 .kpi .v { font-size: 2.35rem; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; margin-top: 2px; }
-.kpi.pulse .v { font-size: 3.1rem; color: var(--acc); }
+.rec-row button.big { padding: 12px 8px; font-size: 1.05rem; }
+.kpi.pulse .v { font-size: 3.6rem; color: var(--acc); }
+.kpi .v { font-size: 2rem; }
 .kpi .u { font-size: .7rem; color: var(--mut); }
 .kpi .sub { font-size: .7rem; color: var(--mut); margin-top: 4px; border-top: 1px solid var(--line); padding-top: 3px; }
 .chip { display: inline-block; font-size: .7rem; padding: 1px 8px; border-radius: 10px; margin-top: 3px; background: #2e7d3222; color: var(--ok); font-weight: 600; }
@@ -26,6 +30,7 @@
 .legend { display: flex; justify-content: space-between; font-size: .75rem; color: var(--mut); margin-top: 4px; gap: 8px; }
 .q { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: .75rem; color: var(--mut); text-align: center; }
 .q b { display: block; color: var(--fg); font-size: 1rem; }
+.buf { font-size: .72rem; color: var(--mut); margin-top: 8px; } .buf .bar { height: 6px; background: #8883; border-radius: 3px; overflow: hidden; margin-bottom: 3px; } .buf .bar i { display: block; height: 100%; background: var(--acc); }
 .rec-row { display: flex; gap: 8px; } .rec-row > * { flex: 1; }
 </style></head>
 <body>
@@ -40,13 +45,14 @@
   </div>
 
   <div class="hero">
-    <div class="kpi pulse"><div class="k"><span>Puls</span><span id="hrTrend">▲ 2</span></div><div class="v" id="hr">–</div><div class="u">Schläge/min</div><div class="sub" id="hrAvg"></div></div>
+    <div class="kpi pulse"><div class="k"><span>Puls</span><span id="hrTrend">▲ 2</span></div><div><div class="v" id="hr">–</div><div class="u">Schläge/min</div></div><div class="side"><div id="hrAvg"></div><div id="hrMinMax"></div></div></div>
     <div class="kpi"><div class="k"><span>RMSSD</span><span>60 s</span></div><div class="v" id="rm">–</div><div class="u">ms</div><div class="sub" id="rmAvg"></div></div>
     <div class="kpi"><div class="k"><span>DFA α1</span><span>2 min</span></div><div class="v" id="al">–</div><span class="chip" id="alChip">locker</span><div class="sub" id="alAvg"></div></div>
+    <div class="kpi"><div class="k"><span>Stressindex</span></div><div class="v" id="si">–</div><span class="chip wait" id="siChip">Baevsky</span><div class="sub" id="siAvg"></div></div>
   </div>
 
   <div class="card">
-    <div class="seg" id="tabs" role="tablist"><button data-c="hr">Puls</button><button data-c="rm">HRV</button><button data-c="al">α1</button><button data-c="ecg">EKG</button></div>
+    <div class="seg" id="tabs" role="tablist"><button data-c="hr">Puls</button><button data-c="rm">HRV</button><button data-c="al">α1</button><button data-c="si">Stress</button><button data-c="ecg">EKG</button></div>
     <div class="range" id="range"><span>Zeitraum</span><button data-r="120">2 min</button><button data-r="300" class="on">5 min</button><button data-r="900">15 min</button><button data-r="all">alles</button></div>
     <canvas id="chart"></canvas>
     <div class="legend"><span id="legL"></span><span id="legR"></span></div>
@@ -55,7 +61,9 @@
   <div class="card">
     <div class="q"><div><b id="q1">1,2 %</b>Schläge korrigiert</div><div><b>0</b>Lücken</div><div><b id="q3">9:41</b>Live seit</div></div>
     <p class="small muted" style="margin:10px 0 8px">Live-Werte sind vorläufig (schneller Fehlerfilter). Der Bericht nach einer Messung rechnet mit der vollständigen Korrektur. Nichts wird gespeichert, solange keine Aufnahme läuft.</p>
-    <div class="rec-row"><button class="big" style="margin:0">Aufnahme starten</button><button class="big secondary" style="margin:0">Atemtakt</button></div>
+    <div class="rec-row"><button class="big" style="margin:0">Aufnahme starten</button><button class="big secondary" style="margin:0">Capture<br><span style="font-size:.75rem;font-weight:400">letzte <span id="capmin">9:20</span> min speichern</span></button></div>
+    <div class="buf"><div class="bar"><i id="bufbar"></i></div><span>Zwischenspeicher im Gerät: <span id="bufTxt"></span> von 15:00 min (RR und EKG)</span></div>
+    <button class="secondary" style="width:100%;margin-top:8px">Atemtakt</button>
   </div>
   <p class="mock-badge">Konzept-Mockup · simulierte Werte · Atemfrequenz-Takt, Warnungen und Speichern wie in „Messen“</p>
 </main>
@@ -75,21 +83,24 @@ const alphaAt = (i, w = 120) => { const y = []; let m = 0, c = 0; for (let k = i
       let sxy = 0, sxx = 0; x.forEach((xi, j) => { sxy += (xi - mx) * (yy[j] - my); sxx += (xi - mx) ** 2; }); const sl = sxy / sxx; acc += yy.reduce((a, v, j) => a + (v - (my + sl * (j - mx))) ** 2, 0) / n; }
     L.push(Math.log(n)); Fv.push(Math.log(Math.sqrt(acc / nb))); }
   const ml = L.reduce((a, b) => a + b) / L.length, mf = Fv.reduce((a, b) => a + b) / Fv.length; let sxy = 0, sxx = 0; L.forEach((l, j) => { sxy += (l - ml) * (Fv[j] - mf); sxx += (l - ml) ** 2; }); return sxy / sxx; };
+const siAt = (i, w = 300) => { const a = []; for (let k = i; k >= 0 && tt[i] - tt[k] < w; k--) a.push(rr[k]); if (tt[i] < 120 || a.length < 60) return NaN;
+  const lo = Math.floor(Math.min(...a) / 50) * 50, c = {}; a.forEach((v) => { const b = Math.floor((v - lo) / 50); c[b] = (c[b] || 0) + 1; });
+  const bm = Object.keys(c).reduce((x, y) => (c[x] >= c[y] ? x : y)), mo = (lo + (+bm + 0.5) * 50) / 1000, amo = c[bm] / a.length * 100, mx = (Math.max(...a) - Math.min(...a)) / 1000; return amo / (2 * mo * mx); };
 const hrAt = (i) => { const a = []; for (let k = i; k >= 0 && tt[i] - tt[k] < 10; k--) a.push(60000 / rr[k]); return a.reduce((x, y) => x + y) / a.length; };
 const now = +(params.get('t') || 560), iNow = tt.findIndex((x) => x > now);
 // Zeitreihen auf 1-s-Raster
-const S = { hr: [], rm: [], al: [] };
-for (let s = 1; s <= now; s++) { const i = tt.findIndex((x) => x > s); if (i < 1) continue; S.hr.push([s, hrAt(i)]); if (s % 5 === 0) S.rm.push([s, rmssdAt(i)]); if (s % 20 === 0) S.al.push([s, alphaAt(i)]); }
+const S = { hr: [], rm: [], al: [], si: [] };
+for (let s = 1; s <= now; s++) { const i = tt.findIndex((x) => x > s); if (i < 1) continue; S.hr.push([s, hrAt(i)]); if (s % 5 === 0) S.rm.push([s, rmssdAt(i)]); if (s % 20 === 0) S.al.push([s, alphaAt(i)]); if (s % 10 === 0) S.si.push([s, siAt(i)]); }
 const last = (a) => { for (let k = a.length - 1; k >= 0; k--) if (Number.isFinite(a[k][1])) return a[k][1]; return NaN; };
 const avgLast = (a, sec) => { const v = a.filter(([s, x]) => s > now - sec && Number.isFinite(x)).map(([, x]) => x); return v.reduce((p, q) => p + q, 0) / v.length; };
 const f = (v, d = 0) => Number.isFinite(v) ? v.toFixed(d).replace('.', ',') : '–';
-const hr = last(S.hr), rm = last(S.rm), al = last(S.al);
-document.getElementById('hr').textContent = f(hr); document.getElementById('rm').textContent = f(rm); document.getElementById('al').textContent = f(al, 2);
-document.getElementById('hrAvg').textContent = 'Ø 5 min: ' + f(avgLast(S.hr, 300)); document.getElementById('rmAvg').textContent = 'Ø 5 min: ' + f(avgLast(S.rm, 300));
+const hr = last(S.hr), rm = last(S.rm), al = last(S.al), si = last(S.si);
+document.getElementById('si').textContent = f(si); document.getElementById('siAvg').textContent = '5 min · Ruhe meist 80–150'; document.getElementById('hr').textContent = f(hr); document.getElementById('rm').textContent = f(rm); document.getElementById('al').textContent = f(al, 2);
+document.getElementById('hrAvg').textContent = 'Ø 5 min: ' + f(avgLast(S.hr, 300)); document.getElementById('hrMinMax').textContent = 'min ' + f(Math.min(...S.hr.filter(([s]) => s > now - 300).map(([, v]) => v))) + ' · max ' + f(Math.max(...S.hr.filter(([s]) => s > now - 300).map(([, v]) => v))); document.getElementById('rmAvg').textContent = 'Ø 5 min: ' + f(avgLast(S.rm, 300));
 document.getElementById('alAvg').textContent = 'Schwelle 0,75'; document.getElementById('hrTrend').textContent = (hr - avgLast(S.hr, 60) >= 0 ? '▲ ' : '▼ ') + f(Math.abs(hr - avgLast(S.hr, 60)));
 const chip = document.getElementById('alChip'); chip.textContent = al < 0.75 ? 'unter der Schwelle' : 'locker'; chip.className = 'chip' + (al < 0.75 ? ' low' : '');
 document.getElementById('clock').textContent = new Date(2027, 0, 1, 7, 12).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr';
-document.getElementById('q3').textContent = Math.floor(now / 60) + ':' + String(Math.floor(now % 60)).padStart(2, '0');
+document.getElementById('capmin').textContent = Math.floor(now / 60) + ':' + String(Math.floor(now % 60)).padStart(2, '0'); document.getElementById('bufbar').style.width = Math.min(100, now / 9) + '%'; document.getElementById('bufTxt').textContent = Math.floor(now / 60) + ':' + String(Math.floor(now % 60)).padStart(2, '0'); document.getElementById('q3').textContent = Math.floor(now / 60) + ':' + String(Math.floor(now % 60)).padStart(2, '0');
 
 // ---- EKG (simuliert, 130 Hz, letzte 8 s)
 function ecgAt(x) { let v = -250 + 30 * Math.sin(x / 1.5); const g = (d, a, w) => a * Math.exp(-d * d / (2 * w * w));
@@ -107,7 +118,7 @@ function draw() {
   const isE = cur === 'ecg', span = isE ? 8 : rng === 'all' ? now : Math.min(+rng, now), t1 = now, t0 = t1 - span;
   const X = (s) => pad.l + (s - t0) / span * pw;
   let pts, lo, hi, unit, col = acc, thr = null;
-  if (cur === 'hr') { pts = S.hr; unit = '/min'; } else if (cur === 'rm') { pts = S.rm; unit = 'ms'; col = '#1565c0'; } else if (cur === 'al') { pts = S.al; unit = ''; col = '#6a1b9a'; thr = 0.75; }
+  if (cur === 'hr') { pts = S.hr; unit = '/min'; } else if (cur === 'rm') { pts = S.rm; unit = 'ms'; col = '#1565c0'; } else if (cur === 'al') { pts = S.al; unit = ''; col = '#6a1b9a'; thr = 0.75; } else if (cur === 'si') { pts = S.si; unit = ''; col = '#e65100'; }
   if (isE) { const n = Math.round(span * 130), v = []; for (let i = 0; i < n; i++) v.push(ecgAt(t0 + i / 130)); lo = -700; hi = 2000;
     const Y = (u) => pad.t + ph - (u - lo) / (hi - lo) * ph; g.strokeStyle = '#e8a0a066'; for (let s = 0; s <= span; s += 0.2) { g.beginPath(); g.moveTo(X(t0 + s), pad.t); g.lineTo(X(t0 + s), pad.t + ph); g.stroke(); }
     for (let u = -500; u <= 2000; u += 500) { g.beginPath(); g.moveTo(pad.l, Y(u)); g.lineTo(W - pad.r, Y(u)); g.stroke(); g.fillStyle = fg; g.fillText((u / 1000).toFixed(1).replace('.', ','), 4, Y(u) + 4); }
@@ -126,7 +137,7 @@ function draw() {
   if (thr != null) { g.strokeStyle = '#c62828'; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(pad.l, Y(thr)); g.lineTo(W - pad.r, Y(thr)); g.stroke(); g.setLineDash([]); g.fillStyle = '#c62828'; g.fillText('0,75', W - 34, Y(thr) - 4); }
   g.strokeStyle = col; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); vis.forEach(([s, v], i) => { const x = X(s), y = Y(v); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
   if (vis.length) { const [s, v] = vis[vis.length - 1]; g.fillStyle = col; g.beginPath(); g.arc(X(s), Y(v), 4, 0, 7); g.fill(); }
-  document.getElementById('legL').textContent = { hr: 'Puls, 10-s-Mittel', rm: 'RMSSD, Fenster 60 s, alle 5 s', al: 'DFA α1, Fenster 2 min, alle 20 s' }[cur];
+  document.getElementById('legL').textContent = { hr: 'Puls, 10-s-Mittel', rm: 'RMSSD, Fenster 60 s, alle 5 s', al: 'DFA α1, Fenster 2 min, alle 20 s', si: 'Stressindex nach Baevsky, Fenster 5 min, alle 10 s' }[cur];
   document.getElementById('legR').textContent = 'min ' + f(Math.min(...vs), cur === 'al' ? 2 : 0) + ' · max ' + f(Math.max(...vs), cur === 'al' ? 2 : 0) + ' ' + unit;
 }
 document.querySelectorAll('#tabs button').forEach((b) => { b.classList.toggle('on', b.dataset.c === cur); b.onclick = () => { cur = b.dataset.c; document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); draw(); }; });
