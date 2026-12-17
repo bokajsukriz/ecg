@@ -262,7 +262,7 @@ function liveTick() {
   set('lv-rm', rm ? fInt(rm[1]) : '–');
   const ra = D.avg('rmssd', 300); set('lv-rm-sub', rm ? `Ø 5 min: ${fInt(ra)}` : `sammelt … noch ${Math.max(0, Math.ceil(DASH.rmssdFirst - T))} s`);
   const thr = D.o.alphaThreshold, chip = $('lv-al-chip');
-  if (al && al[1] != null) { set('lv-al', f2(al[1])); const below = al[1] < thr; set('lv-al-chip', below ? 'unter der Schwelle' : 'über der Schwelle'); chip.className = 'chip' + (below ? ' low' : ''); set('lv-al-sub', `Schwelle ${f2(thr)}`); }
+  if (al && al[1] != null) { set('lv-al', f2(al[1])); const below = al[1] < thr; set('lv-al-chip', below ? 'unter der Schwelle' : 'über der Schwelle'); chip.className = 'chip' + (below ? ' low' : ''); const aa = D.avg('alpha', 300); set('lv-al-sub', `${aa != null ? 'Ø 5 min: ' + f2(aa) + ' · ' : ''}Schwelle ${f2(thr)}`); }
   else { set('lv-al', '–'); chip.className = 'chip wait'; set('lv-al-chip', al ? 'ungültig (Störungen)' : `sammelt … noch ${Math.max(0, Math.ceil(DASH.alphaFirst - T))} s`); set('lv-al-sub', `Schwelle ${f2(thr)}`); }
   const unsure = D.isUnsure('si'); set('lv-si', si ? fInt(si[1]) : '–');
   $('lv-si').parentElement.classList.toggle('unsure', unsure);

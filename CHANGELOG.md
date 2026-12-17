@@ -4,7 +4,7 @@
 
 ### App 2.5.0: Live-Dashboard (neuer Menüpunkt „Live“)
 - Verbindet den Gurt ohne Aufnahme und zeigt Puls (10-s-Mittel, Ø/min/max der letzten 5 min), RMSSD (60 s), DFA α1 (2 min),
-  Stressindex nach Baevsky (5 min, nicht trendbereinigt) und das Roh-EKG. Verlauf umschaltbar (Puls, HRV, α1, Stress, EKG),
+  Stressindex nach Baevsky (5 min, nicht trendbereinigt, erster Wert erst nach 5 min, weil kürzere Fenster höhere Werte liefern) und das Roh-EKG. Verlauf umschaltbar (Puls, HRV, α1, Stress, EKG),
   Zeitraum 2 / 5 / 15 min oder „alles“ (höchstens 30 min). Werte sind vorläufig (schneller Fehlerfilter, Fenster mit mehr
   als 3 % ersetzten Schlägen gelten als ungültig; Stressindex dann „unsicher“ ab 5 %).
 - Haken „Alarm mit Vibration“: gilt für den Puls über der Pulsgrenze (höchstens einmal pro Minute) und für DFA α1 unter der

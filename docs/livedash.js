@@ -8,7 +8,7 @@ export const DASH = {
   hrWin: 10, hrStep: 2, hrFirst: 6,
   rmssdWin: 60, rmssdStep: 5, rmssdFirst: 60, rmssdMin: 20,
   alphaWin: 120, alphaStep: 20, alphaFirst: 120, alphaMin: 50,
-  siWin: 300, siStep: 10, siFirst: 120, siMin: 100,
+  siWin: 300, siStep: 10, siFirst: 300, siMin: 100, // Stressindex nur mit vollem 5-min-Fenster: kürzere Fenster ergeben deutlich höhere Werte
   maxReplacedPct: 3, siUnsurePct: 5, pulseGap: 60,
   keepS: 1800, // längster Verlauf („alles“)
   bufferS: 900, // Zwischenspeicher für Capture
