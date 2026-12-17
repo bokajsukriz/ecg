@@ -525,7 +525,7 @@ function sparkline(pts) {
   const v = pts.filter((p) => p.v != null);
   if (v.length < 2) return '';
   const w = 160, h = 36, t0 = pts[0].T, t1 = Math.max(pts.at(-1).T, t0 + 60);
-  const lo = Math.min(...v.map((p) => p.v)), hi = Math.max(...v.map((p) => p.v)), span = Math.max(hi - lo, 5);
+  const lo = Math.min(...v.map((p) => p.v)), hi = Math.max(...v.map((p) => p.v)), span = Math.max(hi - lo, 20);
   const X = (t) => ((t - t0) / (t1 - t0)) * (w - 4) + 2, Y = (x) => h - 3 - ((x - lo) / span) * (h - 6);
   const d = v.map((p, i) => `${i ? 'L' : 'M'}${X(p.T).toFixed(1)},${Y(p.v).toFixed(1)}`).join('');
   return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-label="RMSSD der letzten 5 Minuten"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
