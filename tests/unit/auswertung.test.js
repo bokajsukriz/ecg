@@ -109,3 +109,31 @@ describe('EKG-Lücken (time_s springt)', () => {
     expect(a.ecto_rows.map((x) => x.kind)).toEqual(['vorhof', null, 'vorhof']);
   });
 });
+
+describe('Datenqualität im Auswertefenster', () => {
+  const zip = (f) => parseRecordingZip(fs.readFileSync(`tests/fixtures/synthetic/${f}`));
+  it('saubere Messung: Anteil korrigiert klein, keine RR-Lücken, nicht unsicher', async () => {
+    const a = analyseRecording(await zip('synth_01_ruhe_normal.zip'), { timeZone: 'Europe/Berlin' });
+    expect(a.row.korrigiert_anteil_pct).toBeLessThan(1);
+    expect(a.row.rr_luecken).toBe(0);
+    expect(a.row.qualitaet_unsicher).toBe(0);
+    expect(a.msgs.join(' ')).not.toMatch(/Messqualität/);
+  });
+  it('Schläge ohne Hautkontakt wie Messfehler; verlorene Meldung als RR-Lücke', async () => {
+    const rec = await zip('synth_01_ruhe_normal.zip');
+    const rr = { ...rec.rr, rr_ms: rec.rr.rr_ms.slice(), contact_detected: rec.rr.contact_detected.slice(), arrival_ms: rec.rr.arrival_ms.slice() };
+    for (let i = 200; i < 225; i++) { rr.contact_detected[i] = 0; rr.rr_ms[i] *= i % 2 ? 1.35 : 0.7; }
+    for (let i = 300; i < rr.arrival_ms.length; i++) rr.arrival_ms[i] += 1900; // zwei Schläge fehlen ab Index 300
+    const a0 = analyseRecording(rec, { timeZone: 'Europe/Berlin' });
+    const a = analyseRecording({ ...rec, rr }, { timeZone: 'Europe/Berlin' });
+    expect(a.row.kontaktverlust).toBe(25);
+    expect(a.row.korrigiert_anteil_pct).toBeGreaterThan(5);
+    expect(Math.abs(a.td.rmssd - a0.td.rmssd)).toBeLessThan(3);
+    expect(a.row.rr_luecken).toBe(1);
+    expect(a.row.qualitaet_unsicher).toBe(1);
+    expect(a.msgs[1]).toMatch(/^Messqualität eingeschränkt: \d+,\d % der Schläge korrigiert und 1 Lücke im Pulssignal ohne Verbindungsabbruch\./);
+    // an einer Neuverbindung zählt der Sprung nicht
+    const b = analyseRecording({ ...rec, rr, meta: { ...rec.meta, warnings: ['Neu verbunden ab RR-Index 300 / EKG-Sample 0: RR-Zeitachse (t_ms) ab hier nicht lückenlos'] } }, { timeZone: 'Europe/Berlin' });
+    expect(b.row.rr_luecken).toBe(0);
+  });
+});

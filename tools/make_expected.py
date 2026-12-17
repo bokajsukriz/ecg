@@ -15,6 +15,12 @@ import kardio_report as k
 def r(x, n=3):
     return None if x is None or (isinstance(x, float) and np.isnan(x)) else round(float(x), n)
 
+
+def qual_values(q):
+    return {"korrigiert_anteil_pct": r(q["korrigiert_anteil_pct"], 3),
+            "rr_luecken": None if np.isnan(q["rr_luecken"]) else int(q["rr_luecken"]),
+            "kontaktverlust": int(q["kontaktverlust"]), "qualitaet_unsicher": int(q["qualitaet_unsicher"])}
+
 out = {"_info": {
     "erzeugt_mit": "reference/kardio_report.py (Python, NeuroKit2)",
     "analysis_version": k.ANALYSIS_VERSION,
@@ -42,7 +48,7 @@ if not files:
 for fn in files:
     meta, rr_df, ecg = k.read_export(fn)
     rr = rr_df.rr_ms.to_numpy(float)
-    art, rc = k.artifact_check(rr)
+    art, rc = k.checked_rr(rr_df)
     if meta.get("protocol") == "gehen":
         W = k.walk_analysis(rr_df, rc, art, float(meta["walk_end_seconds"]), meta.get("hr_limit_bpm"))
         out["fixtures"][os.path.basename(fn)] = {
@@ -59,6 +65,7 @@ for fn in files:
             "schwellenpuls": r(W["hr_at_thr"], 1), "schwellenpuls_r2": r(W["hr_at_thr_r2"]),
             "fenster": [{"t_mitte_s": r(w["t_mid"], 1), "alpha": r(w["alpha"]), "puls": r(w["hr"], 2),
                          "korrigiert_prozent": r(w["artifact_pct"], 2)} for w in W["windows"]],
+            **qual_values(k.quality(rr_df, meta, art, range(len(rr_df)))),
         }
         continue
     stand_at = meta.get("stand_at_seconds")
@@ -89,6 +96,7 @@ for fn in files:
         "extraschlag_form": [x["form"] for x in k.classify_ectopic(rr_df, art["ectopic"], er, fs)],
         "ekg_luecken": int(er["gap_n"]), "ekg_luecken_s": r(er["gap_s"]), "ekg_fehlend_anteil": r(er["gap_frac"], 4),
         "stehtest": ({kk: r(v, 2) for kk, v in st.items()} if st else None),
+        **qual_values(k.quality(rr_df, meta, art, raw_win.index)),
     }
 text = json.dumps(out, ensure_ascii=False, indent=1)
 if target:

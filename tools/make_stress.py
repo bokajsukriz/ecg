@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Erzeugt zusätzliche, rein synthetische Härtefälle (zufällige Puls-/Atemparameter, Extraschläge,
 Messfehler, unruhiger Start, geschätzte Abtastrate 129,75 Hz) für den erweiterten Paritätstest in CI,
-Atemübungen mit langsamem Takt (5/min und 4,3/min), EKG mit Paketverlusten (Lücken in time_s).
+Atemübungen mit langsamem Takt (5/min und 4,3/min), EKG mit Paketverlusten (Lücken in time_s),
+Schläge ohne Hautkontakt und verlorene Herzschlag-Meldungen (arrival_ms).
 Dazu Spaziergänge (Protokoll "gehen") mit zufälliger Geh- und Erholungsdauer, Pulsgrenze oder keiner,
 Extraschlag-Muster und Messfehlern, auch so kurz, dass Erholung oder α1-Fenster fehlen.
 
@@ -57,6 +58,24 @@ for seed, every, long_gap in ((50, 15, None), (51, 30, (100, 130)), (52, 8, None
                         posture="liegend", ble_ecg_sequence_gaps=int(np.sum(np.diff(np.r_[1, keep.astype(int)]) == -1)),
                         missing_ecg_samples=int(np.sum(~keep)))
     ms.write_zip(f"{out}/stress_ekg_luecken_{seed}.zip", meta, rr, tt[keep], e[keep])
+
+# Kontaktverlust und verlorene Herzschlag-Meldungen (RR-Lücken ohne Verbindungsabbruch, arrival_ms springt)
+for seed, n_lost, n_drop in ((60, 12, 0), (61, 0, 3), (62, 25, 2)):
+    rng = np.random.default_rng(seed)
+    rr_true, k = ms.make_rr(361, [(0, REST)], seed=seed)
+    tt, e = ms.make_ecg(rr_true, k, lambda t: 12, 360, seed=seed)
+    arrival = np.cumsum(rr_true) + 120.0          # gleichmäßige Übertragungsverzögerung
+    keep = np.ones(len(rr_true), bool)
+    for i in rng.choice(np.arange(80, len(rr_true) - 20), size=n_drop, replace=False):
+        keep[i:i + 2] = False                    # eine Meldung mit zwei Schlägen fehlt
+    rr, arrival = rr_true[keep], arrival[keep]
+    contact = np.ones(len(rr), int)
+    if n_lost:
+        i0 = int(rng.integers(100, len(rr) - n_lost - 10))
+        contact[i0:i0 + n_lost] = 0
+        rr = rr.copy(); rr[i0:i0 + n_lost] = rr[i0:i0 + n_lost] * rng.uniform(0.6, 1.4, n_lost)   # Gerät rät
+    meta = ms.base_meta(f"stress-qualitaet-{seed}", "2027-02-01T11:00:00Z", 360, protocol="ruhe", settle_seconds=60, posture="liegend")
+    ms.write_zip(f"{out}/stress_qualitaet_{seed}.zip", meta, rr, tt, e, contact=contact, arrival=arrival)
 
 # Spaziergänge
 for seed in range(30, 38):

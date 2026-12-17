@@ -1,5 +1,6 @@
 // HRV-Kennzahlen aus RR-Abständen, Portierung von reference/kardio_report.py (Abschnitt RR / HRV).
-import { F, mean, std, median, diff, cumsum, argmax, roundHalfEven, polyfit1, cubicSplineNatural, arange, max, min } from './num.js';
+import { F, mean, std, median, diff, cumsum, argmax, roundHalfEven, polyfit1, cubicSplineNatural, interp, arange, max, min } from './num.js';
+import { fmt } from './format.js';
 import { welch, detrendLinear } from './signal.js';
 import { fixpeaksKubios } from './fixpeaks.js';
 
@@ -37,6 +38,74 @@ export function artifactCheck(rrMs) {
   for (const i of [...res.missed, ...res.extra, ...res.ectopic]) for (const j of [i - 1, i, i + 1, i + 2]) near.add(j);
   res.longshort = [...odd].filter((i) => !near.has(i)).sort((a, b) => a - b);
   return { art: res, rrClean: diff(clean) };
+}
+
+/** Ab mehr korrigierten Schlägen im Fenster (%) gilt die Messung als unsicher */
+export const QUAL_MAX_PCT = 5;
+/** RR-Lücke: Ankunft springt dauerhaft um mehr als 0,6 × Median-RR */
+export const RR_GAP_FACTOR = 0.6;
+
+/** contact_lost(): Indizes der Schläge ohne Hautkontakt (contact_supported = 1, contact_detected = 0) */
+export function contactLost(rr) {
+  if (!rr.contact_supported || !rr.contact_detected) return [];
+  const out = [];
+  for (let i = 0; i < rr.rr_ms.length; i++) if (rr.contact_supported[i] === 1 && rr.contact_detected[i] === 0) out.push(i);
+  return out;
+}
+
+/** checked_rr(): Schläge ohne Hautkontakt wie Messfehler (Wert linear aus den Nachbarn mit Kontakt), dann artifactCheck */
+export function checkedRr(rr) {
+  const x = F(rr.rr_ms).slice();
+  const lost = contactLost(rr), ls = new Set(lost);
+  const good = []; for (let i = 0; i < x.length; i++) if (!ls.has(i)) good.push(i);
+  if (lost.length && good.length >= 2) {
+    const v = interp(F(lost), F(good), F(good.map((i) => x[i])));
+    lost.forEach((i, k) => { x[i] = v[k]; });
+  }
+  const res = artifactCheck(x);
+  res.art.contact = lost;
+  return res;
+}
+
+/**
+ * rr_gap_count(): RR-Lücken ohne Verbindungsabbruch. Fehlen Herzschlag-Meldungen, läuft die Ankunftszeit (arrival_ms)
+ * der Summe der RR-Abstände (t_ms) dauerhaft davon. Gezählt werden Sprünge des Minimums aller folgenden Differenzen um
+ * mehr als 0,6 × Median-RR, nicht an Stellen mit Neuverbindung (±2 Schläge) und nur bei Schlägen in idx. Ohne arrival_ms: NaN.
+ */
+export function rrGapCount(rr, meta, idx) {
+  const a = rr.arrival_ms, n = rr.rr_ms.length;
+  if (!a || n < 3) return NaN;
+  const d = new Float64Array(n);
+  for (let i = 0; i < n; i++) { d[i] = a[i] - rr.t_ms[i]; if (!Number.isFinite(d[i])) return NaN; }
+  const ls = new Float64Array(n); ls[n - 1] = d[n - 1];
+  for (let i = n - 2; i >= 0; i--) ls[i] = Math.min(d[i], ls[i + 1]);
+  const thr = RR_GAP_FACTOR * median(rr.rr_ms);
+  const rec = [];
+  for (const w of meta.warnings || []) for (const m of String(w).matchAll(/ab RR-Index (\d+)/g)) rec.push(Number(m[1]));
+  const sel = new Set(idx);
+  let k = 0;
+  for (let i = 1; i < n; i++) if (ls[i] - ls[i - 1] > thr && sel.has(i) && rec.every((r) => Math.abs(i - r) > 2)) k++;
+  return k;
+}
+
+/** quality(): Datenqualität im Auswertefenster (idx: Indizes der Roh-RR im Fenster) */
+export function quality(rr, meta, art, idx) {
+  const contact = new Set(art.contact || []);
+  const flagged = new Set([...art.ectopic, ...art.missed, ...art.extra, ...art.longshort, ...contact]);
+  let nf = 0, lost = 0; for (const i of idx) { if (flagged.has(i)) nf++; if (contact.has(i)) lost++; }
+  const pct = idx.length ? (100 * nf) / idx.length : NaN;
+  const gaps = rrGapCount(rr, meta, idx);
+  const unsure = (Number.isFinite(pct) && pct > QUAL_MAX_PCT) || (Number.isFinite(gaps) && gaps > 0) ? 1 : 0;
+  return { korrigiert_anteil_pct: pct, rr_luecken: gaps, kontaktverlust: lost, qualitaet_unsicher: unsure };
+}
+
+/** quality_msg(): ein Satz zur Messqualität, wenn sie unsicher ist (sonst null) */
+export function qualityMsg(q) {
+  if (!q.qualitaet_unsicher) return null;
+  const parts = [];
+  if (q.korrigiert_anteil_pct > QUAL_MAX_PCT) parts.push(`${fmt(q.korrigiert_anteil_pct, 1)} % der Schläge korrigiert`);
+  if (q.rr_luecken > 0) parts.push(`${q.rr_luecken} ${q.rr_luecken === 1 ? 'Lücke' : 'Lücken'} im Pulssignal ohne Verbindungsabbruch`);
+  return `Messqualität eingeschränkt: ${parts.join(' und ')}. Die Werte sind nur vorsichtig mit anderen Messungen vergleichbar.`;
 }
 
 export function timeDomain(rrIn) {

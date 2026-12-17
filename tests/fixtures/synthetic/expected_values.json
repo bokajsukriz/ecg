@@ -84,7 +84,11 @@
    "ekg_luecken": 0,
    "ekg_luecken_s": 0.0,
    "ekg_fehlend_anteil": 0.0,
-   "stehtest": null
+   "stehtest": null,
+   "korrigiert_anteil_pct": 0.321,
+   "rr_luecken": 0,
+   "kontaktverlust": 0,
+   "qualitaet_unsicher": 0
   },
   "synth_02_langsame_atmung.zip": {
    "study_id": "synth-02-langsame-atmung",
@@ -133,7 +137,11 @@
    "ekg_luecken": 0,
    "ekg_luecken_s": 0.0,
    "ekg_fehlend_anteil": 0.0,
-   "stehtest": null
+   "stehtest": null,
+   "korrigiert_anteil_pct": 0.0,
+   "rr_luecken": 0,
+   "kontaktverlust": 0,
+   "qualitaet_unsicher": 0
   },
   "synth_03_extraschlaege.zip": {
    "study_id": "synth-03-extraschlaege",
@@ -190,7 +198,11 @@
    "ekg_luecken": 0,
    "ekg_luecken_s": 0.0,
    "ekg_fehlend_anteil": 0.0,
-   "stehtest": null
+   "stehtest": null,
+   "korrigiert_anteil_pct": 0.962,
+   "rr_luecken": 0,
+   "kontaktverlust": 0,
+   "qualitaet_unsicher": 0
   },
   "synth_04_messfehler.zip": {
    "study_id": "synth-04-messfehler",
@@ -239,7 +251,11 @@
    "ekg_luecken": 0,
    "ekg_luecken_s": 0.0,
    "ekg_fehlend_anteil": 0.0,
-   "stehtest": null
+   "stehtest": null,
+   "korrigiert_anteil_pct": 0.641,
+   "rr_luecken": 0,
+   "kontaktverlust": 0,
+   "qualitaet_unsicher": 0
   },
   "synth_05_stehtest.zip": {
    "study_id": "synth-05-stehtest",
@@ -298,7 +314,11 @@
     "anstieg_5min": 21.88,
     "puls_10min": 84.42,
     "anstieg_10min": 22.15
-   }
+   },
+   "korrigiert_anteil_pct": 0.0,
+   "rr_luecken": 0,
+   "kontaktverlust": 0,
+   "qualitaet_unsicher": 0
   },
   "synth_06_gehen.zip": {
    "study_id": "synth-06-gehen",
@@ -436,7 +456,11 @@
      "puls": 104.02,
      "korrigiert_prozent": 1.44
     }
-   ]
+   ],
+   "korrigiert_anteil_pct": 0.533,
+   "rr_luecken": 0,
+   "kontaktverlust": 0,
+   "qualitaet_unsicher": 0
   },
   "synth_07_gehen_woche2.zip": {
    "study_id": "synth-07-gehen-woche2",
@@ -574,7 +598,11 @@
      "puls": 96.19,
      "korrigiert_prozent": 0.52
     }
-   ]
+   ],
+   "korrigiert_anteil_pct": 0.483,
+   "rr_luecken": 0,
+   "kontaktverlust": 0,
+   "qualitaet_unsicher": 0
   }
  }
 }

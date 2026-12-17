@@ -46,6 +46,7 @@ export function parseRr(src) {
   const rr = {
     t_ms: numCol(t, 't_ms'), rr_ms: numCol(t, 'rr_ms'),
     contact_supported: numCol(t, 'contact_supported', false), contact_detected: numCol(t, 'contact_detected', false),
+    arrival_ms: numCol(t, 'arrival_ms', false),
   };
   // Zeilen ohne gültige Werte verwerfen
   const keep = [];

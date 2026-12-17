@@ -66,7 +66,7 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
     }
   }
   // DFA α1 in 2-min-Fenstern alle 30 s; Fenster mit > 5 % markierten Schlägen gelten als unsicher
-  const flagged = [...new Set([...art.ectopic, ...art.missed, ...art.extra, ...art.longshort])].sort((a, b) => a - b);
+  const flagged = [...new Set([...art.ectopic, ...art.missed, ...art.extra, ...art.longshort, ...(art.contact || [])])].sort((a, b) => a - b);
   const tFlag = flagged.filter((i) => i < rr.t_ms.length).map((i) => rr.t_ms[i] / 1000);
   const windows = [];
   const stop = walkEnd - 120 + 1e-9;

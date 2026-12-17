@@ -1,6 +1,6 @@
 // Gesamtauswertung einer Aufnahme, entspricht analyse() in reference/kardio_report.py (ohne Grafiken/Verlauf).
 import { F, isNum, max, min } from './num.js';
-import { artifactCheck, timeDomain, spectrum, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest } from './hrv.js';
+import { checkedRr, timeDomain, spectrum, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest, quality, qualityMsg } from './hrv.js';
 import { ecgAnalysis, classifyEctopic, estimateRrEcgMap, ecgSlots, ecgWindow, ECG_GAP_MAX_FRAC } from './ecg.js';
 import { fmt, signed, zword, f0 } from './format.js';
 import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk } from './walk.js';
@@ -27,8 +27,8 @@ export const EXTRA_COLS = ['quelle', 'qualitaet', 'rohdaten', 'symptome', 'mahlz
   'modus', 'aktivitaet', 'aktiv_dauer_s', 'aktiv_puls_spitze', 'aktiv_zeit_ueber_grenze_s', 'atemuebung',
   // ab 3.2: Ende der Erholung beim Gehen, Atemübung mit Taktgeber
   'erholung_puls_60s', 'erholung_rmssd_60s', 'puls_hub_takt', 'puls_hub_vorher',
-  // ab 3.3: EKG-Lücken im Auswertefenster
-  'ekg_luecken', 'ekg_luecken_s'];
+  // ab 3.3: EKG-Lücken und Datenqualität im Auswertefenster
+  'ekg_luecken', 'ekg_luecken_s', 'korrigiert_anteil_pct', 'rr_luecken', 'qualitaet_unsicher'];
 
 /** Messmodus aus study_meta (mode), für ältere Aufnahmen aus dem Protokoll abgeleitet */
 export function modeOf(meta) {
@@ -47,6 +47,10 @@ export function localParts(iso, timeZone) {
 export const autoContext = (hour) => (hour < 11 ? 'morgens' : hour >= 18 ? 'abends' : 'tagsueber');
 
 const sub = (a, idx) => idx.map((i) => a[i]);
+const nzv = (v) => (isNum(v) ? v : null);
+/** Qualitätsfelder der Ergebniszeile; kontaktverlust = Schläge ohne Hautkontakt im Fenster */
+const qualRow = (q) => ({ korrigiert_anteil_pct: nzv(q.korrigiert_anteil_pct), rr_luecken: nzv(q.rr_luecken), kontaktverlust: q.kontaktverlust, qualitaet_unsicher: q.qualitaet_unsicher });
+const allIdx = (rr) => Array.from({ length: rr.rr_ms.length }, (_, i) => i);
 
 /**
  * rec: { meta, rr: {t_ms, rr_ms, contact_*}, ecg: {ecg_uV}|null }
@@ -62,7 +66,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
   const standAt = isNum(meta.stand_at_seconds) ? meta.stand_at_seconds : null;
 
   if (rr.rr_ms.length < 30) throw new Error('Zu wenige Herzschläge für eine Auswertung');
-  const { art, rrClean } = artifactCheck(rr.rr_ms);
+  const { art, rrClean } = checkedRr(rr);
   if (isWalk(meta)) return analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz });
   if (meta.protocol === 'aktivitaet') return analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz });
   const stand = standAt != null ? standTest(rr, standAt) : null;
@@ -91,6 +95,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
   const ectoRows = classifyEctopic(rr, art.ectopic, ecgres, fs, rrMap);
   const breath = ecgres ? ecgres.breath_min : NaN;
   const nEcto = art.ectopic.length, nErr = art.missed.length + art.extra.length;
+  const qual = quality(rr, meta, art, win.rawIdx);
 
   // ---------------- Klartext (wie „Auf einen Blick“)
   const msgs = [];
@@ -99,6 +104,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
       ` erkannt und herausgerechnet (ohne Korrektur: RMSSD ${f0(tdRaw.rmssd)} statt ${f0(td.rmssd)} ms).`)) +
     (ecgres && ecgres.p_visible ? ' P-Welle sichtbar, das passt zu normalem Sinusrhythmus.'
       : ecgres ? ' Die P-Welle ist je nach Gurtlage und Haltung, im Liegen oft, zu klein für eine sichere Erkennung.' : ''));
+  if (qualityMsg(qual)) msgs.push(qualityMsg(qual));
   msgs.push(`Vagus-Aktivität: RMSSD ${f0(td.rmssd)} ms liegt ${zword((td.rmssd - 42) / 15)} gesunder Erwachsener; ` +
     `PNS-Index ${signed(pns, 1)}, Stressindex ${f0(bv.si)}.`);
   if (Number.isNaN(breath)) msgs.push('Atmung aus dem EKG nicht sicher bestimmbar; LF/HF daher nur eingeschränkt deutbar.');
@@ -173,6 +179,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
     erholung_haltung: null, pulsgrenze: null, analysis_version: ANALYSIS_VERSION,
     puls_hub_takt: hub ? nz(hub.during) : null, puls_hub_vorher: hub ? nz(hub.before) : null,
     ekg_luecken: ecgres ? ecgres.gap_n : null, ekg_luecken_s: ecgres ? ecgres.gap_s : null,
+    ...qualRow(qual),
   };
 
   // Daten für Grafiken (kompakt)
@@ -198,7 +205,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
     kind: 'rest', study_id: meta.study_id, row, td, td_raw: tdRaw, fd, bv, pns, sns, dfa: nz(dfa), dc: nz(dc), trend, trend_txt: trendTxt,
     stand, stand_at: standAt, window: [win.settle, Number.isFinite(win.end) ? win.end : null], fs,
     art, ecto_rows: ectoRows, rr_ecg_map: rrMap, n_rr: rr.rr_ms.length, msgs, notes, mayer, border, ecg: ecgSummary, ecg_error: ecgError, hub,
-    quality: { n: rr.rr_ms.length, gaps, err: nErr, trend, drift: ecgres ? ecgres.start_drift : false, contact_lost: contactLost },
+    quality: { n: rr.rr_ms.length, gaps, err: nErr, trend, drift: ecgres ? ecgres.start_drift : false, contact_lost: contactLost, ...qualRow(qual) },
     plot: {
       hr: { t: Array.from(hrT), hr: Array.from(hrV) },
       spec: { f: sub(f, specIdx), p: sub(p, specIdx) },
@@ -248,7 +255,9 @@ function analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz }) {
   const W = walkAnalysis(rr, rrClean, art, walkEnd, hrLimit);
   const nEcto = art.ectopic.length, nErr = art.missed.length + art.extra.length;
   const msgs = walkMessages(W, hrLimit, nEcto, nErr, meta.recovery_posture || null);
-  const notes = qualityNotes(meta, rr, Array.from({ length: rr.rr_ms.length }, (_, i) => i));
+  const qual = quality(rr, meta, art, allIdx(rr));
+  if (qualityMsg(qual)) msgs.push(qualityMsg(qual));
+  const notes = qualityNotes(meta, rr, allIdx(rr));
   if (!meta.walk_end_seconds) notes.push('Ende des Gehens nicht markiert: angenommen 2 Minuten vor Aufnahmeende.');
   const nz = (v) => (isNum(v) ? v : null);
   const row = Object.fromEntries([...HIST_COLS, ...EXTRA_COLS].map((c) => [c, null]));
@@ -265,6 +274,7 @@ function analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz }) {
     erholung_haltung: meta.recovery_posture || null, pulsgrenze: hrLimit, analysis_version: ANALYSIS_VERSION,
     modus: 'aktivitaet', aktivitaet: meta.activity || 'spaziergang',
     erholung_puls_60s: nz(W.rec60?.hr), erholung_rmssd_60s: nz(W.rec60?.rmssd),
+    ...qualRow(qual),
   });
   const alarms = alarmsOf(rec.markers);
   if (alarms.length) msgs.push(`Hinweise während des Gehens: ${alarms.filter((a) => a.kind === 'alpha1').length}× α1 unter der Schwelle, ${alarms.filter((a) => a.kind === 'puls').length}× Pulsgrenze.`);
@@ -273,7 +283,7 @@ function analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz }) {
     analysis_version: ANALYSIS_VERSION, reference: REFERENCE, computed: new Date().toISOString(), timeZone: tz,
     kind: 'walk', study_id: meta.study_id, row, walk: walkSummary(W), alarms, art, ecto_rows: art.ectopic.map((i) => ({ t: rr.t_ms[i] / 1000, form: '', kind: null })),
     n_rr: rr.rr_ms.length, msgs, notes: [...notes], fs: null, window: [0, W.walk_s],
-    quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: nErr, contact_lost: notes.contactLost },
+    quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: nErr, contact_lost: notes.contactLost, ...qualRow(qual) },
     plot: { hr: { t: Array.from(hrT), hr: Array.from(hrV) }, hr_range: [min(hrV), max(hrV)] },
   };
 }
@@ -293,7 +303,9 @@ function analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz }) {
   if (hrLimit) msgs.push(W.time_above_s === 0 ? `Die ganze Zeit unter deiner Grenze von ${hrLimit}.` : `Etwa ${(W.time_above_s / 60).toFixed(1).replace('.', ',')} Minuten über deiner Grenze von ${hrLimit}.`);
   msgs.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto} Extraschlag/-schläge erkannt und herausgerechnet.`);
   if (nErr) msgs.push(`${nErr} Erkennungsfehler korrigiert.`);
-  const notes = qualityNotes(meta, rr, Array.from({ length: rr.rr_ms.length }, (_, i) => i));
+  const qual = quality(rr, meta, art, allIdx(rr));
+  if (qualityMsg(qual)) msgs.push(qualityMsg(qual));
+  const notes = qualityNotes(meta, rr, allIdx(rr));
   const row = Object.fromEntries([...HIST_COLS, ...EXTRA_COLS].map((c) => [c, null]));
   Object.assign(row, {
     study_id: meta.study_id, datum: when.datum, uhrzeit: when.uhrzeit, lage: 'aktiv', kontext, notiz, dauer_s: nz(meta.actual_duration_seconds),
@@ -304,13 +316,14 @@ function analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz }) {
     kontaktverlust: notes.contactLost, luecken: notes.gaps, hintergrund: notes.bg, pulsgrenze: hrLimit, analysis_version: ANALYSIS_VERSION,
     modus: 'aktivitaet', aktivitaet: meta.activity || 'sonstiges', aktiv_dauer_s: W.walk_s, aktiv_puls_spitze: nz(W.hr_peak10),
     aktiv_zeit_ueber_grenze_s: nz(W.time_above_s),
+    ...qualRow(qual),
   });
   const hrT = F(rr.t_ms).map((v) => v / 1000), hrV = F(rr.rr_ms).map((v) => 60000 / v);
   return {
     analysis_version: ANALYSIS_VERSION, reference: REFERENCE + ' (Aktivität: eigene Auswertung der App)', computed: new Date().toISOString(), timeZone: tz,
     kind: 'activity', study_id: meta.study_id, row, walk: walkSummary(W), art, ecto_rows: art.ectopic.map((i) => ({ t: rr.t_ms[i] / 1000, form: '', kind: null })),
     n_rr: rr.rr_ms.length, msgs, notes: [...notes], fs: null, window: [0, W.walk_s],
-    quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: nErr, contact_lost: notes.contactLost },
+    quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: nErr, contact_lost: notes.contactLost, ...qualRow(qual) },
     plot: { hr: { t: Array.from(hrT), hr: Array.from(hrV) }, hr_range: [min(hrV), max(hrV)] },
   };
 }
