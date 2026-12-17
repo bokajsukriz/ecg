@@ -16,6 +16,8 @@ Umsetzung eines Reviews (UI/UX, Diagramme, Auswertung, Messprotokoll, Texte). Al
   eingeklappt. Tabelle mit fixierter Datumsspalte, Einheiten im Kopf, 30 Zeilen und „Alle zeigen“.
 - Aktivität, Atemübung, Tagebuch-Reiter, Detaildiagramme und HTML-Bericht im selben Stil; Erkennungsfehler als
   grauer Ring; Poincaré mit y-Achse; Dark Mode ohne weiße Flächen.
+- Stehtest-Anstieg im Verlauf: liegen Tests verschiedener Dauer im Zeitraum, je Zeitpunkt (10, 5, 3, 1 min) ein
+  eigenes Diagramm, Tests ohne bekannte Dauer gesondert; sonst ein Diagramm mit der Dauer in der Einheit.
 - HTML-Bericht: Verlauf wie in der App nur aus Ruhe und Stehtest gleicher Lage, Morgen und Ruhe getrennt (vorher
   auch „Ruhe offen“).
 

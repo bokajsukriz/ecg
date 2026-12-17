@@ -58,7 +58,7 @@ describe('Bericht: Verlauf wie in der App (U-15)', async () => {
   });
 });
 
-import { ECTO_NOTE } from '../../docs/views.js';
+import { historyTabHtml, ECTO_NOTE } from '../../docs/views.js';
 describe('Extraschläge: Einordnung an der Stelle der Meldung (T-05)', async () => {
   const load = async (f) => {
     const rec = await parseRecordingZip(new Uint8Array(fs.readFileSync(path.join(FIX, f))));
@@ -74,5 +74,34 @@ describe('Extraschläge: Einordnung an der Stelle der Meldung (T-05)', async () 
     expect(card(o)).not.toContain('auch bei Gesunden häufig');
     expect(buildReport(x.a, [x.row], x.rec.meta)).toContain(ECTO_NOTE);
     expect(buildReport(o.a, [o.row], o.rec.meta)).not.toContain(ECTO_NOTE);
+  });
+});
+
+describe('Stehtest im Verlauf je Zeitpunkt getrennt', () => {
+  const t0 = Date.UTC(2026, 10, 2, 6);
+  const mk = (i, nach) => ({ id: 's' + i, kind: 'rec', modus: 'morgen', protocol: 'stehtest', lage: 'liegend', rohdaten: 1, time: t0 + i * 864e5,
+    datum: new Date(t0 + i * 864e5).toISOString().slice(0, 10), uhrzeit: '07:00', puls: 60, rmssd: 40, ln_rmssd: Math.log(40), anstieg_stehtest: 15 + i, anstieg_nach_min: nach });
+  const body = (rows) => historyTabHtml('morgen', rows, { range: '', now: t0 + 20 * 864e5 }).body;
+  it('eine Dauer: ein Diagramm mit Dauer in der Einheit', () => {
+    const h = body([0, 1, 2, 3].map((i) => mk(i, 10)));
+    expect(h).toContain('Anstieg im Stehtest');
+    expect(h).toContain('nach 10 min Stehen');
+    expect(h).not.toContain('Anstieg nach 10 min Stehen');
+  });
+  it('verschiedene Dauern: je Dauer ein Diagramm, unbekannte Dauer extra', () => {
+    const h = body([mk(0, 10), mk(1, 3), mk(2, 10), mk(3, 3), mk(4, null)]);
+    expect(h).toContain('Anstieg nach 10 min Stehen');
+    expect(h).toContain('Anstieg nach 3 min Stehen');
+    expect(h).toContain('Dauer unbekannt');
+    expect(h.indexOf('Anstieg nach 10 min')).toBeLessThan(h.indexOf('Anstieg nach 3 min'));
+  });
+});
+
+import { standRiseMin } from '../../docs/history.js';
+describe('Zeitpunkt des Stehtest-Anstiegs', () => {
+  it('längster vorhandener Zeitpunkt, sonst null', () => {
+    expect(standRiseMin({ anstieg_1min: 9, anstieg_3min: 12, anstieg_5min: null, anstieg_10min: 20 })).toBe(10);
+    expect(standRiseMin({ anstieg_1min: 9, anstieg_3min: 12 })).toBe(3);
+    expect(standRiseMin({})).toBeNull();
   });
 });

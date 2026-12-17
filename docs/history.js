@@ -41,6 +41,11 @@ function standRise(r) {
   for (const k of ['anstieg_10min', 'anstieg_5min', 'anstieg_3min', 'anstieg_1min']) if (num(r[k]) !== null) return num(r[k]);
   return null;
 }
+/** Zeitpunkt (min Stehen) des Anstiegs aus standRise; nur vergleichbar mit Tests desselben Zeitpunkts */
+export function standRiseMin(r) {
+  for (const m of [10, 5, 3, 1]) if (num(r[`anstieg_${m}min`]) !== null) return m;
+  return null;
+}
 
 /** Zeilen aus Aufnahmen (+Auswertung) und Einträgen; gelöschte (Papierkorb) ausgenommen */
 export function buildRows(metas, analyses, entries) {
@@ -55,7 +60,7 @@ export function buildRows(metas, analyses, entries) {
       datum: lp.datum, uhrzeit: lp.uhrzeit, rohdaten: 1, quelle: m.source || 'EKG-Logger', qualitaet: '', error: a?.error || (!a ? 'noch nicht ausgewertet' : null),
       demo: !!m.demo, synthetic: !!m.synthetic, modus: a?.row?.modus || m.mode || modeOf({ protocol: m.protocol || a?.row?.protokoll }),
     };
-    if (a && a.row) rows.push({ ...a.row, ...base, aktivitaet: a.row.aktivitaet ?? m.activity ?? null, atemuebung: a.row.atemuebung ?? m.breathing ?? null, protokoll: base.protocol, quelle: base.quelle, anstieg_stehtest: standRise(a.row), msgs: a.msgs, notes: a.notes });
+    if (a && a.row) rows.push({ ...a.row, ...base, aktivitaet: a.row.aktivitaet ?? m.activity ?? null, atemuebung: a.row.atemuebung ?? m.breathing ?? null, protokoll: base.protocol, quelle: base.quelle, anstieg_stehtest: standRise(a.row), anstieg_nach_min: standRiseMin(a.row), msgs: a.msgs, notes: a.notes });
     else rows.push({ ...base, study_id: m.id, lage: m.patch?.posture || 'liegend', kontext: m.patch?.context || autoContext(lp.hour), notiz: m.patch?.note ?? m.note ?? '' });
   }
   for (const e of entries) {

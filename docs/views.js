@@ -239,13 +239,13 @@ function historyHtml(shown, allRows, { includeSummaries = true, standChart = fal
   const nr = last ? normalRange(rows, { ...last, time: last.time + 1, id: '__neu__' }) : null;
   const extra = (r, k) => [k === 'anstieg_stehtest' && r.stehtest_min ? `nach ${fmt(r.stehtest_min)} min Stehen` : '', r.rohdaten ? '' : `ohne Rohdaten: ${r.quelle}`,
     r.qualitaet_unsicher ? 'unsicher' : '', r.mahlzeit_2h === true ? 'Mahlzeit ≤ 2 h' : '', r.koffein === true ? 'Koffein' : '', r.demo ? 'Demo' : ''].filter(Boolean);
-  const pts = (k, d = 0) => shown.filter((r) => Number.isFinite(r[k]) && (includeSummaries || r.rohdaten === 1) && (r.kind === 'day' || isRestProtocol(r)))
+  const pts = (k, d = 0, only = () => true) => shown.filter((r) => Number.isFinite(r[k]) && only(r) && (includeSummaries || r.rohdaten === 1) && (r.kind === 'day' || isRestProtocol(r)))
     .map((r) => { const x = extra(r, k); return { time: r.time, v: r[k], hollow: r.rohdaten !== 1 || !!r.qualitaet_unsicher || !!r.demo, title: `${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}: ${fmt(r[k], d)}${x.length ? ` (${x.join(', ')})` : ''}` }; });
   // 7-Tage-Mittel nur aus Messungen, die auch im Bezug zählen, und nur innerhalb einer Lage (sonst mischt es Liegen und Stehen)
   const meanRows = shown.filter((r) => r.rohdaten === 1 && refUsable(r));
   const oneLage = new Set(meanRows.map((r) => r.lage)).size <= 1;
   const m7 = (k) => (oneLage ? mean7(meanRows, k, { log: k === 'rmssd' }) : []);
-  const c = (title, unit, k, o = {}) => trendChart({ title, unit, points: pts(k, o.decimals || 0), mean7: o.no7 ? [] : m7(k), t0, t1, w: width, ...o });
+  const c = (title, unit, k, o = {}) => trendChart({ title, unit, points: pts(k, o.decimals || 0, o.only), mean7: o.no7 ? [] : m7(k), t0, t1, w: width, ...o });
   const n = inRange.length;
   if (n < 2) {
     const r = meas[meas.length - 1];
@@ -254,10 +254,16 @@ function historyHtml(shown, allRows, { includeSummaries = true, standChart = fal
     return `<div class="card"><h2>${head}</h2><p>${esc(r.datum.slice(8))}.${esc(r.datum.slice(5, 7))}.: Puls <b>${fmt(r.puls)}</b>/min · RMSSD <b>${fmt(r.rmssd)}</b> ms</p><p class="small muted">Der Verlauf erscheint ab 2 Messungen, das 7-Tage-Mittel ab 3 und dein Normalbereich ab 5 Messungen mit gleicher Lage und Tageszeit.${hint}</p></div>
       <div class="card"><h2>Werte</h2>${historyTable(meas)}</div>`;
   }
+  // Stehtest je Zeitpunkt getrennt (10, 5, 3, 1 min): ein Anstieg nach 3 min ist mit einem nach 10 min nicht vergleichbar
+  const standRows = inRange.filter((r) => Number.isFinite(r.anstieg_stehtest));
+  const mins = [...new Set(standRows.map((r) => r.anstieg_nach_min).filter(Boolean))].sort((p, q) => q - p);
+  const standCharts = !standChart ? [] : mins.length <= 1 ? [c('Anstieg im Stehtest', mins.length ? `/min nach ${mins[0]} min Stehen` : '/min', 'anstieg_stehtest', { minSpan: 10, no7: true })]
+    : [...mins.map((m) => c(`Anstieg nach ${m} min Stehen`, '/min', 'anstieg_stehtest', { minSpan: 10, no7: true, only: (r) => r.anstieg_nach_min === m })),
+      ...(standRows.some((r) => !r.anstieg_nach_min) ? [c('Anstieg im Stehtest, Dauer unbekannt', '/min', 'anstieg_stehtest', { minSpan: 10, no7: true, only: (r) => !r.anstieg_nach_min })] : [])];
   const main = [
     c('RMSSD', 'ms · höher = mehr Vagus', 'rmssd', { minSpan: 10, log: true, normal: nr && !nr.missing ? [nr.lo, nr.hi] : null }),
     c('Puls', 'Schläge/min', 'puls', { minSpan: 8 }),
-    standChart ? c('Anstieg im Stehtest', '/min', 'anstieg_stehtest', { minSpan: 10, no7: true }) : '',
+    ...standCharts,
   ];
   const more = [
     c('Stressindex (Baevsky)', 'höher = aktivierter', 'stressindex', { minSpan: 40, ref: [{ v: 80, label: '' }, { v: 150, label: 'Ruhebereich 80–150' }] }),
@@ -265,7 +271,7 @@ function historyHtml(shown, allRows, { includeSummaries = true, standChart = fal
   ];
   const table = historyTable(meas);
   const notes = [normalRangeText(nr), oneLage ? '' : '7-Tage-Mittel nur bei einer Lage: oben „liegend“, „sitzend“ oder „stehend“ wählen.',
-    standChart ? 'Stehtest: nur Tests gleicher Dauer vergleichen (Dauer beim Antippen).' : ''].filter(Boolean);
+    standChart && mins.length <= 1 ? 'Stehtest: nur Tests gleicher Dauer vergleichen (Dauer beim Antippen).' : ''].filter(Boolean);
   return `<div class="card charts2">${LEGEND}${main.join('')}${notes.map((t) => `<p class="small">${esc(t)}</p>`).join('')}</div>
     <div class="card"><details><summary>Weitere Kennzahlen: Stressindex, PNS-Index</summary>${more.join('')}</details></div>
     <div class="card"><h2>Werte</h2>${table}</div>`;
