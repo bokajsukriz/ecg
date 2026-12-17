@@ -135,3 +135,18 @@ describe('Gehen: Extraschläge neben Erkennungsfehlern zählen nicht (E-04)', ()
     expect(oddMsg(5)).toMatch(/^5 weitere auffällige Abstände .* nicht als Extraschläge gezählt\.$/);
   });
 });
+
+describe('Bericht Atemübung: keine Ruhe-Normwerte zur Atmung (E-07)', () => {
+  it('Normalbereich und Gleichmäßigkeit nur außerhalb der Atemübung', async () => {
+    const rec = await parseRecordingZip(new Uint8Array(fs.readFileSync(path.join(FIX, 'synth_02_langsame_atmung.zip'))));
+    const a = analyseRecording(rec, { timeZone: 'Europe/Berlin' });
+    expect(a.ecg).toBeTruthy();
+    const base = { ...a.row, id: 'x', kind: 'rec', rohdaten: 1, time: Date.parse(rec.meta.study_datetime) };
+    const ruhe = buildReport(a, [{ ...base, modus: 'ruhe' }], rec.meta);
+    const ueb = buildReport({ ...a, row: { ...a.row, modus: 'atemuebung' } }, [{ ...base, modus: 'atemuebung' }], rec.meta);
+    expect(ruhe).toContain('Ruhe-Normalbereich');
+    expect(ruhe).toContain('Gleichmäßigkeit');
+    expect(ueb).not.toContain('Ruhe-Normalbereich');
+    expect(ueb).not.toContain('Gleichmäßigkeit');
+  });
+});

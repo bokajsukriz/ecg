@@ -252,7 +252,7 @@ function qualityNotes(meta, rr, idx) {
   if (gaps) notes.push(`Lücken im EKG: ${gaps} (insgesamt ${Number(meta.missing_ecg_samples || 0)} fehlende Messpunkte).`);
   if (Number(meta.disconnects || 0)) notes.push(`Verbindungsabbrüche: ${meta.disconnects}. Die Zeitachse ist ab dort nicht lückenlos.`);
   const bg = Array.isArray(meta.background_events) ? meta.background_events.length : 0;
-  if (bg) notes.push(`Die App war ${bg}-mal im Hintergrund. Android drosselt dann Bluetooth; Werte können fehlen.`);
+  if (bg) notes.push(`Die App war ${bg}-mal im Hintergrund. Android drosselt die App dann: Live-Hinweise (z. B. zur Pulsgrenze) können ausgefallen sein, und Lücken im Pulssignal lassen sich oft nicht zählen.`);
   notes.contactLost = contactLost; notes.gaps = gaps; notes.bg = bg;
   return notes;
 }

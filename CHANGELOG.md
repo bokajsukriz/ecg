@@ -65,6 +65,9 @@ Umsetzung eines Reviews (UI/UX, Diagramme, Auswertung, Messprotokoll, Texte). Al
 - Aufnahmen mit weniger als 30 Schlägen: die Ergebnisseite nennt den Grund („Zu wenige Herzschläge …“) statt „noch
   nicht ausgewertet“; die Referenz bricht mit derselben Meldung ab statt mit einem Indexfehler.
 - Stressindex, SNS und PNS null statt unendlich bei konstanter Folge.
+- Bericht einer Atemübung: kein Ruhe-Normalbereich und keine „Gleichmäßigkeit“ der Atmung mehr (bei
+  vorgegebenem Takt nicht aussagekräftig); die Atemfrequenz aus dem EKG ist als Schätzung gekennzeichnet.
+- Hinweis „App im Hintergrund“ nennt, was fehlen kann: Live-Hinweise und die Zählung von Lücken im Pulssignal.
 - Gehen und Aktivität: Extraschlag-Muster direkt neben einem Erkennungsfehler (±3 Schläge) zählen nicht als
   Extraschlag (meist Bewegungsstörungen); sie werden korrigiert und als „auffällige Abstände“ genannt.
   zusammenfassung.md nennt die Form nur, wenn das EKG sie einordnen konnte, sonst einmal „Form unklar“.

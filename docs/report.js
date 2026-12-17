@@ -85,10 +85,13 @@ ${a.border ? '<div class="note">Du hast nur knapp schneller als 9-mal pro Minute
 
   if (ecg) {
     const coh = ecg.breath_coh, cohWord = coh >= 0.7 ? 'eng' : coh >= 0.4 ? 'mäßig' : 'schwach';
+    const paced = rowMode({ ...row, protocol: row.protokoll }) === 'atemuebung';
     html += `<h2>Atmung und Herz-Atem-Kopplung</h2>
 <p class="expl">Beim Einatmen wird der Puls schneller, beim Ausatmen langsamer (respiratorische Sinusarrhythmie). Die Atmung wird aus der Formänderung des EKG bestimmt, nicht aus dem Puls.</p>
 ${a.plot.rsa ? rsaChart(a.plot.rsa) : ''}
-${table([['Atemfrequenz', fmt(ecg.breath_min, 1) + ' /min', 'Ruhe-Normalbereich etwa 10–20/min'], ['Gleichmäßigkeit', fmt(ecg.breath_cv) + ' %', 'Schwankung der Atemzug-Dauer; niedrig = gleichmäßig'],
+${table([...(paced
+      ? [['Atemfrequenz', fmt(ecg.breath_min, 1) + ' /min', 'aus dem EKG geschätzt; bei vorgegebenem Takt mit langen Atemphasen oft ungenau']]
+      : [['Atemfrequenz', fmt(ecg.breath_min, 1) + ' /min', 'Ruhe-Normalbereich etwa 10–20/min'], ['Gleichmäßigkeit', fmt(ecg.breath_cv) + ' %', 'Schwankung der Atemzug-Dauer; niedrig = gleichmäßig']]),
       ['Puls-Hub pro Atemzug', fmt(ecg.rsa_bpm, 1) + ' /min', 'Median von höchstem minus niedrigstem Puls je Atemzug'], ['Kopplung Herz–Atmung', fmt(coh, 2), `Kohärenz bei der Atemfrequenz (0–1): ${cohWord}`]])}`;
   }
   if (a.hub) {
