@@ -25,6 +25,8 @@ Umsetzung eines Reviews (UI/UX, Diagramme, Auswertung, Messprotokoll, Texte). Al
   Akzentfarbe; bei „Bewegung reduzieren“ kein Blinken.
 - Bluetooth-Fehler auf Deutsch mit konkreter Hilfe.
 - Ergebniskarte: „Was bedeuten die Werte?“ zum Aufklappen.
+- Bei Extraschlägen in Ergebniskarte und Bericht eine Einordnung: kommen auch bei Gesunden häufig vor; oft oder mit
+  Schwindel, Atemnot oder Brustschmerz ärztlich abklären lassen; bei Brustschmerz oder Ohnmacht 112.
 - **Ton am Ende:** Messungen, die von selbst enden, schließen mit drei aufsteigenden Tönen und Vibration
   (auf der Startseite abschaltbar). Leerer Fortschrittsbalken bei offener Dauer ausgeblendet.
 - **Speicher voll:** Daten werden nicht mehr verworfen, die App meldet das deutlich und beendet die Aufnahme

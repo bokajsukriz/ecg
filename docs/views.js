@@ -48,6 +48,9 @@ export function readCtx(el, prefix) {
 // ------------------------------------------------------------------ Ergebnis / Einzelansicht
 const tile = (k, v, u) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`;
 
+/** Einordnung bei Extraschlägen (T-05): an der Stelle, wo sie gemeldet werden */
+export const ECTO_NOTE = 'Einzelne Extraschläge kommen auch bei Gesunden häufig vor. Treten sie oft auf oder zusammen mit Schwindel, Atemnot oder Brustschmerz: ärztlich abklären lassen; bei Brustschmerz oder Ohnmacht 112.';
+const ectoNote = (n) => (n > 0 ? `<p class="small ecto-note">${esc(ECTO_NOTE)}</p>` : '');
 export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
   const head = `<div class="card"><h2>${fresh ? 'Ergebnis' : 'Messung'} · ${esc(new Date(meta.started).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }))}</h2>
     <p class="small muted">${esc(modeLabel({ modus: a?.row?.modus || meta.mode, protocol: meta.protocol, aktivitaet: meta.activity || a?.row?.aktivitaet, atemuebung: meta.breathing || a?.row?.atemuebung }))} · ${fmtDur(meta.duration || 0)} · ${meta.kind === 'import' ? 'importiert (' + esc(meta.source || '') + ')' : esc(meta.device || '')}${meta.demo && meta.kind !== 'import' ? '' : meta.demo ? ' · Demo' : ''}${meta.status === 'stopped' ? ' · vorzeitig beendet' : meta.status === 'interrupted' ? ' · unterbrochen' : ''}</p>`;
@@ -80,6 +83,7 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
     ${standWarn ? `<p class="warn small">${esc(standWarn)}</p>` : ''}
     ${hint ? `<p class="day-hint"><b>Tageshinweis:</b> ${esc(hint.text)}</p>` : ''}
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+    ${ectoNote(a.row.extraschlaege)}
     ${breathing ? '<p class="small muted">Atemübungen zählen nicht zu den Ruhe-Trends und zum Normalbereich; eigener Verlauf unter „Verlauf → Atemübung“.</p>'
       : offen ? '<p class="small muted">Messungen ohne feste Dauer zählen nicht zum Ruhe-Verlauf und zum Normalbereich.</p>' : `<p class="small">${esc(normalRangeText(nr))}</p>`}
     <p class="small muted">SNS-Index ${signed(a.sns, 1)} (umstritten: die HRV bildet den Sympathikus nur indirekt ab) · DFA α1 ${fmt(a.dfa, 2)} · Bremsfähigkeit ${fmt(a.dc, 1)} ms · Auswertung ${esc(a.analysis_version)}</p>
@@ -135,6 +139,7 @@ function walkResultHtml({ a, meta, rows, head, backupInfo }) {
   const same = walkRows(rows, route).filter((x) => x.rohdaten === 1 || Number.isFinite(x.gehen_puls_gleichmaessig));
   return `${head}<div class="tiles">${tiles.join('')}</div>
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+    ${ectoNote(a.row.extraschlaege)}
     ${recoveryVsRest(W, r, rows, Date.parse(meta.started))}
     <p class="small">${esc(ROGERS_NOTE)}</p>
     <p class="small muted">${W.hr_at_thr != null ? `Puls bei α1 = 0,75 (Regression): ${fmt(W.hr_at_thr)}/min · ` : ''}${W.alpha_min != null ? `α1 Minimum ${fmt(W.alpha_min, 2)} · ` : ''}Gehen ist keine Ruhemessung und erscheint nicht in den Ruhe-Trends. Auswertung ${esc(a.analysis_version)}</p>
@@ -163,6 +168,7 @@ function activityResultHtml({ a, meta, head, backupInfo }) {
     tile('Extraschläge', String(r.extraschlaege), 'erkannt'), tile('Puls am Ende', fmt(W.hr_end), '/min, letzte 10 s')];
   return `${head}<div class="tiles">${tiles.join('')}</div>
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+    ${ectoNote(a.row.extraschlaege)}
     <p class="small muted">Aktivitäten sind keine Ruhemessungen und erscheinen nicht in den Ruhe-Trends. Auswertung ${esc(a.analysis_version)}</p>
     ${backupLine(backupInfo)}
     ${actions(meta, true)}</div>

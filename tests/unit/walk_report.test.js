@@ -57,3 +57,22 @@ describe('Bericht: Verlauf wie in der App (U-15)', async () => {
     for (const d of ['2026-12-27', '2026-12-26', '2026-12-25', '2026-12-24']) expect(html).not.toContain(d);
   });
 });
+
+import { ECTO_NOTE } from '../../docs/views.js';
+describe('Extraschläge: Einordnung an der Stelle der Meldung (T-05)', async () => {
+  const load = async (f) => {
+    const rec = await parseRecordingZip(new Uint8Array(fs.readFileSync(path.join(FIX, f))));
+    const a = { ...analyseRecording(rec, { timeZone: 'Europe/Berlin' }), id: f };
+    return { rec, a, row: { ...a.row, id: f, kind: 'rec', protocol: 'ruhe', modus: 'ruhe', time: Date.parse(rec.meta.study_datetime), rohdaten: 1 } };
+  };
+  it('mit Extraschlägen in Karte und Bericht, ohne nicht', async () => {
+    const x = await load('synth_03_extraschlaege.zip'), o = await load('synth_01_ruhe_normal.zip');
+    expect(x.a.row.extraschlaege).toBeGreaterThan(0);
+    expect(o.a.row.extraschlaege).toBe(0);
+    const card = (d) => resultHtml({ a: d.a, meta: { started: d.rec.meta.study_datetime, protocol: 'ruhe' }, rows: [d.row] });
+    expect(card(x)).toContain('auch bei Gesunden häufig');
+    expect(card(o)).not.toContain('auch bei Gesunden häufig');
+    expect(buildReport(x.a, [x.row], x.rec.meta)).toContain(ECTO_NOTE);
+    expect(buildReport(o.a, [o.row], o.rec.meta)).not.toContain(ECTO_NOTE);
+  });
+});
