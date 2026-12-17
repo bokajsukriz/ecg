@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { ECG_FS } from './ble.js';
 import { makeZipAsync, readZip } from './zip.js';
 
-export const APP = 'EKG-Logger', APP_VERSION = '2.3.0';
+export const APP = 'EKG-Logger', APP_VERSION = '2.4.0';
 /** Felder, die nachträglich änderbar sind (Schlüssel wie in study_meta.json) */
 export const PATCH_KEYS = ['posture', 'context', 'note', 'wellbeing_0_10', 'garmin_night_hrv_ms', 'symptoms', 'meal_last_2h', 'caffeine', 'route'];
 

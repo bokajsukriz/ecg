@@ -55,7 +55,7 @@
       <div id="opts" class="opts"></div>
       <p id="protocol-info" class="small muted"></p>
       <button id="start" class="big">Messung starten</button>
-      <p class="small status"><span id="status">Nicht verbunden</span> <span id="battery"></span> <span id="contact"></span>
+      <p class="small status"><span id="status" role="status" aria-live="polite">Nicht verbunden</span> <span id="battery"></span> <span id="contact"></span>
         <button id="disconnect" class="link" hidden>trennen</button></p>
       <p id="nobt" class="warn" hidden>Dieser Browser kann kein Web Bluetooth (z. B. iOS, Firefox). Bitte Chrome auf Android verwenden.</p>
       <details id="ctx-details">
@@ -82,7 +82,11 @@
       <div id="stand-signal" class="stand-signal" hidden>Jetzt aufstehen</div>
       <div id="walk-panel" hidden>
         <div class="walk-hr"><span id="walk-hr">–</span><span class="muted"> /min</span></div>
-        <p id="lv-alpha" class="small muted" hidden></p>
+        <div id="lv-alpha" class="lv-alpha" hidden>
+          <div class="small muted">DFA α1 <span id="lv-alpha-thr"></span></div>
+          <div><span id="lv-alpha-val" class="alpha-big">–</span></div>
+          <div id="lv-alpha-state" class="alpha-state">sammelt …</div>
+        </div>
         <p id="walk-limit" class="small muted"></p>
         <button id="walk-stop" class="big">Stehen bleiben</button>
         <button id="pocket-on" class="secondary">Taschenmodus</button>
@@ -95,7 +99,7 @@
       <p id="breath-hint" class="small muted" hidden>Bequem atmen, nicht pressen. Bei Schwindel normal weiteratmen.</p>
       <div id="pacer" class="pacer" hidden><div class="pacer-dot" id="pacer-dot"></div><span id="pacer-txt">ein</span></div>
       <button id="sound-toggle" class="secondary small-btn" hidden>Klang aus</button>
-      <div id="alert" class="alert" hidden></div>
+      <div id="alert" role="alert" class="alert" hidden></div>
       <div id="live" hidden>
         <div class="live"><div><span id="hr" class="big">–</span> <span class="muted">/min</span></div><div class="muted">RR <span id="rr">–</span></div></div>
         <canvas id="ecg" aria-label="Live-EKG, letzte 6 Sekunden"></canvas>

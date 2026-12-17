@@ -46,6 +46,7 @@ export function parseRr(src) {
   const rr = {
     t_ms: numCol(t, 't_ms'), rr_ms: numCol(t, 'rr_ms'),
     contact_supported: numCol(t, 'contact_supported', false), contact_detected: numCol(t, 'contact_detected', false),
+    arrival_ms: numCol(t, 'arrival_ms', false),
   };
   // Zeilen ohne gültige Werte verwerfen
   const keep = [];
@@ -66,9 +67,10 @@ export function parseEcg(src) {
   for (const l of lines) {
     if (!l) continue;
     const c = l.split('\t');
-    v[n] = Number(c[j]); t[n] = jt >= 0 ? Number(c[jt]) : n; n++;
+    v[n] = Number(c[j]); if (jt >= 0) t[n] = Number(c[jt]); n++;
   }
-  return { ecg_uV: v.subarray(0, n), time_s: t.subarray(0, n) };
+  // ohne Spalte time_s: null (die Auswertung nimmt dann fortlaufende Abtastung an)
+  return { ecg_uV: v.subarray(0, n), time_s: jt >= 0 ? t.subarray(0, n) : null };
 }
 
 /** files: Map name → Uint8Array|string oder Objekt. Liefert { meta, rr, ecg|null, extra } */

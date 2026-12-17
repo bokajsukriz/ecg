@@ -9,8 +9,11 @@ import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diar
 import { BREATH, BREATH_WORD, phaseAt as breathPhase, perMin, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
 import * as prefs from './prefs.js';
 import { buildReport, reportName } from './report.js';
+import { setChartWidth } from './charts.js';
 import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
+/** Innenbreite einer Karte in CSS-Pixeln: Grafiken werden in dieser Breite gezeichnet */
+const cardW = () => Math.max(260, Math.min(720, (document.querySelector('main')?.clientWidth || 400) - 56));
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -18,7 +21,7 @@ let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
 const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
   mode: 'morgen', morningStand: false, standMin: 10, restPosture: 'liegend', restMin: 5,
   activity: 'spaziergang', walkMin: 0, recoveryPosture: 'stehend', hrLimit: null, age: null, routes: [], route: '',
-  breath: '4-6', breathMin: null, sound: true, breathVibrate: false, histTab: 'morgen', histLage: '', histSummaries: true,
+  breath: '4-6', breathMin: null, sound: true, breathVibrate: false, histTab: 'morgen', histLage: '', histSummaries: true, histRange: '91', endSound: true,
   customSymptoms: [], customActivities: [] };
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
@@ -163,8 +166,19 @@ async function connectReal() {
       }
     }
   }
-  try { await d.connect(); dev = d; useChooser = false; return true; }
-  catch (e) { handlers.status(e.name === 'NotFoundError' ? 'Keine Auswahl getroffen.' : `Fehler: ${e.message}`); return false; }
+  try { await d.connect(); dev = d; useChooser = false; if ($('ble-help')) $('ble-help').hidden = true; return true; }
+  catch (e) { bleHelp(e); return false; }
+}
+/** Verständliche Hilfe bei Bluetooth-Fehlern statt Browsertext */
+function bleHelp(e) {
+  const tips = '<ul><li>Gurt anfeuchten und anlegen: Er sendet nur mit Hautkontakt.</li><li>Bluetooth und Standort am Handy einschalten.</li><li>Andere Apps, die den Gurt nutzen (z. B. Polar Beat), schließen.</li></ul>';
+  const msg = !navigator.bluetooth ? '<b>Dieser Browser kann kein Bluetooth.</b> Bitte die App in Chrome auf Android öffnen.'
+    : e.name === 'NotFoundError' ? `<b>Kein Gurt ausgewählt.</b> Steht der Polar H10 nicht in der Liste?${tips}Dann erneut „Messung starten“ tippen.`
+    : e.name === 'NotAllowedError' || e.name === 'SecurityError' ? '<b>Bluetooth ist für diese Seite gesperrt.</b> In Chrome: Schloss-Symbol neben der Adresse → Berechtigungen → Bluetooth erlauben, dann erneut tippen.'
+    : `<b>Verbindung fehlgeschlagen.</b>${tips}<span class="small muted">Technische Meldung: ${esc(e.message)}</span>`;
+  handlers.status(e.name === 'NotFoundError' ? 'Kein Gurt ausgewählt.' : 'Verbindung fehlgeschlagen.');
+  let box = $('ble-help'); if (!box) { box = document.createElement('div'); box.id = 'ble-help'; box.className = 'ble-help'; box.setAttribute('role', 'alert'); $('status').closest('p').after(box); }
+  box.innerHTML = msg; box.hidden = false;
 }
 function demoOptions() {
   const p = (params.get('demo') || '').split(',');
@@ -291,7 +305,7 @@ async function startRecording() {
       protocol, mode, settle: ['settle', 'baseline'].includes(phases[0]?.key) ? phases[0].dur : 0, standAt: null, background: [], patch: ctx, demo: !!dev.isDemo,
       ...(mode === 'aktivitaet' ? { activity: S.activity, hrLimit: hrLimit() } : {}),
       ...(mode === 'atemuebung' ? { breathing: S.breath, pacerInhale: inhaleExhale(S.breath).inhale, pacerExhale: inhaleExhale(S.breath).exhale, pacerStart: null } : {}),
-      ...(walk && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
+      ...((walk || activity) && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
       ...(walk ? { walkEnd: null, recoveryPosture: S.recoveryPosture, plannedWalk: phases[0].dur || null } : {}),
     },
     walk: walk || activity ? { endEl: null, lastVib: -Infinity, recent: [], activity } : null,
@@ -363,14 +377,34 @@ function recordHr(m, arrival) {
 }
 
 async function flush() {
-  if (!rec || (!rec.frames.length && !rec.rr.length && !rec.markers.length)) return;
-  const c = { recId: rec.meta.id, n: rec.chunkN++, frames: rec.frames, rr: rec.rr, markers: rec.markers };
-  rec.frames = []; rec.rr = []; rec.markers = [];
-  rec.meta.fsEst = estimateFs(rec.reg);
-  rec.fs = rec.meta.fsEst || rec.fs;
-  rec.meta.duration = strapS();
-  rec.meta.wallDuration = wallS(Date.now() - rec.wall0);
-  await store.putChunk(c); await store.putMeta(rec.meta);
+  const r = rec;
+  if (!r || (!r.frames.length && !r.rr.length && !r.markers.length)) return;
+  const c = { recId: r.meta.id, n: r.chunkN, frames: r.frames, rr: r.rr, markers: r.markers };
+  r.frames = []; r.rr = []; r.markers = [];
+  r.meta.fsEst = estimateFs(r.reg);
+  r.fs = r.meta.fsEst || r.fs;
+  r.meta.duration = strapS();
+  r.meta.wallDuration = wallS(Date.now() - r.wall0);
+  try {
+    await store.putChunk(c);
+    r.chunkN++;
+  } catch (e) {
+    // nichts verwerfen: Daten zurücklegen, beim nächsten Versuch mit derselben Nummer speichern
+    r.frames = c.frames.concat(r.frames); r.rr = c.rr.concat(r.rr); r.markers = c.markers.concat(r.markers);
+    storageProblem(e);
+    throw e;
+  }
+  await store.putMeta(r.meta);
+  if (r.storeError) { r.storeError = null; alertMsg(''); }
+}
+/** Speichern schlägt fehl (z. B. Speicher voll): deutlich melden, Messung läuft weiter, Daten bleiben im Arbeitsspeicher */
+function storageProblem(e) {
+  if (!rec) return;
+  rec.storeError = e;
+  const full = e?.name === 'QuotaExceededError' || /quota|space|voll/i.test(e?.message || '');
+  alertMsg(full ? 'Speicher voll: Die Messung kann gerade nicht gespeichert werden. Bitte Platz schaffen (alte Aufnahmen sichern und löschen) und die Messung bald beenden; die App versucht es weiter.'
+    : `Speichern fehlgeschlagen (${e?.message || e}). Die App versucht es weiter; bitte die Messung bald beenden.`);
+  navigator.vibrate?.([300, 100, 300]);
 }
 
 function phaseAt(el) {
@@ -402,7 +436,7 @@ async function tickWalk(el) {
     label = 'Gehen'; left = walkDur ? walkDur - el : null;
   } else {
     left = Math.max(0, RECOVERY_S - (el - w.endEl));
-    if (strapS() - w.endEl >= RECOVERY_S) { await stopRecording('completed'); return; }
+    if (strapS() - w.endEl >= RECOVERY_S) { endSignal(); await stopRecording('completed'); return; }
     label = rec.phases[1].label;
   }
   if ($('phase').textContent !== label) $('phase').textContent = label;
@@ -410,7 +444,7 @@ async function tickWalk(el) {
   $('countdown').textContent = cd;
   $('pocket-info').textContent = `${label} · ${cd}`;
   const total = walkDur ? walkDur + RECOVERY_S : (w.endEl != null ? w.endEl + RECOVERY_S : 0);
-  $('progress').value = total ? Math.min(1, el / total) : 0;
+  $('progress').value = total ? Math.min(1, el / total) : 0; $('progress').hidden = !total;
   const h = hr10(), lim = rec.meta.hrLimit;
   $('walk-hr').textContent = h ? Math.round(h) : '–';
   const over = !!(lim && h && h > lim && w.endEl == null);
@@ -441,9 +475,9 @@ async function tickRecording() {
     return flushIfDue();
   }
   // feste Dauer endet, wenn die Gurtzeit (ohne Hochrechnung) sie erreicht
-  if (rec.meta.planned && strapS() >= rec.meta.planned) { await stopRecording('completed'); return; }
+  if (rec.meta.planned && strapS() >= rec.meta.planned) { endSignal(); await stopRecording('completed'); return; }
   const ph = phaseAt(Math.min(el, rec.meta.planned ? rec.meta.planned - 0.01 : el));
-  if (!ph) { await stopRecording('completed'); return; }
+  if (!ph) { endSignal(); await stopRecording('completed'); return; }
   if (ph.i !== rec.phaseIdx) {
     rec.phaseIdx = ph.i;
     $('phase').textContent = ph.p.label;
@@ -451,7 +485,7 @@ async function tickRecording() {
     if (ph.i > 0) navigator.vibrate?.(120);
   }
   $('countdown').textContent = ph.left != null ? fmtDur(Math.ceil(ph.left)) : fmtDur(el);
-  $('progress').value = rec.meta.planned ? Math.min(1, el / rec.meta.planned) : 0;
+  $('progress').value = rec.meta.planned ? Math.min(1, el / rec.meta.planned) : 0; $('progress').hidden = !rec.meta.planned;
   $('recinfo').textContent = `${fmtDur(el)}${rec.meta.planned ? ' / ' + fmtDur(rec.meta.planned) : ''} · ${rec.meta.rrCount} Herzschläge · Lücken ${rec.meta.gaps}`;
   $('skip-settle').hidden = ph.p.key !== 'settle';
   if (ph.p.pacer) pacer(el - ph.start);
@@ -467,13 +501,14 @@ async function flushIfDue() {
 // ---------- Live-Werte (Worker live-worker.js, nur Anzeige)
 function startLive({ protocol }) {
   const rmssd = (protocol === 'frei' && !!pv('display.live_rmssd_free')) || (protocol === 'uebung' && !!pv('display.live_rmssd_exercise'));
-  const alpha = protocol === 'gehen' && !!pv('display.live_alpha1_walk');
+  const alpha = (protocol === 'gehen' || protocol === 'aktivitaet') && !!pv('display.live_alpha1_walk');
   const breathing = protocol === 'uebung';
   $('live-vals').hidden = !rmssd && !breathing; $('lv-rmssd-box').hidden = !rmssd; $('lv-hub-box').hidden = !breathing;
   $('lv-alpha').hidden = !alpha;
+  $('lv-alpha-val').textContent = '–'; $('lv-alpha-state').textContent = alpha ? 'sammelt …' : ''; $('lv-alpha').classList.remove('below', 'stale');
+  $('lv-alpha-thr').textContent = alpha ? `Schwelle ${f2(Number(pv('walk.alpha1_threshold')))}` : '';
   $('lv-rmssd').textContent = '–'; $('lv-rmssd').classList.remove('stale'); $('lv-note').textContent = rmssd ? 'sammelt …' : '';
   $('lv-first').textContent = ''; $('lv-spark').innerHTML = ''; $('lv-hub').textContent = '–'; $('lv-hub-base').textContent = '';
-  $('lv-alpha').textContent = alpha ? 'α1 sammelt …' : ''; $('lv-alpha').className = 'small muted';
   if (!rmssd && !alpha && !breathing) return;
   const w = new Worker(new URL('./live-worker.js', import.meta.url), { type: 'module' });
   rec.live = w; rec.liveR = [];
@@ -488,7 +523,7 @@ function onLive(d) {
   for (const e of d.events) {
     if (e.type === 'collect') {
       if (e.what === 'rmssd') $('lv-note').textContent = `sammelt … noch ${e.left} s`;
-      else $('lv-alpha').textContent = `α1 sammelt … noch ${e.left} s`;
+      else $('lv-alpha-state').textContent = `sammelt … noch ${e.left} s`;
     } else if (e.type === 'rmssd') {
       $('lv-rmssd').textContent = e.value != null ? Math.round(e.value) : '–';
       $('lv-rmssd').classList.toggle('stale', !e.valid);
@@ -498,8 +533,9 @@ function onLive(d) {
       $('lv-spark').innerHTML = sparkline(rec.liveR.filter((x) => x.T > e.T - 300));
     } else if (e.type === 'alpha') {
       const el = $('lv-alpha');
-      if (!e.valid) { el.textContent = `α1 ${f2(e.value)} · ungültig (Störungen)`; el.className = 'small stale'; }
-      else { el.textContent = `α1 ${f2(e.value)} · ${e.below ? 'unter der Schwelle' : 'locker'}`; el.className = 'small'; }
+      $('lv-alpha-val').textContent = f2(e.value);
+      $('lv-alpha-state').textContent = !e.valid ? 'ungültig (Störungen)' : e.below ? 'unter der Schwelle' : 'locker';
+      el.classList.toggle('stale', !e.valid); el.classList.toggle('below', !!e.below);
       if (e.alert) { navigator.vibrate?.([90, 110, 90, 110, 90]); addMarker('alarm_alpha1'); }
     } else if (e.type === 'hub') {
       if (e.mean3 != null) $('lv-hub').textContent = f1(e.mean3);
@@ -511,7 +547,7 @@ function sparkline(pts) {
   const v = pts.filter((p) => p.v != null);
   if (v.length < 2) return '';
   const w = 160, h = 36, t0 = pts[0].T, t1 = Math.max(pts.at(-1).T, t0 + 60);
-  const lo = Math.min(...v.map((p) => p.v)), hi = Math.max(...v.map((p) => p.v)), span = Math.max(hi - lo, 5);
+  const lo = Math.min(...v.map((p) => p.v)), hi = Math.max(...v.map((p) => p.v)), span = Math.max(hi - lo, 20);
   const X = (t) => ((t - t0) / (t1 - t0)) * (w - 4) + 2, Y = (x) => h - 3 - ((x - lo) / span) * (h - 6);
   const d = v.map((p, i) => `${i ? 'L' : 'M'}${X(p.T).toFixed(1)},${Y(p.v).toFixed(1)}`).join('');
   return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-label="RMSSD der letzten 5 Minuten"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
@@ -565,7 +601,7 @@ function standSignal() {
   beep();
   const s = $('stand-signal');
   s.hidden = false; s.textContent = 'Jetzt aufstehen';
-  setTimeout(() => { if (rec) s.textContent = 'Ruhig stehen bleiben'; }, 8000);
+  setTimeout(() => { if (rec) s.textContent = 'Ruhig stehen bleiben. Bei Schwindel oder Schwarzwerden vor Augen sofort hinsetzen oder hinlegen und „Beenden“ tippen.'; }, 8000);
 }
 function unlockAudio() {
   try { audio ??= new AudioContext(); audio.resume?.(); } catch { /* ohne Ton */ }
@@ -581,6 +617,21 @@ function beep() {
   } catch { /* egal */ }
 }
 
+/** Ende einer Messung mit fester Dauer: drei aufsteigende Töne (anders als das Aufsteh-Signal) und Vibration */
+function endSignal() {
+  navigator.vibrate?.([200, 100, 200, 100, 400]);
+  if (!S.endSound || !audio) return;
+  try {
+    audio.resume?.();
+    [523.25, 659.25, 783.99].forEach((f, k) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + 0.05 + k * 0.28;
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + (k === 2 ? 0.9 : 0.26));
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + (k === 2 ? 0.92 : 0.28));
+    });
+  } catch { /* ohne Ton */ }
+}
+
 async function stopRecording(reason) {
   if (!rec) return;
   const r = rec; clearInterval(r.timer);
@@ -593,10 +644,21 @@ async function stopRecording(reason) {
   r.meta.wallDuration = wallS(Date.now() - r.wall0);
   r.meta.status = reason;
   if (r.hiddenAt) noteVisible();
-  await flush(); await store.putMeta(r.meta);
+  let saveError = null;
+  try { await flush(); await store.putMeta(r.meta); } catch (e) { saveError = e; }
+  if (saveError) {
+    // zweiter Versuch, danach die Aufnahme trotzdem beenden (nicht bei 0:01 hängen bleiben)
+    await new Promise((res) => setTimeout(res, 1000));
+    try { await flush(); await store.putMeta(r.meta); saveError = null; } catch (e) { saveError = e; }
+  }
   rec = null;
   document.body.classList.remove('recording');
   wakeLock?.release().catch(() => {}); wakeLock = null;
+  if (saveError) {
+    const lost = r.rr.length;
+    alertMsg('');
+    banner(`Die letzten Daten (${lost} Herzschläge) konnten nicht gespeichert werden: ${saveError.message}. Der bereits gespeicherte Teil bleibt erhalten.`);
+  }
   await afterRecording(r.meta);
 }
 
@@ -666,7 +728,7 @@ window.addEventListener('beforeunload', (e) => { if (rec) { e.preventDefault(); 
 const segBtns = (key, opts, cur) => `<div class="seg" role="radiogroup">${opts.map(([v, l]) =>
   `<button type="button" role="radio" data-set="${key}" data-val="${esc(String(v))}" aria-checked="${String(cur) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
 const optRow = (label, html) => `<div class="opt"><span class="small muted">${label}</span>${html}</div>`;
-const NUM_KEYS = new Set(['standMin', 'restMin', 'walkMin', 'breathMin']), BOOL_KEYS = new Set(['morningStand', 'sound', 'breathVibrate']);
+const NUM_KEYS = new Set(['standMin', 'restMin', 'walkMin', 'breathMin']), BOOL_KEYS = new Set(['morningStand', 'sound', 'breathVibrate', 'endSound']);
 function renderOpts() {
   const m = S.mode;
   let h = '';
@@ -692,6 +754,9 @@ function renderOpts() {
     h += optRow('Klangschale', segBtns('sound', [[true, 'an'], [false, 'aus']], S.sound));
     h += optRow('Vibration', segBtns('breathVibrate', [[true, 'an'], [false, 'aus']], S.breathVibrate));
   }
+  // Ton am Ende nur, wenn die Messung von selbst endet (feste Dauer bzw. Erholung nach dem Gehen)
+  const endsByItself = m === 'morgen' || (m === 'ruhe' && S.restMin > 0) || (m === 'aktivitaet' && S.activity === 'spaziergang') || (m === 'atemuebung' && breathMin() > 0);
+  if (endsByItself) h += optRow('Ton am Ende', segBtns('endSound', [[true, 'an'], [false, 'aus']], S.endSound));
   $('opts').innerHTML = h;
 }
 async function renderHome() {
@@ -753,8 +818,9 @@ async function openResult(id, { fresh = false, backupInfo = '' } = {}) {
   if (!meta) { $('result').innerHTML = '<div class="card"><p>Aufnahme nicht gefunden.</p></div>'; return; }
   let a = await store.getAnalysis(id);
   // noch nicht (oder mit alter Version) ausgewertet: jetzt auswerten
-  if ((!a || a.analysis_version !== ANALYSIS_VERSION) && meta.status !== 'recording') a = await analyzer.analyse(meta).catch(() => a);
+  if ((!a || a.analysis_version !== ANALYSIS_VERSION) && meta.status !== 'recording') a = await analyzer.analyse(meta).catch((e) => a || { error: e.message });
   const { rows } = await loadRows();
+  setChartWidth(cardW());
   $('result').innerHTML = resultHtml({ a, meta, rows, fresh, backupInfo });
   const ctxEl = $('result-ctx');
   const eff = await effectiveContext(meta).catch(() => ({}));
@@ -916,7 +982,8 @@ function scheduleBackup() {
 async function renderHistory() {
   const { rows } = await loadRows();
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === S.histTab));
-  const out = historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries });
+  const width = cardW();
+  const out = historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range: S.histRange ?? '91', width });
   $('hist-filter').innerHTML = out.filter;
   $('history').innerHTML = out.body;
 }
@@ -927,7 +994,25 @@ $('hist-tabs').onclick = async (e) => {
 $('hist-filter').onclick = async (e) => {
   const b = e.target.closest('[data-hlage]');
   if (b) { S.histLage = b.dataset.hlage; await store.setSetting('histLage', S.histLage); return renderHistory(); }
+  const rg = e.target.closest('[data-hrange]');
+  if (rg) { S.histRange = rg.dataset.hrange; await store.setSetting('histRange', S.histRange); return renderHistory(); }
 };
+$('history').addEventListener('click', (e) => {
+  if (e.target.closest('[data-act="more-rows"]')) { for (const tr of $('history').querySelectorAll('tr[data-more]')) tr.hidden = false; e.target.remove(); }
+});
+// Touch: Wert unter dem Finger zeigen
+function chartTip(ev) {
+  const svg = ev.target.closest?.('svg[data-tc]'); if (!svg) return;
+  const fig = svg.parentElement, pts = JSON.parse(svg.dataset.tc || '[]'); if (!pts.length) return;
+  const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) * (svg.viewBox.baseVal.width / r.width);
+  let best = pts[0]; for (const p of pts) if (Math.abs(p[0] - x) < Math.abs(best[0] - x)) best = p;
+  let tip = fig.querySelector('.tc-tip'); if (!tip) { tip = document.createElement('div'); tip.className = 'tc-tip'; tip.setAttribute('role', 'status'); fig.append(tip); }
+  let line = svg.querySelector('.tc-cross'); if (!line) { line = document.createElementNS('http://www.w3.org/2000/svg', 'line'); line.setAttribute('class', 'tc-cross'); svg.append(line); }
+  const vb = svg.viewBox.baseVal; line.setAttribute('x1', best[0]); line.setAttribute('x2', best[0]); line.setAttribute('y1', 10); line.setAttribute('y2', vb.height - 24);
+  tip.style.top = (r.top - fig.getBoundingClientRect().top + 4) + 'px'; tip.textContent = best[1]; tip.style.left = Math.min(Math.max(0, best[0] * r.width / vb.width - 60), r.width - 150) + 'px';
+}
+$('history').addEventListener('pointerdown', chartTip);
+$('history').addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'mouse') chartTip(e); });
 $('hist-filter').onchange = async (e) => {
   if (e.target.id === 'f-summaries') { S.histSummaries = e.target.checked; await store.setSetting('histSummaries', S.histSummaries); renderHistory(); }
 };
@@ -1015,7 +1100,7 @@ async function renderHrRules() {
   const rhr = rest.length ? rest.reduce((a, r) => a + r.puls, 0) / rest.length : null;
   const age = Number(pv('person.age_years')) > 0 ? Number(pv('person.age_years')) : null;
   const a = rhr ? Math.round(rhr + 15) : null, b = age ? Math.round(0.55 * (220 - age)) : null;
-  $('hrlimit-rules').innerHTML = 'Faustregeln für die Pulsgrenze, zur Orientierung: ' +
+  $('hrlimit-rules').innerHTML = 'Grobe Faustregeln für die Pulsgrenze, zur Orientierung (keine gesicherte Grundlage für Menschen nach Virusinfekten; 220 − Alter liegt im Einzelfall oft mehr als 10/min daneben): ' +
     (a ? `Ruhepuls + 15 = <b>${a}</b> (Ruhepuls ${fmt(rhr)} aus ${rest.length} liegenden Ruhemessungen) <button type="button" class="secondary small-btn" data-hr="${a}">übernehmen</button>` : 'Ruhepuls + 15 (noch keine liegende Ruhemessung)') +
     ' · ' + (b ? `55 % von (220 − Alter) = <b>${b}</b> <button type="button" class="secondary small-btn" data-hr="${b}">übernehmen</button>` : '55 % von (220 − Alter) (Alter eintragen)');
 }
@@ -1051,7 +1136,7 @@ async function renderRefInfo() {
   const parts = ['liegend', 'sitzend', 'stehend'].map((lage) => {
     const R = referenceFor(rows, { id: '__jetzt__', time: Date.now(), lage, kontext });
     const t = R.kind === 'lage_tageszeit' ? `eigene Messungen (${R.label})` : R.kind === 'lage' ? `eigene Messungen (${R.label})`
-      : R.kind === 'settings' ? `Startwert aus den Einstellungen${R.source ? ' – ' + R.source : ''}` : 'kein Vergleich (weniger als 5 Messungen, kein passender Startwert)';
+      : R.kind === 'settings' ? `Startwert aus den Einstellungen${R.source ? ' – ' + R.source : ''}` : 'kein Vergleich (weniger als 5 Tage mit Messung, kein passender Startwert)';
     return `<b>${lage}</b>: ${esc(t)}`;
   });
   $('ref-info').innerHTML = `Bezug für den Vergleich jetzt (${kontext === 'tagsueber' ? 'tagsüber' : kontext}):<br>${parts.join('<br>')}`;

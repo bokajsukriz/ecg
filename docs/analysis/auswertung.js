@@ -1,15 +1,17 @@
 // Gesamtauswertung einer Aufnahme, entspricht analyse() in reference/kardio_report.py (ohne Grafiken/Verlauf).
 import { F, isNum, max, min } from './num.js';
-import { artifactCheck, timeDomain, spectrum, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest } from './hrv.js';
-import { ecgAnalysis, classifyEctopic, estimateRrEcgMap } from './ecg.js';
-import { fmt, signed, zword, f0 } from './format.js';
-import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk } from './walk.js';
+import { checkedRr, detrendRr, timeDomain, spectrum, freqGate, freqMsg, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest, standTime, quality, qualityMsg } from './hrv.js';
+import { ecgAnalysis, classifyEctopic, estimateRrEcgMap, ecgSlots, ecgWindow, ECG_GAP_MAX_FRAC } from './ecg.js';
+import { fmt, signed, zword, f0, fmtDur } from './format.js';
+import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctopic, oddMsg } from './walk.js';
 import { hubSummary } from '../live.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
-export const ANALYSIS_VERSION = '3.2.0';
-export const REFERENCE = 'kardio_report.py Version 3';
+export const ANALYSIS_VERSION = '3.3.0';
+export const REFERENCE = 'kardio_report.py Version 3.3';
 export const SLOW_BREATH = 9.0;
+/** Mayer-Hinweis nur bei einem echten LF-Gipfel: ab 4,5/min (darunter eher langsame Drift) und mindestens 3-mal über dem Median des LF-Bands */
+export const MAYER_MIN = 4.5, MAYER_REL = 3;
 export const POTS_HINT = 30;
 export const HUB_NOTE = 'Nicht mit Ruhewerten vergleichen; langsames Atmen verschiebt die Schwankung ins LF-Band und erhöht RMSSD.';
 
@@ -26,7 +28,10 @@ export const EXTRA_COLS = ['quelle', 'qualitaet', 'rohdaten', 'symptome', 'mahlz
   // ab 3.1: Messmodus der App, Aktivität, Atemübung
   'modus', 'aktivitaet', 'aktiv_dauer_s', 'aktiv_puls_spitze', 'aktiv_zeit_ueber_grenze_s', 'atemuebung',
   // ab 3.2: Ende der Erholung beim Gehen, Atemübung mit Taktgeber
-  'erholung_puls_60s', 'erholung_rmssd_60s', 'puls_hub_takt', 'puls_hub_vorher'];
+  'erholung_puls_60s', 'erholung_rmssd_60s', 'puls_hub_takt', 'puls_hub_vorher',
+  // ab 3.3: EKG-Lücken, Datenqualität im Auswertefenster, Dauer des Stehtests, unsichere Frequenzwerte
+  'ekg_luecken', 'ekg_luecken_s', 'korrigiert_anteil_pct', 'rr_luecken', 'qualitaet_unsicher', 'stehtest_min',
+  'frequenz_unsicher'];
 
 /** Messmodus aus study_meta (mode), für ältere Aufnahmen aus dem Protokoll abgeleitet */
 export function modeOf(meta) {
@@ -45,6 +50,10 @@ export function localParts(iso, timeZone) {
 export const autoContext = (hour) => (hour < 11 ? 'morgens' : hour >= 18 ? 'abends' : 'tagsueber');
 
 const sub = (a, idx) => idx.map((i) => a[i]);
+const nzv = (v) => (isNum(v) ? v : null);
+/** Qualitätsfelder der Ergebniszeile; kontaktverlust = Schläge ohne Hautkontakt im Fenster */
+const qualRow = (q) => ({ korrigiert_anteil_pct: nzv(q.korrigiert_anteil_pct), rr_luecken: nzv(q.rr_luecken), kontaktverlust: q.kontaktverlust, qualitaet_unsicher: q.qualitaet_unsicher });
+const allIdx = (rr) => Array.from({ length: rr.rr_ms.length }, (_, i) => i);
 
 /**
  * rec: { meta, rr: {t_ms, rr_ms, contact_*}, ecg: {ecg_uV}|null }
@@ -57,32 +66,34 @@ export function analyseRecording(rec, { timeZone } = {}) {
   const lage = meta.posture || 'liegend';
   const kontext = meta.context || autoContext(when.hour);
   const notiz = meta.note || '';
-  const standAt = isNum(meta.stand_at_seconds) ? meta.stand_at_seconds : null;
+  const standAt = standTime(meta, rec.markers);
 
   if (rr.rr_ms.length < 30) throw new Error('Zu wenige Herzschläge für eine Auswertung');
-  const { art, rrClean } = artifactCheck(rr.rr_ms);
+  const { art, rrClean } = checkedRr(rr);
   if (isWalk(meta)) return analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz });
   if (meta.protocol === 'aktivitaet') return analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz });
-  const stand = standAt != null ? standTest(rr, standAt) : null;
+  const stand = standAt != null ? standTest(rrClean, standAt) : null;
   const win = analysisWindow(meta, rr, rrClean, standAt);
   if (win.seg.length < 30) throw new Error('Auswertefenster zu kurz (weniger als 30 Schläge)');
   const tdRaw = timeDomain(win.raw.rr_ms);
-  const td = timeDomain(win.seg);
-  const { fd, f, p } = spectrum(win.seg);
-  const bv = baevsky(win.seg);
+  // HRV-Werte aus der trendbereinigten Folge (Kubios); RR-Mittel und Puls aus der ungefilterten
+  const seg = detrendRr(win.seg), tdS = timeDomain(win.seg);
+  const td = { ...timeDomain(seg), mean_rr: tdS.mean_rr, puls: tdS.puls };
+  const sp = spectrum(seg, 4.0, win.seg), f = sp.f, p = sp.p;
+  const winLen = win.seg.reduce((a, b) => a + b, 0) / 1000;
+  const bv = baevsky(seg);
   const { pns, sns } = pnsSns(td, bv.si_sqrt);
-  const dfa = dfaAlpha1(win.seg);
-  const dc = decelerationCapacity(win.seg);
+  const dfa = dfaAlpha1(seg);
+  const dc = decelerationCapacity(seg);
   const trend = hrTrend(win.raw.t_ms, win.raw.rr_ms);
 
   const fs = Number(meta.ecg_sampling_rate_estimated_hz || meta.ecg_sampling_rate_hz || 130);
   let ecgres = null, ecgError = null;
   if (rec.ecg && rec.ecg.ecg_uV.length) {
-    const x = rec.ecg.ecg_uV;
-    const i0 = Math.trunc(win.settle * fs);
-    const i1 = Number.isFinite(win.end) ? Math.min(x.length, Math.trunc(win.end * fs)) : x.length;
-    if (i1 - i0 > fs * 60) {
-      try { ecgres = ecgAnalysis(x.subarray(i0, i1), fs); ecgres.offset_s = i0 / fs; }
+    const slots = ecgSlots(rec.ecg, Number(meta.ecg_sampling_rate_hz || 130));
+    const w = ecgWindow(rec.ecg, slots, win.settle, win.end, fs);
+    if (w.x.length > fs * 60) {
+      try { ecgres = ecgAnalysis(w.x, fs, w.pos); ecgres.offset_s = w.offset; }
       catch (e) { ecgError = e.message; ecgres = null; }
     }
   }
@@ -90,34 +101,42 @@ export function analyseRecording(rec, { timeZone } = {}) {
   const ectoRows = classifyEctopic(rr, art.ectopic, ecgres, fs, rrMap);
   const breath = ecgres ? ecgres.breath_min : NaN;
   const nEcto = art.ectopic.length, nErr = art.missed.length + art.extra.length;
+  const qual = quality(rr, meta, art, win.rawIdx);
+  const fd = freqGate(sp.fd, winLen, qual.korrigiert_anteil_pct);
 
   // ---------------- Klartext (wie „Auf einen Blick“)
   const msgs = [];
   msgs.push((!nEcto ? 'Keine Extraschläge.' :
     ((nEcto === 1 ? '1 Extraschlag' : `${nEcto} Extraschläge`) +
       ` erkannt und herausgerechnet (ohne Korrektur: RMSSD ${f0(tdRaw.rmssd)} statt ${f0(td.rmssd)} ms).`)) +
-    (ecgres && ecgres.p_visible ? ' P-Welle sichtbar, das passt zu normalem Sinusrhythmus.'
+    (ecgres && ecgres.p_visible ? ' P-Welle im Mittelschlag sichtbar (Vorhoferregung erkennbar; keine Rhythmusdiagnose).'
       : ecgres ? ' Die P-Welle ist je nach Gurtlage und Haltung, im Liegen oft, zu klein für eine sichere Erkennung.' : ''));
-  msgs.push(`Vagus-Aktivität: RMSSD ${f0(td.rmssd)} ms liegt ${zword((td.rmssd - 42) / 15)} gesunder Erwachsener; ` +
-    `PNS-Index ${signed(pns, 1)}, Stressindex ${f0(bv.si)}.`);
-  if (Number.isNaN(breath)) msgs.push('Atmung aus dem EKG nicht sicher bestimmbar; LF/HF daher nur eingeschränkt deutbar.');
+  if (qualityMsg(qual)) msgs.push(qualityMsg(qual));
+  const rmssdTxt = `RMSSD ${f0(td.rmssd)} ms (Schlag-zu-Schlag-Schwankung, vor allem vom Vagus gesteuert)`;
+  // langsames Atmen (Atemübung): kein Vergleich mit Ruhewerten Gesunder
+  msgs.push(meta.protocol === 'uebung' ? `${rmssdTxt}; PNS-Index ${signed(pns, 1)}, Stressindex ${f0(bv.si)}.`
+    : `${rmssdTxt} liegt ${zword((td.rmssd - 42) / 15)} gesunder Erwachsener (Bezug nicht nach Alter getrennt); PNS-Index ${signed(pns, 1)}, Stressindex ${f0(bv.si)}.`);
+  if (!rec.ecg || !rec.ecg.ecg_uV.length) msgs.push('Keine EKG-Aufnahme: Atmung nicht bestimmbar; LF/HF daher nur eingeschränkt deutbar.');
+  else if (Number.isNaN(breath)) msgs.push('Atmung aus dem EKG nicht sicher bestimmbar; LF/HF daher nur eingeschränkt deutbar.');
   else if (breath < SLOW_BREATH) msgs.push(`Atmung etwa ${f0(breath)}/min, also langsamer als 9/min. Die Atemschwankung fällt ins LF-Band; LF/HF ist in dieser Messung nicht als Stressmaß deutbar.`);
-  else if (breath < 10.5) msgs.push(`Atmung etwa ${fmt(breath, 1)}/min, knapp über der Grenze von 9/min. Ein Teil der Atemschwankung rutscht ins LF-Band; LF/HF (${fmt(fd.lf_hf, 1)}) fällt dadurch zu hoch aus.`);
-  else msgs.push(`Atmung etwa ${f0(breath)}/min, im normalen Bereich; LF/HF ${fmt(fd.lf_hf, 1)}.`);
+  else if (breath < 10.5) msgs.push(`Atmung etwa ${fmt(breath, 1)}/min, knapp über der Grenze von 9/min. Ein Teil der Atemschwankung rutscht ins LF-Band; LF/HF${Number.isNaN(fd.lf_hf) ? '' : ` (${fmt(fd.lf_hf, 1)})`} fällt dadurch zu hoch aus.`);
+  else msgs.push(`Atmung etwa ${f0(breath)}/min, im normalen Bereich${Number.isNaN(fd.lf_hf) ? '.' : `; LF/HF ${fmt(fd.lf_hf, 1)}.`}`);
   if (ecgres && !Number.isNaN(ecgres.rsa_bpm)) msgs.push(`Im Atemtakt schwankt dein Puls um etwa ${f0(ecgres.rsa_bpm)} Schläge/min.`);
   const dur = Number(meta.actual_duration_seconds || 0), planned = Number(meta.planned_duration_seconds || 0);
-  const winLen = win.seg.reduce((a, b) => a + b, 0) / 1000;
-  if (winLen < 240) {
-    msgs.push(`Kurze Messung: nur etwa ${f0(winLen / 60)} Minuten auswertbar` + (planned && dur < planned - 10 ? ` (geplant waren ${f0(planned / 60)})` : '') +
-      '. Puls und RMSSD sind ab 1–2 Minuten verlässlich; LF, LF/HF und Stressindex brauchen eher die vollen 5 Minuten und sind hier nur eingeschränkt vergleichbar.');
-  }
-  if (Math.abs(trend) >= 1) msgs.push(`Der Puls ${trend < 0 ? 'sank' : 'stieg'} während der Messung um etwa ${f0(Math.abs(trend))} Schläge pro Minute und Minute – du warst ${trend < 0 ? 'noch nicht ganz zur Ruhe gekommen' : 'eher unruhiger werdend'}.`);
+  msgs.push(...freqMsg(winLen, qual.korrigiert_anteil_pct, planned, dur));
+  if (Math.abs(trend) >= 1) msgs.push(`Der Puls ${trend < 0 ? 'sank' : 'stieg'} während der Messung um etwa ${f0(Math.abs(trend))}/min pro Minute – ` +
+    (trend < 0 ? 'du warst vermutlich noch nicht ganz zur Ruhe gekommen.' : 'du wurdest vermutlich eher unruhiger.'));
   if (stand) {
-    const rises = [3, 5, 10].map((m) => stand[`anstieg_${m}min`]).filter((v) => !Number.isNaN(v));
-    if (rises.length) msgs.push(`Stehtest: Anstieg ${f0(Math.min(...rises))}–${f0(Math.max(...rises))} Schläge/min zwischen Minute 3 und 10.`);
+    const rises = [3, 5, 10].map((m) => [m, stand[`anstieg_${m}min`]]).filter(([, v]) => !Number.isNaN(v));
+    if (rises.length) {
+      const lo = f0(Math.min(...rises.map(([, v]) => v))), hi = f0(Math.max(...rises.map(([, v]) => v)));
+      const span = lo === hi ? lo : `${lo}–${hi}`;
+      msgs.push(rises.length === 1 ? `Stehtest: Anstieg ${span} Schläge/min nach ${rises[0][0]} Minuten Stehen.`
+        : `Stehtest: Anstieg ${span} Schläge/min von Minute ${rises[0][0]} bis ${rises[rises.length - 1][0]}.`);
+    }
   }
   // zusätzliche Hinweise (in der Referenz in den Abschnitten „Frequenzanalyse“ und „Datenqualität“)
-  const mayer = !Number.isNaN(breath) && breath >= 10.5 && fd.lf >= fd.hf * 0.8 && fd.lf_peak < SLOW_BREATH;
+  const mayer = !Number.isNaN(breath) && breath >= 10.5 && fd.lf >= fd.hf * 0.8 && fd.lf_peak >= MAYER_MIN && fd.lf_peak < SLOW_BREATH && fd.lf_peak_rel >= MAYER_REL;
   const border = !Number.isNaN(breath) && breath >= SLOW_BREATH && breath < 10.5;
   const qn = qualityNotes(meta, rr, win.rawIdx);
   const contactLost = qn.contactLost, gaps = qn.gaps, bg = qn.bg;
@@ -127,32 +146,36 @@ export function analyseRecording(rec, { timeZone } = {}) {
   if (meta.protocol === 'uebung' && Number.isFinite(pStart) && pIn > 0 && pEx > 0) {
     hub = hubSummary(F(rr.rr_ms), pStart, pIn + pEx);
     hub.inhale_s = pIn; hub.exhale_s = pEx; hub.start_s = pStart;
-    if (hub.during != null) msgs.push(`Puls-Hub im Takt ${fmt(pIn, 0)}/${fmt(pEx, 0)}: im Median ${f0(hub.during)} Schläge/min je Atemzug` +
-      (hub.before != null ? ` (vorher ohne Takt ${f0(hub.before)}).` : '.'));
+    if (hub.during != null) msgs.push(`Puls-Hub im Takt ${fmt(pIn, 0)}/${fmt(pEx, 0)}: im Median ${fmt(hub.during, 1)} Schläge/min je Atemzug` +
+      (hub.before != null ? ` (vorher ohne Takt ${fmt(hub.before, 1)}).` : '.'));
     msgs.push(HUB_NOTE);
   }
 
   const notes = [];
-  if (mayer) notes.push('Der LF-Gipfel liegt nicht bei deiner Atemfrequenz. Das sind Blutdruck-Regelwellen (Mayer-Wellen), die bei Kreislaufbelastung, im Stehen oder nach dem Essen stärker werden.');
+  if (mayer) notes.push('Der LF-Gipfel liegt nicht bei deiner Atemfrequenz. Das sind vermutlich Blutdruck-Regelwellen (Mayer-Wellen), die bei Kreislaufbelastung, im Stehen oder nach dem Essen stärker werden.');
   if (ecgres && ecgres.start_drift) notes.push('Unruhiger Start: Das Signal war in den ersten Sekunden stark verschoben. Gurt vor dem Start 1–2 Minuten einschwingen lassen.');
   notes.push(...qn);
+  if (ecgres && ecgres.gap_n) {
+    notes.push(`EKG-Lücken im Auswertefenster: ${ecgres.gap_n}, zusammen ${fmt(ecgres.gap_s, 1)} s. Atmung, Puls-Hub und Form der Extraschläge stammen nur aus lückenlosen Abschnitten` +
+      (ecgres.gap_frac > ECG_GAP_MAX_FRAC ? `; es fehlen ${fmt(100 * ecgres.gap_frac)} % des EKG, Atmung und Puls-Hub sind deshalb nicht bestimmbar.` : '.'));
+  }
   if (stand && meta.protocol === 'stehtest') {
-    const lastT = rr.t_ms[rr.t_ms.length - 1] / 1000;
-    if (lastT - standAt < 600 - 15) notes.push('Stehtest kürzer als 10 Minuten: Übliche Kriterien beziehen sich auf 10 Minuten Stehen.');
+    if (!(stand.stehtest_min >= 10)) notes.push('Stehtest kürzer als 10 Minuten: Übliche Kriterien beziehen sich auf 10 Minuten Stehen.');
   }
 
-  const trendTxt = Math.abs(trend) < 1 ? 'stabil, du warst zur Ruhe gekommen'
-    : trend < 0 ? 'fallend: am Anfang noch nicht ganz ruhig; nächstes Mal 1–2 Minuten länger warten' : 'steigend: unruhiger werdend oder Bewegung';
+  const trendTxt = Math.abs(trend) < 1 ? 'stabil, du warst vermutlich zur Ruhe gekommen'
+    : trend < 0 ? 'fallend: am Anfang vermutlich noch nicht ganz ruhig; nächstes Mal 1–2 Minuten länger warten' : 'steigend: vermutlich unruhiger geworden oder Bewegung';
 
   const nz = (v) => (isNum(v) ? v : null);
   const row = {
     study_id: meta.study_id, datum: when.datum, uhrzeit: when.uhrzeit, lage, kontext, notiz, dauer_s: nz(meta.actual_duration_seconds),
-    puls: td.puls, rmssd: td.rmssd, ln_rmssd: td.ln_rmssd, sdnn: td.sdnn, pnn50: td.pnn50, lf: fd.lf, hf: fd.hf, lf_hf: nz(fd.lf_hf),
-    atmung_min: nz(breath), extraschlaege: nEcto, messfehler: nErr, pns_index: pns, sns_index: sns, stressindex: bv.si, dfa_a1: nz(dfa),
+    puls: td.puls, rmssd: td.rmssd, ln_rmssd: td.ln_rmssd, sdnn: td.sdnn, pnn50: td.pnn50, lf: nz(fd.lf), hf: nz(fd.hf), lf_hf: nz(fd.lf_hf),
+    atmung_min: nz(breath), extraschlaege: nEcto, messfehler: nErr, pns_index: nz(pns), sns_index: nz(sns), stressindex: nz(bv.si), dfa_a1: nz(dfa),
     rsa_bpm: ecgres ? nz(ecgres.rsa_bpm) : null,
     puls_liegend: stand ? nz(stand.puls_liegend) : null,
     anstieg_1min: stand ? nz(stand.anstieg_1min) : null, anstieg_3min: stand ? nz(stand.anstieg_3min) : null,
     anstieg_5min: stand ? nz(stand.anstieg_5min) : null, anstieg_10min: stand ? nz(stand.anstieg_10min) : null,
+    stehtest_min: stand ? nz(stand.stehtest_min) : null,
     befinden: nz(meta.wellbeing_0_10), garmin_nacht_hrv: nz(meta.garmin_night_hrv_ms),
     // angehängt
     protokoll: meta.protocol || (standAt != null ? 'stehtest' : 'ruhe'), strecke: '',
@@ -161,12 +184,14 @@ export function analyseRecording(rec, { timeZone } = {}) {
     quelle: meta.source || meta.app || '', qualitaet: '', rohdaten: 1,
     symptome: Array.isArray(meta.symptoms) ? meta.symptoms.join('; ') : '', mahlzeit_2h: meta.meal_last_2h ?? null, koffein: meta.caffeine ?? null,
     modus: modeOf(meta), atemuebung: meta.breathing_pattern || null,
-    einschwingen_s: win.settle, stressindex_wurzel: bv.si_sqrt, bremsfaehigkeit: nz(dc), pulstrend: trend,
+    einschwingen_s: win.settle, stressindex_wurzel: nz(bv.si_sqrt), bremsfaehigkeit: nz(dc), pulstrend: trend,
     kohaerenz: ecgres ? nz(ecgres.breath_coh) : null, atmung_cv: ecgres ? nz(ecgres.breath_cv) : null,
     qrs_ms: ecgres ? nz(ecgres.qrs_ms) : null, p_welle: ecgres ? (ecgres.p_visible ? 1 : 0) : null,
     unruhiger_start: ecgres ? (ecgres.start_drift ? 1 : 0) : null, kontaktverlust: contactLost, luecken: gaps, hintergrund: bg,
     erholung_haltung: null, pulsgrenze: null, analysis_version: ANALYSIS_VERSION,
     puls_hub_takt: hub ? nz(hub.during) : null, puls_hub_vorher: hub ? nz(hub.before) : null,
+    ekg_luecken: ecgres ? ecgres.gap_n : null, ekg_luecken_s: ecgres ? ecgres.gap_s : null,
+    ...qualRow(qual), frequenz_unsicher: fd.unsicher,
   };
 
   // Daten für Grafiken (kompakt)
@@ -183,6 +208,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
     qrs_on: ecgres.qrs_on, qrs_off: ecgres.qrs_off, qrs_ms: ecgres.qrs_ms, start_drift: ecgres.start_drift,
     breath_min: nz(ecgres.breath_min), breath_raw_min: ecgres.breath_raw_min, breath_prom: ecgres.breath_prom, breath_coh: ecgres.breath_coh,
     breath_cv: nz(ecgres.breath_cv), rsa_bpm: nz(ecgres.rsa_bpm), n_breaths: ecgres.n_breaths,
+    gap_n: ecgres.gap_n, gap_s: ecgres.gap_s, gap_frac: ecgres.gap_frac,
     median_t: Array.from(ecgres.median_t), median: Array.from(ecgres.median),
   } : null;
 
@@ -191,11 +217,11 @@ export function analyseRecording(rec, { timeZone } = {}) {
     kind: 'rest', study_id: meta.study_id, row, td, td_raw: tdRaw, fd, bv, pns, sns, dfa: nz(dfa), dc: nz(dc), trend, trend_txt: trendTxt,
     stand, stand_at: standAt, window: [win.settle, Number.isFinite(win.end) ? win.end : null], fs,
     art, ecto_rows: ectoRows, rr_ecg_map: rrMap, n_rr: rr.rr_ms.length, msgs, notes, mayer, border, ecg: ecgSummary, ecg_error: ecgError, hub,
-    quality: { n: rr.rr_ms.length, gaps, err: nErr, trend, drift: ecgres ? ecgres.start_drift : false, contact_lost: contactLost },
+    quality: { n: rr.rr_ms.length, gaps, err: nErr, trend, drift: ecgres ? ecgres.start_drift : false, contact_lost: contactLost, ...qualRow(qual) },
     plot: {
       hr: { t: Array.from(hrT), hr: Array.from(hrV) },
       spec: { f: sub(f, specIdx), p: sub(p, specIdx) },
-      poinc: Array.from(win.seg),
+      poinc: Array.from(seg),
       rsa: rsaPlot,
       hr_range: [min(hrV), max(hrV)],
     },
@@ -228,7 +254,7 @@ function qualityNotes(meta, rr, idx) {
   if (gaps) notes.push(`Lücken im EKG: ${gaps} (insgesamt ${Number(meta.missing_ecg_samples || 0)} fehlende Messpunkte).`);
   if (Number(meta.disconnects || 0)) notes.push(`Verbindungsabbrüche: ${meta.disconnects}. Die Zeitachse ist ab dort nicht lückenlos.`);
   const bg = Array.isArray(meta.background_events) ? meta.background_events.length : 0;
-  if (bg) notes.push(`Die App war ${bg}-mal im Hintergrund. Android drosselt dann Bluetooth; Werte können fehlen.`);
+  if (bg) notes.push(`Die App war ${bg}-mal im Hintergrund. Android drosselt die App dann: Live-Hinweise (z. B. zur Pulsgrenze) können ausgefallen sein, und Lücken im Pulssignal lassen sich oft nicht zählen.`);
   notes.contactLost = contactLost; notes.gaps = gaps; notes.bg = bg;
   return notes;
 }
@@ -239,9 +265,12 @@ function analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz }) {
   const walkEnd = walkEndOf(meta, rrClean);
   const hrLimit = isNum(Number(meta.hr_limit_bpm)) && Number(meta.hr_limit_bpm) > 0 ? Number(meta.hr_limit_bpm) : null;
   const W = walkAnalysis(rr, rrClean, art, walkEnd, hrLimit);
-  const nEcto = art.ectopic.length, nErr = art.missed.length + art.extra.length;
-  const msgs = walkMessages(W, hrLimit, nEcto, nErr, meta.recovery_posture || null);
-  const notes = qualityNotes(meta, rr, Array.from({ length: rr.rr_ms.length }, (_, i) => i));
+  const ecto = movingEctopic(art);
+  const nEcto = ecto.length, nErr = art.missed.length + art.extra.length;
+  const msgs = walkMessages(W, hrLimit, nEcto, nErr, meta.recovery_posture || null, art.ectopic.length - nEcto);
+  const qual = quality(rr, meta, art, allIdx(rr));
+  if (qualityMsg(qual)) msgs.push(qualityMsg(qual));
+  const notes = qualityNotes(meta, rr, allIdx(rr));
   if (!meta.walk_end_seconds) notes.push('Ende des Gehens nicht markiert: angenommen 2 Minuten vor Aufnahmeende.');
   const nz = (v) => (isNum(v) ? v : null);
   const row = Object.fromEntries([...HIST_COLS, ...EXTRA_COLS].map((c) => [c, null]));
@@ -258,15 +287,16 @@ function analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz }) {
     erholung_haltung: meta.recovery_posture || null, pulsgrenze: hrLimit, analysis_version: ANALYSIS_VERSION,
     modus: 'aktivitaet', aktivitaet: meta.activity || 'spaziergang',
     erholung_puls_60s: nz(W.rec60?.hr), erholung_rmssd_60s: nz(W.rec60?.rmssd),
+    ...qualRow(qual),
   });
   const alarms = alarmsOf(rec.markers);
   if (alarms.length) msgs.push(`Hinweise während des Gehens: ${alarms.filter((a) => a.kind === 'alpha1').length}× α1 unter der Schwelle, ${alarms.filter((a) => a.kind === 'puls').length}× Pulsgrenze.`);
   const hrT = F(rr.t_ms).map((v) => v / 1000), hrV = F(rr.rr_ms).map((v) => 60000 / v);
   return {
     analysis_version: ANALYSIS_VERSION, reference: REFERENCE, computed: new Date().toISOString(), timeZone: tz,
-    kind: 'walk', study_id: meta.study_id, row, walk: walkSummary(W), alarms, art, ecto_rows: art.ectopic.map((i) => ({ t: rr.t_ms[i] / 1000, form: '', kind: null })),
+    kind: 'walk', study_id: meta.study_id, row, walk: walkSummary(W), alarms, art, ecto_rows: ecto.map((i) => ({ t: rr.t_ms[i] / 1000, form: '', kind: null })),
     n_rr: rr.rr_ms.length, msgs, notes: [...notes], fs: null, window: [0, W.walk_s],
-    quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: nErr, contact_lost: notes.contactLost },
+    quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: nErr, contact_lost: notes.contactLost, ...qualRow(qual) },
     plot: { hr: { t: Array.from(hrT), hr: Array.from(hrV) }, hr_range: [min(hrV), max(hrV)] },
   };
 }
@@ -279,14 +309,18 @@ function analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz }) {
   const total = rrClean.reduce((a, b) => a + b, 0) / 1000;
   const hrLimit = isNum(Number(meta.hr_limit_bpm)) && Number(meta.hr_limit_bpm) > 0 ? Number(meta.hr_limit_bpm) : null;
   const W = walkAnalysis(rr, rrClean, art, total, hrLimit);
-  const nEcto = art.ectopic.length, nErr = art.missed.length + art.extra.length;
+  const ecto = movingEctopic(art);
+  const nEcto = ecto.length, nErr = art.missed.length + art.extra.length;
   const nz = (v) => (isNum(v) ? v : null);
   const label = ACTIVITY_LABEL[meta.activity] || 'Aktivität';
-  const msgs = [`${label}: ${fmtMin(W.walk_s)}, Puls im Mittel ${Math.round(W.hr_mean)}, Spitze ${Math.round(W.hr_peak10)} (10-s-Mittel).`];
-  if (hrLimit) msgs.push(W.time_above_s === 0 ? `Die ganze Zeit unter deiner Grenze von ${hrLimit}.` : `Etwa ${(W.time_above_s / 60).toFixed(1).replace('.', ',')} Minuten über deiner Grenze von ${hrLimit}.`);
-  msgs.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto} Extraschlag/-schläge erkannt und herausgerechnet.`);
+  const msgs = [`${label}: ${fmtDur(W.walk_s)} (min:s), Puls im Mittel ${f0(W.hr_mean)}/min, Spitze ${f0(W.hr_peak10)}/min (10-s-Mittel).`];
+  if (hrLimit) msgs.push(W.time_above_s === 0 ? `Die ganze Zeit unter deiner Grenze von ${fmt(hrLimit)}/min.` : `Etwa ${fmt(W.time_above_s / 60, 1)} Minuten über deiner Grenze von ${fmt(hrLimit)}/min.`);
+  msgs.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto === 1 ? '1 Extraschlag' : `${nEcto} Extraschläge`} erkannt und herausgerechnet.`);
+  if (art.ectopic.length > nEcto) msgs.push(oddMsg(art.ectopic.length - nEcto));
   if (nErr) msgs.push(`${nErr} Erkennungsfehler korrigiert.`);
-  const notes = qualityNotes(meta, rr, Array.from({ length: rr.rr_ms.length }, (_, i) => i));
+  const qual = quality(rr, meta, art, allIdx(rr));
+  if (qualityMsg(qual)) msgs.push(qualityMsg(qual));
+  const notes = qualityNotes(meta, rr, allIdx(rr));
   const row = Object.fromEntries([...HIST_COLS, ...EXTRA_COLS].map((c) => [c, null]));
   Object.assign(row, {
     study_id: meta.study_id, datum: when.datum, uhrzeit: when.uhrzeit, lage: 'aktiv', kontext, notiz, dauer_s: nz(meta.actual_duration_seconds),
@@ -297,14 +331,14 @@ function analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz }) {
     kontaktverlust: notes.contactLost, luecken: notes.gaps, hintergrund: notes.bg, pulsgrenze: hrLimit, analysis_version: ANALYSIS_VERSION,
     modus: 'aktivitaet', aktivitaet: meta.activity || 'sonstiges', aktiv_dauer_s: W.walk_s, aktiv_puls_spitze: nz(W.hr_peak10),
     aktiv_zeit_ueber_grenze_s: nz(W.time_above_s),
+    ...qualRow(qual),
   });
   const hrT = F(rr.t_ms).map((v) => v / 1000), hrV = F(rr.rr_ms).map((v) => 60000 / v);
   return {
     analysis_version: ANALYSIS_VERSION, reference: REFERENCE + ' (Aktivität: eigene Auswertung der App)', computed: new Date().toISOString(), timeZone: tz,
-    kind: 'activity', study_id: meta.study_id, row, walk: walkSummary(W), art, ecto_rows: art.ectopic.map((i) => ({ t: rr.t_ms[i] / 1000, form: '', kind: null })),
+    kind: 'activity', study_id: meta.study_id, row, walk: walkSummary(W), art, ecto_rows: ecto.map((i) => ({ t: rr.t_ms[i] / 1000, form: '', kind: null })),
     n_rr: rr.rr_ms.length, msgs, notes: [...notes], fs: null, window: [0, W.walk_s],
-    quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: nErr, contact_lost: notes.contactLost },
+    quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: nErr, contact_lost: notes.contactLost, ...qualRow(qual) },
     plot: { hr: { t: Array.from(hrT), hr: Array.from(hrV) }, hr_range: [min(hrV), max(hrV)] },
   };
 }
-const fmtMin = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')} min`;
