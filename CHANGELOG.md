@@ -20,8 +20,8 @@ Umsetzung eines Reviews (UI/UX, Diagramme, Auswertung, Messprotokoll, Texte). Al
   auch „Ruhe offen“).
 
 ### Bedienung
-- Touchflächen mindestens 48 px (Chips 44 px), Befinden zweizeilig, Verlaufsreiter passen bei 360 px, Footer im
-  Querformat nicht fixiert; Live-Regionen für Status und Warnungen; Dark Mode mit dunklem Text auf der
+- Touchflächen mindestens 48 px (Chips 44 px), Befinden zweizeilig, Verlaufsreiter passen bei 360 px, Hinweis
+  „Kein Medizinprodukt … 112“ steht am Seitenende statt fixiert am unteren Rand; Live-Regionen für Status und Warnungen; Dark Mode mit dunklem Text auf der
   Akzentfarbe; bei „Bewegung reduzieren“ kein Blinken.
 - Bluetooth-Fehler auf Deutsch mit konkreter Hilfe.
 - Ergebniskarte: „Was bedeuten die Werte?“ zum Aufklappen.

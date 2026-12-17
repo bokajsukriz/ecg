@@ -2,7 +2,7 @@
 @media (prefers-color-scheme: dark) { :root { --bg: #121212; --card: #1e1e1e; --fg: #eee; --mut: #aaa; --acc: #ff6b5e; --warnbg: #3a1d1b; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; font: 16px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--fg); padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 52px); }
+body { margin: 0; font: 16px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--fg); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
 header, main { max-width: 760px; margin: 0 auto; padding: 0 14px; }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 h1 { margin: 12px 0 4px; font-size: 1.3rem; } h2 { margin: 0 0 10px; font-size: 1.1rem; } h3 { margin: 14px 0 6px; font-size: 1rem; }
@@ -71,7 +71,7 @@ td, th { padding: 4px 8px 4px 0; text-align: left; border-bottom: 1px solid var(
 th { color: var(--mut); font-weight: 500; }
 td.n { text-align: right; }
 .scroll { overflow-x: auto; }
-footer { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 1px solid var(--line); font-size: .75rem; padding: 6px 12px calc(env(safe-area-inset-bottom) + 6px); text-align: center; color: var(--mut); }
+footer { max-width: 760px; margin: 24px auto 0; border-top: 1px solid var(--line); font-size: .8rem; padding: 10px 14px 14px; text-align: center; color: var(--mut); }
 @media (max-width: 480px) { .tiles { grid-template-columns: repeat(2, 1fr); } .countdown { font-size: 3.2rem; } }
 .field { display: flex; flex-direction: column; font-size: .85rem; color: var(--mut); gap: 4px; }
 .ctx .field.wide { grid-column: 1 / -1; }
@@ -212,7 +212,6 @@ label.check input[type="checkbox"] { width: 22px; height: 22px; flex: none; }
 @media (max-width: 400px) { .tabs button { padding: 10px 3px; font-size: .84rem; } }
 .setting .line input, .setting .line select { min-width: 0; }
 .list li button { min-height: 44px; }
-@media (max-height: 500px) and (orientation: landscape) { footer { position: static; } body { padding-bottom: env(safe-area-inset-bottom); } }
 @media (prefers-color-scheme: dark) {
   button, .button { color: #1b1b1b; }  /* dunkler Text auf hellem Rot: 7:1 statt 2,8:1 */
   button.nav.active { color: #1b1b1b; }
