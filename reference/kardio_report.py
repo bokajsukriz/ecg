@@ -59,6 +59,9 @@ ANALYSIS_VERSION = "3.3.0"   # gleich ANALYSIS_VERSION in docs/analysis/auswertu
 ECG_FS_DEFAULT = 130
 SLOW_BREATH = 9.0       # /min; darunter liegt die Atmung im LF-Band
 POTS_HINT = 30          # Schlaege/min, Orientierungswert Stehtest
+BREATH_BAND = (0.05, 0.5)   # Hz, Suchband der Atemfrequenz aus dem EKG: 3-30 Zuege/min (Atemuebung 4/8 = 5/min)
+BREATH_FILTER = (0.04, 0.6) # Hz, Bandpass fuer einzelne Atemzuege
+BREATH_MAX_S = 20           # s, laengster gezaehlter Atemzug (3/min)
 
 # Normwerte gesunder Erwachsener fuer 5-min-Messungen (Nunan et al. 2010, PACE 33:1407)
 NUNAN = {"ibi": (926, 90), "sdnn": (50, 16), "rmssd": (42, 15), "lf": (519, 291),
@@ -304,21 +307,21 @@ def ecg_analysis(ecg, fs):
     rg = np.interp(tg, tE[1:], rre)
     nper = min(512, len(eg))
     fe, pe = welch(detrend(eg), fs=4, nperseg=nper, noverlap=nper * 3 // 4)
-    m = (fe >= 0.1) & (fe <= 0.5)
+    m = (fe >= BREATH_BAND[0]) & (fe <= BREATH_BAND[1])
     k = np.argmax(pe[m])
     prominence = pe[m][k] / np.median(pe[m])
     breath = float(fe[m][k] * 60)
     fc, C = coherence(detrend(rg), detrend(eg), fs=4, nperseg=min(256, len(eg)))
     coh = float(C[np.argmin(abs(fc - breath / 60))])
     # einzelne Atemzuege
-    b, a = butter(2, [0.08 / 2, 0.6 / 2], "band")
+    b, a = butter(2, [BREATH_FILTER[0] / 2, BREATH_FILTER[1] / 2], "band")
     ef = filtfilt(b, a, eg - eg.mean())
     pk, _ = find_peaks(ef, distance=int(4 * 1.5), prominence=0.3 * np.std(ef))
     rsa, rates = [], []
     for i in range(len(pk) - 1):
         seg = hr_g[pk[i]:pk[i + 1]]
         dur = (pk[i + 1] - pk[i]) / 4
-        if 1.5 <= dur <= 15 and len(seg) > 3:
+        if 1.5 <= dur <= BREATH_MAX_S and len(seg) > 3:
             rsa.append(seg.max() - seg.min())
             rates.append(60 / dur)
     valid = prominence >= 5

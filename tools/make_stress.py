@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Erzeugt zusätzliche, rein synthetische Härtefälle (zufällige Puls-/Atemparameter, Extraschläge,
-Messfehler, unruhiger Start, geschätzte Abtastrate 129,75 Hz) für den erweiterten Paritätstest in CI.
+Messfehler, unruhiger Start, geschätzte Abtastrate 129,75 Hz) für den erweiterten Paritätstest in CI,
+Atemübungen mit langsamem Takt (5/min und 4,3/min).
 Dazu Spaziergänge (Protokoll "gehen") mit zufälliger Geh- und Erholungsdauer, Pulsgrenze oder keiner,
 Extraschlag-Muster und Messfehlern, auch so kurz, dass Erholung oder α1-Fenster fehlen.
 
@@ -32,6 +33,16 @@ for seed in range(10, 22):
     meta = ms.base_meta(f"stress-{seed}", "2027-02-01T08:00:00Z", 300, protocol="ruhe", settle_seconds=int(rng.choice([0, 30, 60])), posture="liegend")
     if fs_est: meta["ecg_sampling_rate_estimated_hz"] = fs_est
     ms.write_zip(f"{out}/stress_{seed}.zip", meta, rr, tt, e)
+
+# Atemübung mit langsamem Takt (Suchband der Atmung ab 3/min): 4/8 = 5/min und 6/8 = 4,3/min, 60 s Ausgangswert
+for name, br, inhale in (("4_8", 5.0, 4), ("6_8", 60 / 14, 6)):
+    base = dict(REST); paced = dict(REST, breath=br, rsa=70)
+    rr, k = ms.make_rr(361, [(0, base), (60, paced)], seed=40)
+    tt, e = ms.make_ecg(rr, k, lambda t, br=br: 12 if t < 60 else br, 360, seed=40)
+    meta = ms.base_meta(f"stress-uebung-{name}", "2027-02-01T09:00:00Z", 360, protocol="uebung", mode="atemuebung",
+                        settle_seconds=60, posture="sitzend", pacer_start_seconds=60, pacer_inhale_s=inhale,
+                        pacer_exhale_s=round(60 / br - inhale, 3))
+    ms.write_zip(f"{out}/stress_uebung_{name}.zip", meta, rr, tt, e)
 
 # Spaziergänge
 for seed in range(30, 38):

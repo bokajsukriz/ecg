@@ -44,6 +44,12 @@ export function ecgPeaks(sig, fs, { smoothwindow = 0.1, avgwindow = 0.75, gradth
   return peaks;
 }
 
+/** Suchband der Atemfrequenz (Hz): 3–30 Züge/min, damit auch die langsamen Takte der Atemübung (4/8 = 5/min) passen */
+export const BREATH_BAND = [0.05, 0.5];
+/** Bandpass für einzelne Atemzüge (Hz) und längste Atemzugdauer (s) */
+export const BREATH_FILTER = [0.04, 0.6];
+export const BREATH_MAX_S = 20;
+
 /** ecg_analysis(ecg, fs) aus dem Referenzskript. x: µV-Werte des Auswertefensters. */
 export function ecgAnalysis(xIn, fs) {
   const x = F(xIn);
@@ -120,7 +126,7 @@ export function ecgAnalysis(xIn, fs) {
   const rg = interp(tg, tE1, rre);
   const nper = Math.min(512, eg.length);
   const { f: fe, p: pe } = welch(detrendLinear(eg), 4, nper, Math.floor(nper * 3 / 4));
-  const band = []; for (let i = 0; i < fe.length; i++) if (fe[i] >= 0.1 && fe[i] <= 0.5) band.push(i);
+  const band = []; for (let i = 0; i < fe.length; i++) if (fe[i] >= BREATH_BAND[0] && fe[i] <= BREATH_BAND[1]) band.push(i);
   const pb = band.map((i) => pe[i]);
   const kk = argmax(pb);
   const prominence = pb[kk] / median(pb);
@@ -129,13 +135,13 @@ export function ecgAnalysis(xIn, fs) {
   const coh = C[argmin(fc.map((v) => Math.abs(v - breath / 60)))];
   // einzelne Atemzüge
   const egm = mean(eg);
-  const ef = sosfiltfilt(butterSos(2, [0.08 / 2, 0.6 / 2], 'band'), eg.map((v) => v - egm));
+  const ef = sosfiltfilt(butterSos(2, [BREATH_FILTER[0] / 2, BREATH_FILTER[1] / 2], 'band'), eg.map((v) => v - egm));
   const { peaks: pk } = findPeaks(ef, { distance: pyInt(4 * 1.5), prominence: 0.3 * std(ef) });
   const rsa = [], rates = [];
   for (let i = 0; i < pk.length - 1; i++) {
     const seg = hrG.subarray(pk[i], pk[i + 1]);
     const dur = (pk[i + 1] - pk[i]) / 4;
-    if (dur >= 1.5 && dur <= 15 && seg.length > 3) { rsa.push(max(seg) - Math.min(...seg)); rates.push(60 / dur); }
+    if (dur >= 1.5 && dur <= BREATH_MAX_S && seg.length > 3) { rsa.push(max(seg) - Math.min(...seg)); rates.push(60 / dur); }
   }
   const valid = prominence >= 5;
   Object.assign(out, {
