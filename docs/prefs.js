@@ -9,7 +9,7 @@ export const SETTINGS_FORMAT = 'hrv-settings', SETTINGS_VERSION = 1, SETTINGS_FI
 export const FIELDS = [
   { path: 'person.age_years', def: null, type: 'int', min: 10, max: 110, label: 'Alter (Jahre)', help: 'Nur für die Faustregel 55 % von (220 − Alter) bei der Pulsgrenze.' },
   { path: 'walk.hr_limit_bpm', def: null, type: 'int', min: 60, max: 200, label: 'Pulsgrenze bei Aktivität (/min)', help: 'Liegt das 10-s-Mittel darüber, vibriert das Handy kurz (höchstens einmal pro Minute). Leer = aus. Eine persönliche Vorgabe, keine Empfehlung der App.' },
-  { path: 'walk.alpha1_alert', def: true, type: 'bool', label: 'α1-Hinweis beim Gehen', help: 'Drei kurze Vibrationen, wenn DFA α1 in zwei gültigen Fenstern hintereinander unter der Schwelle liegt; danach mindestens 2 Minuten Ruhe.' },
+  { path: 'walk.alpha1_alert', def: true, type: 'bool', label: 'α1-Hinweis bei Aktivität', help: 'Drei kurze Vibrationen, wenn DFA α1 in zwei gültigen Fenstern hintereinander unter der Schwelle liegt; danach mindestens 2 Minuten Ruhe.' },
   { path: 'walk.alpha1_threshold', def: 0.75, type: 'num', min: 0.3, max: 1.5, step: 0.05, label: 'α1-Schwelle', help: '0,75 ≈ erste ventilatorische Schwelle bei Gesunden (Rogers et al. 2021); nach Virusinfekten nicht geprüft.' },
   { path: 'breathing.inhale_s', def: 4, type: 'num', min: 3, max: 6, step: 0.5, label: 'Eigener Takt: einatmen (s)', help: 'Für die Atemübung „Eigener Takt“, 3–6 s.' },
   { path: 'breathing.exhale_s', def: 6, type: 'num', min: 4, max: 8, step: 0.5, label: 'Eigener Takt: ausatmen (s)', help: '4–8 s.' },
@@ -26,7 +26,7 @@ export const FIELDS = [
   { path: 'night_hrv_reference.low_ms', def: null, type: 'num', min: 5, max: 250, step: 1, label: 'Nacht-HRV Untergrenze (ms)', help: 'Darunter zählt der Tageswert im Tageshinweis als auffällig.' },
   { path: 'display.live_rmssd_free', def: true, type: 'bool', label: 'Live-RMSSD bei Ruhe ohne feste Dauer', help: 'Bei Ruhe mit fester Dauer und bei Morgen bleibt der Blindmodus, damit Zuschauen die Messung nicht beeinflusst.' },
   { path: 'display.live_rmssd_exercise', def: true, type: 'bool', label: 'Live-RMSSD bei der Atemübung', help: '' },
-  { path: 'display.live_alpha1_walk', def: true, type: 'bool', label: 'Live-α1 beim Gehen', help: '' },
+  { path: 'display.live_alpha1_walk', def: true, type: 'bool', label: 'Live-α1 bei Aktivität', help: 'Gilt für Spaziergang, Arztbesuch, Haushalt und Sonstiges.' },
 ];
 
 const get = (o, path) => path.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);

@@ -41,7 +41,7 @@ ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt dir
 - Ältere Aufnahmen der früheren Messarten „Stehtest“, „Frei“ und „Gehen“ bleiben erhalten und erscheinen unter
   Morgen, Ruhe bzw. Aktivität.
 
-**Live-α1 beim Spaziergang:** ab Minute 2 alle 20 s „locker“ oder „unter der Schwelle“ (DFA α1 über 2 min,
+**Live-α1 bei Aktivität (Spaziergang, Arztbesuch, Haushalt, Sonstiges), groß angezeigt:** ab Minute 2 alle 20 s „locker“ oder „unter der Schwelle“ (DFA α1 über 2 min,
 Schwelle 0,75 einstellbar). Nach zwei gültigen Fenstern unter der Schwelle drei kurze Vibrationen, danach 120 s
 Pause; abschaltbar. Jeder Hinweis wird als Marker gespeichert und in der Pulsgrafik des Geh-Berichts gezeigt.
 

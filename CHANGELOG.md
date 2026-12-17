@@ -1,5 +1,12 @@
 # Changelog
 
+## Unveröffentlicht
+
+- Live-α1 groß: eigene Anzeige (Wert in großer Schrift, darunter „locker“ / „unter der Schwelle“ mit Rand, Schwelle
+  als Hinweis) statt einer kleinen Textzeile.
+- Live-α1 und α1-Hinweis jetzt bei jeder Aktivität (Spaziergang, Arztbesuch, Haushalt, Sonstiges), nicht nur beim Gehen.
+  Einstellungsschlüssel unverändert (`display.live_alpha1_walk`, `walk.alpha1_*`), nur die Beschriftungen ändern sich.
+
 ## 2.3.0
 
 - Tagebuch: Knopf „Vom Vortag übernehmen“ auf einem noch leeren Tag (übernimmt Befinden, Aktivitäten und
