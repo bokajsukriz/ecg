@@ -107,6 +107,10 @@ export function analyseRecording(rec, { timeZone } = {}) {
   const nEcto = art.ectopic.length, nErr = art.missed.length + art.extra.length;
   const qual = quality(rr, meta, art, win.rawIdx);
   const fd = freqGate(sp.fd, winLen, qual.korrigiert_anteil_pct);
+  // Bei gemessener Atmung unter 9/min liegt die Atemschwankung im LF-Band: LF/HF und die normierten Anteile sind dann
+  // kein Maß für Sympathikus/Vagus und werden nicht ausgegeben (Billman 2013; Task Force 1996)
+  fd.atmung_langsam = Number.isFinite(breath) && breath < SLOW_BREATH ? 1 : 0;
+  if (fd.atmung_langsam) { fd.lf_hf = NaN; fd.lfnu = NaN; fd.hfnu = NaN; }
 
   // ---------------- Klartext (wie „Auf einen Blick“)
   const msgs = [];
@@ -122,7 +126,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
     : `${rmssdTxt} liegt ${zword((td.rmssd - 42) / 15)} gesunder Erwachsener (Bezug nicht nach Alter getrennt); PNS-Index ${signed(pns, 1)}, Stressindex ${f0(bv.si)}.`);
   if (!rec.ecg || !rec.ecg.ecg_uV.length) msgs.push('Keine EKG-Aufnahme: Atmung nicht bestimmbar; LF/HF daher nur eingeschränkt deutbar.');
   else if (Number.isNaN(breath)) msgs.push('Atmung aus dem EKG nicht sicher bestimmbar; LF/HF daher nur eingeschränkt deutbar.');
-  else if (breath < SLOW_BREATH) msgs.push(`Atmung etwa ${f0(breath)}/min, also langsamer als 9/min. Die Atemschwankung fällt ins LF-Band; LF/HF ist in dieser Messung nicht als Stressmaß deutbar.`);
+  else if (breath < SLOW_BREATH) msgs.push(`Atmung etwa ${f0(breath)}/min, also langsamer als 9/min. Die Atemschwankung fällt ins LF-Band; LF/HF wird deshalb nicht angezeigt.`);
   else if (breath < 10.5) msgs.push(`Atmung etwa ${fmt(breath, 1)}/min, knapp über der Grenze von 9/min. Ein Teil der Atemschwankung rutscht ins LF-Band; LF/HF${Number.isNaN(fd.lf_hf) ? '' : ` (${fmt(fd.lf_hf, 1)})`} fällt dadurch zu hoch aus.`);
   else msgs.push(`Atmung etwa ${f0(breath)}/min, im normalen Bereich${Number.isNaN(fd.lf_hf) ? '.' : `; LF/HF ${fmt(fd.lf_hf, 1)}.`}`);
   if (ecgres && !Number.isNaN(ecgres.rsa_bpm)) msgs.push(`Im Atemtakt schwankt dein Puls um etwa ${f0(ecgres.rsa_bpm)} Schläge/min.`);

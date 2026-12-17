@@ -17,6 +17,12 @@ Paritätstests wurden mit geändert; die Abweichungen gegenüber 3.3.0 sind klei
   Aus einer einzelnen H10-Ableitung ist die Herkunft nicht sicher bestimmbar.
 - **PNS-Index** als abgeleiteter Index beschrieben, nicht als Messung der Vagus-Aktivität; α1-0,75-Hinweis ergänzt um
   „Gruppenbefund, keine persönliche Schwellenbestimmung“.
+- **LF/HF** und die normierten Anteile (LF n.u., HF n.u.) werden bei gemessener Atmung unter 9/min nicht mehr ausgegeben
+  (`fd.atmung_langsam`), weil die Atemschwankung dann im LF-Band liegt; LF und HF in ms² bleiben.
+- **Ergebniskarte nach der Messung:** neue Kachel **DFA α1** (auch bei Atemübungen) und unter den Werten (Puls, RMSSD,
+  Atmung, Stressindex, PNS-Index, α1, Puls-Hub, Kopplung) der **Durchschnitt der letzten 7 Tage** mit Anzahl der Messungen:
+  gleiche Art von Messung (Modus, Lage; bei Ruhe gleiche Tageszeit, bei Atemübung gleiches Muster), ohne diese Messung,
+  ohne Demo und unsichere Messungen, RMSSD als geometrisches Mittel. DFA α1 steht nicht mehr in der Fußzeile.
 - Neue Regressionstests `tests/unit/audit.test.js` (Stressindex bei Drift, Pulstrend mit verpasstem Schlag, Kohärenz bei
   kurzem Fenster und bei 300 s gekoppelt/ungekoppelt, EDR bei 4,5/5/6 Atemzügen je Minute).
 

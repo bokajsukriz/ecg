@@ -305,6 +305,15 @@ def spectrum(rr, fs=4.0, rr_time=None):
                 rr_peak_min=pk(0.04, 0.40) * 60, lf_peak_rel=lf_rel), (f, p)
 
 
+def gate_slow_breath(fd, breath):
+    """Gemessene Atmung unter SLOW_BREATH: LF/HF und n.u.-Anteile werden nicht ausgegeben."""
+    fd = dict(fd)
+    fd["atmung_langsam"] = int(not np.isnan(breath) and breath < SLOW_BREATH)
+    if fd["atmung_langsam"]:
+        fd["lf_hf"] = fd["lfnu"] = fd["hfnu"] = np.nan
+    return fd
+
+
 def freq_gate(fd, win_s, korr_pct):
     """Frequenzwerte nur bei ausreichender Fensterlaenge (FREQ_MIN_S); sonst NaN. unsicher = 1, wenn das Fenster
     kuerzer als 5 min ist oder mehr als FREQ_MAX_PCT % der Schlaege korrigiert wurden."""
@@ -1443,6 +1452,8 @@ def analyse(path, args):
     n_err = len(art["missed"]) + len(art["extra"])
     qual = quality(rr_df, meta, art, raw_win.index)
     fd = freq_gate(fd, win_len, qual["korrigiert_anteil_pct"])
+    # Atmung unter 9/min: Atemschwankung im LF-Band, LF/HF und n.u.-Anteile nicht ausgeben (doku/AUDIT.md)
+    fd = gate_slow_breath(fd, breath)
 
     # ---------------- Klartext
     msgs = []
@@ -1468,7 +1479,7 @@ def analyse(path, args):
         msgs.append("Atmung aus dem EKG nicht sicher bestimmbar; LF/HF daher nur eingeschränkt deutbar.")
     elif breath < SLOW_BREATH:
         msgs.append(f"Atmung etwa {f0(breath)}/min, also langsamer als 9/min. Die Atemschwankung fällt ins LF-Band; "
-                    "LF/HF ist in dieser Messung nicht als Stressmaß deutbar.")
+                    "LF/HF wird deshalb nicht angezeigt.")
     elif breath < 10.5:
         msgs.append(f"Atmung etwa {fmt(breath, 1)}/min, knapp über der Grenze von 9/min. Ein Teil der Atemschwankung "
                     "rutscht ins LF-Band; LF/HF" + ("" if np.isnan(fd["lf_hf"]) else f" ({fmt(fd['lf_hf'], 1)})")

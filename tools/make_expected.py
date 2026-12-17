@@ -88,6 +88,7 @@ for fn in files:
             er = None
     E = er or dict(breath_min=np.nan, breath_cv=np.nan, rsa_bpm=np.nan, breath_coh=np.nan, qrs_ms=np.nan, gap_s=np.nan,
                    gap_frac=np.nan)
+    fd = k.gate_slow_breath(fd, E["breath_min"])
     ei = lambda key: None if er is None else (bool(er[key]) if isinstance(er[key], (bool, np.bool_)) else int(er[key]))
     st = k.stand_test(rc, stand_at) if stand_at is not None else None
     out["fixtures"][os.path.basename(fn)] = {

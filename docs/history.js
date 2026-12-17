@@ -239,6 +239,21 @@ export function mean7(rows, key, { log = false } = {}) {
     return { time: r.time, v: back(w.reduce((a, b) => a + b, 0) / w.length) };
   });
 }
+/**
+ * Mittel der letzten 7 Tage vor dieser Messung für die Ergebniskarte: gleiche Art (Messmodus, Lage; bei Ruhe auch gleiche
+ * Tageszeit, bei Atemübung gleiches Muster), nur Aufnahmen mit Rohdaten, ohne Demo und ohne unsichere Messungen, die
+ * Messung selbst ausgenommen. log: geometrisches Mittel (RMSSD). Ergebnis { v, n } oder null.
+ */
+export function weekMean(rows, cur, key, { log = false } = {}) {
+  const m = rowMode(cur);
+  const vals = rows.filter((r) => r.kind === 'rec' && r.id !== cur.id && r.rohdaten === 1 && !r.demo && !isTrue(r.qualitaet_unsicher)
+    && r.time < cur.time && r.time > cur.time - 7 * DAY && rowMode(r) === m && r.lage === cur.lage && !isWalkRow(r)
+    && (m === 'atemuebung' ? r.atemuebung === cur.atemuebung : m === 'ruhe' ? r.kontext === cur.kontext : true)
+    && Number.isFinite(r[key]) && (!log || r[key] > 0)).map((r) => (log ? Math.log(r[key]) : r[key]));
+  if (!vals.length) return null;
+  const mu = vals.reduce((a, b) => a + b, 0) / vals.length;
+  return { v: log ? Math.exp(mu) : mu, n: vals.length };
+}
 export function meanLastDays(rows, key, days, now = Date.now()) {
   const v = rows.filter((r) => r.time > now - days * DAY && Number.isFinite(r[key])).map((r) => r[key]);
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;

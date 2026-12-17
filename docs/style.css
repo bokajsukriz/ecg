@@ -61,7 +61,7 @@ details summary { cursor: pointer; padding: 6px 0; color: var(--mut); }
 #pacer-txt { font-size: 1.2rem; }
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
 .tile { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-.tile .k { font-size: .75rem; color: var(--mut); } .tile .v { font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; } .tile .u { font-size: .7rem; color: var(--mut); }
+.tile .k { font-size: .75rem; color: var(--mut); } .tile .v { font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; } .tile .u { font-size: .7rem; color: var(--mut); } .tile .w { font-size: .7rem; color: var(--mut); border-top: 1px solid var(--line); margin-top: 4px; padding-top: 3px; }
 .msgs { padding-left: 18px; margin: 6px 0; } .msgs li { margin: 4px 0; }
 .note { background: #8881; border-radius: 8px; padding: 8px 10px; font-size: .9rem; margin: 6px 0; }
 svg.chart { width: 100%; height: auto; display: block; background: #fff; border-radius: 6px; margin: 6px 0; }
