@@ -710,3 +710,31 @@ test('Ton am Ende: feste Dauer endet mit drei Tönen, abschaltbar, nicht bei off
   await opt(page, 'restMin', '0');
   await expect(page.locator('[data-set="endSound"]')).toHaveCount(0);
 });
+
+test('Speicher voll: deutliche Meldung, nichts verworfen, Messung endet trotzdem', async ({ page }) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...a) {
+      if (window.__full && this.name === 'chunks') throw new DOMException('Speicher voll (Test)', 'QuotaExceededError');
+      return put.apply(this, a);
+    };
+  });
+  await emptyStart(page, '?demo&speed=40');
+  await page.click('[data-mode="ruhe"]');
+  await opt(page, 'restMin', '3');
+  await page.click('#start');
+  await expect(page.locator('#countdown')).toBeVisible();
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => { window.__full = true; });
+  await expect(page.locator('#alert')).toContainText('Speicher voll', { timeout: 30000 });
+  // Platz wieder frei: zurückgelegte Daten werden nachgespeichert, Meldung verschwindet
+  await page.evaluate(() => { window.__full = false; });
+  await expect(page.locator('#alert')).toBeHidden({ timeout: 30000 });
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  const [m] = await metas(page);
+  expect(m.status).toBe('completed');
+  // nichts verworfen: alle Herzschläge gespeichert, Chunk-Nummern lückenlos
+  const cs = await page.evaluate(async (id) => (await window.__ekg.store.getChunks(id)).map((c) => [c.n, c.rr.length]), m.id);
+  expect(cs.map((c) => c[0])).toEqual(cs.map((_, i) => i));
+  expect(cs.reduce((a, c) => a + c[1], 0)).toBe(m.rrCount);
+});

@@ -377,14 +377,34 @@ function recordHr(m, arrival) {
 }
 
 async function flush() {
-  if (!rec || (!rec.frames.length && !rec.rr.length && !rec.markers.length)) return;
-  const c = { recId: rec.meta.id, n: rec.chunkN++, frames: rec.frames, rr: rec.rr, markers: rec.markers };
-  rec.frames = []; rec.rr = []; rec.markers = [];
-  rec.meta.fsEst = estimateFs(rec.reg);
-  rec.fs = rec.meta.fsEst || rec.fs;
-  rec.meta.duration = strapS();
-  rec.meta.wallDuration = wallS(Date.now() - rec.wall0);
-  await store.putChunk(c); await store.putMeta(rec.meta);
+  const r = rec;
+  if (!r || (!r.frames.length && !r.rr.length && !r.markers.length)) return;
+  const c = { recId: r.meta.id, n: r.chunkN, frames: r.frames, rr: r.rr, markers: r.markers };
+  r.frames = []; r.rr = []; r.markers = [];
+  r.meta.fsEst = estimateFs(r.reg);
+  r.fs = r.meta.fsEst || r.fs;
+  r.meta.duration = strapS();
+  r.meta.wallDuration = wallS(Date.now() - r.wall0);
+  try {
+    await store.putChunk(c);
+    r.chunkN++;
+  } catch (e) {
+    // nichts verwerfen: Daten zurücklegen, beim nächsten Versuch mit derselben Nummer speichern
+    r.frames = c.frames.concat(r.frames); r.rr = c.rr.concat(r.rr); r.markers = c.markers.concat(r.markers);
+    storageProblem(e);
+    throw e;
+  }
+  await store.putMeta(r.meta);
+  if (r.storeError) { r.storeError = null; alertMsg(''); }
+}
+/** Speichern schlägt fehl (z. B. Speicher voll): deutlich melden, Messung läuft weiter, Daten bleiben im Arbeitsspeicher */
+function storageProblem(e) {
+  if (!rec) return;
+  rec.storeError = e;
+  const full = e?.name === 'QuotaExceededError' || /quota|space|voll/i.test(e?.message || '');
+  alertMsg(full ? 'Speicher voll: Die Messung kann gerade nicht gespeichert werden. Bitte Platz schaffen (alte Aufnahmen sichern und löschen) und die Messung bald beenden; die App versucht es weiter.'
+    : `Speichern fehlgeschlagen (${e?.message || e}). Die App versucht es weiter; bitte die Messung bald beenden.`);
+  navigator.vibrate?.([300, 100, 300]);
 }
 
 function phaseAt(el) {
@@ -622,10 +642,21 @@ async function stopRecording(reason) {
   r.meta.wallDuration = wallS(Date.now() - r.wall0);
   r.meta.status = reason;
   if (r.hiddenAt) noteVisible();
-  await flush(); await store.putMeta(r.meta);
+  let saveError = null;
+  try { await flush(); await store.putMeta(r.meta); } catch (e) { saveError = e; }
+  if (saveError) {
+    // zweiter Versuch, danach die Aufnahme trotzdem beenden (nicht bei 0:01 hängen bleiben)
+    await new Promise((res) => setTimeout(res, 1000));
+    try { await flush(); await store.putMeta(r.meta); saveError = null; } catch (e) { saveError = e; }
+  }
   rec = null;
   document.body.classList.remove('recording');
   wakeLock?.release().catch(() => {}); wakeLock = null;
+  if (saveError) {
+    const lost = r.rr.length;
+    alertMsg('');
+    banner(`Die letzten Daten (${lost} Herzschläge) konnten nicht gespeichert werden: ${saveError.message}. Der bereits gespeicherte Teil bleibt erhalten.`);
+  }
   await afterRecording(r.meta);
 }
 
