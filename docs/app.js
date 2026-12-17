@@ -816,7 +816,7 @@ async function openResult(id, { fresh = false, backupInfo = '' } = {}) {
   if (!meta) { $('result').innerHTML = '<div class="card"><p>Aufnahme nicht gefunden.</p></div>'; return; }
   let a = await store.getAnalysis(id);
   // noch nicht (oder mit alter Version) ausgewertet: jetzt auswerten
-  if ((!a || a.analysis_version !== ANALYSIS_VERSION) && meta.status !== 'recording') a = await analyzer.analyse(meta).catch(() => a);
+  if ((!a || a.analysis_version !== ANALYSIS_VERSION) && meta.status !== 'recording') a = await analyzer.analyse(meta).catch((e) => a || { error: e.message });
   const { rows } = await loadRows();
   setChartWidth(cardW());
   $('result').innerHTML = resultHtml({ a, meta, rows, fresh, backupInfo });

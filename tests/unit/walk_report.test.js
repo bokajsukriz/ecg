@@ -42,6 +42,24 @@ describe('Gehen: α1-Aussage zu VT1 (Rogers et al. 2021)', () => {
   it('zwei nicht überlappende Fenster: VT1 vermutlich erreicht', () => expect(txt({ alpha_below_indep: 2 })).toMatch(/erreichte vermutlich zeitweise VT1/));
   it('Median des gleichmäßigen Abschnitts unter 0,75: VT1 vermutlich erreicht', () => expect(txt({ alpha_median: 0.7 })).toMatch(/erreichte vermutlich zeitweise VT1/));
   it('nie unter 0,75: lockerer Bereich', () => expect(txt({ alpha_min: 0.8, alpha_below_indep: 0 })).toMatch(/blieb über 0,75/));
+  it('Anteil der sicheren Fenster wird genannt, wenn Fenster wegfallen', () => {
+    expect(txt({ alpha_n_ok: 13, alpha_n_all: 45 })).toContain('α1 aus 13 von 45 2-min-Fenstern');
+    expect(txt({ alpha_n_ok: 9, alpha_n_all: 9 })).not.toContain('2-min-Fenstern;');
+  });
+});
+
+describe('Gehen: Puls nach dem Stehenbleiben mit Richtung', () => {
+  const W = (o) => ({ walk_s: 600, hr_steady: 95, hr_peak10: 100, time_above_s: 0, rec60: null, hr_at_thr: NaN, alpha_median: NaN, ...o });
+  const txt = (o) => walkMessages(W(o), null, 0, 0).join(' ');
+  it('Abfall', () => expect(txt({ hrr60: 19, hrr120: 21 })).toContain('Puls nach 1 Minute um 19 gefallen, nach 2 Minuten um 21 gefallen.'));
+  it('Anstieg statt „fiel um −12“, mit Hinweis auf Störung', () => {
+    const t = txt({ hrr60: -12.4, hrr120: NaN });
+    expect(t).toContain('nach 1 Minute um 12 gestiegen.');
+    expect(t).toMatch(/ungewöhnlich; oft verfälscht eine Messstörung/);
+    expect(t).not.toMatch(/um -|um −/);
+  });
+  it('fast unverändert', () => expect(txt({ hrr60: 0.3, hrr120: 4 })).toMatch(/nach 1 Minute kaum verändert, nach 2 Minuten um 4 gefallen\.$|nach 1 Minute kaum verändert, nach 2 Minuten um 4 gefallen\. /));
+  it('Hauptabschnitt statt gleichmäßiger Abschnitt', () => expect(txt({ hrr60: NaN, hrr120: NaN })).toContain('Puls im Hauptabschnitt 95'));
 });
 
 describe('Bericht: Verlauf wie in der App (U-15)', async () => {

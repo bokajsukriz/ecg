@@ -57,6 +57,11 @@ Umsetzung eines Reviews (UI/UX, Diagramme, Auswertung, Messprotokoll, Texte). Al
 - Stehtest aus bereinigten RR, bezogen auf den Aufsteh-Marker; `stehtest_min`. Hinweis zur ärztlichen Abklärung
   in Karte und Bericht nur ab 30/min Anstieg; nach dem Aufstehsignal Hinweis zum Hinsetzen bei Schwindel.
 - Gehen: α1-Fenster gelten bis 3 % korrigiert (vorher 5 %); „VT1“-Aussage erst bei zwei unabhängigen Abschnitten.
+- Gehen: Klartext nennt, aus wie vielen der 2-min-Fenster α1 stammt; „Puls im Hauptabschnitt“ statt „gleichmäßiger
+  Abschnitt“; nach dem Stehenbleiben mit Richtung („um 12 gefallen“ bzw. „gestiegen“ statt „fiel um -12“) und einem
+  Hinweis auf eine mögliche Messstörung, wenn der Puls stieg. Gefunden bei der Prüfung mit echten Gurtdaten.
+- Aufnahmen mit weniger als 30 Schlägen: die Ergebnisseite nennt den Grund („Zu wenige Herzschläge …“) statt „noch
+  nicht ausgewertet“; die Referenz bricht mit derselben Meldung ab statt mit einem Indexfehler.
 - Stressindex, SNS und PNS null statt unendlich bei konstanter Folge.
 - Klartexte vorsichtiger: P-Welle ohne Rhythmusdiagnose, RMSSD mit Altersvorbehalt und ohne Gesunden-Vergleich bei
   der Atemübung, Einheiten und Grammatik. Die Referenz `reference/kardio_report.py` ist gleich geändert; Parität und

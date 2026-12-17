@@ -1098,6 +1098,7 @@ def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
     res["alpha_median"] = float(np.median([x["alpha"] for x in steady])) if steady else np.nan
     res["alpha_min"] = float(np.min([x["alpha"] for x in ok])) if ok else np.nan
     res["alpha_below_share"] = float(np.mean([x["alpha"] < WALK_ALPHA_THR for x in ok]) * 100) if ok else np.nan
+    res["alpha_n_ok"], res["alpha_n_all"] = len(ok), len(wins)
     # nicht ueberlappende sichere Fenster unter der Schwelle (Fensterbeginn >= 120 s nach dem zuletzt gezaehlten)
     n_ind, last = 0, -np.inf
     for x in ok:
@@ -1166,7 +1167,7 @@ def plot_walk_trend(hist, cur_id):
     span = h.zeit.max() - h.zeit.min()
     pad = max(span * 0.08, pd.Timedelta(minutes=30))
     fig, axes = plt.subplots(1, 2, figsize=(5.6, 2.3))
-    for ax, col, lab in ((axes[0], "gehen_puls_gleichmaessig", "Puls im gleichmäßigen Abschnitt"),
+    for ax, col, lab in ((axes[0], "gehen_puls_gleichmaessig", "Puls im Hauptabschnitt"),
                          (axes[1], "erholung_60s", "Abfall in 1 min nach dem Stehenbleiben")):
         _style(ax)
         y = pd.to_numeric(h[col], errors="coerce")
@@ -1204,7 +1205,7 @@ def build_walk_html(R):
     same_route = walks[walks.strecke.fillna("") == route] if route else walks
     trend_sec = ""
     if len(same_route) >= 2:
-        trend_sec = (f"<h2>Verlauf{(' – ' + route) if route else ''}</h2><p class='expl'>Sinkt der Puls im gleichmäßigen Abschnitt bei "
+        trend_sec = (f"<h2>Verlauf{(' – ' + route) if route else ''}</h2><p class='expl'>Sinkt der Puls im Hauptabschnitt bei "
                      "gleicher Strecke und gleichem Tempo, kehrt die Belastbarkeit zurück. Ein größerer Abfall in der ersten Minute "
                      "spricht für eine schnellere Rückkehr des Vagus.</p>" + img(R["imgs"]["trend"], "Verlauf der Spaziergänge"))
     return f"""<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
@@ -1239,7 +1240,7 @@ def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz):
     W = walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit)
     n_ecto, n_err = len(art["ectopic"]), len(art["missed"]) + len(art["extra"])
     msgs = []
-    msgs.append(f"{W['walk_s'] / 60:.0f} Minuten gegangen, Puls im gleichmäßigen Abschnitt {W['hr_steady']:.0f}, Spitze {W['hr_peak10']:.0f}.")
+    msgs.append(f"{W['walk_s'] / 60:.0f} Minuten gegangen, Puls im Hauptabschnitt {W['hr_steady']:.0f}, Spitze {W['hr_peak10']:.0f}.")
     if hr_limit:
         msgs.append("Die ganze Zeit unter deiner Grenze von {:.0f}.".format(hr_limit) if W["time_above_s"] == 0 else
                     f"Etwa {fmt(W['time_above_s'] / 60, 1)} Minuten über deiner Grenze von {hr_limit:.0f}.")
@@ -1252,11 +1253,17 @@ def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz):
         else:
             msgs.append(f"DFA α1 lag nur in einem 2-min-Abschnitt unter 0,75 (Minimum {fmt(W['alpha_min'], 2)}, Median {fmt(W['alpha_median'], 2)}). "
                         "Ein einzelner Abschnitt ist zu unsicher für eine Aussage über VT1.")
+        if W["alpha_n_ok"] < W["alpha_n_all"]:
+            msgs.append(f"α1 aus {W['alpha_n_ok']} von {W['alpha_n_all']} 2-min-Fenstern; die übrigen hatten mehr als {WALK_SAFE_PCT:g} % korrigierte Schläge.")
         if not np.isnan(W["hr_at_thr"]):
             msgs.append(f"Geschätzter Puls bei α1 = 0,75: etwa {W['hr_at_thr']:.0f} (nur Orientierung, nicht für Menschen nach Infekten geprüft).")
     if not np.isnan(W["hrr60"]):
-        msgs.append(f"Nach dem Stehenbleiben fiel der Puls in 1 Minute um {W['hrr60']:.0f}"
-                    + (f", in 2 Minuten um {W['hrr120']:.0f}." if not np.isnan(W["hrr120"]) else "."))
+        # hrr = Puls am Ende minus Puls danach: positiv = Abfall, negativ = Anstieg
+        chg = lambda v, lab: f"{lab} kaum verändert" if abs(v) < 0.5 else f"{lab} um {abs(v):.0f} {'gefallen' if v > 0 else 'gestiegen'}"
+        msgs.append(f"Nach dem Stehenbleiben: Puls {chg(W['hrr60'], 'nach 1 Minute')}"
+                    + (f", {chg(W['hrr120'], 'nach 2 Minuten')}." if not np.isnan(W["hrr120"]) else ".")
+                    + (" Ein Anstieg nach dem Stehenbleiben ist ungewöhnlich; oft verfälscht eine Messstörung am Ende des Gehens den Ausgangswert."
+                       if W["hrr60"] <= -0.5 or (not np.isnan(W["hrr120"]) and W["hrr120"] <= -0.5) else ""))
     msgs.append("Keine Extraschläge." if not n_ecto else
                 ("1 Extraschlag" if n_ecto == 1 else f"{n_ecto} Extraschläge") + " erkannt und herausgerechnet.")
     if n_err:
@@ -1290,6 +1297,8 @@ def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz):
 # ================================================================= Ablauf
 def analyse(path, args):
     meta, rr_df, ecg = read_export(path)
+    if len(rr_df) < 30:
+        raise ValueError("Zu wenige Herzschläge für eine Auswertung")
     rr = rr_df["rr_ms"].to_numpy(float)
     tz = ZoneInfo(args.zeitzone)
     when = datetime.fromisoformat(meta["study_datetime"].replace("Z", "+00:00")).astimezone(tz)

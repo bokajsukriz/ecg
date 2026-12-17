@@ -90,6 +90,7 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
   let nInd = 0, last = -Infinity;
   for (const x of ok) if (x.alpha < WALK_ALPHA_THR && x.t_mid >= last + 120) { nInd++; last = x.t_mid; }
   res.alpha_below_indep = nInd;
+  res.alpha_n_ok = ok.length; res.alpha_n_all = windows.length;
   // Schwellenpuls: Regression α1 gegen Puls über alle sicheren Fenster, Puls bei α1 = 0,75
   res.hr_at_thr = NaN; res.hr_at_thr_r2 = NaN;
   if (ok.length >= 4) {
@@ -120,7 +121,7 @@ export function walkEndOf(meta, rrClean) {
 /** Klartext wie analyse_walk() */
 export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null) {
   const msgs = [];
-  msgs.push(`${f0(W.walk_s / 60)} Minuten gegangen, Puls im gleichmäßigen Abschnitt ${f0(W.hr_steady)}, Spitze ${f0(W.hr_peak10)}.`);
+  msgs.push(`${f0(W.walk_s / 60)} Minuten gegangen, Puls im Hauptabschnitt ${f0(W.hr_steady)}, Spitze ${f0(W.hr_peak10)}.`);
   if (hrLimit) {
     msgs.push(W.time_above_s === 0 ? `Die ganze Zeit unter deiner Grenze von ${f0(hrLimit)}.`
       : `Etwa ${fmt(W.time_above_s / 60, 1)} Minuten über deiner Grenze von ${f0(hrLimit)}.`);
@@ -129,10 +130,14 @@ export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null) {
     if (W.alpha_min >= WALK_ALPHA_THR) msgs.push(`DFA α1 blieb über 0,75 (Median ${fmt(W.alpha_median, 2)}): Die Belastung lag vermutlich unter VT1, also im lockeren Bereich.`);
     else if (W.alpha_below_indep >= 2 || W.alpha_median < WALK_ALPHA_THR) msgs.push(`DFA α1 fiel zeitweise unter 0,75 (Minimum ${fmt(W.alpha_min, 2)}, ${fmt(W.alpha_below_share)} % der Fenster): Die Belastung erreichte vermutlich zeitweise VT1 oder lag darüber.`);
     else msgs.push(`DFA α1 lag nur in einem 2-min-Abschnitt unter 0,75 (Minimum ${fmt(W.alpha_min, 2)}, Median ${fmt(W.alpha_median, 2)}). Ein einzelner Abschnitt ist zu unsicher für eine Aussage über VT1.`);
+    if (W.alpha_n_ok < W.alpha_n_all) msgs.push(`α1 aus ${W.alpha_n_ok} von ${W.alpha_n_all} 2-min-Fenstern; die übrigen hatten mehr als ${WALK_SAFE_PCT} % korrigierte Schläge.`);
     if (!Number.isNaN(W.hr_at_thr)) msgs.push(`Geschätzter Puls bei α1 = 0,75: etwa ${f0(W.hr_at_thr)} (nur Orientierung, nicht für Menschen nach Infekten geprüft).`);
   }
   if (!Number.isNaN(W.hrr60)) {
-    msgs.push(`Nach dem Stehenbleiben fiel der Puls in 1 Minute um ${f0(W.hrr60)}` + (!Number.isNaN(W.hrr120) ? `, in 2 Minuten um ${f0(W.hrr120)}.` : '.'));
+    // hrr = Puls am Ende minus Puls danach: positiv = Abfall, negativ = Anstieg (oft eine Störung am Ende des Gehens)
+    const chg = (v, lab) => (Math.abs(v) < 0.5 ? `${lab} kaum verändert` : `${lab} um ${f0(Math.abs(v))} ${v > 0 ? 'gefallen' : 'gestiegen'}`);
+    msgs.push(`Nach dem Stehenbleiben: Puls ${chg(W.hrr60, 'nach 1 Minute')}` + (!Number.isNaN(W.hrr120) ? `, ${chg(W.hrr120, 'nach 2 Minuten')}.` : '.')
+      + ((W.hrr60 <= -0.5 || W.hrr120 <= -0.5) ? ' Ein Anstieg nach dem Stehenbleiben ist ungewöhnlich; oft verfälscht eine Messstörung am Ende des Gehens den Ausgangswert.' : ''));
   }
   if (W.rec60) msgs.push(`Letzte Minute der Erholung: Puls ${f0(W.rec60.hr)}, RMSSD ${f0(W.rec60.rmssd)} ms.`);
   if (!Number.isNaN(W.hrr60) && (recoveryPosture === 'sitzend' || recoveryPosture === 'liegend')) {
