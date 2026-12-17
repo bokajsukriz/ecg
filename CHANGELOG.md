@@ -1,5 +1,66 @@
 # Changelog
 
+## 2.4.0
+
+Umsetzung eines Reviews (UI/UX, Diagramme, Auswertung, Messprotokoll, Texte). Alle Werte in Tests sind synthetisch.
+
+### Verlauf und Diagramme
+- Diagramme werden in der echten Kartenbreite gezeichnet (Schrift 12 px statt 6,4 px auf dem Handy). Titel, Einheit
+  und „zuletzt / 7-T.-Mittel“ stehen über dem Diagramm; Tageswerte als Punkte, 7-Tage-Mittel als Linie, die an
+  Lücken über 3 Tage unterbrochen ist; üblicher Bereich als Fläche, Bezugslinien (Stressindex 80–150, PNS ±2)
+  gestrichelt; Legende; Ausreißer als Dreieck am Rand mit Zahl; RMSSD auf logarithmischer Achse; Datumsachse mit
+  Wochen- und Monatsanfängen.
+- Zeitraum 4 Wochen / 3 Monate / 1 Jahr / Alles (Voreinstellung 3 Monate); ab 70 Punkten kleinere Punkte; bei einer
+  Messung eine Hinweiskarte statt leerer Diagramme.
+- Antippen zeigt Datum und Wert (mit Stehdauer, „unsicher“, Mahlzeit/Koffein). Stressindex und PNS-Index
+  eingeklappt. Tabelle mit fixierter Datumsspalte, Einheiten im Kopf, 30 Zeilen und „Alle zeigen“.
+- Aktivität, Atemübung, Tagebuch-Reiter, Detaildiagramme und HTML-Bericht im selben Stil; Erkennungsfehler als
+  grauer Ring; Poincaré mit y-Achse; Dark Mode ohne weiße Flächen.
+
+### Bedienung
+- Touchflächen mindestens 48 px (Chips 44 px), Befinden zweizeilig, Verlaufsreiter passen bei 360 px, Footer im
+  Querformat nicht fixiert; Live-Regionen für Status und Warnungen; Dark Mode mit dunklem Text auf der
+  Akzentfarbe; bei „Bewegung reduzieren“ kein Blinken.
+- Bluetooth-Fehler auf Deutsch mit konkreter Hilfe.
+- Ergebniskarte: „Was bedeuten die Werte?“ zum Aufklappen.
+- **Ton am Ende:** Messungen, die von selbst enden, schließen mit drei aufsteigenden Tönen und Vibration
+  (auf der Startseite abschaltbar). Leerer Fortschrittsbalken bei offener Dauer ausgeblendet.
+- **Speicher voll:** Daten werden nicht mehr verworfen, die App meldet das deutlich und beendet die Aufnahme
+  trotzdem sauber.
+
+### Üblicher Bereich und Tageshinweis
+- „Persönlicher Normalbereich“ heißt jetzt „dein üblicher Bereich“ (Mittel ± 1 SD von ln RMSSD).
+- Bezug: je Tag die erste Messung, letzte 60 Tage, Morgen gegen Morgen gleicher Lage, Ruhe gegen Ruhe gleicher
+  Lage und Tageszeit; ab 5 Tagen, „vorläufig“ bis 14. Ohne Demo-Messungen, unsichere Messungen und Messungen mit
+  Mahlzeit in den letzten 2 h.
+- Tageshinweis ab 10 Tagen Bezug, angelehnt an Plews et al. 2012/2013: 7-Tage-Mittel von ln RMSSD unter
+  Mittel − 0,5 SD, oder heute unter Mittel − 2 SD, oder zwei Tage in Folge unter Mittel − 1 SD. Ein einzelner etwas
+  niedriger Morgen löst keinen Hinweis mehr aus. Texte ohne Verhaltensanweisung.
+- 7-Tage-Mittel: ein Wert je Tag, RMSSD auf ln gerechnet, nur innerhalb einer Lage; Chat-Zusammenfassung je Modus
+  und Lage, mit Spaltenlegende.
+
+### Auswertung 3.3.0 (gespeicherte Auswertungen werden automatisch neu berechnet)
+- Spektrum: RR-Reihe mit kubischem Spline statt linear auf 4 Hz interpoliert (wie Kubios). HF steigt um etwa 25–30 %,
+  LF/HF sinkt entsprechend: **Sprung im Verlauf ab dieser Version**. LF erst ab 2, VLF ab 5 Minuten Fenster;
+  Frequenzwerte bei vielen korrigierten Schlägen als unsicher gekennzeichnet (`frequenz_unsicher`).
+- Atmung aus dem EKG ab 3 Atemzügen/min (vorher ab 6): Atemübung 4/8 ergibt 5,2 statt 6,1/min.
+- EKG-Lücken werden über `time_s` erkannt; Atmung, Puls-Hub und Form der Extraschläge nur aus lückenlosen
+  Abschnitten (`ekg_luecken`, `ekg_luecken_s`).
+- Datenqualität im Auswertefenster: `korrigiert_anteil_pct`, `rr_luecken`, Schläge ohne Hautkontakt werden wie
+  Messfehler ersetzt; `qualitaet_unsicher` = 1 ab 5 % korrigiert oder bei RR-Lücken.
+- Stehtest aus bereinigten RR, bezogen auf den Aufsteh-Marker; `stehtest_min`. Hinweis zur ärztlichen Abklärung
+  in Karte und Bericht nur ab 30/min Anstieg; nach dem Aufstehsignal Hinweis zum Hinsetzen bei Schwindel.
+- Gehen: α1-Fenster gelten bis 3 % korrigiert (vorher 5 %); „VT1“-Aussage erst bei zwei unabhängigen Abschnitten.
+- Stressindex, SNS und PNS null statt unendlich bei konstanter Folge.
+- Klartexte vorsichtiger: P-Welle ohne Rhythmusdiagnose, RMSSD mit Altersvorbehalt und ohne Gesunden-Vergleich bei
+  der Atemübung, Einheiten und Grammatik. Die Referenz `reference/kardio_report.py` ist gleich geändert; Parität und
+  Sollwerte neu (`doku/PARITAET.md`). `rr_raw.csv` darf `arrival_ms` und Kontaktspalten enthalten (nur ergänzt).
+
+### Texte
+- Einheitlich „eher Vorhof/Kammer“, „Stressindex“, „Erkennungsfehler“, Dezimalkomma, Einheiten; Geh-Bericht ohne
+  Kausalaussage, „Puls Hauptabschnitt“ statt „Puls gleichmäßig“; Mayer-Wellen „vermutlich“; zusammenfassung.md
+  „Hinweise je Messung“ statt „Auffälligkeiten“.
+
 ## 2.3.0
 
 - Tagebuch: Knopf „Vom Vortag übernehmen“ auf einem noch leeren Tag (übernimmt Befinden, Aktivitäten und
