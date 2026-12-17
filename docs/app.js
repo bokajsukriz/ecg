@@ -1098,7 +1098,7 @@ async function renderHrRules() {
   const rhr = rest.length ? rest.reduce((a, r) => a + r.puls, 0) / rest.length : null;
   const age = Number(pv('person.age_years')) > 0 ? Number(pv('person.age_years')) : null;
   const a = rhr ? Math.round(rhr + 15) : null, b = age ? Math.round(0.55 * (220 - age)) : null;
-  $('hrlimit-rules').innerHTML = 'Faustregeln für die Pulsgrenze, zur Orientierung: ' +
+  $('hrlimit-rules').innerHTML = 'Grobe Faustregeln für die Pulsgrenze, zur Orientierung (keine gesicherte Grundlage für Menschen nach Virusinfekten; 220 − Alter liegt im Einzelfall oft mehr als 10/min daneben): ' +
     (a ? `Ruhepuls + 15 = <b>${a}</b> (Ruhepuls ${fmt(rhr)} aus ${rest.length} liegenden Ruhemessungen) <button type="button" class="secondary small-btn" data-hr="${a}">übernehmen</button>` : 'Ruhepuls + 15 (noch keine liegende Ruhemessung)') +
     ' · ' + (b ? `55 % von (220 − Alter) = <b>${b}</b> <button type="button" class="secondary small-btn" data-hr="${b}">übernehmen</button>` : '55 % von (220 − Alter) (Alter eintragen)');
 }
