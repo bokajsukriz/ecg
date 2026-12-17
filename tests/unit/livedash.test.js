@@ -20,6 +20,7 @@ describe('LiveDash', () => {
     d.feed(seq(300, { seed: 5 })); // ≈ 6 min
     expect(d.last('alpha')).not.toBeNull(); expect(d.last('si')).not.toBeNull();
     expect(d.s.si.at(-1)[0]).toBeGreaterThan(300);
+    expect(d.s.si.filter((p) => p[1] != null)[0][0]).toBeGreaterThanOrEqual(DASH.siWin); // erster Wert erst mit vollem Fenster
   });
   it('Stressindex = Baevsky über 5 min der nicht trendbereinigten Folge', () => {
     const rr = seq(480, { seed: 9 }), d = new LiveDash();
