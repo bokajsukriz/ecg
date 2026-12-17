@@ -220,3 +220,5 @@ label.check input[type="checkbox"] { width: 22px; height: 22px; flex: none; }
 @media (prefers-reduced-motion: reduce) { .stand-signal { animation: none; } .pacer-dot { transition-duration: 1s; } }
 .ble-help { background: var(--warnbg); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
 .ble-help ul { margin: 6px 0 0; padding-left: 18px; }
+details.terms { margin: 8px 0; }
+details.terms dl { margin: 6px 0; } details.terms dt { font-weight: 600; margin-top: 8px; } details.terms dd { margin: 2px 0 0; color: var(--mut); font-size: .9rem; }
