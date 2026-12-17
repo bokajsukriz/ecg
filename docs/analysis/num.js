@@ -71,6 +71,42 @@ export function interp(x, xp, fp) {
   return o;
 }
 
+/**
+ * Kubischer Spline mit natürlichen Randbedingungen (zweite Ableitung an beiden Enden 0), ausgewertet an x.
+ * Entspricht scipy.interpolate.CubicSpline(xp, fp, bc_type="natural")(x); xp streng aufsteigend.
+ * Außerhalb von [xp[0], xp[n-1]] wird das Randpolynom fortgesetzt (wie scipy mit extrapolate=True).
+ */
+export function cubicSplineNatural(x, xp, fp) {
+  const n = xp.length, o = new Float64Array(x.length);
+  if (n === 0) return o.fill(NaN);
+  if (n === 1) return o.fill(fp[0]);
+  const h = new Float64Array(n - 1), sl = new Float64Array(n - 1);
+  for (let i = 0; i < n - 1; i++) { h[i] = xp[i + 1] - xp[i]; sl[i] = (fp[i + 1] - fp[i]) / h[i]; }
+  // zweite Ableitungen M (M[0] = M[n-1] = 0) aus dem tridiagonalen System, Thomas-Verfahren
+  const M = new Float64Array(n);
+  if (n > 2) {
+    const m = n - 2, c = new Float64Array(m), d = new Float64Array(m);
+    for (let k = 0; k < m; k++) {
+      const i = k + 1, a = h[i - 1], b = 2 * (h[i - 1] + h[i]), cc = h[i], r = 6 * (sl[i] - sl[i - 1]);
+      const den = k ? b - a * c[k - 1] : b;
+      c[k] = cc / den;
+      d[k] = (k ? r - a * d[k - 1] : r) / den;
+    }
+    M[m] = d[m - 1];
+    for (let k = m - 2; k >= 0; k--) M[k + 1] = d[k] - c[k] * M[k + 2];
+  }
+  let j = 0;
+  for (let q = 0; q < x.length; q++) {
+    const v = x[q];
+    if (v < xp[j]) j = 0;
+    while (j < n - 2 && xp[j + 1] <= v) j++;
+    const t = v - xp[j], hj = h[j];
+    const b = sl[j] - hj * (2 * M[j] + M[j + 1]) / 6, c2 = M[j] / 2, d3 = (M[j + 1] - M[j]) / (6 * hj);
+    o[q] = fp[j] + t * (b + t * (c2 + t * d3));
+  }
+  return o;
+}
+
 /** np.polyfit(x, y, 1) → [Steigung, Achsenabschnitt] (kleinste Quadrate, zentriert für Stabilität) */
 export function polyfit1(x, y) {
   const n = x.length, mx = mean(x), my = mean(y);

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-kardio_report.py (Version 3) - HRV-Bericht aus KardioAS-Rohdaten (Polar H10)
+kardio_report.py (Version 3.3) - HRV-Bericht aus KardioAS-Rohdaten (Polar H10)
 
 Liest den ZIP-Export von KardioAS (rr_raw.csv, ecg_raw.tsv, study_meta.json) und schreibt
   * einen HTML-Bericht mit Kernwerten, Normvergleich, autonomen Indizes, Spektrum,
@@ -31,7 +31,7 @@ wissenschaftliche Grundlage) sowie QT-Zeit und ST-Strecke (mit einem Brustgurt-K
 
 Kein Medizinprodukt. Die Werte ersetzen keine aerztliche Untersuchung.
 """
-import argparse, base64, io, json, os, warnings, zipfile
+import argparse, base64, io, json, os, re, warnings, zipfile
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -39,6 +39,7 @@ import numpy as np
 import pandas as pd
 import neurokit2 as nk
 from scipy.signal import welch, detrend, coherence, butter, filtfilt, find_peaks
+from scipy.interpolate import CubicSpline
 
 import matplotlib
 matplotlib.use("Agg")
@@ -54,9 +55,20 @@ SERIOUS = "#f18a59"
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 BAND1, BAND2 = "#e9eef5", "#f4f6f9"
 
+ANALYSIS_VERSION = "3.3.0"   # gleich ANALYSIS_VERSION in docs/analysis/auswertung.js
 ECG_FS_DEFAULT = 130
 SLOW_BREATH = 9.0       # /min; darunter liegt die Atmung im LF-Band
 POTS_HINT = 30          # Schlaege/min, Orientierungswert Stehtest
+BREATH_BAND = (0.05, 0.5)   # Hz, Suchband der Atemfrequenz aus dem EKG: 3-30 Zuege/min (Atemuebung 4/8 = 5/min)
+BREATH_FILTER = (0.04, 0.6) # Hz, Bandpass fuer einzelne Atemzuege
+BREATH_MAX_S = 20           # s, laengster gezaehlter Atemzug (3/min)
+QUAL_MAX_PCT = 5.0          # %, ab mehr korrigierten Schlaegen im Fenster gilt die Messung als unsicher
+RR_GAP_FACTOR = 0.6         # RR-Luecke: Ankunft springt dauerhaft um mehr als 0,6 x Median-RR
+# Mindestdauer des Auswertefensters je Frequenzband (Task Force 1996: etwa 1 min fuer HF, 2 min fuer LF; VLF erst
+# ab 5 min sinnvoll), jeweils 10 s Toleranz, weil das Fenster nach der Einschwingphase knapp unter 5 min liegen kann
+FREQ_MIN_S = {"vlf": 290.0, "lf": 110.0, "hf": 50.0}
+FREQ_MAX_PCT = 3.0          # %, ab mehr korrigierten Schlaegen sind HF und LF/HF unsicher (2 Extraschlaege/min ~ 3 %
+                            # heben LF/HF in synthetischen Folgen schon um etwa ein Viertel)
 
 # Normwerte gesunder Erwachsener fuer 5-min-Messungen (Nunan et al. 2010, PACE 33:1407)
 NUNAN = {"ibi": (926, 90), "sdnn": (50, 16), "rmssd": (42, 15), "lf": (519, 291),
@@ -131,20 +143,87 @@ def artifact_check(rr_ms):
     return res, np.diff(clean).astype(float)
 
 
+def contact_lost(rr_df):
+    """Indizes der Schlaege, die der Gurt ohne Hautkontakt gemeldet hat (contact_supported=1, contact_detected=0)."""
+    if "contact_supported" not in rr_df.columns or "contact_detected" not in rr_df.columns:
+        return []
+    m = (rr_df.contact_supported.to_numpy(float) == 1) & (rr_df.contact_detected.to_numpy(float) == 0)
+    return [int(i) for i in np.nonzero(m)[0]]
+
+
+def checked_rr(rr_df):
+    """RR-Folge pruefen: Schlaege ohne Hautkontakt wie Messfehler behandeln (Wert linear aus den Nachbarn mit
+    Kontakt), danach artifact_check. art["contact"] = Indizes ohne Kontakt."""
+    rr = rr_df["rr_ms"].to_numpy(float).copy()
+    lost = contact_lost(rr_df)
+    good = np.setdiff1d(np.arange(len(rr)), lost)
+    if lost and len(good) >= 2:
+        rr[lost] = np.interp(lost, good, rr[good])
+    art, rr_clean = artifact_check(rr)
+    art["contact"] = lost
+    return art, rr_clean
+
+
+def rr_gap_count(rr_df, meta, idx):
+    """RR-Luecken ohne Verbindungsabbruch: fehlen Herzschlag-Meldungen, laeuft die Ankunftszeit (arrival_ms) der
+    Summe der RR-Abstaende (t_ms) dauerhaft davon. Gezaehlt werden Spruenge des Minimums aller folgenden
+    Differenzen um mehr als 0,6 x Median-RR (voruebergehende Verzoegerungen heben das Minimum nicht an), nicht
+    an Stellen mit Neuverbindung (+-2 Schlaege) und nur bei Schlaegen in idx. Ohne arrival_ms: nan."""
+    if "arrival_ms" not in rr_df.columns or len(rr_df) < 3:
+        return np.nan
+    d = (rr_df.arrival_ms.to_numpy(float) - rr_df.t_ms.to_numpy(float))
+    if not np.all(np.isfinite(d)):
+        return np.nan
+    ls = np.minimum.accumulate(d[::-1])[::-1]
+    thr = RR_GAP_FACTOR * float(np.median(rr_df.rr_ms.to_numpy(float)))
+    rec = [int(m) for w in (meta.get("warnings") or []) for m in re.findall(r"ab RR-Index (\d+)", str(w))]
+    sel = set(int(i) for i in idx)
+    return int(sum(1 for i in range(1, len(d))
+                   if ls[i] - ls[i - 1] > thr and i in sel and all(abs(i - r) > 2 for r in rec)))
+
+
+def quality(rr_df, meta, art, idx):
+    """Datenqualitaet im Auswertefenster (idx: Indizes der Roh-RR im Fenster)."""
+    flagged = set(art["ectopic"]) | set(art["missed"]) | set(art["extra"]) | set(art["longshort"]) | set(art.get("contact", []))
+    idx = [int(i) for i in idx]
+    pct = 100.0 * sum(1 for i in idx if i in flagged) / len(idx) if idx else np.nan
+    gaps = rr_gap_count(rr_df, meta, idx)
+    lost = sum(1 for i in idx if i in set(art.get("contact", [])))
+    unsure = int((not np.isnan(pct) and pct > QUAL_MAX_PCT) or (not np.isnan(gaps) and gaps > 0))
+    return dict(korrigiert_anteil_pct=pct, rr_luecken=gaps, kontaktverlust=lost, qualitaet_unsicher=unsure)
+
+
+def quality_msg(q):
+    """Ein Satz zur Messqualitaet, wenn sie unsicher ist (sonst None)."""
+    if not q["qualitaet_unsicher"]:
+        return None
+    parts = []
+    if q["korrigiert_anteil_pct"] > QUAL_MAX_PCT:
+        parts.append(f"{fmt(q['korrigiert_anteil_pct'], 1)} % der Schläge korrigiert")
+    if q["rr_luecken"] and q["rr_luecken"] > 0:
+        n = int(q["rr_luecken"])
+        parts.append(f"{n} {'Lücke' if n == 1 else 'Lücken'} im Pulssignal ohne Verbindungsabbruch")
+    return ("Messqualität eingeschränkt: " + " und ".join(parts)
+            + ". Die Werte sind nur vorsichtig mit anderen Messungen vergleichbar.")
+
+
 def time_domain(rr):
     d = np.diff(rr)
     rmssd = float(np.sqrt(np.mean(d ** 2)))
     sdnn = float(rr.std(ddof=1))
     sd1 = float(np.sqrt(0.5) * np.std(d, ddof=1))
     sd2 = float(np.sqrt(max(2 * sdnn ** 2 - sd1 ** 2, 0)))
-    return dict(mean_rr=float(rr.mean()), puls=60000 / rr.mean(), rmssd=rmssd, ln_rmssd=float(np.log(rmssd)),
-                sdnn=sdnn, pnn50=float(np.mean(np.abs(d) > 50) * 100), sd1=sd1, sd2=sd2, sd_ratio=sd1 / sd2)
+    return dict(mean_rr=float(rr.mean()), puls=60000 / rr.mean(), rmssd=rmssd,
+                ln_rmssd=float(np.log(rmssd)) if rmssd > 0 else np.nan,
+                sdnn=sdnn, pnn50=float(np.mean(np.abs(d) > 50) * 100), sd1=sd1, sd2=sd2, sd_ratio=sd1 / sd2 if sd2 > 0 else np.nan)
 
 
 def spectrum(rr, fs=4.0):
+    """Welch-Spektrum. Die RR-Folge wird wie bei Kubios mit einem kubischen Spline auf 4 Hz gebracht
+    (natürliche Randbedingung); lineare Interpolation dämpft HF je nach Puls um 20-60 %."""
     t = np.cumsum(rr) / 1000.0
     ti = np.arange(t[0], t[-1], 1 / fs)
-    ri = np.interp(ti, t, rr)
+    ri = CubicSpline(t, rr, bc_type="natural")(ti)
     nper = min(512, len(ri))
     f, p = welch(detrend(ri), fs=fs, nperseg=nper, noverlap=nper * 3 // 4)
     df = f[1] - f[0]
@@ -157,8 +236,48 @@ def spectrum(rr, fs=4.0):
                 rr_peak_min=pk(0.04, 0.40) * 60), (f, p)
 
 
+def freq_gate(fd, win_s, korr_pct):
+    """Frequenzwerte nur bei ausreichender Fensterlaenge (FREQ_MIN_S); sonst NaN. unsicher = 1, wenn das Fenster
+    kuerzer als 5 min ist oder mehr als FREQ_MAX_PCT % der Schlaege korrigiert wurden."""
+    fd = dict(fd)
+    if win_s < FREQ_MIN_S["vlf"]:
+        fd["vlf"] = fd["tp"] = np.nan
+    if win_s < FREQ_MIN_S["lf"]:
+        for k in ("lf", "lf_hf", "lfnu", "hfnu", "lf_peak", "rr_peak_min"):
+            fd[k] = np.nan
+    if win_s < FREQ_MIN_S["hf"]:
+        fd["hf"] = fd["hf_peak"] = np.nan
+    fd["unsicher"] = int(win_s < FREQ_MIN_S["vlf"] or (not np.isnan(korr_pct) and korr_pct > FREQ_MAX_PCT))
+    return fd
+
+
+def freq_msg(win_s, korr_pct, planned=0.0, dur=0.0):
+    """Hinweise zu kurzen Messungen und vielen Korrekturen fuer die Frequenzwerte (Liste von Saetzen)."""
+    out = []
+    if win_s < FREQ_MIN_S["vlf"]:
+        head = (f"Kurze Messung: nur etwa {fmt(win_s / 60, 1)} Minuten auswertbar"
+                + (f" (geplant waren {planned / 60:.0f})" if planned and dur < planned - 10 else "")
+                + ". Puls und RMSSD sind ab 1–2 Minuten verlässlich; ")
+        if win_s >= FREQ_MIN_S["lf"]:
+            tail = ("LF, LF/HF und Stressindex brauchen eher die vollen 5 Minuten und sind hier nur eingeschränkt "
+                    "vergleichbar; VLF fehlt (erst ab 5 Minuten).")
+        elif win_s >= FREQ_MIN_S["hf"]:
+            tail = "LF und LF/HF fehlen (erst ab 2 Minuten); HF und Stressindex sind nur eingeschränkt vergleichbar."
+        else:
+            tail = "LF, HF und LF/HF fehlen (HF erst ab 1 Minute, LF ab 2 Minuten)."
+        out.append(head + tail)
+    if not np.isnan(korr_pct) and korr_pct > FREQ_MAX_PCT:
+        out.append(f"HF und LF/HF sind unsicher: Bei {fmt(korr_pct, 1)} % korrigierten Schlägen verschieben "
+                   "Extraschläge und Korrekturen Leistung von HF nach LF.")
+    return out
+
+
 def baevsky(rr):
-    """Stressindex nach Baevsky: AMo / (2 * Mo * MxDMn), Histogramm mit 50-ms-Klassen."""
+    """Stressindex nach Baevsky: AMo / (2 * Mo * MxDMn), Histogramm mit 50-ms-Klassen. Bei weniger als zwei
+    Schlaegen oder ganz gleichmaessiger Folge (MxDMn = 0) nicht bestimmbar (NaN statt unendlich)."""
+    rr = np.asarray(rr, float)
+    if len(rr) < 2 or rr.max() == rr.min():
+        return dict(si=np.nan, si_sqrt=np.nan, amo=np.nan, mo=np.nan, mxdmn=0.0 if len(rr) else np.nan)
     edges = np.arange(np.floor(rr.min() / 50) * 50, rr.max() + 50.0001, 50)
     cnt, e = np.histogram(rr, bins=edges)
     k = int(np.argmax(cnt))
@@ -224,18 +343,65 @@ def analysis_window(meta, rr_df, rr_clean, stand_at=None):
 
 
 # ================================================================= EKG
-def ecg_analysis(ecg, fs):
-    x = ecg["ecg_uV"].to_numpy(float)
-    cl = nk.ecg_clean(x, sampling_rate=fs, method="neurokit")
-    _, info = nk.ecg_peaks(cl, sampling_rate=fs, method="neurokit", correct_artifacts=False)
-    rp = np.asarray(info["ECG_R_Peaks"])
-    out = dict(n_beats=len(rp), clean=cl, rpeaks=rp)
+ECG_MIN_SEG_S = 2.0     # kuerzere lueckenlose EKG-Abschnitte werden nicht ausgewertet
+ECG_GAP_MAX_FRAC = 0.2  # fehlt mehr als dieser Anteil des Fensters, sind Atmung und Puls-Hub nicht bestimmbar
 
-    # Morphologie mit diagnostischer Filterung (0,05 Hz Hochpass, 35 Hz Tiefpass, phasenfrei)
-    b, a = butter(1, 0.05 / (fs / 2), "high")
-    xm = filtfilt(b, a, x)
-    b, a = butter(2, 35 / (fs / 2), "low")
-    xm = filtfilt(b, a, xm)
+
+def ecg_slots(ecg, fs_nominal):
+    """Platz jedes EKG-Werts auf dem Abtastraster aus time_s (Abtastrate der Datei). Die App schreibt bei
+    Paketverlusten nur die empfangenen Werte, time_s springt dann. Ohne time_s oder bei nicht steigender Zeit:
+    fortlaufend (keine Luecken bekannt)."""
+    n = len(ecg)
+    if "time_s" not in ecg.columns or n < 2:
+        return np.arange(n)
+    k = np.rint(ecg["time_s"].to_numpy(float) * fs_nominal)
+    if not np.all(np.isfinite(k)) or np.any(np.diff(k) <= 0):
+        return np.arange(n)
+    return (k - k[0]).astype(np.int64)
+
+
+def ecg_window(ecg, slots, settle, end, fs):
+    """EKG-Werte im Auswertefenster [settle, end) s auf der Zeitachse Platz/fs. Gibt (Werte, Plaetze relativ
+    zum Fensterbeginn, Fensterbeginn in s) zurueck."""
+    k0 = int(settle * fs)
+    m = slots >= k0
+    if np.isfinite(end):
+        m &= slots < int(end * fs)
+    return ecg["ecg_uV"].to_numpy(float)[m], slots[m] - k0, k0 / fs
+
+
+def ecg_analysis(ecg, fs, pos=None):
+    """ecg: Tabelle mit ecg_uV (oder Werte-Array); pos: Platz jedes Werts auf dem Abtastraster (Luecken
+    = Spruenge). Gefiltert und R-Zacken gesucht wird nur in lueckenlosen Abschnitten ab 2 s; Abstaende,
+    Mittelschlag und Atmung nutzen keine Werte ueber eine Luecke hinweg."""
+    x = ecg["ecg_uV"].to_numpy(float) if hasattr(ecg, "columns") else np.asarray(ecg, float)
+    pos = np.arange(len(x)) if pos is None else np.asarray(pos, np.int64)
+    L = int(pos[-1]) + 1
+    br = np.r_[0, np.nonzero(np.diff(pos) > 1)[0] + 1, len(pos)]
+    gaps = np.diff(pos)[np.diff(pos) > 1] - 1
+    segs = [(int(pos[a]), int(pos[b - 1]) + 1, a) for a, b in zip(br[:-1], br[1:]) if b - a >= int(ECG_MIN_SEG_S * fs)]
+    cl = np.full(L, np.nan)
+    xm = np.full(L, np.nan)
+    rp, sid = [], []
+    for si, (s0, s1, a) in enumerate(segs):
+        xs = x[a:a + (s1 - s0)]
+        c = nk.ecg_clean(xs, sampling_rate=fs, method="neurokit")
+        cl[s0:s1] = c
+        _, info = nk.ecg_peaks(c, sampling_rate=fs, method="neurokit", correct_artifacts=False)
+        pk = np.asarray(info["ECG_R_Peaks"], dtype=np.int64)
+        rp += list(pk + s0)
+        sid += [si] * len(pk)
+        # Morphologie mit diagnostischer Filterung (0,05 Hz Hochpass, 35 Hz Tiefpass, phasenfrei)
+        b, a_ = butter(1, 0.05 / (fs / 2), "high")
+        m = filtfilt(b, a_, xs)
+        b, a_ = butter(2, 35 / (fs / 2), "low")
+        xm[s0:s1] = filtfilt(b, a_, m)
+    rp, sid = np.asarray(rp, dtype=np.int64), np.asarray(sid)
+    same = sid[1:] == sid[:-1]            # Abstand zweier R-Zacken ohne Luecke dazwischen
+    out = dict(n_beats=len(rp), clean=cl, rpeaks=rp, gap_n=int(len(gaps)), gap_s=float(gaps.sum() / fs),
+               gap_frac=float(1 - sum(s1 - s0 for s0, s1, _ in segs) / L),
+               segs_s=[(s0 / fs, (s1 - 1) / fs) for s0, s1, _ in segs])
+
     win = np.arange(int(-0.35 * fs), int(0.75 * fs))
     tw = win / fs * 1000
     beats = []
@@ -243,11 +409,15 @@ def ecg_analysis(ecg, fs):
         if p + win[0] < 0 or p + win[-1] >= len(xm):
             continue
         seg = xm[p + win]
+        if np.isnan(seg).any():
+            continue
         beats.append(seg - np.median(seg[(tw > -90) & (tw < -50)]))
+    if len(beats) < 10:
+        raise ValueError("Zu wenige auswertbare Schläge im EKG")
     B = np.array(beats)
     mb = np.median(B, axis=0)
     # Rauschen: TP-Strecke vor der P-Welle, falls der Puls langsam genug ist; sonst Standardfehler
-    rr_med = float(np.median(np.diff(rp)) / fs * 1000)
+    rr_med = float(np.median(np.diff(rp)[same]) / fs * 1000)
     if rr_med > 650:
         a0 = -(rr_med - 470)
         tp = (tw > max(a0, tw[0])) & (tw < max(a0, tw[0]) + 70)
@@ -289,35 +459,39 @@ def ecg_analysis(ecg, fs):
     else:
         out["start_drift"] = False
 
-    # Atmung aus dem EKG (R-S-Amplitude schwankt mit der Brustbewegung)
+    # Atmung aus dem EKG (R-S-Amplitude schwankt mit der Brustbewegung); ueber Luecken linear ueberbrueckt
     s_amp = np.array([cl[p:p + int(0.06 * fs)].min() for p in rp])
     edr = cl[rp] - s_amp
     tE = rp / fs
+    ok = np.isfinite(edr)
     tg = np.arange(tE[1], tE[-1], 0.25)
-    eg = np.interp(tg, tE, edr)
-    rre = np.diff(rp) / fs * 1000
-    hr_g = np.interp(tg, tE[1:], 60000 / rre)
-    rg = np.interp(tg, tE[1:], rre)
+    eg = np.interp(tg, tE[ok], edr[ok])
+    rre = np.diff(rp)[same] / fs * 1000
+    hr_g = np.interp(tg, tE[1:][same], 60000 / rre)
+    rg = np.interp(tg, tE[1:][same], rre)
+    covered = np.zeros(len(tg), bool)     # Rasterpunkte in ausgewerteten, lueckenlosen Abschnitten
+    for s0, s1, _ in segs:
+        covered |= (tg >= s0 / fs) & (tg <= (s1 - 1) / fs)
     nper = min(512, len(eg))
     fe, pe = welch(detrend(eg), fs=4, nperseg=nper, noverlap=nper * 3 // 4)
-    m = (fe >= 0.1) & (fe <= 0.5)
+    m = (fe >= BREATH_BAND[0]) & (fe <= BREATH_BAND[1])
     k = np.argmax(pe[m])
     prominence = pe[m][k] / np.median(pe[m])
     breath = float(fe[m][k] * 60)
     fc, C = coherence(detrend(rg), detrend(eg), fs=4, nperseg=min(256, len(eg)))
     coh = float(C[np.argmin(abs(fc - breath / 60))])
     # einzelne Atemzuege
-    b, a = butter(2, [0.08 / 2, 0.6 / 2], "band")
+    b, a = butter(2, [BREATH_FILTER[0] / 2, BREATH_FILTER[1] / 2], "band")
     ef = filtfilt(b, a, eg - eg.mean())
     pk, _ = find_peaks(ef, distance=int(4 * 1.5), prominence=0.3 * np.std(ef))
     rsa, rates = [], []
     for i in range(len(pk) - 1):
         seg = hr_g[pk[i]:pk[i + 1]]
         dur = (pk[i + 1] - pk[i]) / 4
-        if 1.5 <= dur <= 15 and len(seg) > 3:
+        if 1.5 <= dur <= BREATH_MAX_S and len(seg) > 3 and covered[pk[i]:pk[i + 1] + 1].all():
             rsa.append(seg.max() - seg.min())
             rates.append(60 / dur)
-    valid = prominence >= 5
+    valid = prominence >= 5 and out["gap_frac"] <= ECG_GAP_MAX_FRAC
     out.update(breath_min=breath if valid else np.nan, breath_prom=float(prominence), breath_coh=coh,
                breath_cv=float(np.std(rates) / np.mean(rates) * 100) if valid and len(rates) > 5 else np.nan,
                rsa_bpm=float(np.median(rsa)) if valid and len(rsa) > 5 else np.nan,
@@ -335,25 +509,64 @@ def classify_ectopic(rr_df, idx_list, ecgres, fs):
         off = ecgres.get("offset_s", 0.0)
         j = int(np.argmin(abs(rp / fs + off - t)))
         form = "unklar"
-        if abs(rp[j] / fs + off - t) < 1.0 and rp[j] + ecgres["qwin"][-1] < len(cl) and rp[j] + ecgres["qwin"][0] >= 0:
+        # liegt der Schlag in einer EKG-Luecke, fehlt seine Form (die naechste R-Zacke waere ein Nachbarschlag)
+        in_ecg = any(a + off <= t <= b + off for a, b in ecgres.get("segs_s", [(-np.inf, np.inf)]))
+        if in_ecg and abs(rp[j] / fs + off - t) < 1.0 and rp[j] + ecgres["qwin"][-1] < len(cl) and rp[j] + ecgres["qwin"][0] >= 0:
             seg = cl[rp[j] + ecgres["qwin"]]
-            c = np.corrcoef(seg, tpl)[0, 1]
-            form = "QRS normal geformt (eher Vorhof)" if c >= 0.9 else "QRS anders geformt (eher Kammer)"
+            if not np.isnan(seg).any():
+                c = np.corrcoef(seg, tpl)[0, 1]
+                form = "QRS normal geformt (eher Vorhof)" if c >= 0.9 else "QRS anders geformt (eher Kammer)"
         rows.append(dict(t=t, form=form))
     return rows
 
 
 # ================================================================= Stehtest
-def stand_test(rr_df, stand_s):
-    t = rr_df.t_ms.to_numpy() / 1000.0
-    hr = 60000 / rr_df.rr_ms.to_numpy()
-    mean_at = lambda a, b: float(np.mean(hr[(t >= a) & (t < b)])) if np.any((t >= a) & (t < b)) else np.nan
-    base = mean_at(stand_s - 60, stand_s - 5)
-    res = dict(puls_liegend=base)
+def read_markers(path):
+    """markers.csv (t_ms auf der RR-Achse, label) aus dem Export, falls vorhanden; sonst None."""
+    try:
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as z:
+                n = [x for x in z.namelist() if os.path.basename(x) == "markers.csv"]
+                return pd.read_csv(io.BytesIO(z.read(n[0]))) if n else None
+        p = os.path.join(path, "markers.csv")
+        return pd.read_csv(p) if os.path.exists(p) else None
+    except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError):
+        return None
+
+
+def stand_time(meta, markers=None):
+    """Aufstehzeitpunkt in s auf der RR-Achse: Marker "Aufstehen" (falls vorhanden), sonst stand_at_seconds."""
+    if markers is not None and {"label", "t_ms"} <= set(markers.columns):
+        m = markers[markers.label.astype(str).str.strip() == "Aufstehen"]
+        t = pd.to_numeric(m.t_ms, errors="coerce").dropna()
+        if len(t):
+            return float(t.iloc[0]) / 1000
+    v = meta.get("stand_at_seconds")
+    return float(v) if v is not None else None
+
+
+def stand_test(rr_clean, stand_s):
+    """Puls je Zeitpunkt aus den bereinigten RR (eigene Zeitachse wie beim Gehen): liegend = Mittel 60-5 s vor
+    dem Aufstehen, nach m min = Mittel m min +-15 s. Reicht die Aufnahme nicht bis m min + 15 s, zaehlen die
+    letzten 30 s (sofern mindestens m min - 10 s gestanden); kuerzer gestanden: nan. stehtest_min = tatsaechliche
+    Stehdauer, auf ganze Minuten gerundet."""
+    t = np.cumsum(rr_clean) / 1000.0
+    hr = 60000 / np.asarray(rr_clean, float)
+    t_last = float(t[-1])
+    mean_m = lambda m: float(np.mean(hr[m])) if np.any(m) else np.nan
+    base = mean_m((t >= stand_s - 60) & (t < stand_s - 5))
+    standing = t_last - stand_s
+    res = dict(puls_liegend=base, stehtest_min=float(round(standing / 60)) if standing > 0 else np.nan)
     for mnt in (1, 3, 5, 10):
         c = stand_s + mnt * 60
-        res[f"puls_{mnt}min"] = mean_at(c - 15, c + 15)
-        res[f"anstieg_{mnt}min"] = res[f"puls_{mnt}min"] - base
+        if standing < mnt * 60 - 10:
+            p = np.nan
+        elif c + 15 <= t_last:
+            p = mean_m((t >= c - 15) & (t < c + 15))
+        else:
+            p = mean_m((t >= t_last - 30) & (t <= t_last))
+        res[f"puls_{mnt}min"] = p
+        res[f"anstieg_{mnt}min"] = p - base
     return res
 
 
@@ -402,12 +615,12 @@ def plot_hr(rr_df, flagged, stand_s=None):
 
 def plot_norms(vals):
     """Abweichung vom Mittel Gesunder in Standardabweichungen (Nunan 2010)."""
-    rows = [("Puls (aus RR-Abstand)", "ibi", lambda v: f"{60000 / v:.0f} /min", True),
-            ("RMSSD", "rmssd", lambda v: f"{v:.0f} ms", False),
-            ("SDNN", "sdnn", lambda v: f"{v:.0f} ms", False),
-            ("LF-Power", "lf", lambda v: f"{v:.0f} ms²", False),
-            ("LF-Anteil (nu)", "lfnu", lambda v: f"{v:.0f} %", False),
-            ("HF-Anteil (nu)", "hfnu", lambda v: f"{v:.0f} %", False)]
+    rows = [("Puls (aus RR-Abstand)", "ibi", lambda v: f"{f0(60000 / v)} /min", True),
+            ("RMSSD", "rmssd", lambda v: f"{f0(v)} ms", False),
+            ("SDNN", "sdnn", lambda v: f"{f0(v)} ms", False),
+            ("LF-Power", "lf", lambda v: f"{f0(v)} ms²", False),
+            ("LF-Anteil (nu)", "lfnu", lambda v: f"{f0(v)} %", False),
+            ("HF-Anteil (nu)", "hfnu", lambda v: f"{f0(v)} %", False)]
     fig, ax = plt.subplots(figsize=(5.4, 2.8))
     _style(ax, ygrid=False)
     ax.spines["left"].set_visible(False)
@@ -560,14 +773,18 @@ HIST_COLS = ["study_id", "datum", "uhrzeit", "lage", "kontext", "notiz", "dauer_
              "anstieg_5min", "anstieg_10min", "befinden", "garmin_nacht_hrv", "protokoll", "strecke",
              "gehen_dauer_s", "gehen_puls_gleichmaessig", "gehen_puls_spitze", "gehen_zeit_ueber_grenze_s",
              "gehen_dfa_a1_median", "gehen_dfa_a1_min", "gehen_schwellenpuls", "erholung_60s", "erholung_120s"]
+# ab Version 3.3 hinten angehaengt (in der App Teil von EXTRA_COLS)
+EXTRA_COLS = ["kontaktverlust", "ekg_luecken", "ekg_luecken_s", "korrigiert_anteil_pct", "rr_luecken", "qualitaet_unsicher",
+              "stehtest_min", "frequenz_unsicher"]
+CSV_COLS = HIST_COLS + EXTRA_COLS
 
 
 def update_history(path, row):
-    hist = pd.read_csv(path) if os.path.exists(path) else pd.DataFrame(columns=HIST_COLS)
-    hist = hist.reindex(columns=HIST_COLS)
+    hist = pd.read_csv(path) if os.path.exists(path) else pd.DataFrame(columns=CSV_COLS)
+    hist = hist.reindex(columns=CSV_COLS)
     hist = hist[hist.study_id != row["study_id"]]
-    hist = pd.concat([hist, pd.DataFrame([row])], ignore_index=True)[HIST_COLS]
-    for c in HIST_COLS[6:]:
+    hist = pd.concat([hist, pd.DataFrame([row]).reindex(columns=CSV_COLS)], ignore_index=True)[CSV_COLS]
+    for c in CSV_COLS[6:]:
         if c in ("protokoll", "strecke"):
             continue
         hist[c] = pd.to_numeric(hist[c], errors="coerce").round(2)
@@ -599,7 +816,14 @@ def fmt(x, n=0, unit=""):
     return f"{x:.{n}f}{unit}".replace(".", ",").replace("-", "−")
 
 
+def f0(x):
+    """Ganzzahl ohne deutsches Komma (wie f"{x:.0f}"), "–" fuer fehlende Werte."""
+    return "–" if x is None or not np.isfinite(x) else f"{x:.0f}"
+
+
 def signed(v, n=1):
+    if v is None or not np.isfinite(v):
+        return "–"
     if round(abs(v), n) == 0:
         return fmt(0.0, n)
     return ("+" if v > 0 else "−") + fmt(abs(v), n)
@@ -758,7 +982,7 @@ die langsamen. Die Ellipse umfasst etwa 95 % der Punkte.</p></div></div>
 <p class="expl">Median aus allen {ecg['n_beats']} Schlägen, gefiltert wie ein diagnostisches EKG (0,05–35 Hz).</p>
 {img(R['imgs']['median'], 'Durchschnittlicher Herzschlag')}
 {table([
-    ("Rhythmus", "Sinus" if ecg['p_visible'] and not row['extraschlaege'] else ("Sinus mit Extraschlägen" if ecg['p_visible'] else "unklar"),
+    ("P-Welle (Vorhoferregung)", "im Mittelschlag erkennbar" if ecg['p_visible'] else "nicht sicher erkennbar",
      f"P-Welle vor dem QRS erkennbar (etwa {fmt(ecg['p_amp'])} µV, {fmt(ecg['p_snr'])}-fach über dem Grundrauschen)" if ecg['p_visible'] else "P-Welle nicht sicher erkennbar (oft nur Gurtlage oder Signalstärke)"),
     ("QRS-Dauer", f"≈ {fmt(round(ecg['qrs_ms'] / 5) * 5)} ms", "Orientierung, ±10 ms (130 Messpunkte pro Sekunde); normal unter 120 ms"),
     ("Extraschläge", str(row['extraschlaege']), "nach Muster: zu früh, danach Pause"),
@@ -799,7 +1023,8 @@ SNS-Index und LF/HF fehlen hier bewusst.</p>
     # --- Qualitaet
     q = R["quality"]
     qual_sec = f"""<h2>Datenqualität</h2>{table([
-    ("Herzschläge", str(q['n']), f"{q['gaps']} Lücken im EKG; {q['err']} Erkennungsfehler korrigiert"),
+    ("Herzschläge", str(q['n']), f"{q['gaps']} Lücken im EKG; {q['err']} Erkennungsfehler korrigiert; "
+     f"im Auswertefenster {fmt(q['pct'], 1)} % der Schläge korrigiert"),
     ("Pulstrend", ("+" if q['trend'] >= 0 else "−") + fmt(abs(q['trend']), 1), "Schläge/min je Minute: " + q['trend_txt']),
     ("Start", "unruhig" if q['drift'] else "ruhig", "Signal in den ersten Sekunden stark verschoben: Gurt vor dem Start 1–2 Minuten einschwingen lassen"
      if q['drift'] else "Signal von Beginn an stabil"),
@@ -807,7 +1032,7 @@ SNS-Index und LF/HF fehlen hier bewusst.</p>
 
     methods = f"""<h2>Methode und Grenzen</h2>
 <p class="small">RR-Abstände vom Polar H10. Extraschläge nach festem Muster (zu früh, danach Pause) erkannt und rechnerisch
-verschoben; übrige Fehler nach Lipponen &amp; Tarvainen (2019) über NeuroKit2. Spektrum nach Welch (4 Hz, Fenster 128 s).
+verschoben; übrige Fehler nach Lipponen &amp; Tarvainen (2019) über NeuroKit2. Spektrum nach Welch (kubischer Spline auf 4 Hz, Fenster 128 s).
 Atmung aus der R-S-Amplitude des EKG. DFA α1 mit nicht überlappenden Fenstern. PNS-/SNS-Index angelehnt an Kubios (Bezugswerte nach Nunan et al. 2010; SD1/SD2 auf
 den mittleren RR-Abstand normiert). Stressindex nach Baevsky mit 50-ms-Klassen. DFA α1 über 4–16 Schläge. Bremsfähigkeit
 durch phasengleichgerichtete Mittelung (Bauer et al. 2006). Nicht enthalten: Ayurveda-, TCM-, Emotions- und
@@ -828,6 +1053,7 @@ durch phasengleichgerichtete Mittelung (Bauer et al. 2006). Nicht enthalten: Ayu
 
 # ================================================================= Gehen
 WALK_ALPHA_THR = 0.75     # DFA α1 ≈ erste ventilatorische Schwelle (VT1), Rogers et al. 2021
+WALK_SAFE_PCT = 3.0       # %, Fenster mit mehr korrigierten Schlaegen gelten als unsicher (Rogers et al. 2021, Sensors)
 
 
 def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
@@ -853,9 +1079,10 @@ def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
     res["hr_end"] = end_hr
     res["hrr60"] = end_hr - mean_in(walk_end + 50, walk_end + 60) if have(60) else np.nan
     res["hrr120"] = end_hr - mean_in(walk_end + 110, walk_end + 120) if have(120) else np.nan
-    # DFA α1 in 2-min-Fenstern, alle 30 s; Fenster mit > 5 % korrigierten Schlägen gelten als unsicher
+    # DFA α1 in 2-min-Fenstern, alle 30 s; Fenster mit > 3 % korrigierten Schlägen gelten als unsicher
     t_raw = rr_df.t_ms.to_numpy() / 1000.0
-    flagged = sorted(set(art["ectopic"]) | set(art["missed"]) | set(art["extra"]) | set(art["longshort"]))
+    flagged = sorted(set(art["ectopic"]) | set(art["missed"]) | set(art["extra"]) | set(art["longshort"])
+                     | set(art.get("contact", [])))
     t_flag = t_raw[[i for i in flagged if i < len(t_raw)]] if flagged else np.array([])
     wins = []
     for s0 in np.arange(0, walk_end - 120 + 1e-9, 30):
@@ -866,11 +1093,17 @@ def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
         wins.append(dict(t_mid=float(s0 + 60), alpha=dfa_alpha1(rr_clean[m]), hr=float(np.mean(hr[m])),
                          artifact_pct=100.0 * n_art / m.sum()))
     res["windows"] = wins
-    ok = [x for x in wins if x["artifact_pct"] <= 5]
+    ok = [x for x in wins if x["artifact_pct"] <= WALK_SAFE_PCT]
     steady = [x for x in ok if x["t_mid"] - 60 >= steady_start] or ok
     res["alpha_median"] = float(np.median([x["alpha"] for x in steady])) if steady else np.nan
     res["alpha_min"] = float(np.min([x["alpha"] for x in ok])) if ok else np.nan
     res["alpha_below_share"] = float(np.mean([x["alpha"] < WALK_ALPHA_THR for x in ok]) * 100) if ok else np.nan
+    # nicht ueberlappende sichere Fenster unter der Schwelle (Fensterbeginn >= 120 s nach dem zuletzt gezaehlten)
+    n_ind, last = 0, -np.inf
+    for x in ok:
+        if x["alpha"] < WALK_ALPHA_THR and x["t_mid"] >= last + 120:
+            n_ind, last = n_ind + 1, x["t_mid"]
+    res["alpha_below_indep"] = n_ind
     # Schwellenpuls: Regression α1 gegen Puls über alle sicheren Fenster, Puls bei α1 = 0,75
     res["hr_at_thr"] = np.nan
     res["hr_at_thr_r2"] = np.nan
@@ -911,8 +1144,8 @@ def plot_walk(W):
     ax.text(tg[-1] / 60 - 0.1, WALK_ALPHA_THR, "0,75 ≈ VT1", ha="right", va="bottom", fontsize=8, color=TEXT2)
     ws = W["windows"]
     if ws:
-        good = [v for v in ws if v["artifact_pct"] <= 5]
-        bad = [v for v in ws if v["artifact_pct"] > 5]
+        good = [v for v in ws if v["artifact_pct"] <= WALK_SAFE_PCT]
+        bad = [v for v in ws if v["artifact_pct"] > WALK_SAFE_PCT]
         ax.plot([v["t_mid"] / 60 for v in good], [v["alpha"] for v in good], "o-", color=BLUE, ms=5, lw=1.4, mec="white", mew=1.2)
         if bad:
             ax.plot([v["t_mid"] / 60 for v in bad], [v["alpha"] for v in bad], "o", ms=5, mfc="white", mec=BLUE, mew=1.2)
@@ -984,7 +1217,7 @@ def build_walk_html(R):
 <h2>Puls und DFA α1</h2>
 <p class="expl">Oben der Puls, unten DFA α1. Der Wert sinkt mit steigender Anstrengung; bei etwa 0,75 liegt in Studien mit
 Gesunden die erste ventilatorische Schwelle (VT1), also grob die Grenze zwischen locker und anstrengend. Hohle Punkte:
-Fenster mit mehr als 5 % korrigierten Schlägen, unsicher.</p>
+Fenster mit mehr als 3 % korrigierten Schlägen, unsicher.</p>
 {img(R['imgs']['walk'], 'Puls und DFA alpha1 beim Gehen')}
 <h2>Puls je Minute</h2><table><tr><th></th><th>Puls</th></tr>{mins}</table>
 {trend_sec}
@@ -999,8 +1232,7 @@ im Notfall 112. Studie {meta.get('study_id', '')}</p>
 
 
 def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz):
-    rr = rr_df["rr_ms"].to_numpy(float)
-    art, rr_clean = artifact_check(rr)
+    art, rr_clean = checked_rr(rr_df)
     total = float(np.sum(rr_clean)) / 1000
     walk_end = float(meta.get("walk_end_seconds") or max(total - 120, total * 0.8))
     hr_limit = meta.get("hr_limit_bpm")
@@ -1014,17 +1246,24 @@ def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz):
     if not np.isnan(W["alpha_median"]):
         if W["alpha_min"] >= WALK_ALPHA_THR:
             msgs.append(f"DFA α1 blieb über 0,75 (Median {fmt(W['alpha_median'], 2)}): Die Belastung lag vermutlich unter VT1, also im lockeren Bereich.")
-        else:
+        elif W["alpha_below_indep"] >= 2 or W["alpha_median"] < WALK_ALPHA_THR:
             msgs.append(f"DFA α1 fiel zeitweise unter 0,75 (Minimum {fmt(W['alpha_min'], 2)}, {fmt(W['alpha_below_share'])} % der Fenster): "
                         "Die Belastung erreichte vermutlich zeitweise VT1 oder lag darüber.")
+        else:
+            msgs.append(f"DFA α1 lag nur in einem 2-min-Abschnitt unter 0,75 (Minimum {fmt(W['alpha_min'], 2)}, Median {fmt(W['alpha_median'], 2)}). "
+                        "Ein einzelner Abschnitt ist zu unsicher für eine Aussage über VT1.")
         if not np.isnan(W["hr_at_thr"]):
             msgs.append(f"Geschätzter Puls bei α1 = 0,75: etwa {W['hr_at_thr']:.0f} (nur Orientierung, nicht für Menschen nach Infekten geprüft).")
     if not np.isnan(W["hrr60"]):
         msgs.append(f"Nach dem Stehenbleiben fiel der Puls in 1 Minute um {W['hrr60']:.0f}"
                     + (f", in 2 Minuten um {W['hrr120']:.0f}." if not np.isnan(W["hrr120"]) else "."))
-    msgs.append("Keine Extraschläge." if not n_ecto else f"{n_ecto} Extraschlag/-schläge erkannt und herausgerechnet.")
+    msgs.append("Keine Extraschläge." if not n_ecto else
+                ("1 Extraschlag" if n_ecto == 1 else f"{n_ecto} Extraschläge") + " erkannt und herausgerechnet.")
     if n_err:
         msgs.append(f"{n_err} Erkennungsfehler korrigiert.")
+    qual = quality(rr_df, meta, art, range(len(rr_df)))
+    if quality_msg(qual):
+        msgs.append(quality_msg(qual))
     route = meta.get("route") or ""
     row = dict(study_id=meta.get("study_id"), datum=when.strftime("%Y-%m-%d"), uhrzeit=when.strftime("%H:%M"),
                lage="gehend", kontext=kontext, notiz=notiz, dauer_s=meta.get("actual_duration_seconds"),
@@ -1033,7 +1272,7 @@ def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz):
                gehen_zeit_ueber_grenze_s=W["time_above_s"], gehen_dfa_a1_median=W["alpha_median"],
                gehen_dfa_a1_min=W["alpha_min"], gehen_schwellenpuls=W["hr_at_thr"], erholung_60s=W["hrr60"],
                erholung_120s=W["hrr120"], befinden=meta.get("wellbeing_0_10", np.nan),
-               garmin_nacht_hrv=meta.get("garmin_night_hrv_ms", np.nan))
+               garmin_nacht_hrv=meta.get("garmin_night_hrv_ms", np.nan), **qual)
     os.makedirs(args.out, exist_ok=True)
     hist = update_history(os.path.join(args.out, "verlauf.csv"), row)
     imgs = dict(walk=plot_walk(W))
@@ -1061,16 +1300,17 @@ def analyse(path, args):
     notiz = args.notiz or meta.get("note") or ""
     if (meta.get("protocol") == "gehen") or getattr(args, "protokoll", None) == "gehen" or args.lage == "gehend":
         return analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz)
-    stand_at = args.aufstehen_bei if args.aufstehen_bei is not None else meta.get("stand_at_seconds")
+    stand_at = args.aufstehen_bei if args.aufstehen_bei is not None else stand_time(meta, read_markers(path))
     befinden = meta.get("wellbeing_0_10")
     garmin = meta.get("garmin_night_hrv_ms")
 
-    art, rr_clean = artifact_check(rr)
-    stand = stand_test(rr_df, stand_at) if stand_at is not None else None
+    art, rr_clean = checked_rr(rr_df)
+    stand = stand_test(rr_clean, stand_at) if stand_at is not None else None
     settle, end, seg_rr, raw_win = analysis_window(meta, rr_df, rr_clean, stand_at)
     td_raw = time_domain(raw_win.rr_ms.to_numpy(float))
     td = time_domain(seg_rr)
     fd, fp = spectrum(seg_rr)
+    win_len = float(np.sum(seg_rr)) / 1000
     bv = baevsky(seg_rr)
     pns, sns = pns_sns(td, bv["si_sqrt"])
     dfa = dfa_alpha1(seg_rr)
@@ -1079,70 +1319,87 @@ def analyse(path, args):
 
     fs = float(meta.get("ecg_sampling_rate_estimated_hz") or meta.get("ecg_sampling_rate_hz", ECG_FS_DEFAULT))
     ecgres = None
-    if ecg is not None:
-        i0 = int(settle * fs)
-        i1 = len(ecg) if not np.isfinite(end) else min(len(ecg), int(end * fs))
-        ecg_win = ecg.iloc[i0:i1].reset_index(drop=True)
-        if len(ecg_win) > fs * 60:
-            ecgres = ecg_analysis(ecg_win, fs)
-            ecgres["offset_s"] = i0 / fs
+    if ecg is not None and len(ecg):
+        slots = ecg_slots(ecg, float(meta.get("ecg_sampling_rate_hz") or ECG_FS_DEFAULT))
+        xw, pw, off = ecg_window(ecg, slots, settle, end, fs)
+        if len(xw) > fs * 60:
+            try:
+                ecgres = ecg_analysis(xw, fs, pw)
+                ecgres["offset_s"] = off
+            except ValueError:
+                ecgres = None
     ecto_rows = classify_ectopic(rr_df, art["ectopic"], ecgres, fs)
     breath = ecgres["breath_min"] if ecgres else np.nan
     n_ecto = len(art["ectopic"])
     n_err = len(art["missed"]) + len(art["extra"])
+    qual = quality(rr_df, meta, art, raw_win.index)
+    fd = freq_gate(fd, win_len, qual["korrigiert_anteil_pct"])
 
     # ---------------- Klartext
     msgs = []
     msgs.append(("Keine Extraschläge." if not n_ecto else
                  (("1 Extraschlag" if n_ecto == 1 else f"{n_ecto} Extraschläge") +
                   f" erkannt und herausgerechnet (ohne Korrektur: RMSSD {td_raw['rmssd']:.0f} statt {td['rmssd']:.0f} ms).")) +
-                (" P-Welle sichtbar, das passt zu normalem Sinusrhythmus." if ecgres and ecgres["p_visible"] else ""))
+                (" P-Welle im Mittelschlag sichtbar (Vorhoferregung erkennbar; keine Rhythmusdiagnose)."
+                 if ecgres and ecgres["p_visible"] else
+                 " Die P-Welle ist je nach Gurtlage und Haltung, im Liegen oft, zu klein für eine sichere Erkennung."
+                 if ecgres else ""))
+    if quality_msg(qual):
+        msgs.append(quality_msg(qual))
     sign = lambda v: signed(v, 1)
-    msgs.append(f"Vagus-Aktivität: RMSSD {td['rmssd']:.0f} ms liegt {zword((td['rmssd'] - 42) / 15)} gesunder Erwachsener; "
-                f"PNS-Index {sign(pns)}, Stressindex {bv['si']:.0f}.")
-    if np.isnan(breath):
+    rmssd_txt = f"RMSSD {f0(td['rmssd'])} ms (Schlag-zu-Schlag-Schwankung, vor allem vom Vagus gesteuert)"
+    if meta.get("protocol") == "uebung":   # langsames Atmen: kein Vergleich mit Ruhewerten Gesunder
+        msgs.append(f"{rmssd_txt}; PNS-Index {sign(pns)}, Stressindex {f0(bv['si'])}.")
+    else:
+        msgs.append(f"{rmssd_txt} liegt {zword((td['rmssd'] - 42) / 15)} gesunder Erwachsener (Bezug nicht nach Alter "
+                    f"getrennt); PNS-Index {sign(pns)}, Stressindex {f0(bv['si'])}.")
+    if ecg is None or not len(ecg):
+        msgs.append("Keine EKG-Aufnahme: Atmung nicht bestimmbar; LF/HF daher nur eingeschränkt deutbar.")
+    elif np.isnan(breath):
         msgs.append("Atmung aus dem EKG nicht sicher bestimmbar; LF/HF daher nur eingeschränkt deutbar.")
     elif breath < SLOW_BREATH:
-        msgs.append(f"Atmung etwa {breath:.0f}/min, also langsamer als 9/min. Die Atemschwankung fällt ins LF-Band; "
+        msgs.append(f"Atmung etwa {f0(breath)}/min, also langsamer als 9/min. Die Atemschwankung fällt ins LF-Band; "
                     "LF/HF ist in dieser Messung nicht als Stressmaß deutbar.")
     elif breath < 10.5:
         msgs.append(f"Atmung etwa {fmt(breath, 1)}/min, knapp über der Grenze von 9/min. Ein Teil der Atemschwankung "
-                    f"rutscht ins LF-Band; LF/HF ({fmt(fd['lf_hf'], 1)}) fällt dadurch zu hoch aus.")
+                    "rutscht ins LF-Band; LF/HF" + ("" if np.isnan(fd["lf_hf"]) else f" ({fmt(fd['lf_hf'], 1)})")
+                    + " fällt dadurch zu hoch aus.")
     else:
-        msgs.append(f"Atmung etwa {breath:.0f}/min, im normalen Bereich; LF/HF {fmt(fd['lf_hf'], 1)}.")
+        msgs.append(f"Atmung etwa {f0(breath)}/min, im normalen Bereich"
+                    + ("." if np.isnan(fd["lf_hf"]) else f"; LF/HF {fmt(fd['lf_hf'], 1)}."))
     if ecgres and not np.isnan(ecgres["rsa_bpm"]):
-        msgs.append(f"Im Atemtakt schwankt dein Puls um etwa {ecgres['rsa_bpm']:.0f} Schläge/min.")
+        msgs.append(f"Im Atemtakt schwankt dein Puls um etwa {f0(ecgres['rsa_bpm'])} Schläge/min.")
     dur = float(meta.get("actual_duration_seconds") or 0)
     planned = float(meta.get("planned_duration_seconds") or 0)
-    win_len = float(np.sum(seg_rr)) / 1000
-    if win_len < 240:
-        msgs.append(f"Kurze Messung: nur etwa {win_len / 60:.0f} Minuten auswertbar"
-                    + (f" (geplant waren {planned / 60:.0f})" if planned and dur < planned - 10 else "")
-                    + ". Puls und RMSSD sind ab 1–2 Minuten verlässlich; LF, LF/HF und Stressindex brauchen "
-                    "eher die vollen 5 Minuten und sind hier nur eingeschränkt vergleichbar.")
+    msgs.extend(freq_msg(win_len, qual["korrigiert_anteil_pct"], planned, dur))
     if abs(trend) >= 1:
-        msgs.append(f"Der Puls {'sank' if trend < 0 else 'stieg'} während der Messung um etwa {abs(trend):.0f} Schläge pro Minute "
-                    f"und Minute – du warst {'noch nicht ganz zur Ruhe gekommen' if trend < 0 else 'eher unruhiger werdend'}.")
+        msgs.append(f"Der Puls {'sank' if trend < 0 else 'stieg'} während der Messung um etwa {f0(abs(trend))}/min pro Minute – "
+                    + ("du warst vermutlich noch nicht ganz zur Ruhe gekommen." if trend < 0 else "du wurdest vermutlich eher unruhiger."))
     if stand:
-        rises = [stand[f"anstieg_{m}min"] for m in (3, 5, 10) if not np.isnan(stand[f"anstieg_{m}min"])]
+        rises = [(m, stand[f"anstieg_{m}min"]) for m in (3, 5, 10) if not np.isnan(stand[f"anstieg_{m}min"])]
         if rises:
-            msgs.append(f"Stehtest: Anstieg {min(rises):.0f}–{max(rises):.0f} Schläge/min zwischen Minute 3 und 10.")
+            lo, hi = f0(min(v for _, v in rises)), f0(max(v for _, v in rises))
+            span = lo if lo == hi else f"{lo}–{hi}"
+            msgs.append(f"Stehtest: Anstieg {span} Schläge/min nach {rises[0][0]} Minuten Stehen." if len(rises) == 1 else
+                        f"Stehtest: Anstieg {span} Schläge/min von Minute {rises[0][0]} bis {rises[-1][0]}.")
 
-    trend_txt = ("stabil, du warst zur Ruhe gekommen" if abs(trend) < 1 else
-                 ("fallend: am Anfang noch nicht ganz ruhig; nächstes Mal 1–2 Minuten länger warten" if trend < 0
-                  else "steigend: unruhiger werdend oder Bewegung"))
+    trend_txt = ("stabil, du warst vermutlich zur Ruhe gekommen" if abs(trend) < 1 else
+                 ("fallend: am Anfang vermutlich noch nicht ganz ruhig; nächstes Mal 1–2 Minuten länger warten" if trend < 0
+                  else "steigend: vermutlich unruhiger geworden oder Bewegung"))
 
     row = dict(study_id=meta.get("study_id"), datum=when.strftime("%Y-%m-%d"), uhrzeit=when.strftime("%H:%M"),
                lage=lage, kontext=kontext, notiz=notiz, dauer_s=meta.get("actual_duration_seconds"),
                puls=td["puls"], rmssd=td["rmssd"], ln_rmssd=td["ln_rmssd"], sdnn=td["sdnn"], pnn50=td["pnn50"],
                lf=fd["lf"], hf=fd["hf"], lf_hf=fd["lf_hf"], atmung_min=breath, extraschlaege=n_ecto, messfehler=n_err,
-               pns_index=pns, sns_index=sns, stressindex=bv["si"], dfa_a1=dfa,
-               rsa_bpm=ecgres["rsa_bpm"] if ecgres else np.nan)
+               pns_index=pns, sns_index=sns, stressindex=bv["si"], dfa_a1=dfa, frequenz_unsicher=fd["unsicher"],
+               rsa_bpm=ecgres["rsa_bpm"] if ecgres else np.nan,
+               ekg_luecken=ecgres["gap_n"] if ecgres else np.nan, ekg_luecken_s=ecgres["gap_s"] if ecgres else np.nan,
+               **qual)
     row["protokoll"] = meta.get("protocol") or ("stehtest" if stand_at is not None else "ruhe")
     row["strecke"] = ""
     row["befinden"] = befinden if befinden is not None else np.nan
     row["garmin_nacht_hrv"] = garmin if garmin is not None else np.nan
-    for k in ("puls_liegend", "anstieg_1min", "anstieg_3min", "anstieg_5min", "anstieg_10min"):
+    for k in ("puls_liegend", "anstieg_1min", "anstieg_3min", "anstieg_5min", "anstieg_10min", "stehtest_min"):
         row[k] = stand.get(k) if stand else np.nan
 
     os.makedirs(args.out, exist_ok=True)
@@ -1162,7 +1419,7 @@ def analyse(path, args):
     if len(same) >= 2:
         imgs["trend"] = plot_trend(same, row["study_id"])
 
-    q = dict(n=len(rr), gaps=meta.get("ble_ecg_sequence_gaps", 0), err=n_err, trend=trend, trend_txt=trend_txt,
+    q = dict(n=len(rr), gaps=meta.get("ble_ecg_sequence_gaps", 0), err=n_err, pct=qual["korrigiert_anteil_pct"], trend=trend, trend_txt=trend_txt,
              drift=bool(ecgres["start_drift"]) if ecgres else False)
     R = dict(row=row, meta=meta, td=td, fd=fd, bv=bv, ecg=ecgres, pns=pns, sns=sns, dfa=dfa, dc=dc, msgs=msgs,
              imgs=imgs, ecto_rows=ecto_rows, stand=stand, hist=hist, base_txt=baseline_note(hist, row), quality=q)

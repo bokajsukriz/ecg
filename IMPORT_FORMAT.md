@@ -97,6 +97,15 @@ die zusätzliche Spalte `uncertain` (1 = Position geschätzt: App war im Hinterg
 `t_ms` liegt auf der RR-Achse (Summe der RR-Abstände), `ecg_sample` auf der EKG-Achse. Marker-Bezeichnungen
 u. a. `Stehen bleiben`, `Aufstehen`, `Markierung`, `takt_start`, `alarm_alpha1`, `alarm_puls`.
 
+Ab Auswertung 3.3 (nur ergänzt, ältere Dateien bleiben gültig, fehlende Angaben werden wie bisher behandelt):
+`ecg_raw.tsv`/`time_s` legt das EKG auf das Abtastraster von `ecg_sampling_rate_hz`; springt `time_s` um mehr als
+1,5 Abtastintervalle, gilt das als Lücke (ohne `time_s` oder bei nicht steigender Zeit: fortlaufend ohne Lücken).
+`rr_raw.csv` darf die Spalten `contact_supported`, `contact_detected` (0/1; Schläge ohne Hautkontakt werden wie
+Messfehler ersetzt) und `arrival_ms` (Ankunftszeit der Meldung, ms ab Aufnahmebeginn; dauerhafte Sprünge von
+`arrival_ms` − `t_ms` zählen als RR-Lücke, außer an einer Warnung „Neu verbunden ab RR-Index N“ in `warnings`)
+enthalten. Der Marker `Aufstehen` in `markers.csv` (`t_ms` auf der RR-Achse) hat beim Stehtest Vorrang vor
+`stand_at_seconds`.
+
 Exporte aus KardioAS haben dasselbe Format und lassen sich auch einzeln importieren.
 
 ## summaries.csv (Messungen ohne Rohdaten)

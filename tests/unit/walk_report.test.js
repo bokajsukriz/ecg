@@ -31,3 +31,15 @@ describe('Gehen: Bericht und Ergebniskarte', async () => {
     expect(html.match(/<svg/g).length).toBe(2);
   });
 });
+
+import { walkMessages, WALK_SAFE_PCT } from '../../docs/analysis/walk.js';
+describe('Gehen: α1-Aussage zu VT1 (Rogers et al. 2021)', () => {
+  const W = (o) => ({ walk_s: 600, hr_steady: 95, hr_peak10: 100, time_above_s: 0, hrr60: NaN, hrr120: NaN, rec60: null, hr_at_thr: NaN,
+    alpha_median: 0.95, alpha_min: 0.7, alpha_below_share: 10, alpha_below_indep: 1, ...o });
+  const txt = (o) => walkMessages(W(o), null, 0, 0).join(' ');
+  it('sichere Fenster bis 3 % korrigiert', () => expect(WALK_SAFE_PCT).toBe(3));
+  it('ein einzelner Abschnitt unter 0,75: keine VT1-Aussage', () => expect(txt({})).toMatch(/nur in einem 2-min-Abschnitt unter 0,75 .*zu unsicher/));
+  it('zwei nicht überlappende Fenster: VT1 vermutlich erreicht', () => expect(txt({ alpha_below_indep: 2 })).toMatch(/erreichte vermutlich zeitweise VT1/));
+  it('Median des gleichmäßigen Abschnitts unter 0,75: VT1 vermutlich erreicht', () => expect(txt({ alpha_median: 0.7 })).toMatch(/erreichte vermutlich zeitweise VT1/));
+  it('nie unter 0,75: lockerer Bereich', () => expect(txt({ alpha_min: 0.8, alpha_below_indep: 0 })).toMatch(/blieb über 0,75/));
+});
