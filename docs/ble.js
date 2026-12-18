@@ -7,6 +7,17 @@ export const ECG_FS = 130;
 // Start ECG: op 0x02, Typ 0x00 (ECG), Setting 0x00 Samplerate = 130 (0x0082), Setting 0x01 Auflösung = 14 Bit
 const START_ECG = new Uint8Array([0x02, 0x00, 0x00, 0x01, 0x82, 0x00, 0x01, 0x01, 0x0e, 0x00]);
 const STOP_ECG = new Uint8Array([0x03, 0x00]);
+// Start ACC (Beschleunigung): Typ 0x02, 25 Hz, 16 Bit, ±2 g. Nur für das Aufstehen im Stehtest; schlägt der Start fehl, läuft alles ohne.
+const START_ACC = new Uint8Array([0x02, 0x02, 0x00, 0x01, 0x19, 0x00, 0x01, 0x01, 0x10, 0x00, 0x02, 0x01, 0x02, 0x00]);
+const STOP_ACC = new Uint8Array([0x03, 0x02]);
+export const ACC_FS = 25;
+/** PMD-Datenrahmen, Messtyp ACC, Frametyp 1 (x, y, z je 16 Bit, mG) → { ts, samples: [[x, y, z], …] } */
+export function parseAccFrame(dv) {
+  if (dv.getUint8(0) !== 0x02 || dv.getUint8(9) !== 0x01) return null;
+  const n = Math.floor((dv.byteLength - 10) / 6), out = [];
+  for (let i = 0, o = 10; i < n; i++, o += 6) out.push([dv.getInt16(o, true), dv.getInt16(o + 2, true), dv.getInt16(o + 4, true)]);
+  return { ts: dv.getBigUint64(1, true), samples: out };
+}
 const PMD_ERRORS = ['OK', 'ungültiger Op-Code', 'ungültiger Messtyp', 'nicht unterstützt', 'ungültige Länge',
   'ungültiger Parameter', 'bereits aktiv', 'ungültige Auflösung', 'ungültige Abtastrate', 'ungültiger Bereich',
   'ungültige MTU', 'ungültige Kanalzahl', 'ungültiger Zustand', 'Gerät lädt'];
@@ -49,8 +60,11 @@ export class PolarH10 {
     this._cpEv = (e) => this._onCp(toDV(e.target.value));
     this._dataEv = (e) => {
       const arr = performance.now();
-      try { const f = parseEcgFrame(toDV(e.target.value)); if (f) this.h.ecg?.(f, arr); }
-      catch (err) { this.h.error?.(err); }
+      const dv = toDV(e.target.value);
+      try {
+        if (dv.getUint8(0) === 0x02) { const a = parseAccFrame(dv); if (a) this.h.acc?.(a, arr); return; }
+        const f = parseEcgFrame(dv); if (f) this.h.ecg?.(f, arr);
+      } catch (err) { this.h.error?.(err); }
     };
   }
   get name() { return this.device?.name ?? '–'; }
@@ -97,6 +111,13 @@ export class PolarH10 {
     let err = await this._cmd(START_ECG);
     if (err === 6) { await this._cmd(STOP_ECG); err = await this._cmd(START_ECG); }
     if (err !== 0) throw new Error(`EKG-Start abgelehnt: ${PMD_ERRORS[err] ?? 'Fehler ' + err}`);
+    // Beschleunigung ist Beiwerk (Aufstehen erkennen): jeder Fehler hier lässt nur diese Funktion entfallen
+    this.hasAcc = false;
+    try {
+      let a = await this._cmd(START_ACC);
+      if (a === 6) { await this._cmd(STOP_ACC); a = await this._cmd(START_ACC); }
+      this.hasAcc = a === 0;
+    } catch { this.hasAcc = false; }
     this.h.status?.('Verbunden – EKG läuft');
     this.h.connected?.();
   }
@@ -134,7 +155,7 @@ export class PolarH10 {
 
   async disconnect() {
     this.wantConnected = false;
-    try { if (this.device?.gatt.connected) { await this._cmd(STOP_ECG).catch(() => {}); this.device.gatt.disconnect(); } } catch { /* egal */ }
+    try { if (this.device?.gatt.connected) { await this._cmd(STOP_ACC).catch(() => {}); await this._cmd(STOP_ECG).catch(() => {}); this.device.gatt.disconnect(); } } catch { /* egal */ }
     this.h.status?.('Getrennt');
   }
 }
@@ -155,6 +176,8 @@ export class DemoH10 {
   }
   get name() { return 'Demo (simuliert)'; }
   get isDemo() { return true; }
+  /** Der Demogurt meldet nur dann Bewegung, wenn ?standAfter=<Sekunden> gesetzt ist; sonst gilt für den Stehtest die Zeitsteuerung */
+  get hasAcc() { return this.opts.standAfter != null; }
   // eigene Uhr nach Date.now(), damit ein stehendes performance.now() (Tiefschlaf) im Test nachgestellt werden kann
   now() { return (Date.now() - this.t0) * this.speed / 1000; }
   async connect() {
@@ -266,6 +289,7 @@ export class DemoH10 {
       this.k = Math.floor(now * this.fsTrue); this.lastHr = now;
       this.h.status?.('Demo verbunden – simuliertes EKG'); this.h.reconnected?.();
     }
+    this._acc(now);
     while ((this.k + 72) / this.fsTrue <= now) {
       const n = 73, buf = new DataView(new ArrayBuffer(10 + 3 * n));
       const tLast = (this.k + n - 1) / this.fsTrue;
@@ -289,6 +313,24 @@ export class DemoH10 {
       rrs.forEach((r, i) => dv.setUint16(2 + 2 * i, Math.round(r * 1024), true));
       this.h.hr?.(parseHeartRate(dv), performance.now());
     }
+  }
+  /** Beschleunigung 25 Hz: liegend Schwerkraft auf z, nach standAfter dreht der Rumpf in 2 s um 90° (dann Schwerkraft auf x) */
+  _acc(now) {
+    if (!this.hasAcc) return;
+    this.accK ??= 0;
+    const n = Math.floor(now * ACC_FS) - this.accK;
+    if (n < 5) return;
+    const buf = new DataView(new ArrayBuffer(10 + 6 * n)), tLast = (this.accK + n - 1) / ACC_FS;
+    buf.setUint8(0, 2); buf.setBigUint64(1, this.ts0 + BigInt(Math.round(tLast * 1e9)), true); buf.setUint8(9, 1);
+    for (let i = 0; i < n; i++) {
+      const t = (this.accK + i) / ACC_FS, w = Math.max(0, Math.min(1, (t - this.opts.standAfter) / 2)), a = w * Math.PI / 2;
+      const nz = () => Math.round((this._rand() - 0.5) * 30);
+      buf.setInt16(10 + 6 * i, Math.round(1000 * Math.sin(a)) + nz(), true);
+      buf.setInt16(12 + 6 * i, nz(), true);
+      buf.setInt16(14 + 6 * i, Math.round(1000 * Math.cos(a)) + nz(), true);
+    }
+    this.accK += n;
+    this.h.acc?.(parseAccFrame(buf), performance.now());
   }
   async disconnect() { clearInterval(this.timer); this.h.status?.('Demo getrennt'); }
 }

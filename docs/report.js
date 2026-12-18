@@ -122,7 +122,9 @@ ${a.ecto_rows.length ? `<table><tr><th>Zeitpunkt</th><th>Form im EKG</th></tr>${
 ${[1, 3, 5, 10].map((m) => `<tr><td>nach ${m} min</td><td class=n>${fmt(st[`puls_${m}min`])}</td><td class=n>${fmt(st[`anstieg_${m}min`])}</td></tr>`).join('')}</table>
 ${[10, 5, 3, 1].map((m) => st[`anstieg_${m}min`]).find(Number.isFinite) >= POTS_HINT
   ? `<p class="small warn">Anstieg ab ${POTS_HINT} Schlägen/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen. Das ist keine Diagnose; übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung.</p>`
-  : `<p class="small">Orientierung: Übliche Kriterien für eine ärztliche Abklärung beginnen bei einem dauerhaften Anstieg ab ${POTS_HINT} Schlägen/min innerhalb von 10 Minuten Stehen. Keine Diagnose.</p>`}`;
+  : `<p class="small">Orientierung: Übliche Kriterien für eine ärztliche Abklärung beginnen bei einem dauerhaften Anstieg ab ${POTS_HINT} Schlägen/min innerhalb von 10 Minuten Stehen. Keine Diagnose.</p>`}
+${Number.isFinite(st.puls_letzte3) ? `<p class="small">Puls im Mittel der letzten 3 Minuten Stehen: ${fmt(st.puls_letzte3)}/min (${fmt(st.anstieg_letzte3)} gegenüber liegend).</p>` : ''}
+${a.bp ? `<h2>Blutdruck im Stehtest</h2><table><tr><th></th><th>mmHg</th><th>Änderung</th></tr>${a.bp.rows.map((r) => `<tr><td>${esc(r.label)}</td><td class=n>${r.sys}/${r.dia}</td><td class=n>${r.dsys == null ? '' : `${r.dsys}/${r.ddia}`}</td></tr>`).join('')}</table>${a.bp.msgs.map((m) => `<p class="small">${esc(m)}</p>`).join('')}` : ''}`;
   }
   // wie der Verlauf in der App: nur Ruhe und Stehtest, Morgen und Ruhe getrennt, gleiche Lage
   const restMode = ['morgen', 'ruhe'].includes(rowMode(cur)) ? rowMode(cur) : null;

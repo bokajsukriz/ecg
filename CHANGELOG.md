@@ -2,6 +2,41 @@
 
 ## Unveröffentlicht
 
+### Menü und Version
+- Kein Titel „EKG-Logger“ mehr oben; nur die Menüleiste, über die volle Breite abgesetzt (Hintergrund, Schatten) und beim Scrollen
+  oben fixiert.
+- Mehr → Einstellungen: Anzeige der Version (App, Cache-Stand, Auswertung) und Knopf **„Update prüfen“**: fragt den Server nach
+  einer neuen App-Version, lädt sie und bietet „Jetzt neu laden“ an (nicht während einer Messung).
+
+### Tagebuch: Art der Anstrengung, Farbampel, Heatmap
+- **Jede Aktivität hat eine Art:** 🧠 kognitiv, 💪 körperlich, 🧠💪 beides oder keine (Ruhe). Voreinstellung: Spaziergang, Haushalt,
+  Sport körperlich; Arbeit, Arzttermin, Besuch/Treffen, Bildschirm, Autofahren kognitiv; Einkaufen beides; Hinlegen/Pause keine.
+  Eigene Aktivitäten brauchen beim Anlegen eine Art; jede Zuordnung ist unter „Art der Aktivitäten ändern“ änderbar (Einstellung
+  `actCat`, gilt für alle Tage). Das Icon steht an den Knöpfen und in der Tagesliste.
+- **Stufen als Farbampel statt Text:** grau = nicht dabei, grün = leicht, orange = mittel, rot = schwer. Der Knopftext bleibt gleich,
+  nichts springt mehr. Die Stufe 3 heißt jetzt „schwer“ (vorher „stark“; gespeichert wird weiter die Zahl 1–3).
+- **Verlauf → Tagebuch: „Anstrengung pro Tag“** als Heatmap (kognitiv und körperlich, letzte 4 Wochen): Summe der Stufen aller
+  Aktivitäten des Tages (leicht 1, mittel 2, schwer 3), „beides“ zählt in beiden Zeilen, leere Felder = kein Eintrag.
+  Aktivitäten ohne Art werden nicht gezählt und genannt.
+
+### Stehtest: Start beim Aufstehen
+- Nach den 5 min Liegen wartet die App, bis der Beschleunigungssensor des Gurts (25 Hz, nur für diesen Zweck) das Aufstehen meldet
+  (Rumpf dreht sich ≥ 45° gegenüber der Liegelage, 3 s lang). Der Stehtest beginnt dann mit dem Beginn der Bewegung; die 10 min
+  Stehen und die Blutdruck-Abfragen zählen ab da. Ohne Signal: Knopf „Jetzt aufgestanden“. Meldet der Gurt keinen Sensor, bleibt
+  die Zeitsteuerung wie bisher. Gespeichert: `stand_detection` (motion, manual, timer).
+
+### Stehtest überarbeitet (Blutdruck, feste Dauer, Lean-Test-Mittel)
+- **Immer 10 min Stehen** (vorher 3/5/10 wählbar), davor 5 min liegend. Hinweis zum Anlehnen (Schulterblätter an die Wand).
+- **Blutdruck eintragen** während des Tests: Abfrage liegend (2:30 nach Beginn der Liegephase, vor dem Pulsfenster) und nach
+  1, 3, 5 und 10 min Stehen, jeweils 30 s vor der Marke (so lange dauert das Messen). Zwei Auswahllisten (oben/unten)
+  starten beim zuletzt eingetragenen Wert, in der ersten Messung bei 120/80; „Speichern“ oder „Auslassen“. Eine offene
+  Abfrage gilt als ausgelassen, wenn die nächste fällig wird. Zusätzlich Knopf „Blutdruck“ für einen Wert zwischendurch.
+  Gespeichert als `orthostatic_bp` in study_meta.json (Rohdatenformat nur ergänzt).
+- **Auswertung:** Tabelle mit Änderung gegenüber liegend; Abfall systolisch ≥ 20 oder diastolisch ≥ 10 mmHg innerhalb von
+  3 min = Schwelle der orthostatischen Hypotonie (später: „verzögert“); Pulsanstieg ≥ 30/min ohne Blutdruckabfall =
+  Pulskriterium, das bei POTS verwendet wird (nur als Hinweis, keine Diagnose). Neu: Puls im Mittel der letzten 3 min
+  Stehen (`puls_letzte3`, wie im NASA-Lean-Test üblich).
+
 ### App 2.5.0: Live-Dashboard (neuer Menüpunkt „Live“)
 - Verbindet den Gurt ohne Aufnahme und zeigt Puls (10-s-Mittel, Ø/min/max der letzten 5 min), RMSSD (60 s), DFA α1 (2 min),
   Stressindex nach Baevsky (5 min, nicht trendbereinigt, erster Wert erst nach 5 min, weil kürzere Fenster höhere Werte liefern) und das Roh-EKG. Verlauf umschaltbar (Puls, HRV, α1, Stress, EKG),
@@ -12,6 +47,13 @@
 - „Aufnahme starten“ (offene Ruhemessung ohne Einschwingphase) und „Capture“: Die letzten bis zu 15 min (RR und EKG) liegen
   nur im Arbeitsspeicher und werden erst mit Capture als normale Aufnahme „Ruhe (offen)“ gespeichert und ausgewertet
   (Lage wählbar und nachträglich änderbar; Mindestlänge 1 min; Hinweis in den Warnungen der Aufnahme).
+- **Live-Bild auch in der laufenden Messung** (hinter „Live anzeigen“, beim Gehen und bei Aktivitäten immer sichtbar):
+  dieselben Kacheln, Verlaufsreiter und Zeiträume wie im Reiter „Live“, angepasst an die Messart. Ruhe: Puls, RMSSD, α1,
+  Stressindex, EKG. Stehtest und Atemübung: Puls, RMSSD, EKG. Gehen/Aktivität: Puls (mit Pulsgrenze als Linie) und α1
+  (mit Schwelle) neben der großen Gehanzeige. **Stressindex nur in Ruhe**: Baevsky gilt für ruhende Kurzzeitmessungen in
+  gleichbleibender Lage, beim Gehen, beim Wechsel Liegen→Stehen und bei getaktetem Atmen ist das 5-min-Fenster nicht
+  vergleichbar. RMSSD und EKG entfallen beim Gehen (Bewegung stört beides). Das alte Roh-EKG-Feld der Messung ist im
+  EKG-Reiter aufgegangen; Blindmodus blendet das ganze Live-Bild aus.
 - Neu: `docs/livedash.js`, `docs/liveview.js`, Tests `tests/unit/livedash.test.js`, End-zu-Ende-Test „Live-Dashboard“.
 
 Umsetzung der Audit-Befunde (Analyse-Version 3.4.0, Bericht `doku/AUDIT.md`). Die Python-Referenz und die Sollwerte der

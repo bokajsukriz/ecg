@@ -56,3 +56,28 @@ export function ecgSvg(sig, peaks, { w = 320, h = 200, sec = 8 } = {}) {
   const dots = peaks.map((i) => `<circle class="lc-peak" cx="${X(i).toFixed(1)}" cy="${(Tp + 4).toFixed(1)}" r="2.5"/>`).join('');
   return `<svg class="lc" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Roh-EKG, letzte ${sec} Sekunden">${g}<path class="lc-ecg" d="${d}" fill="none"/>${dots}<text class="lc-txt" x="${w - R}" y="${h - 3}" text-anchor="end">mV · ${sec} s</text></svg>`;
 }
+
+const KPI = {
+  hr: (p) => `<div class="kpi pulse"><div class="k"><span>Puls</span><span id="${p}hr-trend"></span></div>
+    <div><div class="v" id="${p}hr">–</div><div class="u">Schläge/min</div></div>
+    <div class="side"><div id="${p}hr-avg"></div><div id="${p}hr-mm"></div></div></div>`,
+  rmssd: (p) => `<div class="kpi"><div class="k"><span>RMSSD</span><span>60 s</span></div><div class="v" id="${p}rm">–</div><div class="u">ms</div><div class="sub" id="${p}rm-sub"></div></div>`,
+  alpha: (p) => `<div class="kpi"><div class="k"><span>DFA α1</span><span>2 min</span></div><div class="v" id="${p}al">–</div><span class="chip wait" id="${p}al-chip">sammelt …</span><div class="sub" id="${p}al-sub"></div></div>`,
+  si: (p) => `<div class="kpi"><div class="k"><span>Stressindex</span></div><div class="v" id="${p}si">–</div><span class="chip wait" id="${p}si-chip">Baevsky</span><div class="sub" id="${p}si-sub"></div></div>`,
+};
+export const TAB_LABEL = { hr: 'Puls', rmssd: 'HRV', alpha: 'α1', si: 'Stress', ecg: 'EKG' };
+
+/**
+ * Kacheln, Verlaufsreiter, Zeitraum und Diagramm für ein Live-Bild. p = Präfix der Element-Kennungen ('lv-' im Reiter
+ * „Live“, 'ms-' in der laufenden Messung), cfg aus dashConfig, flat = ohne eigene Karte (innerhalb der Messkarte).
+ */
+export function dashHtml(p, cfg, { flat = false } = {}) {
+  const n = cfg.kpis.filter((k) => k !== 'hr').length;
+  const hero = cfg.kpis.length ? `<div class="hero c${n}">${cfg.kpis.map((k) => KPI[k](p)).join('')}</div>` : '';
+  const tabs = cfg.tabs.map((c) => `<button data-c="${c}">${TAB_LABEL[c]}</button>`).join('');
+  return `${hero}<div class="${flat ? 'lv-flat' : 'card'}">
+    <div class="lv-tabs" id="${p}tabs" data-p="${p}" role="tablist">${tabs}</div>
+    <div class="lv-range" id="${p}range" data-p="${p}"><span>Zeitraum</span><button data-r="120">2 min</button><button data-r="300">5 min</button><button data-r="900">15 min</button><button data-r="1800">alles</button></div>
+    <div id="${p}chart" class="lv-chart"></div>
+    <div class="lv-legend"><span id="${p}leg-l"></span><span id="${p}leg-r"></span></div></div>`;
+}

@@ -107,3 +107,20 @@ describe('EKG-Anzeige', () => {
     const p = showPeaks(r.snapshot(), fs); expect(p.length).toBeGreaterThanOrEqual(8); expect(p.length).toBeLessThanOrEqual(10);
   });
 });
+
+describe('dashConfig (Live-Bild in der Messung)', () => {
+  it('Stressindex nur in Ruhe, nicht beim Gehen, bei Aktivität, Stehtest oder Atemübung', async () => {
+    const { dashConfig } = await import('../../docs/livedash.js');
+    for (const p of ['ruhe', 'frei']) expect(dashConfig(p).kpis).toContain('si');
+    for (const p of ['gehen', 'aktivitaet', 'stehtest', 'uebung']) {
+      const c = dashConfig(p);
+      expect(c.kpis).not.toContain('si');
+      expect(c.tabs).not.toContain('si');
+    }
+  });
+  it('Gehen: Puls mit Pulsgrenze und α1, ohne RMSSD und EKG; Kacheln entfallen (eigene Gehanzeige)', async () => {
+    const { dashConfig } = await import('../../docs/livedash.js');
+    const c = dashConfig('gehen');
+    expect(c).toEqual({ kpis: [], tabs: ['hr', 'alpha'], hrLine: true });
+  });
+});

@@ -309,7 +309,29 @@ export function shortMarkdown(rows, days = 14, now = Date.now()) {
 }
 
 // ------------------------------------------------------------------ Tagebuch: Stufen als Text („Schwindel:2; Haushalt:1“)
-export const LEVELS = ['', 'leicht', 'mittel', 'stark'];
+export const LEVELS = ['', 'leicht', 'mittel', 'schwer'];
+/** Art der Anstrengung je Aktivität: k = kognitiv, p = körperlich, b = beides, n = keine (Ruhe). Eigene Zuordnung geht vor. */
+export const CAT_LABEL = { k: 'kognitiv', p: 'körperlich', b: 'kognitiv und körperlich', n: 'keine Anstrengung' };
+export const CAT_ICON = { k: '🧠', p: '💪', b: '🧠💪', n: '' };
+export const DEFAULT_ACT_CAT = { Spaziergang: 'p', Haushalt: 'p', Einkaufen: 'b', Arbeit: 'k', Arzttermin: 'k', 'Besuch/Treffen': 'k', Bildschirm: 'k', Autofahren: 'k', Sport: 'p', 'Hinlegen/Pause': 'n' };
+let CUSTOM_CAT = {};
+export function setActCats(map) { CUSTOM_CAT = map && typeof map === 'object' ? { ...map } : {}; }
+/** 'k' | 'p' | 'b' | 'n', oder null, wenn der Aktivität noch keine Art zugeordnet ist */
+export const actCat = (name) => (['k', 'p', 'b', 'n'].includes(CUSTOM_CAT[name]) ? CUSTOM_CAT[name] : DEFAULT_ACT_CAT[name] ?? null);
+/**
+ * Gesamtanstrengung eines Tages: Summe der Stufen (leicht 1, mittel 2, schwer 3) aller Aktivitäten, getrennt nach kognitiv und
+ * körperlich; „beides“ zählt in beide Summen. Aktivitäten ohne Art zählen nicht (stehen in unklar).
+ */
+export function exertionOf(actLevels) {
+  const out = { k: 0, p: 0, unklar: [] };
+  for (const [name, v] of Object.entries(actLevels || {})) {
+    const c = actCat(name);
+    if (c == null) { if (v > 0) out.unklar.push(name); continue; }
+    if (c === 'k' || c === 'b') out.k += v;
+    if (c === 'p' || c === 'b') out.p += v;
+  }
+  return out;
+}
 export function parseLevels(t) {
   const out = {};
   if (!t) return out;

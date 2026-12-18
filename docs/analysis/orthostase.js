@@ -1,0 +1,47 @@
+// Blutdruck im Stehtest: Abfragezeitpunkte und Auswertung (Orthostase). Nur Einordnung, keine Diagnose.
+// Maßstab: Konsensus-Definitionen (Freeman et al., Clin Auton Res 2011): orthostatische Hypotonie = Abfall systolisch ≥ 20 oder
+// diastolisch ≥ 10 mmHg innerhalb von 3 min Stehen (später: verzögert); POTS = Pulsanstieg ≥ 30/min innerhalb von 10 min Stehen
+// (≥ 40 bei 12–19 Jahren) ohne orthostatische Hypotonie, dazu Beschwerden über mindestens 3 Monate.
+export const STAND_S = 600;   // Der Stehtest dauert immer 10 min
+export const LIE_S = 300;     // liegend vor dem Aufstehen
+export const OH_SYS = 20, OH_DIA = 10, HR_RISE = 30;
+/** Blutdruck: liegend (2:30 nach Beginn der Liegephase, vor dem Pulsfenster) und nach 1, 3, 5, 10 min Stehen. Die Abfrage kommt
+ *  30 s vor der Marke, weil das Messen etwa so lange dauert; der Wert gehört zur Marke. */
+export const BP_PLAN = [
+  { min: 0, label: 'liegend', lead: 150, from: 'lie' },
+  { min: 1, label: 'nach 1 min Stehen', lead: 30, from: 'stand' },
+  { min: 3, label: 'nach 3 min Stehen', lead: 150, from: 'stand' },
+  { min: 5, label: 'nach 5 min Stehen', lead: 270, from: 'stand' },
+  { min: 10, label: 'nach 10 min Stehen', lead: 570, from: 'stand' },
+];
+export const BP_MIN = { sys: 60, sysMax: 240, dia: 30, diaMax: 150 };
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+
+export function cleanBp(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map((x) => ({ min: num(x.min), sys: num(x.sys), dia: num(x.dia), label: x.label || '' }))
+    .filter((x) => x.min != null && x.sys > 0 && x.dia > 0 && x.sys > x.dia);
+}
+
+/** list = [{ min: 0|1|3|5|10, sys, dia }], stand = Ergebnis von standTest (oder null) → Tabelle, Einordnung, Hinweise */
+export function orthoBp(list, stand = null) {
+  const L = cleanBp(list), base = L.find((x) => x.min === 0), rows = [];
+  if (!L.length) return null;
+  for (const x of [...L].sort((a, b) => a.min - b.min)) {
+    rows.push({ min: x.min, label: x.min === 0 ? 'liegend' : `nach ${x.min} min`, sys: x.sys, dia: x.dia,
+      dsys: base && x.min > 0 ? x.sys - base.sys : null, ddia: base && x.min > 0 ? x.dia - base.dia : null });
+  }
+  const drop = (r) => r.dsys != null && (r.dsys <= -OH_SYS || r.ddia <= -OH_DIA);
+  const early = rows.some((r) => (r.min === 1 || r.min === 3) && drop(r)), late = !early && rows.some((r) => r.min > 3 && drop(r));
+  const msgs = [];
+  if (!base) msgs.push('Kein Blutdruck im Liegen: Veränderungen im Stehen lassen sich nicht beurteilen.');
+  else if (!rows.some((r) => r.min > 0)) msgs.push('Kein Blutdruck im Stehen eingetragen.');
+  if (early) msgs.push(`Blutdruck fiel im Stehen innerhalb von 3 Minuten um mindestens ${OH_SYS} (systolisch) oder ${OH_DIA} mmHg (diastolisch): erfüllt die übliche Schwelle für eine orthostatische Hypotonie. Ärztlich abklären lassen, besonders mit Schwindel oder Schwarzwerden vor Augen. Keine Diagnose.`);
+  else if (late) msgs.push(`Blutdruck fiel erst nach mehr als 3 Minuten Stehen um mindestens ${OH_SYS}/${OH_DIA} mmHg (verzögerte orthostatische Hypotonie). Ärztlich abklären lassen. Keine Diagnose.`);
+  else if (base && rows.some((r) => r.min > 0)) msgs.push('Kein Blutdruckabfall über der üblichen Schwelle (systolisch 20, diastolisch 10 mmHg).');
+  const rise = stand && [stand.anstieg_letzte3, stand.anstieg_10min].find(Number.isFinite);
+  const potsHr = Number.isFinite(rise) && rise >= HR_RISE;
+  if (potsHr && base && !early && !late) msgs.push(`Pulsanstieg von mindestens ${HR_RISE}/min ohne Blutdruckabfall: das ist das Pulskriterium, das bei POTS verwendet wird. Dafür braucht es außerdem Beschwerden über mehrere Monate und eine ärztliche Abklärung. Keine Diagnose.`);
+  else if (potsHr && (early || late)) msgs.push('Pulsanstieg und Blutdruckabfall zusammen: das spricht gegen die Einordnung „POTS“ (dort fällt der Blutdruck nicht ab). Ärztlich abklären lassen.');
+  return { rows, oh: early ? 'frueh' : late ? 'verzoegert' : null, potsHr, msgs };
+}

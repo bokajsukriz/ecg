@@ -93,12 +93,36 @@ test('Morgen mit Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ 
   await emptyStart(page, '?demo&speed=40');
   await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
-  await opt(page, 'standMin', '3');
+  await expect(page.locator('#opts')).toContainText('immer 10 min Stehen');
   await page.click('#start');
+  // Blutdruck liegend: Vorgabe 120/80, dann 118/76 eintragen
+  await expect(page.locator('#bp-panel')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('#bp-label')).toHaveText('liegend');
+  await expect(page.locator('#bp-sys')).toHaveValue('120');
+  await expect(page.locator('#bp-dia')).toHaveValue('80');
+  await page.selectOption('#bp-sys', '118'); await page.selectOption('#bp-dia', '76');
+  await page.click('#bp-save');
+  await expect(page.locator('#bp-panel')).toBeHidden();
   await expect(page.locator('#stand-signal')).toBeVisible({ timeout: 30000 });
-  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  // nach 1 min Stehen: Vorgabe ist der zuletzt gespeicherte Wert; 3 min: ausgelassen; 5 min: 104/70 (Abfall 14/6)
+  await expect(page.locator('#bp-label')).toHaveText('nach 1 min Stehen', { timeout: 30000 });
+  await expect(page.locator('#bp-sys')).toHaveValue('118');
+  await page.selectOption('#bp-sys', '110'); await page.selectOption('#bp-dia', '72');
+  await page.click('#bp-save');
+  await expect(page.locator('#bp-label')).toHaveText('nach 3 min Stehen', { timeout: 30000 });
+  await page.click('#bp-skip');
+  await expect(page.locator('#bp-label')).toHaveText('nach 5 min Stehen', { timeout: 30000 });
+  await page.selectOption('#bp-sys', '96'); await page.selectOption('#bp-dia', '68');
+  await page.click('#bp-save');
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 120000 });
   await expect(page.locator('#result')).toContainText('Anstieg im Stehtest');
+  await expect(page.locator('#result')).toContainText('Blutdruck im Stehtest');
+  await expect(page.locator('#result .bp-table')).toContainText('118/76');
+  await expect(page.locator('#result .bp-table')).toContainText('96/68');
+  await expect(page.locator('#result')).toContainText('orthostatische Hypotonie');
   const [m] = await metas(page);
+  expect(m.bp.map((b) => b.min)).toEqual([0, 1, 5]);
+  expect(m.planned).toBe(60 + 300 + 600);
   expect(m.protocol).toBe('stehtest');
   expect(m.mode).toBe('morgen');
   expect(m.patch.posture).toBe('liegend');
@@ -779,4 +803,142 @@ test('Live-Dashboard: Werte, Verlaufsumschaltung, Alarm-Haken, Capture als Aufna
   const a = await analysis(page, m.id);
   expect(a.error ?? null).toBeNull();
   expect(errors).toEqual([]);
+});
+
+test('Live-Bild in der Messung: Ruhe mit Stressindex, Reiter und Zeitraum', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=40');
+  await page.click('[data-mode="ruhe"]');
+  await page.click('#start');
+  await expect(page.locator('[data-view="measure"]')).toBeVisible();
+  // Blindmodus: zunächst nichts sichtbar
+  await expect(page.locator('#ms-dash')).toBeHidden();
+  await page.click('#toggle-live');
+  await expect(page.locator('#ms-dash')).toBeVisible();
+  await expect(page.locator('#ms-hr')).toHaveText(/^\d+$/, { timeout: 20000 });
+  await expect(page.locator('#ms-rm')).toHaveText(/^\d+$/, { timeout: 30000 });
+  await expect(page.locator('#ms-si')).toBeVisible();
+  for (const c of ['hr', 'rmssd', 'alpha', 'si', 'ecg']) {
+    await page.click(`#ms-tabs [data-c="${c}"]`);
+    await expect(page.locator('#ms-chart svg')).toBeVisible();
+  }
+  await page.click('#ms-tabs [data-c="hr"]');
+  await page.click('#ms-range [data-r="900"]');
+  await expect(page.locator('#ms-range [data-r="900"]')).toHaveClass(/on/);
+  await expect(page.locator('#ms-chart svg path').first()).toBeAttached();
+  await page.screenshot({ path: 'test-results/live-messung-ruhe.png', fullPage: true });
+});
+
+test('Live-Bild beim Gehen: Puls mit Pulsgrenze und α1, kein Stressindex, kein RMSSD', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=40');
+  await page.click('[data-mode="aktivitaet"]');
+  await opt(page, 'activity', 'spaziergang');
+  await opt(page, 'walkMin', '10');
+  await page.click('#start');
+  await expect(page.locator('#walk-panel')).toBeVisible();
+  await expect(page.locator('#ms-dash')).toBeVisible();
+  await expect(page.locator('#ms-si')).toHaveCount(0);
+  await expect(page.locator('#ms-rm')).toHaveCount(0);
+  await expect(page.locator('#ms-tabs button')).toHaveText(['Puls', 'α1']);
+  await expect(page.locator('#ms-chart svg path').first()).toBeAttached({ timeout: 20000 });
+  await page.screenshot({ path: 'test-results/live-messung-gehen.png', fullPage: true });
+});
+
+test('Stehtest: Start beim Aufstehen (Bewegungssensor), Liegezeit wird verlängert', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=40&standAfter=430');
+  await page.click('[data-mode="morgen"]');
+  await opt(page, 'morningStand', 'true');
+  await page.click('#start');
+  // Blutdruck liegend: auslassen
+  await expect(page.locator('#bp-panel')).toBeVisible({ timeout: 30000 });
+  await page.click('#bp-skip');
+  // nach 5 min Liegen: warten, kein Aufstehsignal
+  await expect(page.locator('#stand-wait')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('#phase')).toHaveText('Liegen – warte auf das Aufstehen');
+  await expect(page.locator('#stand-signal')).toBeHidden();
+  // Bewegung des Gurts startet den Stehtest ohne Signalton
+  await expect(page.locator('#stand-wait')).toBeHidden({ timeout: 30000 });
+  await expect(page.locator('#stand-signal')).toBeVisible();
+  await expect(page.locator('#stand-signal')).not.toHaveText('Jetzt aufstehen');
+  await page.click('#stop');
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  const [m] = await metas(page);
+  expect(m.standMethod).toBe('motion');
+  expect(m.standAt).toBeGreaterThan(360);
+  expect(m.standAt).toBeLessThan(450);
+  expect(m.warnings.join(' ')).toMatch(/Liegephase/);
+});
+
+test('Stehtest: Knopf „Jetzt aufgestanden“, wenn der Gurt keine Bewegung meldet', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=40&standAfter=99999');
+  await page.click('[data-mode="morgen"]');
+  await opt(page, 'morningStand', 'true');
+  await page.click('#start');
+  await expect(page.locator('#stand-wait')).toBeVisible({ timeout: 40000 });
+  await page.click('#stand-now');
+  await expect(page.locator('#stand-wait')).toBeHidden();
+  await expect(page.locator('#stand-signal')).toBeVisible();
+  await page.click('#stop');
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  const [m] = await metas(page);
+  expect(m.standMethod).toBe('manual');
+});
+
+test('Tagebuch: Farbampel statt Text, Art der Aktivität (Icon), eigene Aktivität mit Art, Heatmap der Anstrengung', async ({ page }) => {
+  await emptyStart(page);
+  await page.click('nav [data-go="diary"]');
+  const chip = (n) => page.locator(`[data-kind="act"][data-name="${n}"]`);
+  // Stufen wechseln nur die Farbe: Text und Breite bleiben gleich
+  const w0 = (await chip('Haushalt').boundingBox()).width;
+  await expect(chip('Haushalt')).toHaveAttribute('data-level', '0');
+  for (const [lvl, rgb] of [[1, 'rgb(46, 125, 50)'], [2, 'rgb(230, 81, 0)'], [3, 'rgb(198, 40, 40)']]) {
+    await chip('Haushalt').click();
+    await expect(chip('Haushalt')).toHaveAttribute('data-level', String(lvl));
+    await expect(chip('Haushalt')).toHaveCSS('background-color', rgb);
+    expect((await chip('Haushalt').boundingBox()).width).toBeCloseTo(w0, 0);
+    await expect(chip('Haushalt')).not.toContainText(/leicht|mittel|schwer/);
+  }
+  await chip('Haushalt').click();
+  await expect(chip('Haushalt')).toHaveAttribute('data-level', '0');
+  // Icons: Haushalt körperlich, Arbeit kognitiv, Einkaufen beides, Pause keins
+  await expect(chip('Haushalt')).toContainText('💪');
+  await expect(chip('Arbeit')).toContainText('🧠');
+  await expect(chip('Einkaufen')).toContainText('🧠💪');
+  await expect(chip('Hinlegen/Pause')).not.toContainText(/🧠|💪/);
+  // eigene Aktivität nur mit Art
+  await page.fill('[data-new="act"]', 'Gartenarbeit');
+  await page.click('[data-add="act"]');
+  await expect(page.locator('#banner')).toContainText('Art der Anstrengung');
+  await page.selectOption('[data-new-cat]', 'p');
+  await page.click('[data-add="act"]');
+  await expect(chip('Gartenarbeit')).toContainText('💪');
+  await expect(chip('Gartenarbeit')).toHaveAttribute('data-level', '1'); // gleich ausgewählt
+  // Art ändern: Arbeit → beides
+  await page.locator('details.act-cats summary').click();
+  await page.click('[data-cat-for="Arbeit"][data-cat="b"]');
+  await expect(chip('Arbeit')).toContainText('🧠💪');
+  // Arbeit schwer (3), Einkaufen mittel (2)
+  for (let i = 0; i < 3; i++) await chip('Arbeit').click();
+  for (let i = 0; i < 2; i++) await chip('Einkaufen').click();
+  await expect(page.locator('#diary-saved')).toContainText('gespeichert', { timeout: 5000 });
+  await page.click('nav [data-go="history"]');
+  await page.click('[data-tab="tagebuch"]');
+  const card = page.locator('#history .card', { hasText: 'Anstrengung pro Tag' });
+  await expect(card).toBeVisible();
+  // heute: kognitiv = Arbeit 3 + Einkaufen 2 = 5, körperlich = Gartenarbeit 1 + Arbeit 3 + Einkaufen 2 = 6
+  await expect(card.locator('td.hm.k.b3')).toHaveCount(1);
+  await expect(card.locator('td.hm.p.b3')).toHaveCount(1);
+  await expect(card.locator('td.hm.k.b3')).toHaveAttribute('title', /kognitiv: 5/);
+  await expect(card.locator('td.hm.p.b3')).toHaveAttribute('title', /körperlich: 6/);
+  await page.screenshot({ path: 'test-results/tagebuch-heatmap.png', fullPage: true });
+});
+
+test('Menüleiste ohne Titel; Mehr zeigt Version und „Update prüfen“', async ({ page }) => {
+  await emptyStart(page);
+  await expect(page.locator('header h1')).toHaveCount(0);
+  await expect(page.locator('header nav button')).toHaveText(['Messen', 'Live', 'Tagebuch', 'Verlauf', 'Mehr']);
+  await page.click('nav [data-go="more"]');
+  await expect(page.locator('#ver-app')).toHaveText(/^\d+\.\d+\.\d+$/);
+  await page.click('#update-check');
+  await expect(page.locator('#update-status')).toContainText(/Aktuell: Version|Kein Service Worker|Noch kein Service Worker|Neue Version/, { timeout: 30000 });
+  await page.screenshot({ path: 'test-results/mehr-version.png', fullPage: true });
 });

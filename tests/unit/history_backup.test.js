@@ -179,7 +179,7 @@ describe('Messmodi und Tagebuch-Stufen', async () => {
     expect(o).toEqual({ Schwindel: 2, Haushalt: 1 });
     expect(parseLevels(levelsString(o))).toEqual(o);
     expect(levelsString({ A: 0 })).toBeNull();
-    expect(levelsText('Schwindel:3')).toMatch(/Schwindel.*stark/);
+    expect(levelsText('Schwindel:3')).toMatch(/Schwindel.*schwer/);
   });
 });
 
@@ -277,5 +277,20 @@ describe('Chat-Zusammenfassung', () => {
     expect(morgen).toMatch(/\| RMSSD \(ms\) \| 40 \|/); // (20·80·40)^(1/3) = 40
     const sitz = md.split('### Ruhe, sitzend')[1].split('###')[0];
     expect(sitz).toMatch(/\| RMSSD \(ms\) \| 25 \|/);
+  });
+});
+
+describe('Aktivitäten: Art der Anstrengung und Tagessumme', () => {
+  it('Standardzuordnung; eigene Zuordnung geht vor; unbekannte Aktivität hat keine Art', async () => {
+    const { actCat, setActCats, exertionOf } = await import('../../docs/history.js');
+    setActCats({});
+    expect(actCat('Spaziergang')).toBe('p'); expect(actCat('Arbeit')).toBe('k'); expect(actCat('Einkaufen')).toBe('b'); expect(actCat('Hinlegen/Pause')).toBe('n');
+    expect(actCat('Gartenarbeit')).toBeNull();
+    setActCats({ Gartenarbeit: 'p', Arbeit: 'b' });
+    expect(actCat('Gartenarbeit')).toBe('p'); expect(actCat('Arbeit')).toBe('b');
+    setActCats({});
+    // Summe der Stufen: Arbeit schwer 3 (k), Spaziergang leicht 1 (p), Einkaufen mittel 2 (beides), Pause zählt nicht, Unbekanntes in unklar
+    expect(exertionOf({ Arbeit: 3, Spaziergang: 1, Einkaufen: 2, 'Hinlegen/Pause': 3, Gartenarbeit: 2 })).toEqual({ k: 5, p: 3, unklar: ['Gartenarbeit'] });
+    expect(exertionOf(null)).toEqual({ k: 0, p: 0, unklar: [] });
   });
 });

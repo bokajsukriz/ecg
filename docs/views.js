@@ -2,7 +2,7 @@
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
 import { hrChart, spectrumChart, poincareChart, medianChart, trendChart, walkCharts, walkTrendCharts } from './charts.js';
-import { normalRange, weekMean, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, ACTIVITIES, parseLevels, levelsString, LEVELS } from './history.js';
+import { normalRange, weekMean, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL } from './history.js';
 import { BREATH } from './breath.js';
 import { HUB_NOTE, POTS_HINT } from './analysis/auswertung.js';
 import { WALK_SAFE_PCT } from './analysis/walk.js';
@@ -80,11 +80,12 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
   if (a.stand && !breathing) {
     const rise = [10, 5, 3, 1].map((m) => [m, a.stand[`anstieg_${m}min`]]).find(([, v]) => Number.isFinite(v));
     if (rise) tiles.push(tile('Anstieg im Stehtest', signed(rise[1], 0), `/min nach ${rise[0]} min Stehen`));
-    if (rise && rise[1] >= POTS_HINT) standWarn = `Anstieg ab ${POTS_HINT}/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen (übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung). Keine Diagnose.`;
+    if (rise && rise[1] >= POTS_HINT) standWarn = `Anstieg ab ${POTS_HINT}/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen (übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung${a.bp ? ', siehe Blutdruck unten' : ''}). Keine Diagnose.`;
   }
   const hint = breathing || offen ? null : dayHintFor(rows.some((x) => x.id === cur.id) ? rows : [...rows, cur], cur);
   return `${head}<div class="tiles">${tiles.join('')}</div>
     ${standWarn ? `<p class="warn small">${esc(standWarn)}</p>` : ''}
+    ${bpBlock(a.bp, a.stand)}
     ${hint ? `<p class="day-hint"><b>Tageshinweis:</b> ${esc(hint.text)}</p>` : ''}
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
     ${ectoNote(a.row.extraschlaege)}
@@ -359,6 +360,28 @@ function levelGrid(title, days, key, keys) {
   }).join('')}</tr>`).join('');
   return `<h3>${title}</h3><div class="scroll"><table class="grid"><tr><th class="name muted">Tage</th>${head}</tr>${body}</table></div>`;
 }
+const hmBin = (v) => (v <= 0 ? 0 : v <= 2 ? 1 : v <= 4 ? 2 : v <= 7 ? 3 : v <= 11 ? 4 : 5);
+/** Heatmap der Gesamtanstrengung je Tag (kognitiv, körperlich): Summe der Stufen aller Aktivitäten des Tages */
+function exertionHeatmap(days, keys) {
+  const byKey = Object.fromEntries(days.map((d) => [d.datum, d]));
+  const ex = Object.fromEntries(keys.map((k) => [k, byKey[k] ? exertionOf(byKey[k].act_levels) : null]));
+  const have = keys.filter((k) => ex[k]);
+  if (!have.length) return '';
+  const head = keys.map((k) => { const wd = new Date(k + 'T12:00:00').getDay(); return `<th class="${wd === 1 ? 'mon' : ''}" title="${dmy(k)}">${Number(k.slice(8))}</th>`; }).join('');
+  const row = (key, label, icon) => `<tr><th class="name">${icon} ${label}</th>${keys.map((k) => {
+    const e = ex[k], v = e ? e[key] : null;
+    return `<td class="hm ${key}${e ? ' b' + hmBin(v) : ' na'}" title="${dmy(k)} ${label}: ${e ? v : 'kein Eintrag'}"></td>`;
+  }).join('')}</tr>`;
+  const avg = (key) => (have.reduce((a, k) => a + ex[k][key], 0) / have.length).toFixed(1).replace('.', ',');
+  const unklar = [...new Set(have.flatMap((k) => ex[k].unklar))];
+  const sw = (key) => [0, 1, 2, 3, 4, 5].map((b) => `<i class="hm ${key} b${b}"></i>`).join('');
+  return `<div class="card"><h2>Anstrengung pro Tag</h2>
+    <p class="small muted">Summe der Stufen aller Aktivitäten des Tages (leicht 1, mittel 2, schwer 3); „beides“ zählt in beiden Zeilen. Links heute, nach rechts zurück. Leere Felder: kein Tagebuch-Eintrag.</p>
+    <div class="scroll"><table class="grid"><tr><th class="name muted">Tage</th>${head}</tr>${row('k', 'kognitiv', '🧠')}${row('p', 'körperlich', '💪')}</table></div>
+    <p class="small">Ø pro eingetragenem Tag: kognitiv ${avg('k')}, körperlich ${avg('p')} (${have.length} Tage).</p>
+    <p class="small muted hm-leg">kognitiv ${sw('k')} · körperlich ${sw('p')} · wenig → viel</p>
+    ${unklar.length ? `<p class="small warn">Ohne Art, nicht gezählt: ${unklar.map(esc).join(', ')}. Unter Tagebuch → „Art der Aktivitäten ändern“ zuordnen.</p>` : ''}</div>`;
+}
 /** Verlauf des Tagebuchs: Befinden, Nacht-HRV, Symptome und Aktivitäten mit Stufen, Liste der Tage */
 function diaryHistoryHtml(rows, width = 360) {
   const days = rows.filter((r) => r.kind === 'day');
@@ -371,19 +394,26 @@ function diaryHistoryHtml(rows, width = 360) {
   const wb = pts('befinden'), gn = pts('garmin_nacht_hrv');
   const charts = trendChart({ title: 'Befinden', unit: '0 = sehr schlecht, 10 = sehr gut', points: wb, mean7: mean7(days, 'befinden'), t0: t0 - pad, t1: t1 + pad, minSpan: 4, w: width })
     + (gn.length ? trendChart({ title: 'Garmin-Nacht-HRV', unit: 'ms', points: gn, mean7: mean7(days, 'garmin_nacht_hrv'), t0: t0 - pad, t1: t1 + pad, minSpan: 10, log: true, w: width }) : '');
-  const lv = (o) => Object.entries(o || {}).filter(([, v]) => v > 0).map(([n, v]) => `${esc(n)} <span class="muted">${LEVELS[v]}</span>`).join(', ');
+  const lv = (o, act = false) => Object.entries(o || {}).filter(([, v]) => v > 0).map(([n, v]) => `${act ? catIcon(n) : ''}${esc(n)} <span class="muted">${LEVELS[v]}</span>`).join(', ');
   return `<div class="card charts2"><h2>Verlauf</h2>${LEGEND_DIARY}${charts}</div>
-    <div class="card"><h2>Letzte 4 Wochen</h2><p class="small muted">Links heute, nach rechts zurück. Je dunkler, desto stärker (leicht, mittel, stark). Zahl hinter dem Namen: an wie vielen Tagen.</p>
+    <div class="card"><h2>Letzte 4 Wochen</h2><p class="small muted">Links heute, nach rechts zurück. Je dunkler, desto stärker (leicht, mittel, schwer). Zahl hinter dem Namen: an wie vielen Tagen.</p>
       ${levelGrid('Symptome', recent, 'sym_levels', keys)}${levelGrid('Aktivitäten', recent, 'act_levels', keys)}</div>
+    ${exertionHeatmap(days, keys)}
     <div class="card"><h2>Alle Tage</h2><div class="scroll"><table><tr><th>Datum</th><th>Befinden</th><th>Symptome</th><th>Aktivitäten</th><th>Notiz</th></tr>
-      ${[...days].reverse().map((d) => `<tr data-id="${esc(d.id)}" data-kind="day" data-date="${d.datum}"><td>${dmy(d.datum)}</td><td class=n>${fmt(d.befinden)}</td><td>${lv(d.sym_levels)}</td><td>${lv(d.act_levels)}</td><td>${esc(d.notiz || '')}</td></tr>`).join('')}</table></div></div>`;
+      ${[...days].reverse().map((d) => `<tr data-id="${esc(d.id)}" data-kind="day" data-date="${d.datum}"><td>${dmy(d.datum)}</td><td class=n>${fmt(d.befinden)}</td><td>${lv(d.sym_levels)}</td><td>${lv(d.act_levels, true)}</td><td>${esc(d.notiz || '')}</td></tr>`).join('')}</table></div></div>`;
 }
 export const DIARY_SYMPTOMS = ['Erschöpfung', 'Crash/PEM', 'Schwindel', 'Herzstolpern', 'Herzrasen', 'Kurzatmigkeit', 'Kopfschmerz', 'Konzentration', 'Schlafprobleme', 'Muskelschmerz', 'Übelkeit'];
 export const DIARY_ACTIVITIES = ['Spaziergang', 'Haushalt', 'Einkaufen', 'Arbeit', 'Arzttermin', 'Besuch/Treffen', 'Bildschirm', 'Autofahren', 'Sport', 'Hinlegen/Pause'];
+const catIcon = (n) => { const c = actCat(n); return c == null ? '<span class="ic unk" title="Art fehlt">?</span>' : CAT_ICON[c] ? `<span class="ic" title="${CAT_LABEL[c]}">${CAT_ICON[c]}</span>` : ''; };
+/** Stufe nur über die Farbe (grau nicht dabei, grün leicht, orange mittel, rot schwer): der Text bleibt gleich, nichts springt */
 const levelChips = (kind, names, cur) => `<div class="chips levels">${names.map((n) => {
   const v = cur[n] || 0;
-  return `<button type="button" data-kind="${kind}" data-name="${esc(n)}" data-level="${v}" aria-pressed="${v > 0}">${esc(n)} <i>${LEVELS[v]}</i></button>`;
-}).join('')}</div>`;
+  return `<button type="button" data-kind="${kind}" data-name="${esc(n)}" data-level="${v}" aria-pressed="${v > 0}" title="${v ? LEVELS[v] : 'nicht dabei'}" aria-label="${esc(n)}: ${v ? LEVELS[v] : 'nicht dabei'}">${kind === 'act' ? catIcon(n) : ''}${esc(n)}</button>`;
+}).join('')}</div>
+<p class="small muted lv-legend2"><span class="dot l0"></span>nicht dabei <span class="dot l1"></span>leicht <span class="dot l2"></span>mittel <span class="dot l3"></span>schwer · Antippen wechselt die Stufe</p>`;
+const CAT_OPTS = [['k', '🧠 kognitiv'], ['p', '💪 körperlich'], ['b', '🧠💪 beides'], ['n', 'keine']];
+const catRows = (names) => `<details class="act-cats"><summary>Art der Aktivitäten ändern</summary>${names.map((n) => `<div class="opt"><span class="small">${esc(n)}</span><div class="seg" role="radiogroup">${CAT_OPTS.map(([v, l]) =>
+  `<button type="button" role="radio" data-cat-for="${esc(n)}" data-cat="${v}" aria-checked="${actCat(n) === v}">${l}</button>`).join('')}</div></div>`).join('')}</details>`;
 export function diaryHtml(e, custom, recsHtml, { canCopyPrev = false } = {}) {
   const sym = parseLevels(e?.symptoms), act = parseLevels(e?.activities);
   const symNames = [...new Set([...DIARY_SYMPTOMS, ...custom.symptoms, ...Object.keys(sym)])];
@@ -394,9 +424,12 @@ export function diaryHtml(e, custom, recsHtml, { canCopyPrev = false } = {}) {
       <span class="small muted">Befinden, Aktivitäten und Symptome von gestern; danach anpassen.</span></div>` : ''}
     <h3>Befinden <span class="small muted">0 = sehr schlecht, 10 = sehr gut</span></h3>
     <div class="seg wb">${Array.from({ length: 11 }, (_, i) => `<button type="button" data-wb="${i}" aria-checked="${wb === i}">${i}</button>`).join('')}</div>
-    <h3>Aktivitäten <span class="small muted">tippen: leicht → mittel → stark → aus</span></h3>
+    <h3>Aktivitäten <span class="small muted">🧠 kognitiv · 💪 körperlich</span></h3>
     ${levelChips('act', actNames, act)}
-    <div class="add"><input data-new="act" maxlength="30" placeholder="eigene Aktivität"><button type="button" data-add="act" class="secondary small-btn">+</button></div>
+    <div class="add"><input data-new="act" maxlength="30" placeholder="eigene Aktivität">
+      <select data-new-cat aria-label="Art der Anstrengung"><option value="">Art wählen …</option>${CAT_OPTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+      <button type="button" data-add="act" class="secondary small-btn">+</button></div>
+    ${catRows(actNames)}
     <h3>Symptome</h3>
     ${levelChips('sym', symNames, sym)}
     <div class="add"><input data-new="sym" maxlength="30" placeholder="eigenes Symptom"><button type="button" data-add="sym" class="secondary small-btn">+</button></div>
@@ -418,4 +451,14 @@ export function readDiary(el) {
     note: el.querySelector('[data-d="note"]').value.trim() || null,
     symptoms: lv('sym'), activities: lv('act'),
   };
+}
+
+/** Blutdruck im Stehtest: Tabelle mit Änderung gegenüber liegend, Einordnung, Puls im Lean-Test-Mittel */
+export function bpBlock(bp, stand) {
+  if (!bp) return '';
+  const d = (v) => (v == null ? '' : (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v));
+  const l3 = stand && Number.isFinite(stand.puls_letzte3) ? `<p class="small">Puls im Mittel der letzten 3 Minuten Stehen: ${fmt(stand.puls_letzte3)}/min (${signed(stand.anstieg_letzte3, 0)} gegenüber liegend).</p>` : '';
+  return `<h3>Blutdruck im Stehtest</h3><table class="bp-table"><tr><th></th><th>mmHg</th><th>Änderung</th></tr>${bp.rows.map((r) =>
+    `<tr><td>${esc(r.label)}</td><td>${r.sys}/${r.dia}</td><td>${r.dsys == null ? '' : `${d(r.dsys)}/${d(r.ddia)}`}</td></tr>`).join('')}</table>${l3}
+    <ul class="msgs">${bp.msgs.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>`;
 }
