@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### Backup-Ordner: nach „Zulassen“ wird einfach geschrieben
+- „Jetzt sichern“ fragt sofort die Erlaubnis (bei erteilter keine Abfrage) und schreibt dann ohne vorherige Prüfung mit queryPermission,
+  die trotz Zusage „Erlaubnis fehlt“ meldete. Schlägt das Schreiben fehl, steht der echte Fehler in der Meldung.
+
 ### Backup-Ordner: Erlaubnis geht beim zweiten Mal nicht verloren
 - „Jetzt sichern“ schreibt mit genau dem Ordner-Handle, dem die Erlaubnis gerade gegeben wurde (vorher wurde der Handle zwischendurch neu aus der
   Datenbank gelesen und kannte die Zusage nicht: „Backup konnte nicht geschrieben werden (Erlaubnis fehlt)“). Der Handle wird nach der Zusage neu gespeichert.

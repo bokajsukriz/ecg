@@ -1538,20 +1538,12 @@ $('backup-dir').onclick = async () => {
 };
 /** Vollbackup jetzt in den Ordner schreiben (aus einem Tipp: fragt bei Bedarf die Erlaubnis neu an) */
 async function backupNow() {
-  let dir = null;
-  if ((await backup.dirState()) === 'prompt') {
-    dir = await backup.requestDir(); // dieser Handle trägt die Erlaubnis und schreibt auch
-    if (!dir) { banner('Ohne Erlaubnis kann die App nicht in den Ordner schreiben.'); return; }
-  }
+  // Sofort (frischer Tipp) die Erlaubnis erfragen: bei bereits erteilter Erlaubnis kommt keine Abfrage. Danach mit demselben Handle schreiben
+  // und den echten Fehler zeigen, statt vorab per queryPermission zu urteilen (das meldete trotz Zusage „Erlaubnis fehlt“).
+  const dir = await backup.requestDir();
+  if (!dir) { banner('Ohne Erlaubnis kann die App nicht in den Ordner schreiben. Unter „Mehr → Sichern“ den Ordner neu wählen.'); return; }
   banner('Vollbackup wird geschrieben …');
-  let b = await backup.autoBackup({ dir });
-  if (!b.ok && /Erlaubnis fehlt/.test(b.text)) { // Erlaubnis ist trotz Zusage nicht angekommen: Ordner einmal neu wählen lassen
-    try {
-      const h = await window.showDirectoryPicker({ id: 'hrv-backup', mode: 'readwrite' });
-      await store.setSetting('backupDir', h);
-      b = await backup.autoBackup({ dir: h });
-    } catch (e) { if (e.name !== 'AbortError') log(e.message); }
-  }
+  const b = await backup.autoBackup({ dir, force: true });
   banner(b.text);
 }
 $('backup-now').onclick = () => backupNow().then(renderMore).catch((e) => log(e.message));
