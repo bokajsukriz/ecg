@@ -76,16 +76,24 @@ export async function shareOrDownload(blob, name, title = name) {
 export const AUTO_BACKUP_NAME = 'hrv-backup.zip';
 
 /** Zustand des Backup-Ordners: 'none' (keiner gewählt), 'granted' oder 'prompt' (Erlaubnis nötig, braucht einen Tipp) */
-export async function dirState() {
-  const dir = await store.getSetting('backupDir');
+export async function dirState(handle = null) {
+  const dir = handle || await store.getSetting('backupDir');
   if (!dir?.getFileHandle) return 'none';
   try { return (await dir.queryPermission?.({ mode: 'readwrite' })) === 'granted' ? 'granted' : 'prompt'; } catch { return 'prompt'; }
 }
-/** Erlaubnis für den Ordner erneut erfragen – nur aus einem Tipp heraus aufrufen */
+/**
+ * Erlaubnis für den Ordner erneut erfragen – nur aus einem Tipp heraus aufrufen. Liefert den Ordner-Handle (mit Erlaubnis) oder null.
+ * Mit genau diesem Handle muss anschließend geschrieben werden: ein neu aus der Datenbank gelesener Handle kann die Erlaubnis
+ * (Chrome Android: „Dieses Mal erlauben“) noch nicht kennen. Der Handle wird zusätzlich neu gespeichert, wie nach der Ordnerwahl.
+ */
 export async function requestDir() {
   const dir = await store.getSetting('backupDir');
-  if (!dir?.requestPermission) return false;
-  try { return (await dir.requestPermission({ mode: 'readwrite' })) === 'granted'; } catch { return false; }
+  if (!dir?.requestPermission) return null;
+  try {
+    if ((await dir.requestPermission({ mode: 'readwrite' })) !== 'granted') return null;
+    try { await store.setSetting('backupDir', dir); } catch { /* egal */ }
+    return dir;
+  } catch { return null; }
 }
 
 /** Fehlertext für die Anzeige: Name und Meldung der Ausnahme (z. B. „NoModificationAllowedError: …“) */
@@ -110,8 +118,8 @@ export async function writeFileToDir(dir, blob, name) {
 }
 
 /** In den gewählten Ordner schreiben, ohne Nutzergeste. Ergebnis { ok } oder { ok: false, error } */
-export async function writeToDir(blob, name) {
-  const dir = await store.getSetting('backupDir');
+export async function writeToDir(blob, name, handle = null) {
+  const dir = handle || await store.getSetting('backupDir');
   if (!dir?.getFileHandle) return { ok: false, error: 'kein Ordner gewählt' };
   try {
     if ((await dir.queryPermission?.({ mode: 'readwrite' })) !== 'granted') return { ok: false, error: 'Erlaubnis fehlt' };
@@ -124,14 +132,15 @@ let running = null;
  * Laufendes Vollbackup: immer dieselbe Datei (hrv-backup.zip) im Backup-Ordner, enthält alles.
  * Ergebnis { ok, state, text }; ohne Ordner oder ohne Erlaubnis wird nichts heruntergeladen.
  */
-export async function autoBackup() {
+export async function autoBackup({ dir = null } = {}) {
   if (running) return running;
   running = (async () => {
-    const state = await dirState();
+    dir ||= await store.getSetting('backupDir');
+    const state = await dirState(dir);
     if (state === 'none') return { ok: false, state, text: 'Kein Backup-Ordner gewählt: unter „Mehr → Sichern“ einmal einrichten, dann sichert die App automatisch.' };
     if (state !== 'granted') return { ok: false, state, text: 'Der Backup-Ordner braucht wieder deine Erlaubnis: „Jetzt sichern“ tippen.' };
     const { blob, count, entries } = await buildBackup();
-    const w = await writeToDir(blob, AUTO_BACKUP_NAME);
+    const w = await writeToDir(blob, AUTO_BACKUP_NAME, dir);
     if (!w.ok) return { ok: false, state: 'prompt', text: `Backup konnte nicht geschrieben werden (${w.error}): „Jetzt sichern“ tippen oder unter „Mehr“ ein Vollbackup herunterladen.` };
     const at = new Date().toISOString();
     await store.setSetting('lastAutoBackup', { at, name: AUTO_BACKUP_NAME, how: 'Backup-Ordner', count, entries, size: blob.size });

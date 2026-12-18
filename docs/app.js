@@ -1538,9 +1538,20 @@ $('backup-dir').onclick = async () => {
 };
 /** Vollbackup jetzt in den Ordner schreiben (aus einem Tipp: fragt bei Bedarf die Erlaubnis neu an) */
 async function backupNow() {
-  if ((await backup.dirState()) === 'prompt' && !(await backup.requestDir())) { banner('Ohne Erlaubnis kann die App nicht in den Ordner schreiben.'); return; }
+  let dir = null;
+  if ((await backup.dirState()) === 'prompt') {
+    dir = await backup.requestDir(); // dieser Handle trägt die Erlaubnis und schreibt auch
+    if (!dir) { banner('Ohne Erlaubnis kann die App nicht in den Ordner schreiben.'); return; }
+  }
   banner('Vollbackup wird geschrieben …');
-  const b = await backup.autoBackup();
+  let b = await backup.autoBackup({ dir });
+  if (!b.ok && /Erlaubnis fehlt/.test(b.text)) { // Erlaubnis ist trotz Zusage nicht angekommen: Ordner einmal neu wählen lassen
+    try {
+      const h = await window.showDirectoryPicker({ id: 'hrv-backup', mode: 'readwrite' });
+      await store.setSetting('backupDir', h);
+      b = await backup.autoBackup({ dir: h });
+    } catch (e) { if (e.name !== 'AbortError') log(e.message); }
+  }
   banner(b.text);
 }
 $('backup-now').onclick = () => backupNow().then(renderMore).catch((e) => log(e.message));
