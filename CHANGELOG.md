@@ -2,6 +2,23 @@
 
 ## Unveröffentlicht
 
+### Tagebuch: Art der Anstrengung, Farbampel, Heatmap
+- **Jede Aktivität hat eine Art:** 🧠 kognitiv, 💪 körperlich, 🧠💪 beides oder keine (Ruhe). Voreinstellung: Spaziergang, Haushalt,
+  Sport körperlich; Arbeit, Arzttermin, Besuch/Treffen, Bildschirm, Autofahren kognitiv; Einkaufen beides; Hinlegen/Pause keine.
+  Eigene Aktivitäten brauchen beim Anlegen eine Art; jede Zuordnung ist unter „Art der Aktivitäten ändern“ änderbar (Einstellung
+  `actCat`, gilt für alle Tage). Das Icon steht an den Knöpfen und in der Tagesliste.
+- **Stufen als Farbampel statt Text:** grau = nicht dabei, grün = leicht, orange = mittel, rot = schwer. Der Knopftext bleibt gleich,
+  nichts springt mehr. Die Stufe 3 heißt jetzt „schwer“ (vorher „stark“; gespeichert wird weiter die Zahl 1–3).
+- **Verlauf → Tagebuch: „Anstrengung pro Tag“** als Heatmap (kognitiv und körperlich, letzte 4 Wochen): Summe der Stufen aller
+  Aktivitäten des Tages (leicht 1, mittel 2, schwer 3), „beides“ zählt in beiden Zeilen, leere Felder = kein Eintrag.
+  Aktivitäten ohne Art werden nicht gezählt und genannt.
+
+### Stehtest: Start beim Aufstehen
+- Nach den 5 min Liegen wartet die App, bis der Beschleunigungssensor des Gurts (25 Hz, nur für diesen Zweck) das Aufstehen meldet
+  (Rumpf dreht sich ≥ 45° gegenüber der Liegelage, 3 s lang). Der Stehtest beginnt dann mit dem Beginn der Bewegung; die 10 min
+  Stehen und die Blutdruck-Abfragen zählen ab da. Ohne Signal: Knopf „Jetzt aufgestanden“. Meldet der Gurt keinen Sensor, bleibt
+  die Zeitsteuerung wie bisher. Gespeichert: `stand_detection` (motion, manual, timer).
+
 ### Stehtest überarbeitet (Blutdruck, feste Dauer, Lean-Test-Mittel)
 - **Immer 10 min Stehen** (vorher 3/5/10 wählbar), davor 5 min liegend. Hinweis zum Anlehnen (Schulterblätter an die Wand).
 - **Blutdruck eintragen** während des Tests: Abfrage liegend (2:30 nach Beginn der Liegephase, vor dem Pulsfenster) und nach

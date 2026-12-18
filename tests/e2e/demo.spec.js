@@ -842,3 +842,92 @@ test('Live-Bild beim Gehen: Puls mit Pulsgrenze und α1, kein Stressindex, kein 
   await expect(page.locator('#ms-chart svg path').first()).toBeAttached({ timeout: 20000 });
   await page.screenshot({ path: 'test-results/live-messung-gehen.png', fullPage: true });
 });
+
+test('Stehtest: Start beim Aufstehen (Bewegungssensor), Liegezeit wird verlängert', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=40&standAfter=430');
+  await page.click('[data-mode="morgen"]');
+  await opt(page, 'morningStand', 'true');
+  await page.click('#start');
+  // Blutdruck liegend: auslassen
+  await expect(page.locator('#bp-panel')).toBeVisible({ timeout: 30000 });
+  await page.click('#bp-skip');
+  // nach 5 min Liegen: warten, kein Aufstehsignal
+  await expect(page.locator('#stand-wait')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('#phase')).toHaveText('Liegen – warte auf das Aufstehen');
+  await expect(page.locator('#stand-signal')).toBeHidden();
+  // Bewegung des Gurts startet den Stehtest ohne Signalton
+  await expect(page.locator('#stand-wait')).toBeHidden({ timeout: 30000 });
+  await expect(page.locator('#stand-signal')).toBeVisible();
+  await expect(page.locator('#stand-signal')).not.toHaveText('Jetzt aufstehen');
+  await page.click('#stop');
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  const [m] = await metas(page);
+  expect(m.standMethod).toBe('motion');
+  expect(m.standAt).toBeGreaterThan(360);
+  expect(m.standAt).toBeLessThan(450);
+  expect(m.warnings.join(' ')).toMatch(/Liegephase/);
+});
+
+test('Stehtest: Knopf „Jetzt aufgestanden“, wenn der Gurt keine Bewegung meldet', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=40&standAfter=99999');
+  await page.click('[data-mode="morgen"]');
+  await opt(page, 'morningStand', 'true');
+  await page.click('#start');
+  await expect(page.locator('#stand-wait')).toBeVisible({ timeout: 40000 });
+  await page.click('#stand-now');
+  await expect(page.locator('#stand-wait')).toBeHidden();
+  await expect(page.locator('#stand-signal')).toBeVisible();
+  await page.click('#stop');
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  const [m] = await metas(page);
+  expect(m.standMethod).toBe('manual');
+});
+
+test('Tagebuch: Farbampel statt Text, Art der Aktivität (Icon), eigene Aktivität mit Art, Heatmap der Anstrengung', async ({ page }) => {
+  await emptyStart(page);
+  await page.click('nav [data-go="diary"]');
+  const chip = (n) => page.locator(`[data-kind="act"][data-name="${n}"]`);
+  // Stufen wechseln nur die Farbe: Text und Breite bleiben gleich
+  const w0 = (await chip('Haushalt').boundingBox()).width;
+  await expect(chip('Haushalt')).toHaveAttribute('data-level', '0');
+  for (const [lvl, rgb] of [[1, 'rgb(46, 125, 50)'], [2, 'rgb(230, 81, 0)'], [3, 'rgb(198, 40, 40)']]) {
+    await chip('Haushalt').click();
+    await expect(chip('Haushalt')).toHaveAttribute('data-level', String(lvl));
+    await expect(chip('Haushalt')).toHaveCSS('background-color', rgb);
+    expect((await chip('Haushalt').boundingBox()).width).toBeCloseTo(w0, 0);
+    await expect(chip('Haushalt')).not.toContainText(/leicht|mittel|schwer/);
+  }
+  await chip('Haushalt').click();
+  await expect(chip('Haushalt')).toHaveAttribute('data-level', '0');
+  // Icons: Haushalt körperlich, Arbeit kognitiv, Einkaufen beides, Pause keins
+  await expect(chip('Haushalt')).toContainText('💪');
+  await expect(chip('Arbeit')).toContainText('🧠');
+  await expect(chip('Einkaufen')).toContainText('🧠💪');
+  await expect(chip('Hinlegen/Pause')).not.toContainText(/🧠|💪/);
+  // eigene Aktivität nur mit Art
+  await page.fill('[data-new="act"]', 'Gartenarbeit');
+  await page.click('[data-add="act"]');
+  await expect(page.locator('#banner')).toContainText('Art der Anstrengung');
+  await page.selectOption('[data-new-cat]', 'p');
+  await page.click('[data-add="act"]');
+  await expect(chip('Gartenarbeit')).toContainText('💪');
+  await expect(chip('Gartenarbeit')).toHaveAttribute('data-level', '1'); // gleich ausgewählt
+  // Art ändern: Arbeit → beides
+  await page.locator('details.act-cats summary').click();
+  await page.click('[data-cat-for="Arbeit"][data-cat="b"]');
+  await expect(chip('Arbeit')).toContainText('🧠💪');
+  // Arbeit schwer (3), Einkaufen mittel (2)
+  for (let i = 0; i < 3; i++) await chip('Arbeit').click();
+  for (let i = 0; i < 2; i++) await chip('Einkaufen').click();
+  await expect(page.locator('#diary-saved')).toContainText('gespeichert', { timeout: 5000 });
+  await page.click('nav [data-go="history"]');
+  await page.click('[data-tab="tagebuch"]');
+  const card = page.locator('#history .card', { hasText: 'Anstrengung pro Tag' });
+  await expect(card).toBeVisible();
+  // heute: kognitiv = Arbeit 3 + Einkaufen 2 = 5, körperlich = Gartenarbeit 1 + Arbeit 3 + Einkaufen 2 = 6
+  await expect(card.locator('td.hm.k.b3')).toHaveCount(1);
+  await expect(card.locator('td.hm.p.b3')).toHaveCount(1);
+  await expect(card.locator('td.hm.k.b3')).toHaveAttribute('title', /kognitiv: 5/);
+  await expect(card.locator('td.hm.p.b3')).toHaveAttribute('title', /körperlich: 6/);
+  await page.screenshot({ path: 'test-results/tagebuch-heatmap.png', fullPage: true });
+});

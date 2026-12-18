@@ -108,6 +108,11 @@
       <progress id="progress" max="1" value="0"></progress>
       <button id="skip-settle" class="secondary" hidden>Einschwingen überspringen</button>
       <div id="stand-signal" class="stand-signal" hidden>Jetzt aufstehen</div>
+      <div id="stand-wait" class="stand-wait" hidden>
+        <b>Die 5 Minuten Liegen sind um.</b> Der Stehtest startet von selbst, sobald du aufstehst (Bewegungssensor im Gurt). Erst die Blutdruckmanschette in Ruhe fertig machen.
+        <p class="small warn" id="stand-wait-warn" hidden>Der Gurt meldet keine Bewegung. Bitte „Jetzt aufgestanden“ tippen.</p>
+        <button id="stand-now" class="secondary">Jetzt aufgestanden</button>
+      </div>
       <div id="bp-panel" class="bp-panel" hidden>
         <div class="bp-title">Blutdruck messen: <b id="bp-label"></b></div>
         <p class="small muted">Arm auf Herzhöhe, nicht sprechen. Dann den Wert einstellen.</p>

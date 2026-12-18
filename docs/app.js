@@ -4,7 +4,7 @@ import { recordingZipBytes, exportName, APP_VERSION, PATCH_KEYS, effectiveContex
 import * as analyzer from './analyzer.js';
 import * as importer from './importer.js';
 import * as backup from './backup.js';
-import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, ACTIVITIES, referenceFor, dayHintFor, setReferenceSettings, isRestProtocol } from './history.js';
+import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, ACTIVITIES, referenceFor, dayHintFor, setReferenceSettings, isRestProtocol, setActCats, actCat } from './history.js';
 import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary } from './views.js';
 import { BREATH, BREATH_WORD, phaseAt as breathPhase, perMin, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
 import * as prefs from './prefs.js';
@@ -13,6 +13,7 @@ import { setChartWidth } from './charts.js';
 import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
 import { LiveDash, CaptureBuffer, EcgRing, showPeaks, DASH, dashConfig } from './livedash.js';
+import { StandDetector } from './motion.js';
 import { BP_PLAN, BP_MIN, STAND_S, LIE_S } from './analysis/orthostase.js';
 import { lineChartSvg, ecgSvg, dashHtml } from './liveview.js';
 /** Innenbreite einer Karte in CSS-Pixeln: Grafiken werden in dieser Breite gezeichnet */
@@ -25,7 +26,7 @@ const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx:
   mode: 'morgen', morningStand: false, standMin: 10, restPosture: 'liegend', restMin: 5,
   activity: 'spaziergang', walkMin: 0, recoveryPosture: 'stehend', hrLimit: null, age: null, routes: [], route: '',
   breath: '4-6', breathMin: null, sound: true, breathVibrate: false, histTab: 'morgen', histLage: '', histSummaries: true, histRange: '91', endSound: true,
-  customSymptoms: [], customActivities: [], liveChart: 'hr', liveRange: 300, liveAlarm: false, liveLage: 'liegend' };
+  customSymptoms: [], customActivities: [], actCat: {}, liveChart: 'hr', liveRange: 300, liveAlarm: false, liveLage: 'liegend' };
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
 const RECOVERY_S = 125; // Erholung nach dem Stehenbleiben, danach automatisches Ende
@@ -107,6 +108,7 @@ const handlers = {
   },
   error: (e) => log(e.message),
   ecg: (f, arrival) => { liveEcg(f, arrival); if (rec) recordEcg(f, arrival); },
+  acc: (f) => { if (rec?.sw && !rec.sw.done) rec.sw.det.push(f.samples); },
   hr: (m, arrival) => {
     const lost = m.contactSupported && !m.contactDetected;
     $('contact').textContent = m.contactSupported ? (lost ? '· kein Hautkontakt!' : '· Hautkontakt ✓') : '';
@@ -156,6 +158,7 @@ function demoOptions() {
   const p = (params.get('demo') || '').split(',');
   const o = Object.fromEntries(['pac', 'pvc', 'slow', 'contact', 'drop', 'stall'].map((k) => [k, p.includes(k)]));
   return {
+    standAfter: params.has('standAfter') ? +params.get('standAfter') : null,
     dropFrameEvery: +params.get('demoDrop') || 0, speed: Math.max(1, +params.get('speed') || 1),
     pac: !!o.pac, pvc: !!o.pvc, slowBreath: !!o.slow, contactLoss: o.contact ? 40 : null, disconnectAt: o.drop ? 50 : null, stall: !!o.stall,
   };
@@ -452,6 +455,7 @@ async function startRecording() {
     walk: walk || activity ? { endEl: null, lastVib: -Infinity, recent: [], activity } : null,
     breath: mode === 'atemuebung' ? { key: S.breath, last: null } : null,
     bp: protocol === 'stehtest' ? bpSetup(phases) : null,
+    sw: protocol === 'stehtest' && dev.hasAcc ? swSetup(phases) : null,
   };
   if (rec.bp) rec.bp.last = await lastBp();
   await store.putMeta(rec.meta);
@@ -473,7 +477,7 @@ async function startRecording() {
   $('pocket-stop-txt').textContent = `${activity ? 'Fertig' : 'Stehen bleiben'}: 2 s halten`;
   $('walk-limit').textContent = live ? (rec.meta.hrLimit ? `Pulsgrenze ${rec.meta.hrLimit}/min` : 'Keine Pulsgrenze eingestellt') + (ctx.route ? ` · ${ctx.route}` : '') : '';
   if (walk || activity) dev.notify?.('walk-start');
-  alertMsg(''); $('stand-signal').hidden = true; $('bp-panel').hidden = true; $('bp-open').hidden = !rec.bp;
+  alertMsg(''); $('stand-signal').hidden = true; $('stand-wait').hidden = true; $('bp-panel').hidden = true; $('bp-open').hidden = !rec.bp;
   await go('measure');
   rec.timer = setInterval(tickRecording, 200);
 }
@@ -619,6 +623,7 @@ async function tickRecording() {
     $('recinfo').textContent = `${fmtDur(el)} · ${rec.meta.rrCount} Herzschläge · Lücken ${rec.meta.gaps}`;
     return flushIfDue();
   }
+  if (rec.sw && !rec.sw.done && standWait(el)) return flushIfDue();
   // feste Dauer endet, wenn die Gurtzeit (ohne Hochrechnung) sie erreicht
   if (rec.meta.planned && strapS() >= rec.meta.planned) { endSignal(); await stopRecording('completed'); return; }
   const ph = phaseAt(Math.min(el, rec.meta.planned ? rec.meta.planned - 0.01 : el));
@@ -643,6 +648,42 @@ async function flushIfDue() {
     try { await flush(); } catch (e) { log('Speichern fehlgeschlagen: ' + e.message); } finally { if (rec) rec.flushing = false; }
   }
 }
+
+// ---------- Stehtest: Start beim Aufstehen (Bewegungssensor), wenn die Liegezeit um ist
+function swSetup(phases) {
+  const lieIdx = phases.findIndex((p) => p.key === 'lie'), lieStart = phases.slice(0, lieIdx).reduce((a, p) => a + p.dur, 0);
+  return { lieIdx, lieStart, lieEnd: lieStart + phases[lieIdx].dur, det: new StandDetector(), waiting: false, done: false, auto: false, manual: false, waitSince: 0 };
+}
+/** true: noch liegend, auf das Aufstehen warten. Nach der Liegezeit wird die Liegephase so lange verlängert, bis der Gurt Bewegung meldet. */
+function standWait(el) {
+  const sw = rec.sw;
+  if (el < sw.lieEnd) return false;
+  if (!sw.waiting) {
+    sw.det.arm();
+    if (!sw.det.armed) return true; // erst Daten abwarten
+    sw.waiting = true; sw.waitSince = el; rec.meta.planned = 0;
+    $('stand-wait').hidden = false; $('stand-wait-warn').hidden = true; $('progress').hidden = true;
+    $('phase').textContent = 'Liegen – warte auf das Aufstehen';
+    navigator.vibrate?.([120, 80, 120]);
+  }
+  if (!sw.det.triggered && !sw.manual) {
+    $('countdown').textContent = fmtDur(el);
+    $('stand-wait-warn').hidden = !(el - sw.waitSince > 8 && sw.det.n < 50);
+    $('recinfo').textContent = `${fmtDur(el)} · ${rec.meta.rrCount} Herzschläge · Lücken ${rec.meta.gaps}`;
+    if (rec.bp) bpTick(el);
+    return true;
+  }
+  // Aufstehen erkannt: der Stehtest beginnt mit der Bewegung (nicht vor Ende der Liegezeit)
+  const ago = sw.manual ? 0 : sw.det.onsetAgo(), onsetEl = Math.max(sw.lieEnd, el - ago);
+  sw.done = true; sw.auto = !sw.manual; sw.ago = el - onsetEl; sw.onsetAxis = rrAxisNow() - sw.ago;
+  rec.phases[sw.lieIdx].dur = onsetEl - sw.lieStart;
+  rec.meta.planned = rec.phases.reduce((a, p) => a + p.dur, 0);
+  if (rec.bp) for (const it of rec.bp.items) if (it.from === 'stand' && it.state === 'wait') it.due = onsetEl + it.lead;
+  if (onsetEl - sw.lieStart > 330) rec.meta.warnings.push(`Liegephase ${fmtDur(Math.round(onsetEl - sw.lieStart))} min statt 5 min: Stehtest erst nach ${sw.manual ? 'Tippen' : 'erkannter Bewegung'} gestartet`);
+  $('stand-wait').hidden = true;
+  return false;
+}
+$('stand-now').onclick = () => { if (rec?.sw && rec.sw.waiting) rec.sw.manual = true; };
 
 // ---------- Blutdruck im Stehtest
 const optsRange = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => `<option value="${a + i}">${a + i}</option>`).join('');
@@ -670,7 +711,7 @@ function bpOpen(item) {
   for (const id of ['bp-sys', 'bp-dia']) { const sel = $(id), h = sel.scrollHeight / sel.options.length; sel.scrollTop = Math.max(0, (sel.selectedIndex - 2) * h); }
 }
 function bpTick(el) {
-  const b = rec.bp, due = b.items.find((x) => x.state === 'wait' && el >= x.due);
+  const b = rec.bp, waiting = rec.sw && !rec.sw.done, due = b.items.find((x) => x.state === 'wait' && el >= x.due && !(waiting && x.from === 'stand'));
   if (!due) return;
   if (b.open) { b.open.state = 'skipped'; b.open = null; } // die nächste Abfrage ist fällig: offene gilt als ausgelassen
   bpOpen(due);
@@ -793,15 +834,17 @@ $('skip-settle').onclick = () => {
 };
 
 function standSignal() {
-  // Aufstehzeitpunkt auf der RR-Zeitachse t_ms: letzter Schlag + seitdem vergangene Zeit
-  rec.meta.standAt = rrAxisNow();
-  addMarker('Aufstehen');
+  // Aufstehzeitpunkt auf der RR-Zeitachse t_ms: letzter Schlag + seitdem vergangene Zeit; mit Bewegungssensor der Beginn der Bewegung
+  const sw = rec.sw, onset = sw?.done ? sw.onsetAxis : null;
+  rec.meta.standAt = onset ?? rrAxisNow();
+  const m = addMarker('Aufstehen');
+  if (onset != null) { m.t_ms = Math.round(onset * 1000); m.ecg_sample = Math.max(0, m.ecg_sample - Math.round(sw.ago * (rec.fs || ECG_FS))); }
+  rec.meta.standMethod = !sw ? 'timer' : sw.auto ? 'motion' : 'manual';
   dev?.notify?.('stand');
-  navigator.vibrate?.([500, 200, 500, 200, 500]);
-  beep();
   const s = $('stand-signal');
-  s.hidden = false; s.textContent = 'Jetzt aufstehen';
-  setTimeout(() => { if (rec) s.textContent = 'Ruhig stehen bleiben. Bei Schwindel oder Schwarzwerden vor Augen sofort hinsetzen oder hinlegen und „Beenden“ tippen.'; }, 8000);
+  if (!sw) { navigator.vibrate?.([500, 200, 500, 200, 500]); beep(); s.hidden = false; s.textContent = 'Jetzt aufstehen'; }
+  else { s.hidden = false; s.textContent = 'Stehtest läuft.'; }
+  setTimeout(() => { if (rec) s.textContent = 'Ruhig stehen bleiben. Bei Schwindel oder Schwarzwerden vor Augen sofort hinsetzen oder hinlegen und „Beenden“ tippen.'; }, sw ? 3000 : 8000);
 }
 function unlockAudio() {
   try { audio ??= new AudioContext(); audio.resume?.(); } catch { /* ohne Ton */ }
@@ -934,7 +977,7 @@ function renderOpts() {
   let h = '';
   if (m === 'morgen') {
     h += optRow('Aufstehen', segBtns('morningStand', [[false, 'nur liegend'], [true, 'mit Stehtest']], S.morningStand));
-    if (S.morningStand) h += `<p class="small muted">Stehtest: 5 min liegend, dann immer 10 min Stehen (Schulterblätter an die Wand lehnen). Blutdruck wird liegend und nach 1, 3, 5 und 10 min abgefragt (kann ausgelassen werden).</p>`;
+    if (S.morningStand) h += `<p class="small muted">Stehtest: 5 min liegend, dann immer 10 min Stehen (Schulterblätter an die Wand lehnen). Nach den 5 min startet das Stehen, sobald der Gurt Bewegung meldet; du kannst also erst die Manschette fertig machen. Blutdruck wird liegend und nach 1, 3, 5 und 10 min abgefragt (kann ausgelassen werden).</p>`;
   } else if (m === 'ruhe') {
     h += optRow('Lage', segBtns('restPosture', [['liegend', 'liegend'], ['sitzend', 'sitzend'], ['stehend', 'stehend']], S.restPosture));
     h += optRow('Dauer', segBtns('restMin', [[3, '3'], [5, '5'], [10, '10'], [15, '15'], [0, 'offen']], S.restMin));
@@ -1138,13 +1181,26 @@ $('diary').addEventListener('click', async (e) => {
     return;
   }
   const lv = e.target.closest('[data-level]');
-  if (lv) { const n = (Number(lv.dataset.level) + 1) % 4; lv.dataset.level = n; lv.setAttribute('aria-pressed', String(n > 0)); lv.querySelector('i').textContent = ['', 'leicht', 'mittel', 'stark'][n]; queueDiarySave(); return; }
+  if (lv) {
+    const n = (Number(lv.dataset.level) + 1) % 4, t = ['nicht dabei', 'leicht', 'mittel', 'schwer'][n];
+    lv.dataset.level = n; lv.setAttribute('aria-pressed', String(n > 0)); lv.title = t; lv.setAttribute('aria-label', `${lv.dataset.name}: ${t}`);
+    queueDiarySave(); return;
+  }
+  const cat = e.target.closest('[data-cat]');
+  if (cat) {
+    S.actCat = { ...S.actCat, [cat.dataset.catFor]: cat.dataset.cat }; setActCats(S.actCat); await store.setSetting('actCat', S.actCat);
+    await saveDiary(); await renderDiary(diaryDate); $('diary').querySelector('.act-cats')?.setAttribute('open', ''); return;
+  }
   const wb = e.target.closest('[data-wb]');
   if (wb) { for (const b of $('diary').querySelectorAll('[data-wb]')) b.setAttribute('aria-checked', String(b === wb && wb.getAttribute('aria-checked') !== 'true')); queueDiarySave(); return; }
   const add = e.target.closest('[data-add]');
   if (add) {
     const kind = add.dataset.add, inp = $('diary').querySelector(`[data-new="${kind}"]`), name = inp.value.trim();
     if (!name) return;
+    const catSel = $('diary').querySelector('[data-new-cat]');
+    if (kind === 'act' && !catSel.value) { banner('Bitte die Art der Anstrengung wählen (kognitiv, körperlich, beides oder keine).'); catSel.focus(); return; }
+    banner('');
+    if (kind === 'act') { S.actCat = { ...S.actCat, [name]: catSel.value }; setActCats(S.actCat); await store.setSetting('actCat', S.actCat); }
     const key = kind === 'sym' ? 'customSymptoms' : 'customActivities';
     S[key] = [...new Set([...S[key], name])]; await store.setSetting(key, S[key]);
     await saveDiary(); await renderDiary(diaryDate);
@@ -1155,7 +1211,7 @@ $('diary').addEventListener('click', async (e) => {
   const li = e.target.closest('li[data-id]');
   if (li) { await flushDiary(); go('result', li.dataset.id); }
 });
-$('diary').addEventListener('input', (e) => { if (!e.target.dataset.new) queueDiarySave(); });
+$('diary').addEventListener('input', (e) => { if (!e.target.dataset.new && e.target.dataset.newCat === undefined) queueDiarySave(); });
 async function flushDiary() { if (diarySaveTimer) await saveDiary(); }
 async function goDay(n) { await flushDiary(); const k = shiftDay(diaryDate, n); if (k > today()) return; await renderDiary(k); }
 $('day-prev').onclick = () => goDay(-1);
@@ -1455,6 +1511,7 @@ async function purgeTrash() {
 // ---------- Start
 async function loadSettings() {
   Object.assign(S, DEFAULTS, Object.fromEntries(Object.entries(await store.allSettings()).filter(([k]) => k in DEFAULTS)));
+  setActCats(S.actCat);
   await loadPrefs();
 }
 async function loadPrefs() {
