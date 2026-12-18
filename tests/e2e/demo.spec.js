@@ -931,3 +931,14 @@ test('Tagebuch: Farbampel statt Text, Art der Aktivität (Icon), eigene Aktivit�
   await expect(card.locator('td.hm.p.b3')).toHaveAttribute('title', /körperlich: 6/);
   await page.screenshot({ path: 'test-results/tagebuch-heatmap.png', fullPage: true });
 });
+
+test('Menüleiste ohne Titel; Mehr zeigt Version und „Update prüfen“', async ({ page }) => {
+  await emptyStart(page);
+  await expect(page.locator('header h1')).toHaveCount(0);
+  await expect(page.locator('header nav button')).toHaveText(['Messen', 'Live', 'Tagebuch', 'Verlauf', 'Mehr']);
+  await page.click('nav [data-go="more"]');
+  await expect(page.locator('#ver-app')).toHaveText(/^\d+\.\d+\.\d+$/);
+  await page.click('#update-check');
+  await expect(page.locator('#update-status')).toContainText(/Aktuell: Version|Kein Service Worker|Noch kein Service Worker|Neue Version/, { timeout: 30000 });
+  await page.screenshot({ path: 'test-results/mehr-version.png', fullPage: true });
+});

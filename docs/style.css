@@ -3,10 +3,13 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; font: 16px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--fg); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
-header, main { max-width: 760px; margin: 0 auto; padding: 0 14px; }
-.top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+main { max-width: 760px; margin: 0 auto; padding: 0 14px; }
+/* Menüleiste: abgesetzt über die volle Breite, bleibt beim Scrollen oben */
+header { position: sticky; top: 0; z-index: 20; background: var(--card); border-bottom: 1px solid var(--line); box-shadow: 0 2px 6px #0002; margin-bottom: 8px; }
+.top { max-width: 760px; margin: 0 auto; padding: 6px 10px; }
 h1 { margin: 12px 0 4px; font-size: 1.3rem; } h2 { margin: 0 0 10px; font-size: 1.1rem; } h3 { margin: 14px 0 6px; font-size: 1rem; }
-nav { display: flex; gap: 4px; }
+nav { display: flex; gap: 4px; justify-content: space-between; }
+nav button.nav { flex: 1 1 0; padding: 8px 4px; }
 button.nav { background: transparent; color: var(--fg); padding: 8px 12px; border-radius: 20px; }
 button.nav.active { background: var(--acc); color: #fff; }
 .card { background: var(--card); border-radius: 12px; padding: 14px; margin: 12px 0; box-shadow: 0 1px 3px #0002; }

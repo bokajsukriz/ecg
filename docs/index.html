@@ -17,8 +17,7 @@
 <body>
 <header>
   <div class="top">
-    <h1>EKG-Logger</h1>
-    <nav>
+    <nav aria-label="Hauptmenü">
       <button data-go="home" class="nav">Messen</button>
       <button data-go="live" class="nav">Live</button>
       <button data-go="diary" class="nav">Tagebuch</button>
@@ -225,6 +224,10 @@
       </div>
       <div class="btns"><button id="open-settings" class="secondary" data-go="settings">Persönliche Einstellungen</button></div>
       <p class="small muted">Pulsgrenze, α1-Hinweis, Atemübung, Startwerte für den Vergleich, Live-Anzeigen. Als settings.json im Vollbackup.</p>
+      <h3>App-Version</h3>
+      <p class="small">Version <b id="ver-app"></b> · Stand <span id="ver-cache">–</span> · Auswertung <span id="ver-analysis"></span></p>
+      <div class="btns"><button id="update-check" class="secondary">Update prüfen</button><button id="update-reload" hidden>Jetzt neu laden</button></div>
+      <p id="update-status" class="small muted" role="status"></p>
     </div>
     <div class="card">
       <h2>Speicher</h2>

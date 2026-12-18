@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Menü und Version
+- Kein Titel „EKG-Logger“ mehr oben; nur die Menüleiste, über die volle Breite abgesetzt (Hintergrund, Schatten) und beim Scrollen
+  oben fixiert.
+- Mehr → Einstellungen: Anzeige der Version (App, Cache-Stand, Auswertung) und Knopf **„Update prüfen“**: fragt den Server nach
+  einer neuen App-Version, lädt sie und bietet „Jetzt neu laden“ an (nicht während einer Messung).
+
 ### Tagebuch: Art der Anstrengung, Farbampel, Heatmap
 - **Jede Aktivität hat eine Art:** 🧠 kognitiv, 💪 körperlich, 🧠💪 beides oder keine (Ruhe). Voreinstellung: Spaziergang, Haushalt,
   Sport körperlich; Arbeit, Arzttermin, Besuch/Treffen, Bildschirm, Autofahren kognitiv; Einkaufen beides; Hinlegen/Pause keine.

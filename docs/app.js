@@ -649,6 +649,42 @@ async function flushIfDue() {
   }
 }
 
+// ---------- Version und Update prüfen (Service Worker)
+/** Name des aktuellen App-Caches („v54“), nach der höchsten Nummer */
+async function swCacheName() {
+  try {
+    const ks = (await caches.keys()).filter((k) => k.startsWith('ekg-logger-v'));
+    return ks.sort((a, b) => Number(a.slice(12)) - Number(b.slice(12))).pop()?.slice(11) ?? null;
+  } catch { return null; }
+}
+async function checkUpdate() {
+  const st = $('update-status'), btn = $('update-check');
+  const say = (t) => { st.textContent = t; };
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return say('Kein Service Worker in dieser Umgebung: keine Update-Prüfung möglich.');
+  const reg = await navigator.serviceWorker.getRegistration();
+  if (!reg) return say('Noch kein Service Worker registriert. Seite einmal neu laden und erneut prüfen.');
+  btn.disabled = true; say('Prüfe …');
+  try {
+    const before = await swCacheName();
+    await reg.update();
+    const w = reg.installing || reg.waiting;
+    if (w && w.state !== 'activated') {
+      await new Promise((res) => {
+        const t = setTimeout(res, 20000);
+        w.addEventListener('statechange', () => { if (w.state === 'activated' || w.state === 'redundant') { clearTimeout(t); res(); } });
+      });
+    }
+    const after = await swCacheName(), time = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    $('ver-cache').textContent = after || '–';
+    if (before && after && after !== before) {
+      say(`Neue Version geladen (${after}, vorher ${before}). Zum Übernehmen neu laden${rec ? ' – erst nach der laufenden Messung' : ''}.`);
+      $('update-reload').hidden = false; $('update-reload').disabled = !!rec;
+    } else say(`Aktuell: Version ${APP_VERSION}, Stand ${after || '–'} (geprüft ${time}).`);
+  } catch { say('Keine Verbindung: Update konnte nicht geprüft werden.'); } finally { btn.disabled = false; }
+}
+$('update-check').onclick = () => checkUpdate();
+$('update-reload').onclick = () => { if (!rec) location.reload(); };
+
 // ---------- Stehtest: Start beim Aufstehen (Bewegungssensor), wenn die Liegezeit um ist
 function swSetup(phases) {
   const lieIdx = phases.findIndex((p) => p.key === 'lie'), lieStart = phases.slice(0, lieIdx).reduce((a, p) => a + p.dur, 0);
@@ -1332,6 +1368,7 @@ async function renderMore() {
   $('backup-dir').className = ds === 'none' ? '' : 'secondary';
   $('backup-now').hidden = ds === 'none';
   $('chat-n').value = String(S.chatN);
+  $('ver-app').textContent = APP_VERSION; $('ver-analysis').textContent = ANALYSIS_VERSION; swCacheName().then((n) => { $('ver-cache').textContent = n || 'ohne Service Worker'; });
   $('app-version').textContent = APP_VERSION; $('analysis-version').textContent = ANALYSIS_VERSION;
   const auto = await store.getSetting('lastAutoBackup');
   $('backup-status').textContent = (ds === 'none' ? 'Noch kein Backup-Ordner gewählt. ' : `Backup-Ordner: ${(await store.getSetting('backupDir'))?.name || 'gewählt'}${ds === 'granted' ? '' : ' (Erlaubnis nötig: „Jetzt sichern“)'}. `) +
