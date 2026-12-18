@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draft: Tagebuch – Icon-Varianten</title>
+<style>
+body { margin: 0; font: 15px/1.4 system-ui, sans-serif; background: #e9e9e9; color: #222; padding: 14px; }
+h1 { font-size: 1.05rem; margin: 0 0 10px; }
+.wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.panel { border-radius: 12px; padding: 12px; background: var(--bg); color: var(--fg); }
+.light { --bg: #fafafa; --fg: #1b1b1b; --mut: #666; } .dark { --bg: #1e1e1e; --fg: #eee; --mut: #aaa; }
+.row { display: grid; grid-template-columns: 5.2rem 1fr; gap: 8px; align-items: center; margin: 7px 0; }
+.row b { font-size: .8rem; color: var(--mut); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips span { display: inline-flex; align-items: center; gap: 5px; border-radius: 16px; padding: 6px 11px; font-size: .85rem; background: #8882; color: var(--fg); border: 1px solid transparent; }
+.chips span.on { background: #65876c; color: #fff; }
+.dark .chips span.on { background: #4d7a5a; }
+.chips span.mid { background: #b08243; color: #fff; } .chips span.hi { background: #a45656; color: #fff; }
+.ic { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: .85; margin: -2px 0; }
+.ic text { fill: currentColor; stroke: none; font: 700 10px system-ui, sans-serif; }
+.ic .fill { fill: currentColor; stroke: none; }
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+ <!-- 1 Gehirn + Hantel (bisher) -->
+ <symbol id="k1" viewBox="0 0 24 24"><path d="M12 4.5C10.6 3.2 8.3 3.4 7.3 5 5.4 5 4.2 6.8 4.7 8.4 3.3 9.3 3.2 11.4 4.4 12.5 4.1 14.3 5.4 15.9 7.2 15.8 8.1 17.2 10.3 17.4 12 16"/><path d="M12 4.5C13.4 3.2 15.7 3.4 16.7 5 18.6 5 19.8 6.8 19.3 8.4 20.7 9.3 20.8 11.4 19.6 12.5 19.9 14.3 18.6 15.9 16.8 15.8 15.9 17.2 13.7 17.4 12 16"/><path d="M12 4.5V19.5"/></symbol>
+ <symbol id="p1" viewBox="0 0 24 24"><path d="M6.5 8.5v7M3.5 10.5v3M17.5 8.5v7M20.5 10.5v3M6.5 12h11"/></symbol>
+ <!-- 2 Glühbirne + Herzschlag-Linie -->
+ <symbol id="k2" viewBox="0 0 24 24"><path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z"/></symbol>
+ <symbol id="p2" viewBox="0 0 24 24"><path d="M2.5 12.5h4l2-5 3.5 10 2.5-7.5 1.5 2.5h5.5"/></symbol>
+ <!-- 3 Knoten (Netz) + Läufer -->
+ <symbol id="k3" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="7" r="2.2"/><circle cx="12" cy="17.5" r="2.2"/><path d="M8.2 7h7.6M7.2 9l3.8 6.6M16.8 9l-3.8 6.6"/></symbol>
+ <symbol id="p3" viewBox="0 0 24 24"><circle cx="14.5" cy="4.8" r="1.8"/><path d="M13 8.5l-3 3.5 3.2 2.3V20M10 12l-3.5-1M13 10.2l3.3 2.2 2.7-1.2M13.2 14.3l3.3 5"/></symbol>
+ <!-- 4 Kopfprofil + Blitz -->
+ <symbol id="k4" viewBox="0 0 24 24"><path d="M8.5 20.5v-3.6C6.4 15.7 5 13.5 5 11a7 7 0 0 1 14 0c0 1.4-.4 2.4-1 3.4l.9 2.1h-2.4v4z"/><path d="M10 10.5h4M10.5 13.2h3"/></symbol>
+ <symbol id="p4" viewBox="0 0 24 24"><path d="M13.2 3L6.5 13.3h5L10.3 21l7.2-10.3h-5z"/></symbol>
+ <!-- 5 Buchstaben-Badges -->
+ <symbol id="k5" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><text x="12" y="16" text-anchor="middle" font-size="12">K</text></symbol>
+ <symbol id="p5" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><text x="12" y="16" text-anchor="middle" font-size="12">P</text></symbol>
+ <!-- 6 Geometrie: Raute = Kopf, Kreis = Körper -->
+ <symbol id="k6" viewBox="0 0 24 24"><path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z"/></symbol>
+ <symbol id="p6" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/></symbol>
+ <symbol id="u" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/><path d="M9.8 9.6c.3-1.2 1.3-1.8 2.3-1.8 1.3 0 2.2.8 2.2 1.9 0 1.7-2.2 1.7-2.2 3.3M12.1 16v.1"/></symbol>
+ <symbol id="b6" viewBox="0 0 24 24"><path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z"/><circle cx="12" cy="12" r="4.2"/></symbol>
+ <symbol id="b5" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><text x="12" y="15.8" text-anchor="middle" font-size="9.5">KP</text></symbol>
+</defs></svg>
+<h1>Draft: Icon-Varianten für die Art der Anstrengung</h1>
+<div class="wrap" id="w"></div>
+<script>
+const I = (id) => `<svg class="ic"><use href="#${id}"/></svg>`;
+const sets = [
+  ['1 Gehirn · Hantel', 'k1', 'p1', 'k1p1'],
+  ['2 Glühbirne · Puls', 'k2', 'p2', 'k2p2'],
+  ['3 Netz · Läufer', 'k3', 'p3', 'k3p3'],
+  ['4 Kopf · Blitz', 'k4', 'p4', 'k4p4'],
+  ['5 Buchstaben K · P', 'k5', 'p5', 'b5'],
+  ['6 Raute · Kreis', 'k6', 'p6', 'b6'],
+];
+const ic = (c) => c.length > 3 && c !== 'b5' && c !== 'b6' ? I(c.slice(0, 2)) + I(c.slice(2)) : I(c);
+const chipRow = (k, p, b) => `<div class="chips"><span>${I(k)}Bildschirm</span><span class="on">${I(p)}Spaziergang</span><span class="mid">${ic(b)}Einkaufen</span><span class="hi">${I(k)}Arbeit</span><span>${I('u')}Gartenarbeit</span></div>`;
+let h = '';
+for (const m of ['light', 'dark']) h += `<div class="panel ${m}">` + sets.map(([t, k, p, b]) => `<div class="row"><b>${t}</b>${chipRow(k, p, b)}</div>`).join('') + '</div>';
+document.getElementById('w').innerHTML = h;
+</script></body></html>
