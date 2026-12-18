@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Backup-Ordner: Erlaubnis geht beim zweiten Mal nicht verloren
+- „Jetzt sichern“ schreibt mit genau dem Ordner-Handle, dem die Erlaubnis gerade gegeben wurde (vorher wurde der Handle zwischendurch neu aus der
+  Datenbank gelesen und kannte die Zusage nicht: „Backup konnte nicht geschrieben werden (Erlaubnis fehlt)“). Der Handle wird nach der Zusage neu gespeichert.
+- Kommt die Erlaubnis trotzdem nicht an, öffnet sich gleich die Ordnerwahl, statt nur eine Fehlermeldung zu zeigen.
+
 ### Stehtest: eigene Einordnung und Grafik (Auswertung 3.5.0)
 - Neue Karte **„Stehtest-Einordnung“** über den Kennzahlen: Gesamturteil (unauffällig / knapp / auffällig, „gerissen“ ja oder nein),
   Puls im Stehen gegen die Schwelle +30/min, höchster Pulsanstieg, größter Blutdruckabfall bis 3 min und danach gegen −20/−10 mmHg.
