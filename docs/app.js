@@ -15,6 +15,7 @@ import { fmtDur, esc, fmt } from './analysis/format.js';
 import { LiveDash, CaptureBuffer, EcgRing, showPeaks, DASH, dashConfig } from './livedash.js';
 import { StandDetector } from './motion.js';
 import { BP_PLAN, BP_MIN, STAND_S, LIE_S } from './analysis/orthostase.js';
+const BP_GRACE_S = 180; // so lange darf der Stehtest nach den 10 min für die letzte Blutdruck-Eingabe weiterlaufen
 import { lineChartSvg, ecgSvg, dashHtml } from './liveview.js';
 /** Innenbreite einer Karte in CSS-Pixeln: Grafiken werden in dieser Breite gezeichnet */
 const cardW = () => Math.max(260, Math.min(720, (document.querySelector('main')?.clientWidth || 400) - 56));
@@ -625,7 +626,19 @@ async function tickRecording() {
   }
   if (rec.sw && !rec.sw.done && standWait(el)) return flushIfDue();
   // feste Dauer endet, wenn die Gurtzeit (ohne Hochrechnung) sie erreicht
-  if (rec.meta.planned && strapS() >= rec.meta.planned) { endSignal(); await stopRecording('completed'); return; }
+  if (rec.meta.planned && strapS() >= rec.meta.planned) {
+    // Blutdruck, der gerade gemessen oder eingetragen wird (z. B. „nach 10 min“ bei 9:30), nicht abschneiden: kurz weiterlaufen lassen
+    const b = rec.bp, pl = rec.meta.planned;
+    if (b && strapS() < pl + BP_GRACE_S && (b.open?.measured || b.open?.min >= 10 || b.items.some((x) => x.state === 'wait' && x.due <= pl))) {
+      if (!rec.endHold) { rec.endHold = true; endSignal(); $('phase').textContent = 'Test fertig – Blutdruck noch eintragen'; $('progress').value = 1; }
+      $('countdown').textContent = '0:00';
+      $('recinfo').textContent = `${fmtDur(el)} · ${rec.meta.rrCount} Herzschläge · Lücken ${rec.meta.gaps}`;
+      bpTick(el);
+      return flushIfDue();
+    }
+    if (!rec.endHold) endSignal();
+    await stopRecording('completed'); return;
+  }
   const ph = phaseAt(Math.min(el, rec.meta.planned ? rec.meta.planned - 0.01 : el));
   if (!ph) { endSignal(); await stopRecording('completed'); return; }
   if (ph.i !== rec.phaseIdx) {

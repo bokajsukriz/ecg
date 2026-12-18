@@ -892,6 +892,25 @@ test('Stehtest: Start beim Aufstehen (Bewegungssensor), Liegezeit wird verlänge
   expect(m.warnings.join(' ')).toMatch(/Liegephase/);
 });
 
+test('Stehtest: Messung läuft für die letzte Blutdruck-Eingabe weiter und schneidet sie nicht ab', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=40');
+  await page.click('[data-mode="morgen"]');
+  await opt(page, 'morningStand', 'true');
+  await page.click('#start');
+  await expect(page.locator('#bp-label')).toHaveText('nach 10 min Stehen', { timeout: 120000 });
+  await expect(page.locator('#phase')).toHaveText('Test fertig – Blutdruck noch eintragen', { timeout: 30000 });
+  await expect(page.locator('#bp-panel')).toBeVisible();
+  await page.click('#bp-done');
+  await wheel(page, 'bp-sys', 118); await wheel(page, 'bp-dia', 72);
+  await page.click('#bp-save');
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('#result .bp-table')).toContainText('118/72');
+  await expect(page.locator('#result .lean')).toContainText('Stehtest-Einordnung');
+  await expect(page.locator('#result .lean svg.chart')).toBeVisible();
+  const [m] = await metas(page);
+  expect(m.bp.map((b) => b.min)).toContain(10);
+});
+
 test('Stehtest: Einschwingen überspringen verschiebt die Blutdruckhinweise mit', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40');
   await page.click('[data-mode="morgen"]');

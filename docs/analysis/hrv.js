@@ -345,9 +345,10 @@ export function standTime(meta, markers = null) {
  * nach m min = Mittel m min ± 15 s. Reicht die Aufnahme nicht bis m min + 15 s, zählen die letzten 30 s (sofern mindestens
  * m min − 10 s gestanden); kürzer gestanden: NaN. stehtest_min = tatsächliche Stehdauer, auf ganze Minuten gerundet.
  */
-export function standTest(rrCleanIn, standS) {
+export function standTest(rrCleanIn, standS, maxStandS = 600) {
   const rr = F(rrCleanIn), t = cumsum(rr).map((v) => v / 1000), hr = rr.map((v) => 60000 / v);
-  const tLast = t[t.length - 1];
+  // Der Test zählt nur bis maxStandS: läuft die Aufnahme länger (Blutdruck nachtragen), verschiebt das die Werte nicht
+  const tLast = Math.min(t[t.length - 1], standS + maxStandS);
   const meanIf = (f) => { let s = 0, n = 0; for (let i = 0; i < t.length; i++) if (f(t[i])) { s += hr[i]; n++; } return n ? s / n : NaN; };
   const base = meanIf((x) => x >= standS - 60 && x < standS - 5);
   const standing = tLast - standS;

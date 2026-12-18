@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { orthoBp, BP_PLAN, STAND_S } from '../../docs/analysis/orthostase.js';
 import { standTest } from '../../docs/analysis/hrv.js';
+import { orthoBp, BP_PLAN, STAND_S } from '../../docs/analysis/orthostase.js';
 
 const bp = (...a) => a.map(([min, sys, dia]) => ({ min, sys, dia }));
 describe('Blutdruck im Stehtest', () => {
@@ -45,5 +45,56 @@ describe('Blutdruck im Stehtest', () => {
     const full = standTest(mk(600), 300), short = standTest(mk(400), 300);
     expect(full.puls_letzte3).toBeCloseTo(90, 0); expect(full.anstieg_letzte3).toBeCloseTo(30, 0);
     expect(short.puls_letzte3).toBeNaN();
+  });
+});
+
+import { leanTest, smoothHr, ratio3015 } from '../../docs/analysis/stehtest.js';
+describe('Stehtest-Einordnung (leanTest)', () => {
+  /** RR-Folge: liegend 60/min bis standAt, danach Puls +rise/min, 10 min Stehen */
+  const series = (rise, standAt = 300, standS = 600) => {
+    const rr = []; let t = 0;
+    while (t < standAt + standS + 5) { const hr = t < standAt ? 60 : 60 + rise; const v = 60000 / hr; rr.push(v); t += v / 1000; }
+    return rr;
+  };
+  const bpl = (...a) => a.map(([min, sys, dia, t]) => ({ min, sys, dia, t_s: t, label: '' }));
+  const lie = [[-1, 118, 74, 40], [0, 120, 76, 250]];
+  const run = (rise, stand, extra = []) => {
+    const rr = series(rise);
+    return leanTest({ rrClean: rr, standAt: 300, stand: standTestFor(rr), bpList: bpl(...lie, ...stand, ...extra), rmssdLie: 40 });
+  };
+  const standTestFor = (rr) => standTest(rr, 300);
+  it('unauffällig: Puls +20, kein Blutdruckabfall', () => {
+    const l = run(20, [[1, 125, 80, 360], [3, 118, 78, 480], [10, 119, 79, 870]]);
+    expect(l.status).toBe('ok');
+    expect(l.headline).toContain('nicht „gerissen“');
+  });
+  it('Puls +35 ohne Blutdruckabfall: auffällig (Pulskriterium)', () => {
+    const l = run(35, [[1, 125, 80, 360], [3, 118, 78, 480], [10, 119, 79, 870]]);
+    expect(l.status).toBe('auff');
+    expect(l.headline).toContain('POTS');
+  });
+  it('Blutdruckabfall ≥ 20 systolisch innerhalb von 3 min: auffällig', () => {
+    const l = run(20, [[1, 110, 72, 360], [3, 96, 70, 480]]);
+    expect(l.status).toBe('auff');
+    expect(l.headline).toContain('Blutdruckabfall');
+  });
+  it('ohne Blutdruck im Stehen: nicht vollständig einordenbar', () => {
+    const l = run(20, []);
+    expect(l.status).toBe('offen');
+  });
+  it('Auswertung zählt nur 10 min Stehen, auch wenn die Aufnahme länger läuft', () => {
+    const rr = series(20, 300, 700), s = standTest(rr, 300);
+    expect(s.stehtest_min).toBe(10);
+    expect(Math.round(s.anstieg_letzte3)).toBe(20);
+  });
+  it('geglätteter Puls und Blutdruckzeit relativ zum Aufstehen', () => {
+    const rr = series(20), sm = smoothHr(rr, 300);
+    expect(sm.t[0]).toBeLessThan(0);
+    expect(Math.round(sm.hr[sm.hr.length - 1])).toBe(80);
+    const l = run(20, [[1, 125, 80, 360]]);
+    expect(l.plot.bp.find((b) => b.min === 1).t).toBe(60);
+  });
+  it('30:15-Quotient ist ohne Schlagfolge NaN', () => {
+    expect(ratio3015(series(0), 300)).toBeCloseTo(1, 1);
   });
 });

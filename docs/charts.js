@@ -57,6 +57,36 @@ export function hrChart({ t, hr, marks = [], standAt = null, settle = 0, w = DEF
   return svg(w, h, s, 'Pulsverlauf');
 }
 
+/** monotone kubische Kurve (Fritsch–Carlson) durch wenige Messpunkte: läuft nie über die Punkte hinaus */
+function monoPath(pts) {
+  const n = pts.length; if (n < 3) return path(pts);
+  const dx = [], m = [];
+  for (let i = 0; i < n - 1; i++) { dx.push(pts[i + 1][0] - pts[i][0]); m.push((pts[i + 1][1] - pts[i][1]) / (dx[i] || 1)); }
+  const tg = [m[0]]; for (let i = 1; i < n - 1; i++) tg.push(m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2); tg.push(m[n - 2]);
+  for (let i = 0; i < n - 1; i++) if (m[i] === 0) { tg[i] = 0; tg[i + 1] = 0; } else { const a = tg[i] / m[i], b = tg[i + 1] / m[i], h = Math.hypot(a, b); if (h > 3) { tg[i] = (3 * a / h) * m[i]; tg[i + 1] = (3 * b / h) * m[i]; } }
+  let d = `M${f1(pts[0][0])} ${f1(pts[0][1])}`;
+  for (let i = 0; i < n - 1; i++) d += `C${f1(pts[i][0] + dx[i] / 3)} ${f1(pts[i][1] + tg[i] * dx[i] / 3)} ${f1(pts[i + 1][0] - dx[i] / 3)} ${f1(pts[i + 1][1] - tg[i + 1] * dx[i] / 3)} ${f1(pts[i + 1][0])} ${f1(pts[i + 1][1])}`;
+  return d;
+}
+
+/** Stehtest: geglätteter Puls und Blutdruck (systolisch, diastolisch) auf einer Achse; Zeit in Minuten ab dem Aufstehen */
+export function standChart({ t, hr, bp = [], base = null, hrRise = 30, w = DEF_W, h = 230 }) {
+  const tm = t.map((v) => v / 60);
+  const all = [...hr, ...bp.flatMap((b) => [b.sys, b.dia]), ...(Number.isFinite(base) ? [base + hrRise] : [])];
+  const [y0, y1] = range(all, 40);
+  const x0 = Math.min(...tm, ...bp.map((b) => b.t / 60)), x1 = Math.max(...tm, ...bp.map((b) => b.t / 60), 10);
+  const fr = frame({ w, h, m: { l: 36, r: 8, t: 14, b: 30 }, x0, x1, y0, y1, xTicks: niceTicks(Math.ceil(x0), x1, 7), yTicks: niceTicks(y0, y1), xLabel: 'Minuten (0 = Aufstehen)', title: 'Schläge/min und mmHg' });
+  let s = `<rect x="${f1(fr.X(0))}" y="14" width="${f1(fr.X(x1) - fr.X(0))}" height="${h - 44}" fill="#efefef"/><text x="${f1(fr.X(0) + 3)}" y="26" font-size="11" fill="${COL.text2}">stehend</text>` + fr.s;
+  if (Number.isFinite(base)) s += `<line x1="${f1(fr.X(0))}" x2="${f1(fr.X(x1))}" y1="${f1(fr.Y(base + hrRise))}" y2="${f1(fr.Y(base + hrRise))}" stroke="${COL.blue}" stroke-width="1" stroke-dasharray="4 3" opacity=".6"/><text x="${f1(fr.X(x1) - 3)}" y="${f1(fr.Y(base + hrRise) - 3)}" text-anchor="end" font-size="11" fill="${COL.text2}">Puls-Schwelle +${hrRise}</text>`;
+  s += `<path d="${path(tm.map((v, i) => [fr.X(v), fr.Y(hr[i])]))}" fill="none" stroke="${COL.blue}" stroke-width="1.8"/>`;
+  const pts = (k) => bp.map((b) => [fr.X(b.t / 60), fr.Y(b[k])]);
+  for (const [k, col] of [['sys', COL.serious], ['dia', COL.orange]]) {
+    if (bp.length > 1) s += `<path d="${monoPath(pts(k))}" fill="none" stroke="${col}" stroke-width="1.6"/>`;
+    for (const [i, p] of pts(k).entries()) s += `<circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="4" fill="${col}" stroke="#fff" stroke-width="1.2"><title>${k === 'sys' ? 'systolisch' : 'diastolisch'} ${bp[i][k]} mmHg</title></circle>`;
+  }
+  return svg(w, h, s, 'Puls und Blutdruck im Stehtest');
+}
+
 /** Spektrum mit LF/HF-Bändern und Atemlinie */
 export function spectrumChart({ f, p, breath = null, w = DEF_W, h = 200 }) {
   const x = f.map((v) => v * 60), ymax = Math.max(...p, 1e-9) * 1.15;

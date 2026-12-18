@@ -1,0 +1,96 @@
+// Einordnung des Stehtests (NASA-Lean-Test-Prinzip): Puls und Blutdruck gegen die üblichen Schwellen, dazu Verlauf und Zusatzwerte.
+// Nur Einordnung, keine Diagnose. Schwellen: Freeman et al., Clin Auton Res 2011 (siehe orthostase.js); 30:15-Quotient: Ewing 1978.
+import { F, cumsum } from './num.js';
+import { timeDomain } from './hrv.js';
+import { orthoBp, OH_SYS, OH_DIA, HR_RISE, BP_PLAN, STAND_S } from './orthostase.js';
+
+const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const sgn = (v, d = 0) => (Number.isFinite(v) ? (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(d).replace('.', ',') : '–');
+
+/** Geglätteter Puls (Mittel ±15 s, alle 5 s) mit Zeit relativ zum Aufstehen; bis STAND_S + 20 s */
+export function smoothHr(rrClean, standAt, half = 15, step = 5) {
+  const rr = F(rrClean), t = cumsum(rr).map((v) => v / 1000), hr = rr.map((v) => 60000 / v), out = { t: [], hr: [] };
+  if (!t.length) return out;
+  const end = Math.min(t[t.length - 1], standAt + STAND_S + 20);
+  for (let g = Math.ceil(half); g <= end; g += step) {
+    let s = 0, n = 0;
+    for (let i = 0; i < t.length; i++) if (t[i] >= g - half && t[i] < g + half) { s += hr[i]; n++; }
+    if (n >= 3) { out.t.push(g - standAt); out.hr.push(s / n); }
+  }
+  return out;
+}
+
+/** 30:15-Quotient (Ewing): längster RR um Schlag 30 geteilt durch kürzesten um Schlag 15 nach dem Aufstehen. NaN, wenn zu wenig Schläge. */
+export function ratio3015(rrClean, standAt) {
+  const rr = F(rrClean), t = cumsum(rr).map((v) => v / 1000);
+  const k0 = t.findIndex((v) => v > standAt);
+  if (k0 < 0 || rr.length < k0 + 40) return NaN;
+  const b = (n) => rr[k0 + n - 1];
+  let sIdx = 5, sv = Infinity;
+  for (let n = 5; n <= 25; n++) if (b(n) < sv) { sv = b(n); sIdx = n; }
+  let lv = 0;
+  for (let n = sIdx; n <= 40; n++) if (b(n) > lv) lv = b(n);
+  return lv / sv;
+}
+
+/**
+ * rrClean: bereinigte RR (ms), standAt: Aufstehzeitpunkt (s, RR-Achse), stand: standTest(), bpList: meta.orthostatic_bp, rmssdLie: aus dem Liegefenster.
+ * → { status: ok | grenz | auff | offen, headline, checks, extras, plot }
+ */
+export function leanTest({ rrClean, standAt, stand, bpList, rmssdLie = NaN }) {
+  const ob = orthoBp(bpList, stand);
+  const rr = F(rrClean), t = cumsum(rr).map((v) => v / 1000);
+  const hrAt = (a, b) => { const x = []; for (let i = 0; i < t.length; i++) if (t[i] >= a && t[i] < b) x.push(60000 / rr[i]); return x; };
+  const sm = smoothHr(rrClean, standAt), base = stand.puls_liegend;
+  // Puls: Mittel der letzten 3 min (Kriterium), sonst das letzte erreichte Fenster
+  const sus = [stand.anstieg_letzte3, stand.anstieg_10min, stand.anstieg_5min, stand.anstieg_3min, stand.anstieg_1min].find(Number.isFinite);
+  let peak = NaN, peakT = NaN;
+  sm.t.forEach((x, i) => { if (x >= 20 && !(sm.hr[i] - base <= peak)) { peak = sm.hr[i] - base; peakT = x; } });
+  const standing = Number.isFinite(stand.stehtest_min) ? stand.stehtest_min : 0;
+  let hrState = 'na';
+  if (Number.isFinite(sus)) hrState = sus >= HR_RISE ? 'warn' : (peak >= HR_RISE || sus >= HR_RISE - 5) ? 'grenz' : 'ok';
+  let bpState = 'na';
+  const standRows = ob ? ob.rows.filter((r) => r.min > 0 && r.dsys != null) : [];
+  if (ob && standRows.length) bpState = ob.oh ? 'warn' : 'ok';
+  const checks = [];
+  checks.push({ label: 'Puls im Stehen (Mittel letzte 3 min)', value: Number.isFinite(stand.anstieg_letzte3) ? `${sgn(stand.anstieg_letzte3)}/min` : Number.isFinite(sus) ? `${sgn(sus)}/min (kürzer gestanden)` : '–', limit: `Schwelle +${HR_RISE}/min`, state: hrState });
+  if (Number.isFinite(peak)) checks.push({ label: 'Höchster Pulsanstieg (geglättet)', value: `${sgn(peak)}/min bei ${mmss(peakT)}`, limit: `Schwelle +${HR_RISE}/min`, state: peak >= HR_RISE ? 'grenz' : 'ok' });
+  if (standRows.length) {
+    const d3 = standRows.filter((r) => r.min <= 3), dl = standRows.filter((r) => r.min > 3);
+    const worst = (rows) => rows.reduce((a, r) => ({ s: Math.min(a.s, r.dsys), d: Math.min(a.d, r.ddia) }), { s: Infinity, d: Infinity });
+    if (d3.length) { const w = worst(d3); checks.push({ label: 'Blutdruck bis 3 min Stehen, größter Abfall', value: `${sgn(Math.min(w.s, 0))}/${sgn(Math.min(w.d, 0))} mmHg`, limit: `Schwelle −${OH_SYS}/−${OH_DIA}`, state: ob.oh === 'frueh' ? 'warn' : 'ok' }); }
+    if (dl.length) { const w = worst(dl); checks.push({ label: 'Blutdruck nach 3 min Stehen, größter Abfall', value: `${sgn(Math.min(w.s, 0))}/${sgn(Math.min(w.d, 0))} mmHg`, limit: `Schwelle −${OH_SYS}/−${OH_DIA}`, state: ob.oh === 'verzoegert' ? 'warn' : 'ok' }); }
+  }
+  // Zusatzwerte
+  const extras = [];
+  const base0 = ob && (ob.rows.find((r) => r.min === 0) || ob.rows.find((r) => r.min === -1));
+  if (ob && base0 && standRows.length) {
+    const maxS = standRows.reduce((a, r) => (r.dsys > a.dsys ? r : a));
+    if (maxS.dsys >= 10) extras.push(`Systolisch stieg der Blutdruck im Stehen um bis zu ${maxS.dsys} mmHg (${maxS.label}): ein leichter Anstieg ist normal.`);
+    const pp0 = base0.sys - base0.dia, ppS = mean(standRows.map((r) => r.sys - r.dia));
+    extras.push(`Pulsdruck (systolisch − diastolisch): liegend ${pp0}, im Stehen Ø ${Math.round(ppS)} mmHg. Wird er im Stehen deutlich kleiner, kann das auf ein geringeres Schlagvolumen hindeuten.`);
+  }
+  const miss = BP_PLAN.filter((b) => !(ob?.rows || []).some((r) => r.min === b.min)).map((b) => b.label);
+  if (miss.length && ob) extras.push(`Nicht eingetragen: ${miss.join(', ')}.`);
+  const r3015 = ratio3015(rrClean, standAt);
+  if (Number.isFinite(r3015)) extras.push(`30:15-Quotient ${r3015.toFixed(2).replace('.', ',')} (Pulsantwort der ersten Schläge nach dem Aufstehen; ab 1,04 normal, 1,01–1,03 grenzwertig, bis 1,00 vermindert). Grobe Näherung: hängt am genauen Aufstehzeitpunkt.`);
+  const stRmssd = (() => { const x = []; for (let i = 0; i < t.length; i++) if (t[i] >= standAt + 60 && t[i] < standAt + STAND_S) x.push(rr[i]); return x.length > 30 ? timeDomain(x).rmssd : NaN; })();
+  if (Number.isFinite(stRmssd) && Number.isFinite(rmssdLie)) extras.push(`RMSSD liegend ${Math.round(rmssdLie)} ms, stehend ${Math.round(stRmssd)} ms (Minute 2–10): Im Stehen sinkt er normalerweise, weil der Vagus zurücktritt.`);
+  const m5 = mean(hrAt(standAt + 240, standAt + 300)), m10 = mean(hrAt(standAt + 540, standAt + 600));
+  if (Number.isFinite(m5) && Number.isFinite(m10) && m10 - m5 >= 5) extras.push(`Der Puls stieg zwischen Minute 5 und 10 weiter an (${sgn(m10 - m5)}/min): kein Einpendeln.`);
+  if (standing < 9) extras.push(`Nur ${standing} min gestanden: die Einordnung bezieht sich auf die kürzere Zeit.`);
+
+  // Gesamteinordnung
+  const sI = Number.isFinite(sus) ? sgn(sus) : '–';
+  let status, headline;
+  if (bpState === 'warn') { status = 'auff'; headline = `Blutdruckabfall über der üblichen Schwelle (${ob.oh === 'frueh' ? 'innerhalb von 3 min' : 'verzögert'}); Puls ${sI}/min. Der Test ist auffällig („gerissen“). Ärztlich abklären lassen, besonders mit Schwindel oder Schwarzwerden vor Augen. Keine Diagnose.`; }
+  else if (hrState === 'warn') { status = 'auff'; headline = `Pulsanstieg ${sI}/min (Schwelle ${HR_RISE}) ${bpState === 'ok' ? 'ohne Blutdruckabfall: das ist das Pulskriterium, das bei POTS verwendet wird' : '(Blutdruck nicht beurteilbar)'}. Der Test ist auffällig („gerissen“). Das ist ein Hinweis, keine Diagnose: Dafür braucht es Beschwerden über Monate und eine ärztliche Abklärung.`; }
+  else if (hrState === 'na') { status = 'offen'; headline = 'Zu kurz gestanden für eine Einordnung des Pulses.'; }
+  else if (bpState === 'na') { status = hrState === 'grenz' ? 'grenz' : 'offen'; headline = `Puls ${sI}/min (Schwelle ${HR_RISE}), ${hrState === 'grenz' ? 'nahe an der Schwelle' : 'darunter'}. Ohne Blutdruck im Stehen lässt sich der Test nicht vollständig einordnen.`; }
+  else if (hrState === 'grenz') { status = 'grenz'; headline = `Kein Blutdruckabfall; Puls ${sI}/min, nahe an der Schwelle von ${HR_RISE} (zwischendurch ${Number.isFinite(peak) ? sgn(peak) : '–'}). Der Test ist noch nicht „gerissen“, aber knapp.`; }
+  else { status = 'ok'; headline = `Unauffällig: kein Blutdruckabfall über der Schwelle, Puls ${sI}/min (Schwelle ${HR_RISE}). Der Test ist nicht „gerissen“.`; }
+
+  const bp = ob ? ob.rows.filter((r) => Number.isFinite(r.t) || r.min !== null).map((r) => ({ t: Number.isFinite(r.t) ? r.t - standAt : (r.min <= 0 ? -30 : r.min * 60 - 30), sys: r.sys, dia: r.dia, min: r.min })) : [];
+  return { status, headline, checks, extras, plot: { t: sm.t, hr: sm.hr, bp, base } };
+}

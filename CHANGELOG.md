@@ -2,6 +2,18 @@
 
 ## Unveröffentlicht
 
+### Stehtest: eigene Einordnung und Grafik (Auswertung 3.5.0)
+- Neue Karte **„Stehtest-Einordnung“** über den Kennzahlen: Gesamturteil (unauffällig / knapp / auffällig, „gerissen“ ja oder nein),
+  Puls im Stehen gegen die Schwelle +30/min, höchster Pulsanstieg, größter Blutdruckabfall bis 3 min und danach gegen −20/−10 mmHg.
+- **Grafik Puls und Blutdruck** auf einer Achse: geglätteter Puls, systolisch und diastolisch (Kurve durch die Messpunkte), Schwellenlinie des Pulses.
+- Zusatzwerte: Pulsdruck, 30:15-Quotient (Ewing), RMSSD liegend gegen stehend, Puls steigt zwischen Minute 5 und 10 weiter, fehlende Messpunkte.
+- Der Stehtest zählt nur die ersten 10 min Stehen, auch wenn die Aufnahme zum Eintragen länger läuft.
+
+### Fehlerbehebung: letzter Blutdruckwert
+- Die Messung beendet sich nicht mehr, solange der letzte Blutdruck („nach 10 min“) gemessen oder eingetragen wird (bis zu 3 min Nachfrist,
+  „Test fertig – Blutdruck noch eintragen“).
+- Service-Worker-Cache v60 (v59 war nicht rechtzeitig angehoben worden, daher kam das Update nicht an).
+
 ### Fehlerbehebung
 - Stehtest: Wird das Einschwingen übersprungen, rücken die Blutdruck-Empfehlungen (und das Ende der Liegephase) jetzt mit vor, statt zu spät zu kommen.
 

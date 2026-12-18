@@ -22,7 +22,7 @@ const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
 
 export function cleanBp(list) {
   if (!Array.isArray(list)) return [];
-  return list.map((x) => ({ min: num(x.min), sys: num(x.sys), dia: num(x.dia), label: x.label || '' }))
+  return list.map((x) => ({ min: num(x.min), sys: num(x.sys), dia: num(x.dia), label: x.label || '', t: num(x.t_s ?? x.t) }))
     .filter((x) => x.min != null && x.sys > 0 && x.dia > 0 && x.sys > x.dia);
 }
 
@@ -34,7 +34,7 @@ export function orthoBp(list, stand = null) {
   const base = L.find((x) => x.min === 0) || L.find((x) => x.min === -1), hasStart = L.some((x) => x.min === -1);
   for (const x of [...L].sort((a, b) => a.min - b.min)) {
     const lie = x.min <= 0;
-    rows.push({ min: x.min, label: x.min === -1 ? 'liegend, Anfang' : x.min === 0 ? (hasStart ? 'liegend, Ende' : 'liegend') : `nach ${x.min} min`, sys: x.sys, dia: x.dia,
+    rows.push({ min: x.min, t: x.t, label: x.min === -1 ? 'liegend, Anfang' : x.min === 0 ? (hasStart ? 'liegend, Ende' : 'liegend') : `nach ${x.min} min`, sys: x.sys, dia: x.dia,
       dsys: base && !lie ? x.sys - base.sys : null, ddia: base && !lie ? x.dia - base.dia : null });
   }
   const drop = (r) => r.dsys != null && (r.dsys <= -OH_SYS || r.ddia <= -OH_DIA);
