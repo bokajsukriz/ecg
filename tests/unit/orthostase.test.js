@@ -4,9 +4,18 @@ import { standTest } from '../../docs/analysis/hrv.js';
 
 const bp = (...a) => a.map(([min, sys, dia]) => ({ min, sys, dia }));
 describe('Blutdruck im Stehtest', () => {
+  it('Bezug ist liegend am Ende; Anfang und Ende werden beide gezeigt, Anfang allein dient als Ersatz', () => {
+    const r = orthoBp(bp([-1, 126, 82], [0, 118, 78], [1, 110, 76]));
+    expect(r.rows.map((x) => x.label)).toEqual(['liegend, Anfang', 'liegend, Ende', 'nach 1 min']);
+    expect(r.rows[2]).toMatchObject({ dsys: -8, ddia: -2 }); // gegen 118/78, nicht gegen 126/82
+    expect(r.rows[0].dsys).toBeNull();
+    const only = orthoBp(bp([-1, 120, 80], [3, 96, 74]));
+    expect(only.oh).toBe('frueh'); expect(only.rows[0].label).toBe('liegend, Anfang');
+  });
   it('Stehtest dauert immer 10 min; Abfragen liegend, 1, 3, 5, 10 min', () => {
     expect(STAND_S).toBe(600);
-    expect(BP_PLAN.map((b) => b.min)).toEqual([0, 1, 3, 5, 10]);
+    expect(BP_PLAN.map((b) => b.min)).toEqual([-1, 0, 1, 3, 5, 7, 10]);
+    // im Stehen höchstens 3 min Abstand zwischen den Empfehlungen
   });
   it('Abfall systolisch ≥ 20 innerhalb von 3 min: orthostatische Hypotonie (früh)', () => {
     const r = orthoBp(bp([0, 120, 80], [1, 98, 74], [3, 100, 76]));

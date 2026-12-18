@@ -95,33 +95,45 @@ test('Morgen mit Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ 
   await opt(page, 'morningStand', 'true');
   await expect(page.locator('#opts')).toContainText('immer 10 min Stehen');
   await page.click('#start');
-  // Blutdruck liegend: Vorgabe 120/80, dann 118/76 eintragen
+  // Empfehlung → „Gemessen“ (Marker) → Wert eintragen. Liegend Anfang: Vorgabe 120/80, eingetragen 120/80 → 122/78
   await expect(page.locator('#bp-panel')).toBeVisible({ timeout: 30000 });
-  await expect(page.locator('#bp-label')).toHaveText('liegend');
+  await expect(page.locator('#bp-label')).toHaveText('liegend, Anfang');
+  await expect(page.locator('#bp-step2')).toBeHidden(); // ohne „Gemessen“ keine Eingabe
+  await page.click('#bp-done');
   await expect(page.locator('#bp-sys')).toHaveValue('120');
   await expect(page.locator('#bp-dia')).toHaveValue('80');
-  await page.selectOption('#bp-sys', '118'); await page.selectOption('#bp-dia', '76');
+  await page.selectOption('#bp-sys', '122'); await page.selectOption('#bp-dia', '78');
   await page.click('#bp-save');
   await expect(page.locator('#bp-panel')).toBeHidden();
+  // liegend Ende: 118/76 (Vorgabe ist der zuletzt eingetragene Wert 122/78)
+  await expect(page.locator('#bp-label')).toHaveText('liegend, Ende', { timeout: 30000 });
+  await page.click('#bp-done');
+  await expect(page.locator('#bp-sys')).toHaveValue('122');
+  await page.selectOption('#bp-sys', '118'); await page.selectOption('#bp-dia', '76');
+  await page.click('#bp-save');
   await expect(page.locator('#stand-signal')).toBeVisible({ timeout: 30000 });
-  // nach 1 min Stehen: Vorgabe ist der zuletzt gespeicherte Wert; 3 min: ausgelassen; 5 min: 104/70 (Abfall 14/6)
+  // 1 min Stehen: 110/72; 3 min: nicht gemessen (Auslassen); 5 min: 96/68
   await expect(page.locator('#bp-label')).toHaveText('nach 1 min Stehen', { timeout: 30000 });
-  await expect(page.locator('#bp-sys')).toHaveValue('118');
+  await page.click('#bp-done');
   await page.selectOption('#bp-sys', '110'); await page.selectOption('#bp-dia', '72');
   await page.click('#bp-save');
   await expect(page.locator('#bp-label')).toHaveText('nach 3 min Stehen', { timeout: 30000 });
   await page.click('#bp-skip');
   await expect(page.locator('#bp-label')).toHaveText('nach 5 min Stehen', { timeout: 30000 });
+  await page.click('#bp-done');
   await page.selectOption('#bp-sys', '96'); await page.selectOption('#bp-dia', '68');
   await page.click('#bp-save');
+  await expect(page.locator('#bp-label')).toHaveText('nach 7 min Stehen', { timeout: 30000 });
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 120000 });
   await expect(page.locator('#result')).toContainText('Anstieg im Stehtest');
   await expect(page.locator('#result')).toContainText('Blutdruck im Stehtest');
+  await expect(page.locator('#result .bp-table')).toContainText('122/78');
   await expect(page.locator('#result .bp-table')).toContainText('118/76');
   await expect(page.locator('#result .bp-table')).toContainText('96/68');
   await expect(page.locator('#result')).toContainText('orthostatische Hypotonie');
   const [m] = await metas(page);
-  expect(m.bp.map((b) => b.min)).toEqual([0, 1, 5]);
+  expect(m.bp.map((b) => b.min)).toEqual([-1, 0, 1, 5]);
+  expect(m.markers).toBeGreaterThanOrEqual(5); // Aufstehen + je ein Marker „Blutdruck …“ für die 4 gemessenen Werte
   expect(m.planned).toBe(60 + 300 + 600);
   expect(m.protocol).toBe('stehtest');
   expect(m.mode).toBe('morgen');
@@ -850,6 +862,8 @@ test('Stehtest: Start beim Aufstehen (Bewegungssensor), Liegezeit wird verlänge
   await page.click('#start');
   // Blutdruck liegend: auslassen
   await expect(page.locator('#bp-panel')).toBeVisible({ timeout: 30000 });
+  await page.click('#bp-skip');
+  await expect(page.locator('#bp-label')).toHaveText('liegend, Ende', { timeout: 30000 });
   await page.click('#bp-skip');
   // nach 5 min Liegen: warten, kein Aufstehsignal
   await expect(page.locator('#stand-wait')).toBeVisible({ timeout: 30000 });

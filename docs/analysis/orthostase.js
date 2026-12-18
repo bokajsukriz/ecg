@@ -5,13 +5,16 @@
 export const STAND_S = 600;   // Der Stehtest dauert immer 10 min
 export const LIE_S = 300;     // liegend vor dem Aufstehen
 export const OH_SYS = 20, OH_DIA = 10, HR_RISE = 30;
-/** Blutdruck: liegend (2:30 nach Beginn der Liegephase, vor dem Pulsfenster) und nach 1, 3, 5, 10 min Stehen. Die Abfrage kommt
- *  30 s vor der Marke, weil das Messen etwa so lange dauert; der Wert gehört zur Marke. */
+/** Empfohlene Blutdruck-Messungen: liegend zu Beginn und am Ende der Liegephase (Ende so früh, dass die Manschette vor dem Pulsfenster
+ *  60–5 s vor dem Aufstehen fertig ist), im Stehen nach 1, 3, 5, 7 und 10 min. Empfohlen wird 30 s vor der Marke, weil das Messen so lange
+ *  dauert. min −1 = liegend Anfang, 0 = liegend Ende (Bezug für die Änderungen), sonst Minuten Stehen. Der Marker „gemessen“ hält die Zeit fest. */
 export const BP_PLAN = [
-  { min: 0, label: 'liegend', lead: 150, from: 'lie' },
+  { min: -1, label: 'liegend, Anfang', lead: 30, from: 'lie' },
+  { min: 0, label: 'liegend, Ende', lead: 180, from: 'lie' },
   { min: 1, label: 'nach 1 min Stehen', lead: 30, from: 'stand' },
   { min: 3, label: 'nach 3 min Stehen', lead: 150, from: 'stand' },
   { min: 5, label: 'nach 5 min Stehen', lead: 270, from: 'stand' },
+  { min: 7, label: 'nach 7 min Stehen', lead: 390, from: 'stand' },
   { min: 10, label: 'nach 10 min Stehen', lead: 570, from: 'stand' },
 ];
 export const BP_MIN = { sys: 60, sysMax: 240, dia: 30, diaMax: 150 };
@@ -25,11 +28,14 @@ export function cleanBp(list) {
 
 /** list = [{ min: 0|1|3|5|10, sys, dia }], stand = Ergebnis von standTest (oder null) → Tabelle, Einordnung, Hinweise */
 export function orthoBp(list, stand = null) {
-  const L = cleanBp(list), base = L.find((x) => x.min === 0), rows = [];
+  const L = cleanBp(list), rows = [];
   if (!L.length) return null;
+  // Bezug: liegend am Ende (kurz vor dem Aufstehen), sonst liegend am Anfang
+  const base = L.find((x) => x.min === 0) || L.find((x) => x.min === -1), hasStart = L.some((x) => x.min === -1);
   for (const x of [...L].sort((a, b) => a.min - b.min)) {
-    rows.push({ min: x.min, label: x.min === 0 ? 'liegend' : `nach ${x.min} min`, sys: x.sys, dia: x.dia,
-      dsys: base && x.min > 0 ? x.sys - base.sys : null, ddia: base && x.min > 0 ? x.dia - base.dia : null });
+    const lie = x.min <= 0;
+    rows.push({ min: x.min, label: x.min === -1 ? 'liegend, Anfang' : x.min === 0 ? (hasStart ? 'liegend, Ende' : 'liegend') : `nach ${x.min} min`, sys: x.sys, dia: x.dia,
+      dsys: base && !lie ? x.sys - base.sys : null, ddia: base && !lie ? x.dia - base.dia : null });
   }
   const drop = (r) => r.dsys != null && (r.dsys <= -OH_SYS || r.ddia <= -OH_DIA);
   const early = rows.some((r) => (r.min === 1 || r.min === 3) && drop(r)), late = !early && rows.some((r) => r.min > 3 && drop(r));

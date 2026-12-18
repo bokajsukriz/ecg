@@ -113,14 +113,20 @@
         <button id="stand-now" class="secondary">Jetzt aufgestanden</button>
       </div>
       <div id="bp-panel" class="bp-panel" hidden>
-        <div class="bp-title">Blutdruck messen: <b id="bp-label"></b></div>
-        <p class="small muted">Arm auf Herzhöhe, nicht sprechen. Dann den Wert einstellen.</p>
-        <div class="bp-pick">
-          <label>oben (systolisch)<select id="bp-sys" size="5" aria-label="Systolisch"></select></label>
-          <span class="bp-slash">/</span>
-          <label>unten (diastolisch)<select id="bp-dia" size="5" aria-label="Diastolisch"></select></label>
+        <div class="bp-title">Blutdruck empfohlen: <b id="bp-label"></b></div>
+        <div id="bp-step1">
+          <p class="small muted">Arm auf Herzhöhe, nicht sprechen. Wenn die Messung fertig ist, tippen: das setzt den Marker.</p>
+          <div class="btns"><button id="bp-done" class="big">Gemessen</button><button id="bp-skip" class="secondary">Auslassen</button></div>
         </div>
-        <div class="btns"><button id="bp-save" class="big">Speichern</button><button id="bp-skip" class="secondary">Auslassen</button></div>
+        <div id="bp-step2" hidden>
+          <p class="small muted">Marker gesetzt. Jetzt den Wert einstellen.</p>
+          <div class="bp-pick">
+            <label>oben (systolisch)<select id="bp-sys" size="5" aria-label="Systolisch"></select></label>
+            <span class="bp-slash">/</span>
+            <label>unten (diastolisch)<select id="bp-dia" size="5" aria-label="Diastolisch"></select></label>
+          </div>
+          <div class="btns"><button id="bp-save" class="big">Speichern</button><button id="bp-drop" class="secondary">Verwerfen</button></div>
+        </div>
       </div>
       <div id="walk-panel" hidden>
         <div class="walk-hr"><span id="walk-hr">–</span><span class="muted"> /min</span></div>

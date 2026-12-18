@@ -738,33 +738,46 @@ async function lastBp() {
   } catch { /* ohne Vorgabe */ }
   return { sys: 120, dia: 80 };
 }
+/** Empfehlung zeigen (Schritt 1): erst nach „Gemessen“ (Marker) kommt die Eingabe (Schritt 2) */
 function bpOpen(item) {
-  const b = rec.bp; b.open = item; item.state = 'open';
-  const v = b.last || { sys: 120, dia: 80 };
-  $('bp-label').textContent = item.label; $('bp-sys').value = v.sys; $('bp-dia').value = v.dia;
-  $('bp-panel').hidden = false;
+  const b = rec.bp; b.open = item; item.state = 'open'; item.measured = false;
+  $('bp-label').textContent = item.label; $('bp-step1').hidden = false; $('bp-step2').hidden = true; $('bp-panel').hidden = false;
   navigator.vibrate?.([150, 80, 150]);
+}
+function bpMeasured() {
+  const b = rec?.bp, it = b?.open; if (!it || it.measured) return;
+  it.measured = true; it.t = Math.round(strapS());
+  addMarker(`Blutdruck ${it.label}`);
+  const v = b.last || { sys: 120, dia: 80 };
+  $('bp-sys').value = v.sys; $('bp-dia').value = v.dia;
+  $('bp-step1').hidden = true; $('bp-step2').hidden = false;
   for (const id of ['bp-sys', 'bp-dia']) { const sel = $(id), h = sel.scrollHeight / sel.options.length; sel.scrollTop = Math.max(0, (sel.selectedIndex - 2) * h); }
+  navigator.vibrate?.(40);
 }
 function bpTick(el) {
   const b = rec.bp, waiting = rec.sw && !rec.sw.done, due = b.items.find((x) => x.state === 'wait' && el >= x.due && !(waiting && x.from === 'stand'));
   if (!due) return;
-  if (b.open) { b.open.state = 'skipped'; b.open = null; } // die nächste Abfrage ist fällig: offene gilt als ausgelassen
+  if (b.open?.measured) return; // Wert wird gerade eingetragen: die nächste Empfehlung kommt danach
+  if (b.open) { b.open.state = 'skipped'; b.open = null; } // nicht gemessen und die nächste ist fällig: gilt als ausgelassen
   bpOpen(due);
 }
 async function bpClose(save) {
   const b = rec?.bp; if (!b?.open) return;
-  const it = b.open; b.open = null; $('bp-panel').hidden = true;
-  if (!save) { it.state = 'skipped'; return; }
-  const sys = Number($('bp-sys').value), dia = Number($('bp-dia').value);
-  if (!(sys > dia)) { banner('Systolisch muss größer sein als diastolisch.'); b.open = it; $('bp-panel').hidden = false; return; }
-  banner('');
-  it.state = 'done'; b.last = { sys, dia };
-  rec.meta.bp ??= []; rec.meta.bp.push({ min: it.min, label: it.label, sys, dia, t: Math.round(strapS()) });
-  try { await store.putMeta(rec.meta); } catch (e) { log('Blutdruck konnte nicht gespeichert werden: ' + e.message); }
+  const it = b.open;
+  if (save) {
+    const sys = Number($('bp-sys').value), dia = Number($('bp-dia').value);
+    if (!(sys > dia)) { banner('Systolisch muss größer sein als diastolisch.'); return; }
+    banner('');
+    it.state = 'done'; b.last = { sys, dia };
+    rec.meta.bp ??= []; rec.meta.bp.push({ min: it.min, label: it.label, sys, dia, t: it.t ?? Math.round(strapS()) });
+    try { await store.putMeta(rec.meta); } catch (e) { log('Blutdruck konnte nicht gespeichert werden: ' + e.message); }
+  } else it.state = 'skipped';
+  b.open = null; $('bp-panel').hidden = true;
 }
+$('bp-done').onclick = bpMeasured;
 $('bp-save').onclick = () => bpClose(true);
 $('bp-skip').onclick = () => bpClose(false);
+$('bp-drop').onclick = () => bpClose(false);
 /** manuell: nächste offene Abfrage jetzt, sonst zusätzlicher Wert */
 $('bp-open').onclick = () => {
   const b = rec?.bp; if (!b || b.open) return;
@@ -1013,7 +1026,7 @@ function renderOpts() {
   let h = '';
   if (m === 'morgen') {
     h += optRow('Aufstehen', segBtns('morningStand', [[false, 'nur liegend'], [true, 'mit Stehtest']], S.morningStand));
-    if (S.morningStand) h += `<p class="small muted">Stehtest: 5 min liegend, dann immer 10 min Stehen (Schulterblätter an die Wand lehnen). Nach den 5 min startet das Stehen, sobald der Gurt Bewegung meldet; du kannst also erst die Manschette fertig machen. Blutdruck wird liegend und nach 1, 3, 5 und 10 min abgefragt (kann ausgelassen werden).</p>`;
+    if (S.morningStand) h += `<p class="small muted">Stehtest: 5 min liegend, dann immer 10 min Stehen (Schulterblätter an die Wand lehnen). Nach den 5 min startet das Stehen, sobald der Gurt Bewegung meldet; du kannst also erst die Manschette fertig machen. Blutdruck wird empfohlen: liegend zu Beginn und am Ende, im Stehen nach 1, 3, 5, 7 und 10 min. Nach dem Messen „Gemessen“ tippen (setzt einen Marker), dann den Wert eintragen; alles kann ausgelassen werden.</p>`;
   } else if (m === 'ruhe') {
     h += optRow('Lage', segBtns('restPosture', [['liegend', 'liegend'], ['sitzend', 'sitzend'], ['stehend', 'stehend']], S.restPosture));
     h += optRow('Dauer', segBtns('restMin', [[3, '3'], [5, '5'], [10, '10'], [15, '15'], [0, 'offen']], S.restMin));
