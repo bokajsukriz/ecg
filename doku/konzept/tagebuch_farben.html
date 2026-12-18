@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draft: Tagebuch – gedeckte Farben, schlichte Icons</title>
+<style>
+body { margin: 0; font: 15px/1.4 system-ui, sans-serif; background: #e9e9e9; color: #222; padding: 14px; }
+h1 { font-size: 1.05rem; margin: 0 0 10px; } h2 { font-size: .9rem; margin: 0 0 8px; color: inherit; opacity: .7; font-weight: 600; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.panel { border-radius: 12px; padding: 12px; background: var(--bg); color: var(--fg); --line: #8884; }
+.light { --bg: #fafafa; --fg: #1b1b1b; --mut: #666; }
+.dark { --bg: #1e1e1e; --fg: #eee; --mut: #aaa; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.chips span { display: inline-flex; align-items: center; gap: 5px; border-radius: 16px; padding: 7px 12px; font-size: .88rem; border: 1px solid transparent; background: #8882; color: var(--fg); }
+.ic { width: 21px; height: 21px; margin: -2px 0; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+.legend { font-size: .75rem; color: var(--mut); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 3px 0 8px; vertical-align: -1px; }
+.hm { display: flex; gap: 3px; align-items: center; margin: 4px 0; font-size: .75rem; color: var(--mut); }
+.hm i { width: 14px; height: 14px; border-radius: 3px; background: var(--line); }
+/* aktuell */
+.cur .l1 { background: #2e7d32; color: #fff; } .cur .l2 { background: #e65100; color: #fff; } .cur .l3 { background: #c62828; color: #fff; }
+.cur .dot.l1 { background: #2e7d32; } .cur .dot.l2 { background: #e65100; } .cur .dot.l3 { background: #c62828; }
+/* A: Pastell, dunkle Schrift */
+.A.light .l1 { background: #d3e4d6; color: #1f3d27; border-color: #a9c8b0; } .A.light .l2 { background: #f1e0bd; color: #5a3d0a; border-color: #dcbf86; } .A.light .l3 { background: #ebc7c5; color: #5a1d1d; border-color: #d39a98; }
+.A.dark .l1 { background: #33503b; color: #d5ead9; border-color: #4d7a5a; } .A.dark .l2 { background: #5a4a26; color: #f3e2bb; border-color: #8a7038; } .A.dark .l3 { background: #5a3434; color: #f0cccc; border-color: #8a4f4f; }
+.A.light .dot.l1 { background: #7fae8a; } .A.light .dot.l2 { background: #d3a64f; } .A.light .dot.l3 { background: #c47c7a; }
+.A.dark .dot.l1 { background: #5f9a6d; } .A.dark .dot.l2 { background: #b8903f; } .A.dark .dot.l3 { background: #b46565; }
+/* B: gedeckt, volle Fläche, weiße Schrift */
+.B .l1 { background: #65876c; color: #fff; } .B .l2 { background: #b08243; color: #fff; } .B .l3 { background: #a45656; color: #fff; }
+.B .dot.l1 { background: #65876c; } .B .dot.l2 { background: #b08243; } .B .dot.l3 { background: #a45656; }
+.A .hm .k5, .B .hm .k5 { background: #5b5880; } .A .hm .k3, .B .hm .k3 { background: #5b588080; } .A .hm .k1, .B .hm .k1 { background: #5b588033; }
+.A .hm .p5, .B .hm .p5 { background: #4f7f7a; } .A .hm .p3, .B .hm .p3 { background: #4f7f7a80; } .A .hm .p1, .B .hm .p1 { background: #4f7f7a33; }
+.cur .hm .k5 { background: #4527a0; } .cur .hm .k3 { background: #7e57c2b0; } .cur .hm .k1 { background: #7e57c240; }
+.cur .hm .p5 { background: #00574b; } .cur .hm .p3 { background: #00897bb0; } .cur .hm .p1 { background: #00897b40; }
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <symbol id="k" viewBox="0 0 24 24"><path d="M12 4.5C10.6 3.2 8.3 3.4 7.3 5 5.4 5 4.2 6.8 4.7 8.4 3.3 9.3 3.2 11.4 4.4 12.5 4.1 14.3 5.4 15.9 7.2 15.8 8.1 17.2 10.3 17.4 12 16"/><path d="M12 4.5C13.4 3.2 15.7 3.4 16.7 5 18.6 5 19.8 6.8 19.3 8.4 20.7 9.3 20.8 11.4 19.6 12.5 19.9 14.3 18.6 15.9 16.8 15.8 15.9 17.2 13.7 17.4 12 16"/><path d="M12 4.5V19.5M8 9.5c1 0 2 .6 2.4 1.6M16 9.5c-1 0-2 .6-2.4 1.6"/></symbol>
+  <symbol id="p" viewBox="0 0 24 24"><path d="M6.5 8.5v7M3.5 10.5v3M17.5 8.5v7M20.5 10.5v3M6.5 12h11"/></symbol>
+  <symbol id="u" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="3 3"/><path d="M9.8 9.6c.3-1.2 1.3-1.8 2.3-1.8 1.3 0 2.2.8 2.2 1.9 0 1.7-2.2 1.7-2.2 3.3M12.1 16v.1"/></symbol>
+</defs></svg>
+<h1>Draft: Tagebuch – Stufenfarben und Icons (Hell/Dunkel)</h1>
+<div class="grid" id="g"></div>
+<script>
+const I = (id) => `<svg class="ic"><use href="#${id}"/></svg>`;
+const names = [['Spaziergang','p',1],['Arbeit','k',3],['Einkaufen','kp',2],['Bildschirm','k',0],['Sport','p',0],['Besuch/Treffen','k',1],['Hinlegen/Pause','',0],['Gartenarbeit','?',0]];
+const chips = () => '<div class="chips">' + names.map(([n,c,l]) => `<span class="l${l}">${c==='kp'?I('k')+I('p'):c==='?'?I('u'):c?I(c):''}${n}</span>`).join('') + '</div>';
+const leg = '<div class="legend"><span class="dot" style="background:#8885;margin-left:0"></span>nicht dabei <span class="dot l1"></span>leicht <span class="dot l2"></span>mittel <span class="dot l3"></span>schwer</div>';
+const hm = '<div class="hm">kognitiv ' + ['k1','k3','k5'].map(c=>`<i class="${c}"></i>`).join('') + ' körperlich ' + ['p1','p3','p5'].map(c=>`<i class="${c}"></i>`).join('') + '</div>';
+const defs = [['cur','aktuell (zum Vergleich)'],['A','A · Pastell, dunkle Schrift'],['B','B · gedeckt, volle Fläche']];
+let h = '';
+for (const [v, t] of defs) for (const m of ['light','dark']) h += `<div class="panel ${v} ${m}"><h2>${t} · ${m==='light'?'hell':'dunkel'}</h2>${chips()}${leg}${hm}</div>`;
+document.getElementById('g').innerHTML = h;
+document.querySelectorAll('.cur .ic').forEach(e => e.remove());
+document.querySelectorAll('.cur .chips span').forEach((s,i) => { const c = names[i % names.length][1]; s.insertAdjacentHTML('afterbegin', c==='kp'?'🧠💪 ':c==='k'?'🧠 ':c==='p'?'💪 ':c==='?'?'? ':''); });
+</script></body></html>

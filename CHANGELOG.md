@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Tagebuch: gedeckte Farben, Linien-Icons, einzeilige Befindensskala
+- Farbampel gedeckter (grün, ocker, rotbraun; dunkel angepasst), Heatmap in gedämpftem Violett und Blaugrün.
+- Anstrengungs-Icons als Strich-Icons statt Emoji: Lucide „brain“ (ISC) für kognitiv, Tabler „run“ (MIT) für körperlich
+  (Lizenzen in `docs/LICENSES-ICONS.md`).
+- Befinden 0–10 steht in **einer Zeile** statt in zwei.
+
 ### Stehtest: Blutdruck-Liste und Walzen
 - Alle sieben Empfehlungen stehen **von Anfang an als Liste** in der Messung (offen, jetzt messen, Wert, ausgelassen) mit Zeile
   „Nächste Empfehlung in mm:ss“. Wenn eine fällig ist, wird sie **von selbst** geöffnet, hervorgehoben, mit Ton und Vibration.

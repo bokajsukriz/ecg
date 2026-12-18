@@ -914,7 +914,7 @@ test('Tagebuch: Farbampel statt Text, Art der Aktivität (Icon), eigene Aktivit�
   // Stufen wechseln nur die Farbe: Text und Breite bleiben gleich
   const w0 = (await chip('Haushalt').boundingBox()).width;
   await expect(chip('Haushalt')).toHaveAttribute('data-level', '0');
-  for (const [lvl, rgb] of [[1, 'rgb(46, 125, 50)'], [2, 'rgb(230, 81, 0)'], [3, 'rgb(198, 40, 40)']]) {
+  for (const [lvl, rgb] of [[1, 'rgb(101, 135, 108)'], [2, 'rgb(176, 130, 67)'], [3, 'rgb(164, 86, 86)']]) {
     await chip('Haushalt').click();
     await expect(chip('Haushalt')).toHaveAttribute('data-level', String(lvl));
     await expect(chip('Haushalt')).toHaveCSS('background-color', rgb);
@@ -924,22 +924,27 @@ test('Tagebuch: Farbampel statt Text, Art der Aktivität (Icon), eigene Aktivit�
   await chip('Haushalt').click();
   await expect(chip('Haushalt')).toHaveAttribute('data-level', '0');
   // Icons: Haushalt körperlich, Arbeit kognitiv, Einkaufen beides, Pause keins
-  await expect(chip('Haushalt')).toContainText('💪');
-  await expect(chip('Arbeit')).toContainText('🧠');
-  await expect(chip('Einkaufen')).toContainText('🧠💪');
-  await expect(chip('Hinlegen/Pause')).not.toContainText(/🧠|💪/);
+  await expect(chip('Haushalt').locator('.ic')).toHaveAttribute('title', 'körperlich');
+  await expect(chip('Haushalt').locator('.ic svg')).toHaveCount(1);
+  await expect(chip('Arbeit').locator('.ic')).toHaveAttribute('title', 'kognitiv');
+  await expect(chip('Arbeit').locator('.ic svg')).toHaveCount(1);
+  await expect(chip('Einkaufen').locator('.ic')).toHaveAttribute('title', 'kognitiv und körperlich');
+  await expect(chip('Einkaufen').locator('.ic svg')).toHaveCount(2);
+  await expect(chip('Hinlegen/Pause').locator('.ic')).toHaveCount(0);
   // eigene Aktivität nur mit Art
   await page.fill('[data-new="act"]', 'Gartenarbeit');
   await page.click('[data-add="act"]');
   await expect(page.locator('#banner')).toContainText('Art der Anstrengung');
   await page.selectOption('[data-new-cat]', 'p');
   await page.click('[data-add="act"]');
-  await expect(chip('Gartenarbeit')).toContainText('💪');
+  await expect(chip('Gartenarbeit').locator('.ic')).toHaveAttribute('title', 'körperlich');
+  await expect(chip('Gartenarbeit').locator('.ic svg')).toHaveCount(1);
   await expect(chip('Gartenarbeit')).toHaveAttribute('data-level', '1'); // gleich ausgewählt
   // Art ändern: Arbeit → beides
   await page.locator('details.act-cats summary').click();
   await page.click('[data-cat-for="Arbeit"][data-cat="b"]');
-  await expect(chip('Arbeit')).toContainText('🧠💪');
+  await expect(chip('Arbeit').locator('.ic')).toHaveAttribute('title', 'kognitiv und körperlich');
+  await expect(chip('Arbeit').locator('.ic svg')).toHaveCount(2);
   // Arbeit schwer (3), Einkaufen mittel (2)
   for (let i = 0; i < 3; i++) await chip('Arbeit').click();
   for (let i = 0; i < 2; i++) await chip('Einkaufen').click();

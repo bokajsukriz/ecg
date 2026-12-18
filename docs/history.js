@@ -312,7 +312,10 @@ export function shortMarkdown(rows, days = 14, now = Date.now()) {
 export const LEVELS = ['', 'leicht', 'mittel', 'schwer'];
 /** Art der Anstrengung je Aktivität: k = kognitiv, p = körperlich, b = beides, n = keine (Ruhe). Eigene Zuordnung geht vor. */
 export const CAT_LABEL = { k: 'kognitiv', p: 'körperlich', b: 'kognitiv und körperlich', n: 'keine Anstrengung' };
-export const CAT_ICON = { k: '🧠', p: '💪', b: '🧠💪', n: '' };
+// Icons: Lucide "brain" (ISC) und Tabler "run" (MIT), siehe docs/LICENSES-ICONS.md
+const SVG_BRAIN = '<svg class="ic-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18V5"/><path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4"/><path d="M17.707 6.294A3 3 0 1 0 12 5a3 3 0 1 0-5.707 1.294"/><path d="M17.996 5.125a4 4 0 0 1 2.526 5.77"/><path d="M18 18a4 4 0 0 0 2-7.465"/><path d="M19.967 17.482a4 4 0 1 1-7.967.517 4 4 0 1 1-7.967-.517"/><path d="M6 18a4 4 0 0 1-2-7.465"/><path d="M6.004 5.125a4 4 0 0 0-2.526 5.77"/></svg>';
+const SVG_RUN = '<svg class="ic-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.007 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M4 17l5 1l.75 -1.5"/><path d="M15 21v-4l-4 -3l1 -6"/><path d="M7 12v-3l5 -1l3 3l3 1"/></svg>';
+export const CAT_ICON = { k: SVG_BRAIN, p: SVG_RUN, b: SVG_BRAIN + SVG_RUN, n: '' };
 export const DEFAULT_ACT_CAT = { Spaziergang: 'p', Haushalt: 'p', Einkaufen: 'b', Arbeit: 'k', Arzttermin: 'k', 'Besuch/Treffen': 'k', Bildschirm: 'k', Autofahren: 'k', Sport: 'p', 'Hinlegen/Pause': 'n' };
 let CUSTOM_CAT = {};
 export function setActCats(map) { CUSTOM_CAT = map && typeof map === 'object' ? { ...map } : {}; }
