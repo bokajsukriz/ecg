@@ -477,7 +477,7 @@ async function startRecording() {
   $('pocket-stop-txt').textContent = `${activity ? 'Fertig' : 'Stehen bleiben'}: 2 s halten`;
   $('walk-limit').textContent = live ? (rec.meta.hrLimit ? `Pulsgrenze ${rec.meta.hrLimit}/min` : 'Keine Pulsgrenze eingestellt') + (ctx.route ? ` · ${ctx.route}` : '') : '';
   if (walk || activity) dev.notify?.('walk-start');
-  alertMsg(''); $('stand-signal').hidden = true; $('stand-wait').hidden = true; $('bp-panel').hidden = true; $('bp-open').hidden = !rec.bp;
+  alertMsg(''); $('stand-signal').hidden = true; $('stand-wait').hidden = true; $('bp-panel').hidden = !rec.bp; $('bp-entry').hidden = true; $('bp-list').innerHTML = ''; $('bp-open').hidden = !rec.bp;
   await go('measure');
   rec.timer = setInterval(tickRecording, 200);
 }
@@ -722,8 +722,17 @@ function standWait(el) {
 $('stand-now').onclick = () => { if (rec?.sw && rec.sw.waiting) rec.sw.manual = true; };
 
 // ---------- Blutdruck im Stehtest
-const optsRange = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => `<option value="${a + i}">${a + i}</option>`).join('');
-$('bp-sys').innerHTML = optsRange(BP_MIN.sys, BP_MIN.sysMax); $('bp-dia').innerHTML = optsRange(BP_MIN.dia, BP_MIN.diaMax);
+/** Walze: Werte lo…hi untereinander, Einrasten in der Mitte; Wert = Eintrag in der Mitte (auch als data-value, für Tests) */
+const WH = 44;
+function wheelInit(id, lo, hi) {
+  const el = $(id); el.dataset.lo = lo; el.dataset.hi = hi;
+  el.innerHTML = '<div class="pad"></div>' + Array.from({ length: hi - lo + 1 }, (_, i) => `<div>${lo + i}</div>`).join('') + '<div class="pad"></div>';
+  el.addEventListener('scroll', () => { el.dataset.value = wheelGet(id); });
+  el.addEventListener('keydown', (e) => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); wheelSet(id, wheelGet(id) + d); } });
+}
+const wheelGet = (id) => { const el = $(id); return Math.max(+el.dataset.lo, Math.min(+el.dataset.hi, +el.dataset.lo + Math.round(el.scrollTop / WH))); };
+const wheelSet = (id, v) => { const el = $(id); v = Math.max(+el.dataset.lo, Math.min(+el.dataset.hi, v)); el.scrollTop = (v - +el.dataset.lo) * WH; el.dataset.value = v; };
+wheelInit('bp-sys', BP_MIN.sys, BP_MIN.sysMax); wheelInit('bp-dia', BP_MIN.dia, BP_MIN.diaMax);
 /** Zeitplan: Abfragezeit in Gurtsekunden; liegend relativ zum Beginn der Liegephase, sonst zum Aufstehen */
 function bpSetup(phases) {
   const lie = phases.findIndex((p) => p.key === 'lie'), lieStart = phases.slice(0, lie).reduce((a, p) => a + p.dur, 0);
@@ -738,24 +747,42 @@ async function lastBp() {
   } catch { /* ohne Vorgabe */ }
   return { sys: 120, dia: 80 };
 }
+/** Liste aller Empfehlungen: offen / jetzt / Wert / ausgelassen; der aktuelle Eintrag ist hervorgehoben und darunter geöffnet */
+function bpRender() {
+  const b = rec?.bp; if (!b) return;
+  $('bp-list').innerHTML = b.items.map((x) => {
+    const v = (rec.meta.bp || []).find((r) => r.label === x.label && r.min === x.min);
+    const st = x.state === 'open' ? ['now', 'jetzt messen'] : x.state === 'done' ? ['done', v ? `${v.sys}/${v.dia} mmHg` : 'gespeichert'] : x.state === 'skipped' ? ['skipped', 'ausgelassen'] : ['', 'offen'];
+    return `<li class="${st[0]}"><span>${esc(x.label)}</span><span>${st[1]}</span></li>`;
+  }).join('');
+}
 /** Empfehlung zeigen (Schritt 1): erst nach „Gemessen“ (Marker) kommt die Eingabe (Schritt 2) */
 function bpOpen(item) {
   const b = rec.bp; b.open = item; item.state = 'open'; item.measured = false;
-  $('bp-label').textContent = item.label; $('bp-step1').hidden = false; $('bp-step2').hidden = true; $('bp-panel').hidden = false;
-  navigator.vibrate?.([150, 80, 150]);
+  $('bp-label').textContent = item.label; $('bp-step1').hidden = false; $('bp-step2').hidden = true; $('bp-entry').hidden = false;
+  bpRender();
+  navigator.vibrate?.([400, 150, 400]); beep(); // von selbst: Ton und Vibration
+  $('bp-panel').scrollIntoView?.({ block: 'nearest' });
 }
 function bpMeasured() {
   const b = rec?.bp, it = b?.open; if (!it || it.measured) return;
   it.measured = true; it.t = Math.round(strapS());
   addMarker(`Blutdruck ${it.label}`);
   const v = b.last || { sys: 120, dia: 80 };
-  $('bp-sys').value = v.sys; $('bp-dia').value = v.dia;
   $('bp-step1').hidden = true; $('bp-step2').hidden = false;
-  for (const id of ['bp-sys', 'bp-dia']) { const sel = $(id), h = sel.scrollHeight / sel.options.length; sel.scrollTop = Math.max(0, (sel.selectedIndex - 2) * h); }
+  wheelSet('bp-sys', v.sys); wheelSet('bp-dia', v.dia); // erst nach dem Einblenden, sonst bleibt die Walze oben
   navigator.vibrate?.(40);
 }
+/** Nächste fällige Empfehlung öffnen; Hinweiszeile mit Countdown */
 function bpTick(el) {
-  const b = rec.bp, waiting = rec.sw && !rec.sw.done, due = b.items.find((x) => x.state === 'wait' && el >= x.due && !(waiting && x.from === 'stand'));
+  const b = rec.bp, waiting = rec.sw && !rec.sw.done;
+  $('bp-panel').hidden = false;
+  const pend = b.items.filter((x) => x.state === 'wait' && !(waiting && x.from === 'stand')), due = pend.find((x) => el >= x.due);
+  if (!b.open) {
+    const nx = pend[0];
+    $('bp-next').textContent = nx ? `Nächste Empfehlung: ${nx.label}, in ${fmtDur(Math.max(0, Math.ceil(nx.due - el)))}` : waiting ? 'Weitere Empfehlungen kommen nach dem Aufstehen.' : 'Keine weitere Empfehlung.';
+  } else $('bp-next').textContent = '';
+  if (!b.rendered) { b.rendered = true; bpRender(); }
   if (!due) return;
   if (b.open?.measured) return; // Wert wird gerade eingetragen: die nächste Empfehlung kommt danach
   if (b.open) { b.open.state = 'skipped'; b.open = null; } // nicht gemessen und die nächste ist fällig: gilt als ausgelassen
@@ -765,14 +792,14 @@ async function bpClose(save) {
   const b = rec?.bp; if (!b?.open) return;
   const it = b.open;
   if (save) {
-    const sys = Number($('bp-sys').value), dia = Number($('bp-dia').value);
+    const sys = wheelGet('bp-sys'), dia = wheelGet('bp-dia');
     if (!(sys > dia)) { banner('Systolisch muss größer sein als diastolisch.'); return; }
     banner('');
     it.state = 'done'; b.last = { sys, dia };
     rec.meta.bp ??= []; rec.meta.bp.push({ min: it.min, label: it.label, sys, dia, t: it.t ?? Math.round(strapS()) });
     try { await store.putMeta(rec.meta); } catch (e) { log('Blutdruck konnte nicht gespeichert werden: ' + e.message); }
   } else it.state = 'skipped';
-  b.open = null; $('bp-panel').hidden = true;
+  b.open = null; $('bp-entry').hidden = true; bpRender();
 }
 $('bp-done').onclick = bpMeasured;
 $('bp-save').onclick = () => bpClose(true);
