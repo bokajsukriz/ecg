@@ -424,7 +424,7 @@ export function diaryHtml(e, custom, recsHtml, { canCopyPrev = false } = {}) {
       <span class="small muted">Befinden, Aktivitäten und Symptome von gestern; danach anpassen.</span></div>` : ''}
     <h3>Befinden <span class="small muted">0 = sehr schlecht, 10 = sehr gut</span></h3>
     <div class="seg wb">${Array.from({ length: 11 }, (_, i) => `<button type="button" data-wb="${i}" aria-checked="${wb === i}">${i}</button>`).join('')}</div>
-    <h3>Aktivitäten <span class="small muted">🧠 kognitiv · 💪 körperlich</span></h3>
+    <h3>Aktivitäten <span class="small muted"><span class="ic">${CAT_ICON.k}</span> kognitiv · <span class="ic">${CAT_ICON.p}</span> körperlich</span></h3>
     ${levelChips('act', actNames, act)}
     <div class="add"><input data-new="act" maxlength="30" placeholder="eigene Aktivität">
       <select data-new-cat aria-label="Art der Anstrengung"><option value="">Art wählen …</option>${CAT_OPTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
