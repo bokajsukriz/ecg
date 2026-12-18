@@ -271,10 +271,20 @@ details.terms dl { margin: 6px 0; } details.terms dt { font-weight: 600; margin-
 
 .bp-panel { border: 2px solid var(--acc); border-radius: 12px; padding: 10px; margin: 10px 0; }
 .bp-title { font-size: 1.15rem; }
-.bp-pick { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 8px 0; }
-.bp-pick label { display: flex; flex-direction: column; font-size: .75rem; color: var(--mut); gap: 2px; }
-.bp-pick select { font-size: 1.6rem; font-weight: 700; min-width: 5.5rem; text-align: center; padding: 2px; font-variant-numeric: tabular-nums; }
+.bp-pick { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0; }
 .bp-slash { font-size: 2.2rem; color: var(--mut); }
+.wh-col { display: flex; flex-direction: column; align-items: center; position: relative; }
+/* Walze: nur ziehen, der mittlere Wert zählt (Einrasten, Band in der Mitte) */
+.wh { height: 132px; width: 6.5rem; overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-y; border-radius: 10px; background: #8881; outline-offset: 2px; }
+.wh::-webkit-scrollbar { display: none; }
+.wh div { height: 44px; line-height: 44px; text-align: center; font-size: 1.7rem; font-weight: 700; font-variant-numeric: tabular-nums; scroll-snap-align: center; opacity: .55; }
+.wh .pad { height: 44px; scroll-snap-align: none; }
+.wh-col::after { content: ''; position: absolute; left: 0; right: 0; top: calc(1.4em + 44px); height: 44px; border-top: 2px solid var(--acc); border-bottom: 2px solid var(--acc); pointer-events: none; border-radius: 6px; }
+.bp-list { list-style: none; margin: 4px 0 8px; padding: 0; text-align: left; font-size: .9rem; }
+.bp-list li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 8px; }
+.bp-list li.now { background: var(--acc); color: #fff; font-weight: 700; }
+.bp-list li.done { color: var(--ok); } .bp-list li.skipped { color: var(--mut); text-decoration: line-through; }
+.bp-entry { border-top: 1px solid var(--line); padding-top: 8px; }
 .bp-table td, .bp-table th { padding: 3px 8px; text-align: right; } .bp-table th:first-child, .bp-table td:first-child { text-align: left; }
 .stand-wait { border: 2px dashed var(--acc); border-radius: 12px; padding: 10px; margin: 10px 0; }
 

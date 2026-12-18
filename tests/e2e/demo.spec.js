@@ -51,6 +51,11 @@ test('Erster Start: Backup einspielen, auswerten, Verlauf zeigen', async ({ page
   await expect(page.locator('#import-go')).toBeDisabled();
 });
 
+/** Blutdruck-Walze auf einen Wert ziehen (scrollt wie der Finger) */
+const wheel = async (page, id, v) => {
+  await page.evaluate(([i, x]) => { const el = document.getElementById(i); el.scrollTop = (x - Number(el.dataset.lo)) * 44; }, [id, v]);
+  await expect(page.locator('#' + id)).toHaveAttribute('data-value', String(v));
+};
 const opt = (page, key, val) => page.click(`[data-set="${key}"][data-val="${val}"]`);
 
 test('Ruhemessung mit Demo-Gurt (PAC/PVC): Ergebniskarte, Einordnung, Abtastrate', async ({ page }) => {
@@ -95,33 +100,38 @@ test('Morgen mit Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ 
   await opt(page, 'morningStand', 'true');
   await expect(page.locator('#opts')).toContainText('immer 10 min Stehen');
   await page.click('#start');
+  // Liste aller Empfehlungen ist von Anfang an da, die aktuelle hervorgehoben
+  await expect(page.locator('#bp-list li')).toHaveCount(7);
+  await expect(page.locator('#bp-next')).toContainText('Nächste Empfehlung');
   // Empfehlung → „Gemessen“ (Marker) → Wert eintragen. Liegend Anfang: Vorgabe 120/80, eingetragen 120/80 → 122/78
   await expect(page.locator('#bp-panel')).toBeVisible({ timeout: 30000 });
   await expect(page.locator('#bp-label')).toHaveText('liegend, Anfang');
   await expect(page.locator('#bp-step2')).toBeHidden(); // ohne „Gemessen“ keine Eingabe
+  await expect(page.locator('#bp-list li.now')).toContainText('liegend, Anfang');
   await page.click('#bp-done');
-  await expect(page.locator('#bp-sys')).toHaveValue('120');
-  await expect(page.locator('#bp-dia')).toHaveValue('80');
-  await page.selectOption('#bp-sys', '122'); await page.selectOption('#bp-dia', '78');
+  await expect(page.locator('#bp-sys')).toHaveAttribute('data-value', '120');
+  await expect(page.locator('#bp-dia')).toHaveAttribute('data-value', '80');
+  await wheel(page, 'bp-sys', 122); await wheel(page, 'bp-dia', 78);
   await page.click('#bp-save');
-  await expect(page.locator('#bp-panel')).toBeHidden();
+  await expect(page.locator('#bp-entry')).toBeHidden();
+  await expect(page.locator('#bp-list li.done')).toContainText('122/78');
   // liegend Ende: 118/76 (Vorgabe ist der zuletzt eingetragene Wert 122/78)
   await expect(page.locator('#bp-label')).toHaveText('liegend, Ende', { timeout: 30000 });
   await page.click('#bp-done');
-  await expect(page.locator('#bp-sys')).toHaveValue('122');
-  await page.selectOption('#bp-sys', '118'); await page.selectOption('#bp-dia', '76');
+  await expect(page.locator('#bp-sys')).toHaveAttribute('data-value', '122');
+  await wheel(page, 'bp-sys', 118); await wheel(page, 'bp-dia', 76);
   await page.click('#bp-save');
   await expect(page.locator('#stand-signal')).toBeVisible({ timeout: 30000 });
   // 1 min Stehen: 110/72; 3 min: nicht gemessen (Auslassen); 5 min: 96/68
   await expect(page.locator('#bp-label')).toHaveText('nach 1 min Stehen', { timeout: 30000 });
   await page.click('#bp-done');
-  await page.selectOption('#bp-sys', '110'); await page.selectOption('#bp-dia', '72');
+  await wheel(page, 'bp-sys', 110); await wheel(page, 'bp-dia', 72);
   await page.click('#bp-save');
   await expect(page.locator('#bp-label')).toHaveText('nach 3 min Stehen', { timeout: 30000 });
   await page.click('#bp-skip');
   await expect(page.locator('#bp-label')).toHaveText('nach 5 min Stehen', { timeout: 30000 });
   await page.click('#bp-done');
-  await page.selectOption('#bp-sys', '96'); await page.selectOption('#bp-dia', '68');
+  await wheel(page, 'bp-sys', 96); await wheel(page, 'bp-dia', 68);
   await page.click('#bp-save');
   await expect(page.locator('#bp-label')).toHaveText('nach 7 min Stehen', { timeout: 30000 });
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 120000 });

@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Stehtest: Blutdruck-Liste und Walzen
+- Alle sieben Empfehlungen stehen **von Anfang an als Liste** in der Messung (offen, jetzt messen, Wert, ausgelassen) mit Zeile
+  „Nächste Empfehlung in mm:ss“. Wenn eine fällig ist, wird sie **von selbst** geöffnet, hervorgehoben, mit Ton und Vibration.
+- Eingabe mit **Walzen** statt Listenfeld: nur mit dem Finger hoch oder runter ziehen, der Wert in der Mitte zählt (Einrasten,
+  Pfeiltasten gehen auch). Start beim zuletzt eingetragenen Wert, sonst 120/80.
+
 ### Stehtest: Blutdruck als Empfehlung mit Marker
 - Liegend jetzt **zwei Messungen**: zu Beginn (30 s nach Start der Liegephase) und am Ende (bei 3:00 der Liegephase, damit die Manschette
   vor dem Pulsfenster 60–5 s vor dem Aufstehen fertig ist). Bezug für die Änderungen im Stehen ist liegend am Ende.
