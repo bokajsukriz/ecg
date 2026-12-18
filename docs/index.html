@@ -108,6 +108,16 @@
       <progress id="progress" max="1" value="0"></progress>
       <button id="skip-settle" class="secondary" hidden>Einschwingen überspringen</button>
       <div id="stand-signal" class="stand-signal" hidden>Jetzt aufstehen</div>
+      <div id="bp-panel" class="bp-panel" hidden>
+        <div class="bp-title">Blutdruck messen: <b id="bp-label"></b></div>
+        <p class="small muted">Arm auf Herzhöhe, nicht sprechen. Dann den Wert einstellen.</p>
+        <div class="bp-pick">
+          <label>oben (systolisch)<select id="bp-sys" size="5" aria-label="Systolisch"></select></label>
+          <span class="bp-slash">/</span>
+          <label>unten (diastolisch)<select id="bp-dia" size="5" aria-label="Diastolisch"></select></label>
+        </div>
+        <div class="btns"><button id="bp-save" class="big">Speichern</button><button id="bp-skip" class="secondary">Auslassen</button></div>
+      </div>
       <div id="walk-panel" hidden>
         <div class="walk-hr"><span id="walk-hr">–</span><span class="muted"> /min</span></div>
         <div id="lv-alpha" class="lv-alpha" hidden>
@@ -132,6 +142,7 @@
       <p class="small muted"><span id="recinfo"></span></p>
       <div class="btns">
         <button id="toggle-live" class="secondary small-btn">Live anzeigen</button>
+        <button id="bp-open" class="secondary small-btn" hidden>Blutdruck</button>
         <button id="mark" class="secondary small-btn">Markierung</button>
         <button id="stop" class="secondary">Beenden</button>
       </div>

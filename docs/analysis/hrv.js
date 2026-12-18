@@ -359,5 +359,8 @@ export function standTest(rrCleanIn, standS) {
     res[`puls_${m}min`] = p;
     res[`anstieg_${m}min`] = p - base;
   }
+  // Lean-Test: Mittel der letzten 3 Minuten Stehen (nur nach mindestens 590 s Stehen)
+  res.puls_letzte3 = standing >= 590 ? meanIf((x) => x >= tLast - 180 && x <= tLast) : NaN;
+  res.anstieg_letzte3 = res.puls_letzte3 - base;
   return res;
 }

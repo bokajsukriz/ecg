@@ -62,6 +62,7 @@ function ownFiles(meta, chunks) {
     ...(meta.activity ? { activity: meta.activity } : {}),
     ...(meta.breathing ? { breathing_pattern: meta.breathing } : {}),
     ...(meta.settleSkipped ? { settle_skipped: true } : {}),
+    ...(meta.bp?.length ? { orthostatic_bp: meta.bp.map((b) => ({ min: b.min, sys: b.sys, dia: b.dia, label: b.label, t_s: b.t })) } : {}),
     // ab App 2.2: Wanduhr-Dauer (actual_duration_seconds ist Gurtzeit: EKG-Samples / geschätzte Rate)
     ...(meta.wallDuration != null ? { wall_duration_seconds: Math.round(meta.wallDuration * 10) / 10, time_base: 'strap' } : {}),
     ...(meta.pacerInhale ? { pacer_inhale_s: meta.pacerInhale, pacer_exhale_s: meta.pacerExhale, pacer_start_seconds: meta.pacerStart ?? null } : {}),

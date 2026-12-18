@@ -80,11 +80,12 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
   if (a.stand && !breathing) {
     const rise = [10, 5, 3, 1].map((m) => [m, a.stand[`anstieg_${m}min`]]).find(([, v]) => Number.isFinite(v));
     if (rise) tiles.push(tile('Anstieg im Stehtest', signed(rise[1], 0), `/min nach ${rise[0]} min Stehen`));
-    if (rise && rise[1] >= POTS_HINT) standWarn = `Anstieg ab ${POTS_HINT}/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen (übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung). Keine Diagnose.`;
+    if (rise && rise[1] >= POTS_HINT) standWarn = `Anstieg ab ${POTS_HINT}/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen (übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung${a.bp ? ', siehe Blutdruck unten' : ''}). Keine Diagnose.`;
   }
   const hint = breathing || offen ? null : dayHintFor(rows.some((x) => x.id === cur.id) ? rows : [...rows, cur], cur);
   return `${head}<div class="tiles">${tiles.join('')}</div>
     ${standWarn ? `<p class="warn small">${esc(standWarn)}</p>` : ''}
+    ${bpBlock(a.bp, a.stand)}
     ${hint ? `<p class="day-hint"><b>Tageshinweis:</b> ${esc(hint.text)}</p>` : ''}
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
     ${ectoNote(a.row.extraschlaege)}
@@ -418,4 +419,14 @@ export function readDiary(el) {
     note: el.querySelector('[data-d="note"]').value.trim() || null,
     symptoms: lv('sym'), activities: lv('act'),
   };
+}
+
+/** Blutdruck im Stehtest: Tabelle mit Änderung gegenüber liegend, Einordnung, Puls im Lean-Test-Mittel */
+export function bpBlock(bp, stand) {
+  if (!bp) return '';
+  const d = (v) => (v == null ? '' : (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v));
+  const l3 = stand && Number.isFinite(stand.puls_letzte3) ? `<p class="small">Puls im Mittel der letzten 3 Minuten Stehen: ${fmt(stand.puls_letzte3)}/min (${signed(stand.anstieg_letzte3, 0)} gegenüber liegend).</p>` : '';
+  return `<h3>Blutdruck im Stehtest</h3><table class="bp-table"><tr><th></th><th>mmHg</th><th>Änderung</th></tr>${bp.rows.map((r) =>
+    `<tr><td>${esc(r.label)}</td><td>${r.sys}/${r.dia}</td><td>${r.dsys == null ? '' : `${d(r.dsys)}/${d(r.ddia)}`}</td></tr>`).join('')}</table>${l3}
+    <ul class="msgs">${bp.msgs.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>`;
 }

@@ -13,6 +13,7 @@ import { setChartWidth } from './charts.js';
 import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
 import { LiveDash, CaptureBuffer, EcgRing, showPeaks, DASH, dashConfig } from './livedash.js';
+import { BP_PLAN, BP_MIN, STAND_S, LIE_S } from './analysis/orthostase.js';
 import { lineChartSvg, ecgSvg, dashHtml } from './liveview.js';
 /** Innenbreite einer Karte in CSS-Pixeln: Grafiken werden in dieser Breite gezeichnet */
 const cardW = () => Math.max(260, Math.min(720, (document.querySelector('main')?.clientWidth || 400) - 56));
@@ -354,8 +355,8 @@ function plan(mode) {
   const posture = mode === 'morgen' ? 'liegend' : S.restPosture;
   const settleP = settle ? [{ key: 'settle', dur: settle, label: `Einschwingen – ruhig ${VERB[posture] || 'liegen'}, normal atmen` }] : [];
   switch (mode) {
-    case 'morgen': return [...settleP, { key: 'lie', dur: 300, label: 'Liegend messen' },
-      ...(S.morningStand ? [{ key: 'stand', dur: (Number(S.standMin) || 10) * 60, label: 'Ruhig stehen', stand: true }] : [])];
+    case 'morgen': return [...settleP, { key: 'lie', dur: LIE_S, label: 'Liegend messen' },
+      ...(S.morningStand ? [{ key: 'stand', dur: STAND_S, label: 'Ruhig stehen, an die Wand lehnen', stand: true }] : [])];
     case 'aktivitaet':
       if (S.activity === 'spaziergang') return [{ key: 'walk', dur: (Number(S.walkMin) || 0) * 60, label: 'Gehen', walk: true },
         { key: 'recovery', dur: RECOVERY_S, label: `Erholung – ruhig ${S.recoveryPosture === 'sitzend' ? 'sitzen' : 'stehen'}` }];
@@ -450,7 +451,9 @@ async function startRecording() {
     },
     walk: walk || activity ? { endEl: null, lastVib: -Infinity, recent: [], activity } : null,
     breath: mode === 'atemuebung' ? { key: S.breath, last: null } : null,
+    bp: protocol === 'stehtest' ? bpSetup(phases) : null,
   };
+  if (rec.bp) rec.bp.last = await lastBp();
   await store.putMeta(rec.meta);
   $('ctx-form').dataset.ready = ''; // nach der Messung leer mit gemerkter Lage neu aufbauen
   await requestWakeLock();
@@ -470,7 +473,7 @@ async function startRecording() {
   $('pocket-stop-txt').textContent = `${activity ? 'Fertig' : 'Stehen bleiben'}: 2 s halten`;
   $('walk-limit').textContent = live ? (rec.meta.hrLimit ? `Pulsgrenze ${rec.meta.hrLimit}/min` : 'Keine Pulsgrenze eingestellt') + (ctx.route ? ` · ${ctx.route}` : '') : '';
   if (walk || activity) dev.notify?.('walk-start');
-  alertMsg(''); $('stand-signal').hidden = true;
+  alertMsg(''); $('stand-signal').hidden = true; $('bp-panel').hidden = true; $('bp-open').hidden = !rec.bp;
   await go('measure');
   rec.timer = setInterval(tickRecording, 200);
 }
@@ -631,6 +634,7 @@ async function tickRecording() {
   $('recinfo').textContent = `${fmtDur(el)}${rec.meta.planned ? ' / ' + fmtDur(rec.meta.planned) : ''} · ${rec.meta.rrCount} Herzschläge · Lücken ${rec.meta.gaps}`;
   $('skip-settle').hidden = ph.p.key !== 'settle';
   if (ph.p.pacer) pacer(el - ph.start);
+  if (rec.bp) bpTick(el);
   return flushIfDue();
 }
 async function flushIfDue() {
@@ -639,6 +643,60 @@ async function flushIfDue() {
     try { await flush(); } catch (e) { log('Speichern fehlgeschlagen: ' + e.message); } finally { if (rec) rec.flushing = false; }
   }
 }
+
+// ---------- Blutdruck im Stehtest
+const optsRange = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => `<option value="${a + i}">${a + i}</option>`).join('');
+$('bp-sys').innerHTML = optsRange(BP_MIN.sys, BP_MIN.sysMax); $('bp-dia').innerHTML = optsRange(BP_MIN.dia, BP_MIN.diaMax);
+/** Zeitplan: Abfragezeit in Gurtsekunden; liegend relativ zum Beginn der Liegephase, sonst zum Aufstehen */
+function bpSetup(phases) {
+  const lie = phases.findIndex((p) => p.key === 'lie'), lieStart = phases.slice(0, lie).reduce((a, p) => a + p.dur, 0);
+  const standStart = phases.slice(0, phases.findIndex((p) => p.stand)).reduce((a, p) => a + p.dur, 0);
+  return { items: BP_PLAN.map((b) => ({ ...b, due: (b.from === 'lie' ? lieStart : standStart) + b.lead, state: 'wait' })), open: null, last: null };
+}
+/** letzter eingetragener Wert (jüngste Messung mit Blutdruck), sonst 120/80 */
+async function lastBp() {
+  try {
+    const m = (await store.allMeta()).filter((x) => x.bp?.length && !x.deleted_at).sort((a, b) => String(b.started).localeCompare(String(a.started)))[0];
+    const v = m?.bp.at(-1); if (v) return { sys: v.sys, dia: v.dia };
+  } catch { /* ohne Vorgabe */ }
+  return { sys: 120, dia: 80 };
+}
+function bpOpen(item) {
+  const b = rec.bp; b.open = item; item.state = 'open';
+  const v = b.last || { sys: 120, dia: 80 };
+  $('bp-label').textContent = item.label; $('bp-sys').value = v.sys; $('bp-dia').value = v.dia;
+  $('bp-panel').hidden = false;
+  navigator.vibrate?.([150, 80, 150]);
+  for (const id of ['bp-sys', 'bp-dia']) { const sel = $(id), h = sel.scrollHeight / sel.options.length; sel.scrollTop = Math.max(0, (sel.selectedIndex - 2) * h); }
+}
+function bpTick(el) {
+  const b = rec.bp, due = b.items.find((x) => x.state === 'wait' && el >= x.due);
+  if (!due) return;
+  if (b.open) { b.open.state = 'skipped'; b.open = null; } // die nächste Abfrage ist fällig: offene gilt als ausgelassen
+  bpOpen(due);
+}
+async function bpClose(save) {
+  const b = rec?.bp; if (!b?.open) return;
+  const it = b.open; b.open = null; $('bp-panel').hidden = true;
+  if (!save) { it.state = 'skipped'; return; }
+  const sys = Number($('bp-sys').value), dia = Number($('bp-dia').value);
+  if (!(sys > dia)) { banner('Systolisch muss größer sein als diastolisch.'); b.open = it; $('bp-panel').hidden = false; return; }
+  banner('');
+  it.state = 'done'; b.last = { sys, dia };
+  rec.meta.bp ??= []; rec.meta.bp.push({ min: it.min, label: it.label, sys, dia, t: Math.round(strapS()) });
+  try { await store.putMeta(rec.meta); } catch (e) { log('Blutdruck konnte nicht gespeichert werden: ' + e.message); }
+}
+$('bp-save').onclick = () => bpClose(true);
+$('bp-skip').onclick = () => bpClose(false);
+/** manuell: nächste offene Abfrage jetzt, sonst zusätzlicher Wert */
+$('bp-open').onclick = () => {
+  const b = rec?.bp; if (!b || b.open) return;
+  const next = b.items.find((x) => x.state === 'wait');
+  if (next) return bpOpen(next);
+  const sinceStand = rec.meta.standAt != null ? strapS() - rec.meta.standAt : null;
+  const extra = { min: sinceStand != null ? Math.max(0, Math.round(sinceStand / 60)) : 0, label: sinceStand != null ? `zusätzlich bei ${fmtDur(Math.round(sinceStand))} Stehen` : 'zusätzlich', state: 'wait' };
+  b.items.push(extra); bpOpen(extra);
+};
 
 // ---------- Live-Werte (Worker live-worker.js, nur Anzeige)
 function startLive({ protocol }) {
@@ -876,7 +934,7 @@ function renderOpts() {
   let h = '';
   if (m === 'morgen') {
     h += optRow('Aufstehen', segBtns('morningStand', [[false, 'nur liegend'], [true, 'mit Stehtest']], S.morningStand));
-    if (S.morningStand) h += optRow('Stehen', segBtns('standMin', [[3, '3 min'], [5, '5 min'], [10, '10 min']], S.standMin));
+    if (S.morningStand) h += `<p class="small muted">Stehtest: 5 min liegend, dann immer 10 min Stehen (Schulterblätter an die Wand lehnen). Blutdruck wird liegend und nach 1, 3, 5 und 10 min abgefragt (kann ausgelassen werden).</p>`;
   } else if (m === 'ruhe') {
     h += optRow('Lage', segBtns('restPosture', [['liegend', 'liegend'], ['sitzend', 'sitzend'], ['stehend', 'stehend']], S.restPosture));
     h += optRow('Dauer', segBtns('restMin', [[3, '3'], [5, '5'], [10, '10'], [15, '15'], [0, 'offen']], S.restMin));

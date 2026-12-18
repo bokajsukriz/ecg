@@ -93,12 +93,36 @@ test('Morgen mit Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ 
   await emptyStart(page, '?demo&speed=40');
   await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
-  await opt(page, 'standMin', '3');
+  await expect(page.locator('#opts')).toContainText('immer 10 min Stehen');
   await page.click('#start');
+  // Blutdruck liegend: Vorgabe 120/80, dann 118/76 eintragen
+  await expect(page.locator('#bp-panel')).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('#bp-label')).toHaveText('liegend');
+  await expect(page.locator('#bp-sys')).toHaveValue('120');
+  await expect(page.locator('#bp-dia')).toHaveValue('80');
+  await page.selectOption('#bp-sys', '118'); await page.selectOption('#bp-dia', '76');
+  await page.click('#bp-save');
+  await expect(page.locator('#bp-panel')).toBeHidden();
   await expect(page.locator('#stand-signal')).toBeVisible({ timeout: 30000 });
-  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  // nach 1 min Stehen: Vorgabe ist der zuletzt gespeicherte Wert; 3 min: ausgelassen; 5 min: 104/70 (Abfall 14/6)
+  await expect(page.locator('#bp-label')).toHaveText('nach 1 min Stehen', { timeout: 30000 });
+  await expect(page.locator('#bp-sys')).toHaveValue('118');
+  await page.selectOption('#bp-sys', '110'); await page.selectOption('#bp-dia', '72');
+  await page.click('#bp-save');
+  await expect(page.locator('#bp-label')).toHaveText('nach 3 min Stehen', { timeout: 30000 });
+  await page.click('#bp-skip');
+  await expect(page.locator('#bp-label')).toHaveText('nach 5 min Stehen', { timeout: 30000 });
+  await page.selectOption('#bp-sys', '96'); await page.selectOption('#bp-dia', '68');
+  await page.click('#bp-save');
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 120000 });
   await expect(page.locator('#result')).toContainText('Anstieg im Stehtest');
+  await expect(page.locator('#result')).toContainText('Blutdruck im Stehtest');
+  await expect(page.locator('#result .bp-table')).toContainText('118/76');
+  await expect(page.locator('#result .bp-table')).toContainText('96/68');
+  await expect(page.locator('#result')).toContainText('orthostatische Hypotonie');
   const [m] = await metas(page);
+  expect(m.bp.map((b) => b.min)).toEqual([0, 1, 5]);
+  expect(m.planned).toBe(60 + 300 + 600);
   expect(m.protocol).toBe('stehtest');
   expect(m.mode).toBe('morgen');
   expect(m.patch.posture).toBe('liegend');

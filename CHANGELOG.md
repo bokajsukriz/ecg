@@ -2,6 +2,18 @@
 
 ## Unveröffentlicht
 
+### Stehtest überarbeitet (Blutdruck, feste Dauer, Lean-Test-Mittel)
+- **Immer 10 min Stehen** (vorher 3/5/10 wählbar), davor 5 min liegend. Hinweis zum Anlehnen (Schulterblätter an die Wand).
+- **Blutdruck eintragen** während des Tests: Abfrage liegend (2:30 nach Beginn der Liegephase, vor dem Pulsfenster) und nach
+  1, 3, 5 und 10 min Stehen, jeweils 30 s vor der Marke (so lange dauert das Messen). Zwei Auswahllisten (oben/unten)
+  starten beim zuletzt eingetragenen Wert, in der ersten Messung bei 120/80; „Speichern“ oder „Auslassen“. Eine offene
+  Abfrage gilt als ausgelassen, wenn die nächste fällig wird. Zusätzlich Knopf „Blutdruck“ für einen Wert zwischendurch.
+  Gespeichert als `orthostatic_bp` in study_meta.json (Rohdatenformat nur ergänzt).
+- **Auswertung:** Tabelle mit Änderung gegenüber liegend; Abfall systolisch ≥ 20 oder diastolisch ≥ 10 mmHg innerhalb von
+  3 min = Schwelle der orthostatischen Hypotonie (später: „verzögert“); Pulsanstieg ≥ 30/min ohne Blutdruckabfall =
+  Pulskriterium, das bei POTS verwendet wird (nur als Hinweis, keine Diagnose). Neu: Puls im Mittel der letzten 3 min
+  Stehen (`puls_letzte3`, wie im NASA-Lean-Test üblich).
+
 ### App 2.5.0: Live-Dashboard (neuer Menüpunkt „Live“)
 - Verbindet den Gurt ohne Aufnahme und zeigt Puls (10-s-Mittel, Ø/min/max der letzten 5 min), RMSSD (60 s), DFA α1 (2 min),
   Stressindex nach Baevsky (5 min, nicht trendbereinigt, erster Wert erst nach 5 min, weil kürzere Fenster höhere Werte liefern) und das Roh-EKG. Verlauf umschaltbar (Puls, HRV, α1, Stress, EKG),
