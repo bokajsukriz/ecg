@@ -81,20 +81,7 @@
       <button id="lv-connect" class="big">Mit Gurt verbinden</button>
     </div>
     <div id="lv-main" hidden>
-      <div class="hero">
-        <div class="kpi pulse"><div class="k"><span>Puls</span><span id="lv-hr-trend"></span></div>
-          <div><div class="v" id="lv-hr">–</div><div class="u">Schläge/min</div></div>
-          <div class="side"><div id="lv-hr-avg"></div><div id="lv-hr-mm"></div></div></div>
-        <div class="kpi"><div class="k"><span>RMSSD</span><span>60 s</span></div><div class="v" id="lv-rm">–</div><div class="u">ms</div><div class="sub" id="lv-rm-sub"></div></div>
-        <div class="kpi"><div class="k"><span>DFA α1</span><span>2 min</span></div><div class="v" id="lv-al">–</div><span class="chip wait" id="lv-al-chip">sammelt …</span><div class="sub" id="lv-al-sub"></div></div>
-        <div class="kpi"><div class="k"><span>Stressindex</span></div><div class="v" id="lv-si">–</div><span class="chip wait" id="lv-si-chip">Baevsky</span><div class="sub" id="lv-si-sub"></div></div>
-      </div>
-      <div class="card">
-        <div class="lv-tabs" id="lv-tabs" role="tablist"><button data-c="hr">Puls</button><button data-c="rmssd">HRV</button><button data-c="alpha">α1</button><button data-c="si">Stress</button><button data-c="ecg">EKG</button></div>
-        <div class="lv-range" id="lv-range"><span>Zeitraum</span><button data-r="120">2 min</button><button data-r="300">5 min</button><button data-r="900">15 min</button><button data-r="1800">alles</button></div>
-        <div id="lv-chart" class="lv-chart"></div>
-        <div class="lv-legend"><span id="lv-leg-l"></span><span id="lv-leg-r"></span></div>
-      </div>
+      <div id="lv-dash"></div>
       <div id="lv-alert" role="alert" class="alert" hidden></div>
       <div class="card">
         <div class="lv-q"><div><b id="lv-q1">–</b>Schläge korrigiert</div><div><b id="lv-q2">0</b>Lücken</div><div><b id="lv-q3">0:00</b>Live seit</div></div>
@@ -141,10 +128,7 @@
       <div id="pacer" class="pacer" hidden><div class="pacer-dot" id="pacer-dot"></div><span id="pacer-txt">ein</span></div>
       <button id="sound-toggle" class="secondary small-btn" hidden>Klang aus</button>
       <div id="alert" role="alert" class="alert" hidden></div>
-      <div id="live" hidden>
-        <div class="live"><div><span id="hr" class="big">–</span> <span class="muted">/min</span></div><div class="muted">RR <span id="rr">–</span></div></div>
-        <canvas id="ecg" aria-label="Live-EKG, letzte 6 Sekunden"></canvas>
-      </div>
+      <div id="live" hidden><div id="ms-dash"></div></div>
       <p class="small muted"><span id="recinfo"></span></p>
       <div class="btns">
         <button id="toggle-live" class="secondary small-btn">Live anzeigen</button>
@@ -221,7 +205,7 @@
       <h2>Einstellungen</h2>
       <div class="ctx">
         <label>Einschwingphase (s)<input id="set-settle" type="number" min="0" max="120" step="10"></label>
-        <label class="check"><input id="set-blind" type="checkbox"> Blindmodus bei Morgen, Ruhe und Atemübung (Puls und EKG während der Messung ausblenden)</label>
+        <label class="check"><input id="set-blind" type="checkbox"> Blindmodus bei Morgen, Ruhe und Atemübung (Puls, Werte, Verlauf und EKG während der Messung ausblenden)</label>
       </div>
       <div class="btns"><button id="open-settings" class="secondary" data-go="settings">Persönliche Einstellungen</button></div>
       <p class="small muted">Pulsgrenze, α1-Hinweis, Atemübung, Startwerte für den Vergleich, Live-Anzeigen. Als settings.json im Vollbackup.</p>

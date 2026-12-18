@@ -15,6 +15,21 @@ export const DASH = {
   captureMinS: 60,
 };
 
+/**
+ * Welche Werte und Verläufe die Live-Anzeige je Messart zeigt (protocol wie in app.js: ruhe, frei, stehtest, uebung, gehen,
+ * aktivitaet). kpis: Kacheln (hr immer zuerst), tabs: Verlaufsreiter, hrLine: Pulsgrenze als Linie im Pulsverlauf.
+ * Stressindex nur in Ruhe: Baevsky gilt für ruhende Kurzzeitmessungen in gleichbleibender Lage; beim Gehen, in der
+ * Erholung, beim Wechsel Liegen→Stehen und bei getaktetem Atmen ist das 5-min-Fenster nicht vergleichbar.
+ * RMSSD und EKG beim Gehen weggelassen: Bewegung stört beides, und es wird dort nicht gedeutet.
+ */
+export function dashConfig(protocol) {
+  switch (protocol) {
+    case 'gehen': case 'aktivitaet': return { kpis: [], tabs: ['hr', 'alpha'], hrLine: true };
+    case 'uebung': case 'stehtest': return { kpis: ['hr', 'rmssd'], tabs: ['hr', 'rmssd', 'ecg'], hrLine: false };
+    default: return { kpis: ['hr', 'rmssd', 'alpha', 'si'], tabs: ['hr', 'rmssd', 'alpha', 'si', 'ecg'], hrLine: false };
+  }
+}
+
 const mean = (a) => a.reduce((p, q) => p + q, 0) / a.length;
 
 /**

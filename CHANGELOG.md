@@ -12,6 +12,13 @@
 - „Aufnahme starten“ (offene Ruhemessung ohne Einschwingphase) und „Capture“: Die letzten bis zu 15 min (RR und EKG) liegen
   nur im Arbeitsspeicher und werden erst mit Capture als normale Aufnahme „Ruhe (offen)“ gespeichert und ausgewertet
   (Lage wählbar und nachträglich änderbar; Mindestlänge 1 min; Hinweis in den Warnungen der Aufnahme).
+- **Live-Bild auch in der laufenden Messung** (hinter „Live anzeigen“, beim Gehen und bei Aktivitäten immer sichtbar):
+  dieselben Kacheln, Verlaufsreiter und Zeiträume wie im Reiter „Live“, angepasst an die Messart. Ruhe: Puls, RMSSD, α1,
+  Stressindex, EKG. Stehtest und Atemübung: Puls, RMSSD, EKG. Gehen/Aktivität: Puls (mit Pulsgrenze als Linie) und α1
+  (mit Schwelle) neben der großen Gehanzeige. **Stressindex nur in Ruhe**: Baevsky gilt für ruhende Kurzzeitmessungen in
+  gleichbleibender Lage, beim Gehen, beim Wechsel Liegen→Stehen und bei getaktetem Atmen ist das 5-min-Fenster nicht
+  vergleichbar. RMSSD und EKG entfallen beim Gehen (Bewegung stört beides). Das alte Roh-EKG-Feld der Messung ist im
+  EKG-Reiter aufgegangen; Blindmodus blendet das ganze Live-Bild aus.
 - Neu: `docs/livedash.js`, `docs/liveview.js`, Tests `tests/unit/livedash.test.js`, End-zu-Ende-Test „Live-Dashboard“.
 
 Umsetzung der Audit-Befunde (Analyse-Version 3.4.0, Bericht `doku/AUDIT.md`). Die Python-Referenz und die Sollwerte der

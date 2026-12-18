@@ -233,6 +233,8 @@ details.terms dl { margin: 6px 0; } details.terms dt { font-weight: 600; margin-
 /* Live-Dashboard */
 .hero { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
 .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 11px 9px; min-width: 0; }
+.hero.c1 { grid-template-columns: 1fr; } .hero.c2 { grid-template-columns: repeat(2, 1fr); }
+.lv-flat { text-align: left; margin-top: 8px; } .measure .hero { text-align: left; }
 .kpi.pulse { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; column-gap: 14px; align-items: center; }
 .kpi.pulse .k { grid-column: 1 / -1; }
 .kpi.pulse .side { text-align: right; font-size: .8rem; color: var(--mut); }

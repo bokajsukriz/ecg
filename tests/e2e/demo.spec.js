@@ -780,3 +780,41 @@ test('Live-Dashboard: Werte, Verlaufsumschaltung, Alarm-Haken, Capture als Aufna
   expect(a.error ?? null).toBeNull();
   expect(errors).toEqual([]);
 });
+
+test('Live-Bild in der Messung: Ruhe mit Stressindex, Reiter und Zeitraum', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=40');
+  await page.click('[data-mode="ruhe"]');
+  await page.click('#start');
+  await expect(page.locator('[data-view="measure"]')).toBeVisible();
+  // Blindmodus: zunächst nichts sichtbar
+  await expect(page.locator('#ms-dash')).toBeHidden();
+  await page.click('#toggle-live');
+  await expect(page.locator('#ms-dash')).toBeVisible();
+  await expect(page.locator('#ms-hr')).toHaveText(/^\d+$/, { timeout: 20000 });
+  await expect(page.locator('#ms-rm')).toHaveText(/^\d+$/, { timeout: 30000 });
+  await expect(page.locator('#ms-si')).toBeVisible();
+  for (const c of ['hr', 'rmssd', 'alpha', 'si', 'ecg']) {
+    await page.click(`#ms-tabs [data-c="${c}"]`);
+    await expect(page.locator('#ms-chart svg')).toBeVisible();
+  }
+  await page.click('#ms-tabs [data-c="hr"]');
+  await page.click('#ms-range [data-r="900"]');
+  await expect(page.locator('#ms-range [data-r="900"]')).toHaveClass(/on/);
+  await expect(page.locator('#ms-chart svg path').first()).toBeAttached();
+  await page.screenshot({ path: 'test-results/live-messung-ruhe.png', fullPage: true });
+});
+
+test('Live-Bild beim Gehen: Puls mit Pulsgrenze und α1, kein Stressindex, kein RMSSD', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=40');
+  await page.click('[data-mode="aktivitaet"]');
+  await opt(page, 'activity', 'spaziergang');
+  await opt(page, 'walkMin', '10');
+  await page.click('#start');
+  await expect(page.locator('#walk-panel')).toBeVisible();
+  await expect(page.locator('#ms-dash')).toBeVisible();
+  await expect(page.locator('#ms-si')).toHaveCount(0);
+  await expect(page.locator('#ms-rm')).toHaveCount(0);
+  await expect(page.locator('#ms-tabs button')).toHaveText(['Puls', 'α1']);
+  await expect(page.locator('#ms-chart svg path').first()).toBeAttached({ timeout: 20000 });
+  await page.screenshot({ path: 'test-results/live-messung-gehen.png', fullPage: true });
+});

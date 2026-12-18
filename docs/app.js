@@ -12,8 +12,8 @@ import { buildReport, reportName } from './report.js';
 import { setChartWidth } from './charts.js';
 import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
-import { LiveDash, CaptureBuffer, EcgRing, showPeaks, DASH } from './livedash.js';
-import { lineChartSvg, ecgSvg } from './liveview.js';
+import { LiveDash, CaptureBuffer, EcgRing, showPeaks, DASH, dashConfig } from './livedash.js';
+import { lineChartSvg, ecgSvg, dashHtml } from './liveview.js';
 /** Innenbreite einer Karte in CSS-Pixeln: Grafiken werden in dieser Breite gezeichnet */
 const cardW = () => Math.max(260, Math.min(720, (document.querySelector('main')?.clientWidth || 400) - 56));
 
@@ -86,39 +86,6 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-go
 function banner(msg) { const b = $('banner'); b.hidden = !msg; b.textContent = msg || ''; }
 function log(msg) { banner(msg); console.warn(msg); }
 
-// ---------- Live-Anzeige (nur wenn nicht im Blindmodus)
-const WIN_S = 6, ring = new Float32Array(WIN_S * ECG_FS).fill(NaN);
-let wpos = 0, hpX = 0, hpY = 0, dirty = false;
-function pushLive(samples) {
-  for (const v of samples) {
-    const y = 0.976 * (hpY + v - hpX); hpX = v; hpY = y; // Hochpass ≈ 0,5 Hz, nur Anzeige
-    ring[wpos] = y / 1000; wpos = (wpos + 1) % ring.length;
-  }
-  dirty = true;
-}
-function draw() {
-  requestAnimationFrame(draw);
-  if (!dirty || $('live').hidden) return; dirty = false;
-  const c = $('ecg'), dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
-  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
-  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-  const ymin = -1.5, ymax = 2.5, Y = (mv) => h - ((mv - ymin) / (ymax - ymin)) * h;
-  g.strokeStyle = '#f3d0d0'; g.lineWidth = 1;
-  for (let s = 0; s <= WIN_S * 5; s++) { const x = (s / (WIN_S * 5)) * w; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
-  for (let mv = -1.5; mv <= 2.5; mv += 0.5) { g.beginPath(); g.moveTo(0, Y(mv)); g.lineTo(w, Y(mv)); g.stroke(); }
-  g.strokeStyle = '#111'; g.lineWidth = 1.4; g.beginPath();
-  let pen = false;
-  for (let i = 0; i < ring.length; i++) {
-    const gap = ((i - wpos + ring.length) % ring.length) < 8;
-    const v = ring[i];
-    if (gap || Number.isNaN(v)) { pen = false; continue; }
-    const x = (i / ring.length) * w, y = Y(Math.max(ymin, Math.min(ymax, v)));
-    pen ? g.lineTo(x, y) : g.moveTo(x, y); pen = true;
-  }
-  g.stroke();
-}
-requestAnimationFrame(draw);
-
 // ---------- Geräte-Ereignisse
 function alertMsg(msg) { const a = $('alert'); a.hidden = !msg; a.textContent = msg || ''; }
 const handlers = {
@@ -138,10 +105,8 @@ const handlers = {
     rec.meta.warnings.push(`Neu verbunden ab RR-Index ${rec.rrIndex} / EKG-Sample ${rec.seq}: RR-Zeitachse (t_ms) ab hier nicht lückenlos`);
   },
   error: (e) => log(e.message),
-  ecg: (f, arrival) => { pushLive(f.samples); liveEcg(f, arrival); if (rec) recordEcg(f, arrival); },
+  ecg: (f, arrival) => { liveEcg(f, arrival); if (rec) recordEcg(f, arrival); },
   hr: (m, arrival) => {
-    $('hr').textContent = m.hr || '–';
-    if (m.rr.length) $('rr').textContent = `${(m.rr.at(-1) / 1.024).toFixed(0)} ms`;
     const lost = m.contactSupported && !m.contactDetected;
     $('contact').textContent = m.contactSupported ? (lost ? '· kein Hautkontakt!' : '· Hautkontakt ✓') : '';
     $('contact').className = lost ? 'warn' : '';
@@ -236,59 +201,104 @@ function liveAlarm(e) {
 const LV_DESC = { hr: 'Puls, 10-s-Mittel', rmssd: 'RMSSD, Fenster 60 s, alle 5 s', alpha: 'DFA α1, Fenster 2 min, alle 20 s', si: 'Stressindex nach Baevsky, Fenster 5 min, alle 10 s', ecg: 'Roh-EKG 130 Hz, letzte 8 s' };
 const LV_UNIT = { hr: '/min', rmssd: 'ms', alpha: '', si: '' };
 const fInt = (v) => (v == null || !Number.isFinite(v) ? '–' : String(Math.round(v)));
+const LIVE_CFG = dashConfig('ruhe');
+$('lv-dash').innerHTML = dashHtml('lv-', LIVE_CFG);
+// Zustand der Verlaufsanzeigen: Reiter „Live“ (gespeichert) und laufende Messung (nur für diese Messung)
+let msCfg = null, msSt = { chart: 'hr', range: 300 };
+const dashSt = (p) => (p === 'lv-' ? { chart: S.liveChart, range: S.liveRange } : msSt);
+function syncDash(p, cfg) {
+  const st = dashSt(p);
+  for (const b of document.querySelectorAll(`#${p}tabs button`)) b.classList.toggle('on', b.dataset.c === st.chart);
+  for (const b of document.querySelectorAll(`#${p}range button`)) b.classList.toggle('on', +b.dataset.r === +st.range);
+  $(`${p}range`).hidden = st.chart === 'ecg';
+}
 function renderLive() {
   const d = $('lv-alarm'); d.checked = !!S.liveAlarm;
   $('lv-lage').value = S.liveLage;
   const o = liveOpts();
   $('lv-alarm-info').textContent = (o.hrLimit ? `Pulsgrenze ${o.hrLimit}/min` : 'Pulsgrenze nicht gesetzt (Mehr → Persönliche Einstellungen)') + `, α1-Schwelle ${f2(o.alphaThreshold)}.`;
-  for (const b of document.querySelectorAll('#lv-tabs button')) b.classList.toggle('on', b.dataset.c === S.liveChart);
-  for (const b of document.querySelectorAll('#lv-range button')) b.classList.toggle('on', +b.dataset.r === +S.liveRange);
-  $('lv-range').hidden = S.liveChart === 'ecg';
+  syncDash('lv-', LIVE_CFG);
   liveTick();
 }
 const liveVisible = () => !document.querySelector('[data-view="live"]').hidden;
+/** Kacheln und Verlauf eines Live-Bildes (p = 'lv-' oder 'ms-') aus den laufenden Werten füllen */
+function paintDash(p, cfg, st, hrLine = null) {
+  const D = dash, set = (id, t) => { const e = document.getElementById(p + id); if (e) e.textContent = t; };
+  const cls = (id, c) => { const e = document.getElementById(p + id); if (e) e.className = c; };
+  if (!D) { set('hr', lastHrBpm ?? '–'); return; }
+  const T = D.T, hr = D.last('hr'), rm = D.last('rmssd'), al = D.s.alpha.at(-1), si = D.last('si'), thr = D.o.alphaThreshold;
+  if (cfg.kpis.includes('hr')) {
+    set('hr', hr ? fInt(hr[1]) : (lastHrBpm ?? '–'));
+    const tr = D.hrTrend(); set('hr-trend', tr != null && Math.abs(tr) >= 1 ? `${tr > 0 ? '▲' : '▼'} ${fInt(Math.abs(tr))} in 1 min` : '');
+    const ha = D.avg('hr', 300), hm = D.range('hr', 300);
+    set('hr-avg', ha != null ? `Ø 5 min: ${fInt(ha)}` : ''); set('hr-mm', hm ? `min ${fInt(hm.min)} · max ${fInt(hm.max)}` : '');
+  }
+  if (cfg.kpis.includes('rmssd')) {
+    set('rm', rm ? fInt(rm[1]) : '–');
+    const ra = D.avg('rmssd', 300); set('rm-sub', rm ? `Ø 5 min: ${fInt(ra)}` : `sammelt … noch ${Math.max(0, Math.ceil(DASH.rmssdFirst - T))} s`);
+  }
+  if (cfg.kpis.includes('alpha')) {
+    if (al && al[1] != null) {
+      set('al', f2(al[1])); const below = al[1] < thr; set('al-chip', below ? 'unter der Schwelle' : 'über der Schwelle'); cls('al-chip', 'chip' + (below ? ' low' : ''));
+      const aa = D.avg('alpha', 300); set('al-sub', `${aa != null ? 'Ø 5 min: ' + f2(aa) + ' · ' : ''}Schwelle ${f2(thr)}`);
+    } else { set('al', '–'); cls('al-chip', 'chip wait'); set('al-chip', al ? 'ungültig (Störungen)' : `sammelt … noch ${Math.max(0, Math.ceil(DASH.alphaFirst - T))} s`); set('al-sub', `Schwelle ${f2(thr)}`); }
+  }
+  if (cfg.kpis.includes('si')) {
+    const unsure = D.isUnsure('si'); set('si', si ? fInt(si[1]) : '–');
+    $(`${p}si`).parentElement.classList.toggle('unsure', unsure);
+    set('si-chip', unsure ? 'unsicher (Störungen)' : 'Baevsky'); cls('si-chip', 'chip wait');
+    set('si-sub', si ? 'Fenster 5 min' : `sammelt … noch ${Math.max(0, Math.ceil(DASH.siFirst - T))} s`);
+  }
+  if (st.chart === 'ecg') { ecgTick(p); set('leg-l', LV_DESC.ecg); set('leg-r', '25 mm/s'); return; }
+  const k = st.chart, pts = D.points(k, st.range), first = D.s[k].find((x) => x[1] != null)?.[0] ?? T;
+  const T0 = Math.max(T - st.range, Math.min(first, T - 30));
+  $(`${p}chart`).innerHTML = lineChartSvg(pts, T0, T, { cls: k, thr: k === 'alpha' ? thr : k === 'hr' ? hrLine : null, w: cardW() });
+  set('leg-l', LV_DESC[k] + (k === 'hr' && hrLine ? `, Pulsgrenze ${hrLine}` : ''));
+  const r = D.range(k, st.range); set('leg-r', r ? `min ${k === 'alpha' ? f2(r.min) : fInt(r.min)} · max ${k === 'alpha' ? f2(r.max) : fInt(r.max)} ${LV_UNIT[k]}` : '');
+}
 function liveTick() {
   if (!liveVisible()) return;
   $('lv-connect-box').hidden = !!dev; $('lv-main').hidden = !dev;
   if (!dev) return;
-  const D = dash;
+  paintDash('lv-', LIVE_CFG, dashSt('lv-'));
+  const D = dash; if (!D) return;
   const set = (id, t) => { $(id).textContent = t; };
-  if (!D) { set('lv-hr', lastHrBpm ?? '–'); return; }
-  const T = D.T, hr = D.last('hr'), rm = D.last('rmssd'), al = D.s.alpha.at(-1), si = D.last('si');
-  set('lv-hr', hr ? fInt(hr[1]) : (lastHrBpm ?? '–'));
-  const tr = D.hrTrend(); set('lv-hr-trend', tr != null && Math.abs(tr) >= 1 ? `${tr > 0 ? '▲' : '▼'} ${fInt(Math.abs(tr))} in 1 min` : '');
-  const ha = D.avg('hr', 300), hm = D.range('hr', 300);
-  set('lv-hr-avg', ha != null ? `Ø 5 min: ${fInt(ha)}` : ''); set('lv-hr-mm', hm ? `min ${fInt(hm.min)} · max ${fInt(hm.max)}` : '');
-  set('lv-rm', rm ? fInt(rm[1]) : '–');
-  const ra = D.avg('rmssd', 300); set('lv-rm-sub', rm ? `Ø 5 min: ${fInt(ra)}` : `sammelt … noch ${Math.max(0, Math.ceil(DASH.rmssdFirst - T))} s`);
-  const thr = D.o.alphaThreshold, chip = $('lv-al-chip');
-  if (al && al[1] != null) { set('lv-al', f2(al[1])); const below = al[1] < thr; set('lv-al-chip', below ? 'unter der Schwelle' : 'über der Schwelle'); chip.className = 'chip' + (below ? ' low' : ''); const aa = D.avg('alpha', 300); set('lv-al-sub', `${aa != null ? 'Ø 5 min: ' + f2(aa) + ' · ' : ''}Schwelle ${f2(thr)}`); }
-  else { set('lv-al', '–'); chip.className = 'chip wait'; set('lv-al-chip', al ? 'ungültig (Störungen)' : `sammelt … noch ${Math.max(0, Math.ceil(DASH.alphaFirst - T))} s`); set('lv-al-sub', `Schwelle ${f2(thr)}`); }
-  const unsure = D.isUnsure('si'); set('lv-si', si ? fInt(si[1]) : '–');
-  $('lv-si').parentElement.classList.toggle('unsure', unsure);
-  set('lv-si-chip', unsure ? 'unsicher (Störungen)' : 'Baevsky'); $('lv-si-chip').className = 'chip wait';
-  set('lv-si-sub', si ? 'Fenster 5 min' : `sammelt … noch ${Math.max(0, Math.ceil(DASH.siFirst - T))} s`);
   const q = D.quality(); set('lv-q1', q.n ? `${q.pct.toFixed(1).replace('.', ',')} %` : '–'); set('lv-q2', D.gaps); set('lv-q3', fmtDur(Math.round((Date.now() - liveStart) / 1000)));
   const sec = cbuf.seconds();
   set('lv-cap-min', fmtDur(Math.floor(sec))); set('lv-buf-txt', fmtDur(Math.floor(sec))); $('lv-bufbar').style.width = `${Math.min(100, (sec / DASH.bufferS) * 100)}%`;
   $('lv-capture').disabled = sec < DASH.captureMinS; $('lv-capture').title = sec < DASH.captureMinS ? 'Mindestens 1 min nötig' : '';
-  if (S.liveChart === 'ecg') { ecgTick(); set('lv-leg-l', LV_DESC.ecg); set('lv-leg-r', '25 mm/s'); return; }
-  const k = S.liveChart, pts = D.points(k, S.liveRange), first = D.s[k].find((p) => p[1] != null)?.[0] ?? T;
-  const T0 = Math.max(T - S.liveRange, Math.min(first, T - 30));
-  $('lv-chart').innerHTML = lineChartSvg(pts, T0, T, { cls: k === 'rmssd' ? 'rmssd' : k, thr: k === 'alpha' ? thr : null, w: cardW() });
-  set('lv-leg-l', LV_DESC[k]);
-  const r = D.range(k, S.liveRange); set('lv-leg-r', r ? `min ${k === 'alpha' ? f2(r.min) : fInt(r.min)} · max ${k === 'alpha' ? f2(r.max) : fInt(r.max)} ${LV_UNIT[k]}` : '');
 }
-function ecgTick() {
+/** Live-Bild in der laufenden Messung (hinter „Live anzeigen“; beim Gehen immer sichtbar) */
+const msVisible = () => !!(rec && msCfg && !$('live').hidden);
+function msTick() { if (msVisible()) paintDash('ms-', msCfg, msSt, msCfg.hrLine ? rec.meta.hrLimit || hrLimit() : null); }
+function msSetup(protocol) {
+  msCfg = dashConfig(protocol); msSt = { chart: 'hr', range: 300 };
+  $('ms-dash').innerHTML = dashHtml('ms-', msCfg, { flat: true });
+  syncDash('ms-', msCfg);
+}
+function ecgTick(p = 'lv-') {
   const sig = ecgRingLive.snapshot();
-  $('lv-chart').innerHTML = ecgSvg(sig, showPeaks(sig), { w: cardW(), sec: 8 });
+  $(`${p}chart`).innerHTML = ecgSvg(sig, showPeaks(sig), { w: cardW(), sec: 8 });
 }
 setInterval(liveTick, 1000);
-setInterval(() => { if (liveVisible() && S.liveChart === 'ecg' && dev) ecgTick(); }, 250);
+setInterval(msTick, 1000);
+setInterval(() => {
+  if (liveVisible() && S.liveChart === 'ecg' && dev) ecgTick('lv-');
+  if (msVisible() && msSt.chart === 'ecg') ecgTick('ms-');
+}, 250);
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('#lv-tabs button'), r = e.target.closest('#lv-range button');
-  if (t) { S.liveChart = t.dataset.c; await store.setSetting('liveChart', S.liveChart); renderLive(); }
-  if (r) { S.liveRange = +r.dataset.r; await store.setSetting('liveRange', S.liveRange); renderLive(); }
+  const t = e.target.closest('.lv-tabs button'), r = e.target.closest('.lv-range button');
+  const b = t || r; if (!b) return;
+  const p = b.parentElement.dataset.p;
+  if (p === 'lv-') {
+    if (t) { S.liveChart = t.dataset.c; await store.setSetting('liveChart', S.liveChart); }
+    if (r) { S.liveRange = +r.dataset.r; await store.setSetting('liveRange', S.liveRange); }
+    renderLive();
+  } else {
+    if (t) msSt.chart = t.dataset.c;
+    if (r) msSt.range = +r.dataset.r;
+    syncDash('ms-', msCfg); msTick();
+  }
 });
 $('lv-alarm').onchange = async () => { S.liveAlarm = $('lv-alarm').checked; await store.setSetting('liveAlarm', S.liveAlarm); dash?.set(liveOpts()); if (S.liveAlarm) navigator.vibrate?.(40); };
 $('lv-lage').onchange = async () => { S.liveLage = $('lv-lage').value; await store.setSetting('liveLage', S.liveLage); };
@@ -446,8 +456,10 @@ async function startRecording() {
   await requestWakeLock();
   document.body.classList.add('recording');
   const live = !!rec.walk;
-  $('live').hidden = S.blind || live; $('toggle-live').textContent = $('live').hidden ? 'Live anzeigen' : 'Live ausblenden';
+  msSetup(protocol);
+  $('live').hidden = live ? false : S.blind; $('toggle-live').textContent = $('live').hidden ? 'Live anzeigen' : 'Live ausblenden';
   $('toggle-live').hidden = live;
+  msTick();
   $('pacer').hidden = !rec.breath; $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = phases[0].key === 'baseline' ? 'normal atmen' : 'gleich geht es los';
   $('breath-hint').hidden = !rec.breath;
   startLive({ protocol, mode });
@@ -827,7 +839,7 @@ holdZone($('pocket-stop'), () => walkStop(false));
 $('pocket').addEventListener('contextmenu', (e) => e.preventDefault());
 $('pocket').addEventListener('click', (e) => e.preventDefault());
 
-$('toggle-live').onclick = () => { const l = $('live'); l.hidden = !l.hidden; $('toggle-live').textContent = l.hidden ? 'Live anzeigen' : 'Live ausblenden'; };
+$('toggle-live').onclick = () => { const l = $('live'); l.hidden = !l.hidden; $('toggle-live').textContent = l.hidden ? 'Live anzeigen' : 'Live ausblenden'; msTick(); };
 
 // App muss im Vordergrund bleiben
 function noteVisible() {
