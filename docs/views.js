@@ -1,7 +1,7 @@
 // Darstellung: Kontextfelder, Ergebniskarte/Einzelansicht, Verlauf, Papierkorb.
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
-import { hrChart, spectrumChart, poincareChart, medianChart, trendChart, walkCharts, walkTrendCharts } from './charts.js';
+import { standChart, hrChart, spectrumChart, poincareChart, medianChart, trendChart, walkCharts, walkTrendCharts } from './charts.js';
 import { normalRange, weekMean, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL } from './history.js';
 import { BREATH } from './breath.js';
 import { HUB_NOTE, POTS_HINT } from './analysis/auswertung.js';
@@ -83,9 +83,9 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
     if (rise && rise[1] >= POTS_HINT) standWarn = `Anstieg ab ${POTS_HINT}/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen (übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung${a.bp ? ', siehe Blutdruck unten' : ''}). Keine Diagnose.`;
   }
   const hint = breathing || offen ? null : dayHintFor(rows.some((x) => x.id === cur.id) ? rows : [...rows, cur], cur);
-  return `${head}<div class="tiles">${tiles.join('')}</div>
-    ${standWarn ? `<p class="warn small">${esc(standWarn)}</p>` : ''}
-    ${bpBlock(a.bp, a.stand)}
+  return `${head}${!breathing && a.lean ? leanBlock(a.lean) : ''}<div class="tiles">${tiles.join('')}</div>
+    ${standWarn && !a.lean ? `<p class="warn small">${esc(standWarn)}</p>` : ''}
+    ${a.bp ? bpBlock(a.bp, a.stand) : ''}
     ${hint ? `<p class="day-hint"><b>Tageshinweis:</b> ${esc(hint.text)}</p>` : ''}
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
     ${ectoNote(a.row.extraschlaege)}
@@ -451,6 +451,18 @@ export function readDiary(el) {
     note: el.querySelector('[data-d="note"]').value.trim() || null,
     symptoms: lv('sym'), activities: lv('act'),
   };
+}
+
+/** Stehtest-Einordnung: Gesamturteil, Schwellen, gemeinsame Grafik Puls und Blutdruck, Zusatzwerte */
+export function leanBlock(l) {
+  const ST = { ok: 'ok', grenz: 'grenz', auff: 'auff', offen: 'offen', warn: 'auff', na: 'offen' };
+  const sym = { ok: '✓', grenz: '≈', warn: '!', na: '–' };
+  return `<div class="card lean ${ST[l.status]}"><h2>Stehtest-Einordnung</h2><p class="lean-head">${esc(l.headline)}</p>
+    <table class="lean-checks">${l.checks.map((c) => `<tr class="${c.state}"><td><span class="ls">${sym[c.state]}</span> ${esc(c.label)}<br><span class="small muted lim">${esc(c.limit)}</span></td><td>${esc(c.value)}</td></tr>`).join('')}</table>
+    ${l.plot.t.length ? `<h3>Puls und Blutdruck</h3>${standChart(l.plot)}
+    <p class="tc-legend"><span><i class="k-hr"></i>Puls (geglättet)</span><span><i class="k-sys"></i>Blutdruck systolisch</span><span><i class="k-dia"></i>diastolisch</span></p>` : ''}
+    ${l.extras.length ? `<ul class="msgs">${l.extras.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}
+    <p class="small muted">Maßstab: Konsensus-Schwellen (Freeman et al. 2011) und NASA-Lean-Test-Prinzip. Beschwerden im Stehen (Schwindel, Schwarzwerden, Herzrasen) zählen zusätzlich und stehen nicht in dieser Auswertung. Keine Diagnose.</p></div>`;
 }
 
 /** Blutdruck im Stehtest: Tabelle mit Änderung gegenüber liegend, Einordnung, Puls im Lean-Test-Mittel */
