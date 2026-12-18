@@ -892,6 +892,23 @@ test('Stehtest: Start beim Aufstehen (Bewegungssensor), Liegezeit wird verlänge
   expect(m.warnings.join(' ')).toMatch(/Liegephase/);
 });
 
+test('Stehtest: Einschwingen überspringen verschiebt die Blutdruckhinweise mit', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=40');
+  await page.click('[data-mode="morgen"]');
+  await opt(page, 'morningStand', 'true');
+  await page.click('#start');
+  await expect(page.locator('#skip-settle')).toBeVisible();
+  await page.click('#skip-settle');
+  await expect(page.locator('#phase')).not.toContainText('Einschwingen', { timeout: 5000 });
+  await expect(page.locator('#bp-label')).toHaveText('liegend, Anfang', { timeout: 30000 });
+  await page.click('#bp-skip');
+  await expect(page.locator('#bp-label')).toHaveText('liegend, Ende', { timeout: 30000 });
+  // Ende-Messung bei 3:00 der Liegephase → noch ca. 2:00 Liegen übrig (ohne Verschiebung nur ca. 1:05)
+  const [m, sec] = (await page.locator('#countdown').textContent()).split(':').map(Number);
+  expect(m * 60 + sec).toBeGreaterThan(100);
+  expect(m * 60 + sec).toBeLessThan(135);
+});
+
 test('Stehtest: Knopf „Jetzt aufgestanden“, wenn der Gurt keine Bewegung meldet', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40&standAfter=99999');
   await page.click('[data-mode="morgen"]');

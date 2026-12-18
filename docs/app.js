@@ -900,7 +900,10 @@ $('skip-settle').onclick = () => {
   if (!rec || rec.phases[0]?.key !== 'settle') return;
   const el = strapNow();
   if (el >= rec.phases[0].dur) return;
-  rec.phases[0].dur = Math.max(1, Math.floor(el));
+  const shift = rec.phases[0].dur - Math.max(1, Math.floor(el)); // alle späteren Zeitpunkte rücken um so viel vor
+  rec.phases[0].dur -= shift;
+  if (rec.bp) for (const it of rec.bp.items) if (it.state === 'wait') it.due -= shift;
+  if (rec.sw) { rec.sw.lieStart -= shift; rec.sw.lieEnd -= shift; }
   rec.meta.settle = rec.phases[0].dur;
   rec.meta.settleSkipped = true;
   if (rec.meta.planned) rec.meta.planned = rec.phases.reduce((a, p) => a + p.dur, 0);

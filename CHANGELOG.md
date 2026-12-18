@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+### Fehlerbehebung
+- Stehtest: Wird das Einschwingen übersprungen, rücken die Blutdruck-Empfehlungen (und das Ende der Liegephase) jetzt mit vor, statt zu spät zu kommen.
+
 ### Tagebuch: gedeckte Farben, Linien-Icons, einzeilige Befindensskala
 - Farbampel gedeckter (grün, ocker, rotbraun; dunkel angepasst), Heatmap in gedämpftem Violett und Blaugrün.
 - Anstrengungs-Icons als Strich-Icons statt Emoji: Lucide „brain“ (ISC) für kognitiv, Tabler „run“ (MIT) für körperlich
