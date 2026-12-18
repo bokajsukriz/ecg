@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht
 
+### Stehtest: Blutdruck als Empfehlung mit Marker
+- Liegend jetzt **zwei Messungen**: zu Beginn (30 s nach Start der Liegephase) und am Ende (bei 3:00 der Liegephase, damit die Manschette
+  vor dem Pulsfenster 60–5 s vor dem Aufstehen fertig ist). Bezug für die Änderungen im Stehen ist liegend am Ende.
+- Im Stehen nach **1, 3, 5, 7 und 10 min** (vorher 1, 3, 5, 10: keine Pause von 5 bis 10 min mehr).
+- Die Abfrage ist eine **Empfehlung** („jetzt messen“, 30 s vor der Marke). Nach dem Messen „Gemessen“ tippen: das setzt einen Marker
+  (`Blutdruck <Zeitpunkt>` in markers.csv) mit der Uhrzeit der Messung; erst dann kommt die Eingabe (Auswahllisten, Speichern).
+  Ohne „Gemessen“ verfällt die Empfehlung, wenn die nächste fällig wird. Eine laufende Eingabe wird nicht abgebrochen.
+
 ### Menü und Version
 - Kein Titel „EKG-Logger“ mehr oben; nur die Menüleiste, über die volle Breite abgesetzt (Hintergrund, Schatten) und beim Scrollen
   oben fixiert.
