@@ -167,13 +167,8 @@ function demoOptions() {
 async function connectDemo() { dev = new DemoH10(handlers, demoOptions()); await dev.connect(); }
 
 $('disconnect').onclick = async () => { await dev?.disconnect(); dev = null; liveReset(); setConnected(false); handlers.status('Getrennt'); };
-let sessionBackupDir = null; // Ordner-Handle, dem beim Start der Messung die Erlaubnis gegeben wurde
 $('start').onclick = async () => {
   unlockAudio();
-  // Das Backup nach der Messung läuft ohne Tipp und darf nur schreiben, wenn die Erlaubnis da ist. Chrome (Android) verlangt sie nach
-  // jedem App-Start neu, und das geht nur aus einem Tipp: also jetzt, vor dem Verbinden. Verweigern hindert den Start nicht.
-  sessionBackupDir = null;
-  if (S.autoBackup && await backup.dirState() === 'prompt') sessionBackupDir = await backup.requestDir();
   if (!dev) {
     if (DEMO) await connectDemo();
     else if (!(await connectReal())) return;
@@ -1010,7 +1005,7 @@ async function afterRecording(meta) {
   await openResult(meta.id, { fresh: true, backupInfo: S.autoBackup ? { text: 'Vollbackup wird aktualisiert …' } : null });
   if (S.autoBackup) {
     let b;
-    try { b = await backup.autoBackup({ dir: sessionBackupDir }); } catch (e) { b = { ok: false, state: 'prompt', text: 'Automatisches Backup fehlgeschlagen: ' + e.message }; }
+    try { b = await backup.autoBackup(); } catch (e) { b = { ok: false, state: 'prompt', text: 'Automatisches Backup fehlgeschlagen: ' + e.message }; }
     if (location.hash.startsWith('#result/' + encodeURIComponent(meta.id))) await openResult(meta.id, { fresh: true, backupInfo: b });
   }
 }

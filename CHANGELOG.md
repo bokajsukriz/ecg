@@ -3,9 +3,8 @@
 ## Unveröffentlicht
 
 ### Fehlerbehebung: automatisches Backup nach der Messung
-- Das Backup nach einer Messung wurde nicht ausgelöst, wenn der Backup-Ordner nach dem App-Start wieder Erlaubnis brauchte (Chrome Android):
-  am Ende der Messung gibt es keinen Tipp, also wurde nur „braucht wieder deine Erlaubnis“ gemeldet. Die Erlaubnis wird jetzt beim Tipp auf
-  „Start“ erfragt (bei erteilter Erlaubnis keine Abfrage) und das Backup am Ende damit geschrieben. Service-Worker-Cache v63.
+- Braucht der Backup-Ordner nach dem App-Start wieder Erlaubnis (Chrome Android), kann das Backup am Ende der Messung nicht schreiben, weil dafür ein Tipp nötig ist.
+  Die Ergebnisseite zeigt dann den Knopf **„Erlaubnis geben und sichern“**: Er fragt die Erlaubnis und startet das Backup gleich noch einmal. Service-Worker-Cache v63.
 
 ### Backup-Ordner: nach „Zulassen“ wird einfach geschrieben
 - „Jetzt sichern“ fragt sofort die Erlaubnis (bei erteilter keine Abfrage) und schreibt dann ohne vorherige Prüfung mit queryPermission,
