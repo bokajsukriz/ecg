@@ -15,6 +15,10 @@ export const SLOW_BREATH = 9.0;
 /** Mayer-Hinweis nur bei einem echten LF-Gipfel: ab 4,5/min (darunter eher langsame Drift) und mindestens 3-mal über dem Median des LF-Bands */
 export const MAYER_MIN = 4.5, MAYER_REL = 3;
 export const POTS_HINT = 30;
+/** Klartext-Sätze, die nur Werte der Ergebnis-Kacheln wiederholen (RMSSD mit PNS/Stressindex, Atmung im normalen Bereich,
+ *  Anstieg im Stehtest); die Ergebnisseite und der Bericht blenden sie neben den Kacheln aus. Muss zu den Sätzen unten passen. */
+export const TILE_REPEATS = [/^RMSSD \d+ ms \(Schlag-zu-Schlag-Schwankung, vor allem vom Vagus gesteuert\) liegt /, /^Atmung etwa \d+\/min, im normalen Bereich/, /^Stehtest: Anstieg /];
+export const repeatsTile = (m) => TILE_REPEATS.some((re) => re.test(m));
 export const HUB_NOTE = 'Nicht mit Ruhewerten vergleichen; langsames Atmen verschiebt die Schwankung ins LF-Band und erhöht RMSSD.';
 
 export const HIST_COLS = ['study_id', 'datum', 'uhrzeit', 'lage', 'kontext', 'notiz', 'dauer_s', 'puls', 'rmssd', 'ln_rmssd',

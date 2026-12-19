@@ -2,6 +2,23 @@
 
 ## Unveröffentlicht
 
+### Neue Ergebnisseite für Ruhe, Morgen und Stehtest
+Nur Darstellung; die Auswertung (3.6.0) und gespeicherte Ergebnisse bleiben unverändert. Service-Worker-Cache v70.
+- **Kacheln mit Verlauf** statt der bisherigen Kacheln und „Auf einen Blick“: groß RMSSD und Baevsky (Stressindex), darunter
+  Puls, PNS-Index, DFA α1 und Atmung. Jede Kachel zeigt den Wert, einen Pfeil mit der Abweichung vom eigenen Ø (blau günstiger,
+  orange ungünstiger, grau etwa gleich, ab 0,5 SD der früheren Werte) und eine Verlaufslinie der letzten bis zu 14 vergleichbaren
+  Messungen (30 Tage, gleiche Art wie beim bisherigen 7-Tage-Mittel): blaue Fläche = üblicher Bereich (RMSSD und Puls aus dem
+  persönlichen Normalbereich, PNS −2 bis +2, DFA 0,75–1,5, Atmung Ø ± 1 SD), gestrichelt = Ø, Punkt = heute.
+  Baevsky mit festen Zonen: grau unter 80, grün 80–150, orange über 150. Neues Modul `docs/kpi.js`, neue Funktion `recentValues`.
+- **Stehtest-Karte**: Status („unauffällig“, „grenzwertig“, „auffällig“, „offen“), Einordnung, Kachel „Anstieg im Stehtest“ mit
+  Verlauf und Zonen (unter/über 30/min), Puls- und Blutdruckgrafik, Prüfwerte als Chips, Blutdrucktabelle; die Zusatztexte
+  eingeklappt unter „Mehr zum Stehtest“.
+- **Hinweise ohne Wiederholung**: Sätze, die nur Kachelwerte wiederholen (RMSSD mit PNS/Stressindex, Atmung im normalen Bereich,
+  Anstieg im Stehtest), werden neben den Kacheln ausgeblendet (`TILE_REPEATS` in `auswertung.js`); alle anderen Hinweise bleiben.
+- **Details eingeklappt**: Pulsverlauf, Spektrum, Poincaré, Medianschlag und „Weitere Werte“ (SNS, Bremsfähigkeit, Normalbereich).
+- Der HTML-Bericht beginnt mit denselben Kacheln und „Hinweise“; die ausführlichen Abschnitte bleiben. Atemübung, Gehen und
+  Aktivität sind unverändert.
+
 ### Korrekturen aus echten Messungen (Auswertung 3.6.0)
 Gespeicherte Auswertungen werden mit 3.6.0 neu berechnet. Referenzskript und Sollwerte der Paritätstests sind mitgezogen.
 

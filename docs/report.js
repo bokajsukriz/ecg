@@ -3,12 +3,13 @@
 import { fmt, signed, zword, esc, fmtDur } from './analysis/format.js';
 import { NUNAN } from './analysis/hrv.js';
 import { COH_MIN_SEG } from './analysis/ecg.js';
-import { SLOW_BREATH, POTS_HINT, HUB_NOTE } from './analysis/auswertung.js';
+import { SLOW_BREATH, POTS_HINT, HUB_NOTE, repeatsTile } from './analysis/auswertung.js';
 import { setChartWidth, hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts } from './charts.js';
 import { normalRange, normalRangeText, modeLabel, isWalkRow, walkRows, isRestProtocol, rowMode, withStandRef } from './history.js';
 import { REC_STANDING_MSG } from './analysis/walk.js';
 import { APP, APP_VERSION } from './recfiles.js';
 import { recoveryVsRest, ECTO_NOTE } from './views.js';
+import { restKpis, KPI_CSS } from './kpi.js';
 
 const CSS = `:root{color-scheme:light}body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#191919;background:#fff;max-width:780px;margin:0 auto;padding:20px 16px 48px;line-height:1.5}
 h1{font-size:21px;margin:0 0 2px}h2{font-size:16px;margin:30px 0 6px;padding-top:12px;border-top:1px solid #e6e6e6}
@@ -22,6 +23,7 @@ td.n{text-align:right;white-space:nowrap}.expl{font-size:13.5px;color:#333;margi
 .note{background:#f6f7f9;border-radius:8px;padding:9px 12px;font-size:13px;margin:8px 0}.scroll{overflow-x:auto}
 .warn{background:#fdecea;border-radius:8px;padding:9px 12px;font-size:13px;margin:8px 0}
 svg.chart{max-width:560px}figure.tc{margin:12px 0 4px;max-width:560px}figure.tc figcaption{display:flex;flex-wrap:wrap;gap:2px 6px;font-size:14px}.tc-unit,.tc-now{color:#666;font-size:13px}.tc-now{margin-left:auto}.tc-grid{stroke:#e6e6e6}.tc-tick{font-size:12px;fill:#595959}.tc-lab{font-size:11.5px;fill:#595959}.tc-normal{fill:#dbe9f9}.tc-ref{stroke:#767676;stroke-width:1.5;stroke-dasharray:6 4}.tc-halo{fill:none;stroke:#fff;stroke-width:5}.tc-mean{fill:none;stroke:#1b1b1b;stroke-width:2.25}.tc-dot{fill:#257de0;stroke:#fff;stroke-width:1.5}.tc-dot.dense{fill-opacity:.6;stroke-width:.8}.tc-dot.hollow{fill:#fff;stroke:#257de0;stroke-width:1.8}.tc-out{fill:#b3261e}.tc-reflab{paint-order:stroke;stroke:#fff;stroke-width:3px}
+${KPI_CSS}
 @media (max-width:600px){.tiles{grid-template-columns:repeat(2,1fr)}.two{grid-template-columns:1fr}table{font-size:13px}td,th{padding:5px 6px 5px 0}}`;
 
 const NOT_REST = 'Diese Messung zählt nicht zum Ruhe-Verlauf, zum persönlichen Normalbereich und zur Ruhe-Tabelle (nur Ruhe und Stehtest).';
@@ -51,15 +53,18 @@ export function buildReport(a, rows, meta = {}) {
   const cur = rows.find((r) => r.id === a.id) || { ...row, id: a.id, time: Date.parse(meta.started || 0) };
   const restOk = isRestProtocol({ protocol: row.protokoll });
   const nr = restOk ? normalRange(rows, cur) : null;
+  const K = rowMode(cur) === 'atemuebung' ? null : restKpis({ a, rows, cur, nr });
+  const hints = [...a.msgs.filter((m) => !K || !repeatsTile(m)), ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`);
+  if (row.extraschlaege > 0) hints.push(`<li>${esc(ECTO_NOTE)}</li>`);
 
   let html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HRV-Bericht ${datum} ${row.uhrzeit}</title><style>${CSS}</style></head><body>
 <h1>HRV-Bericht</h1>
 <div class="sub">${datum} · ${row.uhrzeit} Uhr · ${esc(modeLabel({ ...row, protocol: row.protokoll }))} · ${esc(row.lage)} · ${esc(String(row.kontext).replace('ue', 'ü'))}${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
 <p class="warn">Kein Medizinprodukt, keine Diagnose. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.</p>
-<div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>
-<h2>Auf einen Blick</h2><ul>${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
-${a.row.extraschlaege > 0 ? `<p class="small">${ECTO_NOTE}</p>` : ''}
+${K ? `<div class="kpis">${K.big.join('')}${K.small.join('')}</div>${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}`
+    : `<div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>`}
+${hints.length ? `<h2>Hinweise</h2><ul>${hints.join('')}</ul>` : ''}
 ${nr && !nr.missing ? `<p class="small">${esc(normalRangeText(nr))}</p>` : ''}${restOk ? '' : `<p class="small">${NOT_REST}</p>`}
 <h2>Puls während der Messung</h2>${hrChart({ t: a.plot.hr.t, hr: a.plot.hr.hr, marks: flaggedIdx, standAt: a.stand_at, settle: a.window[0] })}
 <h2>Einordnung gegenüber Gesunden</h2>

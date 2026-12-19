@@ -266,6 +266,18 @@ export function weekMean(rows, cur, key, { log = false } = {}) {
   const mu = vals.reduce((a, b) => a + b, 0) / vals.length;
   return { v: log ? Math.exp(mu) : mu, n: vals.length };
 }
+/**
+ * Frühere Werte einer Spalte für die Verlaufslinie der Ergebnis-Kacheln: gleiche Art wie bei weekMean (Messmodus, Lage,
+ * bei Ruhe gleiche Tageszeit, bei Atemübung gleiches Muster), Rohdaten, ohne Demo und unsichere Messungen, die Messung
+ * selbst ausgenommen; die letzten n Messungen der letzten `days` Tage, nach Zeit sortiert. Gibt Zahlen zurück.
+ */
+export function recentValues(rows, cur, key, { n = 14, days = 30 } = {}) {
+  const m = rowMode(cur);
+  return rows.filter((r) => r.kind === 'rec' && r.id !== cur.id && r.rohdaten === 1 && !r.demo && !isTrue(r.qualitaet_unsicher)
+    && r.time < cur.time && r.time > cur.time - days * DAY && rowMode(r) === m && r.lage === cur.lage && !isWalkRow(r)
+    && (m === 'atemuebung' ? r.atemuebung === cur.atemuebung : m === 'ruhe' ? r.kontext === cur.kontext : true)
+    && Number.isFinite(r[key])).sort((x, y) => x.time - y.time).slice(-n).map((r) => r[key]);
+}
 export function meanLastDays(rows, key, days, now = Date.now()) {
   const v = rows.filter((r) => r.time > now - days * DAY && Number.isFinite(r[key])).map((r) => r[key]);
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
