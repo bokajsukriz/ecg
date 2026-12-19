@@ -162,7 +162,7 @@ function walkResultHtml({ a, meta, rows, head, backupInfo }) {
 function backupLine(b) {
   if (!b) return '';
   if (typeof b === 'string') return `<p class="small">${esc(b)}</p>`;
-  return `<p class="small ${b.ok ? 'muted' : ''}">${esc(b.text)}${!b.ok && b.state === 'prompt' ? ' <button data-act="backup-now" class="secondary small-btn">Jetzt sichern</button>' : ''}</p>`;
+  return `<p class="small ${b.ok ? 'muted' : ''}">${esc(b.text)}${!b.ok && b.state === 'prompt' ? ' <button data-act="backup-now" class="secondary small-btn">Erlaubnis geben und sichern</button>' : ''}</p>`;
 }
 
 /** Aktivität (Arztbesuch, Haushalt, Sonstiges): Dauer, Puls, Spitze, Zeit über der Grenze, Pulsverlauf */

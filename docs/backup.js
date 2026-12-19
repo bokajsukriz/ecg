@@ -140,7 +140,7 @@ export async function autoBackup({ dir = null, force = false } = {}) {
     dir ||= await store.getSetting('backupDir');
     const state = force && dir?.getFileHandle ? 'granted' : await dirState(dir);
     if (state === 'none') return { ok: false, state, text: 'Kein Backup-Ordner gewählt: unter „Mehr → Sichern“ einmal einrichten, dann sichert die App automatisch.' };
-    if (state !== 'granted') return { ok: false, state, text: 'Der Backup-Ordner braucht wieder deine Erlaubnis: „Jetzt sichern“ tippen.' };
+    if (state !== 'granted') return { ok: false, state, text: 'Der Backup-Ordner braucht wieder deine Erlaubnis: „Erlaubnis geben und sichern“ tippen.' };
     const { blob, count, entries } = await buildBackup();
     const w = await writeToDir(blob, AUTO_BACKUP_NAME, dir, { check: !force });
     if (!w.ok) return { ok: false, state: 'prompt', text: `Backup konnte nicht geschrieben werden (${w.error}): „Jetzt sichern“ tippen oder unter „Mehr“ ein Vollbackup herunterladen.` };
