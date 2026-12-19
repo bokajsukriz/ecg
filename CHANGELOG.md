@@ -39,6 +39,14 @@ Gespeicherte Auswertungen werden mit 3.6.0 neu berechnet. Referenzskript und Sol
   vor, steht daneben „Puls im Stehtest (letzte 3 min): X am <Datum, Uhrzeit>“ (neue Spalte `puls_stehen_letzte3`, hinten angehängt).
   Service-Worker-Cache v67.
 
+#### E. Störungen am Anfang
+- Geh- und Aktivitätsauswertung sowie Grafik beginnen beim ersten Lauf von 10 Schlägen, die alle innerhalb ±20 % ihres Medians liegen
+  (vorher zeigten drei RR von 1280–1660 ms in den ersten 8 s kurz Puls 36–47). Davor wird nichts ausgewertet und nichts gezählt;
+  der Startzeitpunkt bleibt die Gurtzeit 0. Hinweis „Ausgewertet ab Sekunde X …“.
+- Neue synthetische Testaufnahmen `synth_08_stehtest_luecke.zip` (8-s-Lücke nach dem Aufstehen) und `synth_09_gehen_pause.zip`
+  (Startstörung, 70 s Sitzpause, Signallücke) mit Sollwerten aus dem Referenzskript (`tools/make_synthetic.py OUT --nur-360`).
+  Service-Worker-Cache v68.
+
 ### Fehlerbehebung: automatisches Backup nach der Messung
 - Braucht der Backup-Ordner nach dem App-Start wieder Erlaubnis (Chrome Android), kann das Backup am Ende der Messung nicht schreiben, weil dafür ein Tipp nötig ist.
   Die Ergebnisseite zeigt dann den Knopf **„Erlaubnis geben und sichern“**: Er fragt die Erlaubnis und startet das Backup gleich noch einmal. Service-Worker-Cache v63.

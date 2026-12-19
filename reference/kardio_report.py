@@ -1259,13 +1259,39 @@ def pauses_of(markers, walk_end=np.inf):
     return out
 
 
+START_RUN, START_TOL = 10, 0.2   # stabiler Start: 10 Roh-Schlaege, alle innerhalb +-20 % ihres Medians
+
+
+def stable_start(rr_df):
+    """Erster Lauf von START_RUN Roh-Schlaegen innerhalb +-START_TOL ihres Medians: (Index, Beginn in s); sonst (0, 0)."""
+    x, tm = rr_df.rr_ms.to_numpy(float), rr_df.t_ms.to_numpy(float)
+    for i in range(len(x) - START_RUN + 1):
+        w = x[i:i + START_RUN]
+        m = float(np.median(w))
+        if np.all(np.abs(w - m) <= START_TOL * m):
+            return i, (0.0 if i == 0 else float(tm[i] - x[i]) / 1000.0)
+    return 0, 0.0
+
+
+def art_from(art, i0):
+    """Markierungen ab Roh-Schlag i0 (davor wird beim Gehen nichts ausgewertet)."""
+    if not i0:
+        return art
+    return {k: [i for i in v if i >= i0] if isinstance(v, (list, tuple)) else v for k, v in art.items()}
+
+
 def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None, pauses=None):
-    """Auswertung einer Geh-Aufnahme. Zeitachse: bereinigte RR-Folge ab Aufnahmebeginn. pauses: gesetzte Pausen."""
+    """Auswertung einer Geh-Aufnahme. Zeitachse: bereinigte RR-Folge ab Aufnahmebeginn. pauses: gesetzte Pausen.
+    Stoerungen am Anfang: ausgewertet wird erst ab dem stabilen Start (stable_start); die Zeitachse bleibt."""
     t = np.cumsum(rr_clean) / 1000.0
     hr = 60000.0 / rr_clean
     gm = gap_mask(rr_df, rr_clean)
+    i0, start_s = stable_start(rr_df)
+    art = art_from(art, i0)
     tg, hr_g = hr_grid(t, hr, gm)
-    roll10 = pd.Series(hr_g).rolling(10, center=True, min_periods=1).mean().to_numpy()
+    hr_g[tg < start_s] = np.nan
+    roll10 = pd.Series(hr_g).rolling(10, center=True, min_periods=1).mean().to_numpy().copy()
+    roll10[tg < start_s] = np.nan   # vor dem stabilen Start auch kein 10-s-Mittel
     walk_end = float(min(walk_end, tg[-1]))
     w = (tg < walk_end) & np.isfinite(roll10)
     def mean_in(a, b, skip=None):
@@ -1306,7 +1332,7 @@ def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None, pauses=None):
     # DFA α1 in 2-min-Fenstern, alle 30 s; Fenster mit > 3 % korrigierten Schlägen gelten als unsicher
     wins = []
     for s0 in np.arange(0, walk_end - 120 + 1e-9, 30):
-        m = (t >= s0) & (t < s0 + 120)
+        m = (t >= s0) & (t < s0 + 120) & (t - rr_clean / 1000.0 >= start_s - 1e-9)
         if m.sum() < 50:
             continue
         if sum(max(0.0, min(p["end_s"], s0 + 120) - max(p["start_s"], s0)) for p in pz) > PAUSE_WIN_MAX:
@@ -1340,6 +1366,7 @@ def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None, pauses=None):
                 if x.min() - 5 <= h <= x.max() + 5:
                     res["hr_at_thr"] = float(h)
                 res["hr_at_thr_r2"] = r2
+    res["start_idx"], res["start_s"] = i0, start_s
     res["grid_t"], res["grid_hr"], res["grid_roll10"] = tg, hr_g, roll10
     return res
 
@@ -1507,7 +1534,8 @@ def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz, markers=None):
     walk_end = float(meta.get("walk_end_seconds") or max(total - 120, total * 0.8))
     hr_limit = meta.get("hr_limit_bpm")
     W = walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit, pauses_of(markers, walk_end))
-    idx = range(len(rr_df))
+    art = art_from(art, W["start_idx"])            # vor dem stabilen Start nichts zaehlen
+    idx = range(W["start_idx"], len(rr_df))
     noise = walk_noise(W, art, idx)
     moving = moving_ectopic(art)
     ecto = walk_ectopic(art, noise)

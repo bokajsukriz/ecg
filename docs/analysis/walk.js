@@ -57,14 +57,18 @@ export function hrGrid(t, hr, mask) {
  * rr: { t_ms, rr_ms } (Rohfolge), rrClean: bereinigte Abstände, art: { ectopic, missed, extra, longshort },
  * walkEnd: Sekunde ab Aufnahmebeginn, hrLimit: Pulsgrenze oder null, pauses: gesetzte Pausen [[Beginn, Ende], …] in s oder null
  */
-export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null, { pauses: manualPauses = null } = {}) {
+export function walkAnalysis(rr, rrCleanIn, artIn, walkEndIn, hrLimit = null, { pauses: manualPauses = null } = {}) {
   const rrClean = F(rrCleanIn);
   const t = cumsum(rrClean).map((v) => v / 1000);
   const hr = rrClean.map((v) => 60000 / v);
   const gmask = gapMask(rr, rrClean);
+  // Störungen am Anfang (Kontakt noch nicht stabil): ausgewertet wird erst ab dem ersten stabilen Lauf; die Zeitachse bleibt
+  const st = stableStart(rr), startS = st.t_s, art = artFrom(artIn, st.idx);
   const { tg, hrG } = hrGrid(t, hr, gmask);
   const nG = tg.length;
+  for (let i = 0; i < nG && tg[i] < startS; i++) hrG[i] = NaN;
   const roll10 = rollingMeanCenter(hrG, 10);
+  for (let i = 0; i < nG && tg[i] < startS; i++) roll10[i] = NaN; // vor dem stabilen Start auch kein 10-s-Mittel
   const tLast = tg[nG - 1];
   const walkEnd = Math.min(walkEndIn, tLast);
   const meanIn = (a, b, skip = null) => {
@@ -124,7 +128,7 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null, { pa
   const stop = walkEnd - 120 + 1e-9;
   for (let k = 0; k * 30 < stop; k++) {
     const s0 = k * 30;
-    const idx = []; for (let i = 0; i < t.length; i++) if (t[i] >= s0 && t[i] < s0 + 120) idx.push(i);
+    const idx = []; for (let i = 0; i < t.length; i++) if (t[i] >= s0 && t[i] < s0 + 120 && t[i] - rrClean[i] / 1000 >= startS - 1e-9) idx.push(i);
     if (idx.length < 50) continue;
     if (pauses.reduce((acc, p) => acc + Math.max(0, Math.min(p.end_s, s0 + 120) - Math.max(p.start_s, s0)), 0) > PAUSE.winMax) continue;
     const nArt = tFlag.filter((x) => x >= s0 && x < s0 + 120).length;
@@ -156,6 +160,7 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null, { pa
       }
     }
   }
+  res.start_idx = st.idx; res.start_s = startS;
   res.grid_t = tg; res.grid_hr = hrG; res.grid_roll10 = roll10;
   return res;
 }
@@ -203,6 +208,26 @@ export function pausesOf(markers, walkEnd = Infinity) {
 }
 /** Satz zu einer Pause */
 export const pauseMsg = (p, activity = false) => `Pause${activity ? '' : ' unterwegs'} von Minute ${fmt(p.start_s / 60, 1)} bis ${fmt(p.end_s / 60, 1)} (Puls um ${f0(p.hr)})${p.source === 'gesetzt' ? ', mit „Pause“ gesetzt' : ''}; aus ${activity ? 'α1' : 'Hauptabschnitt und α1'} herausgenommen.`;
+
+/** Stabiler Start: erster Lauf von START_RUN Roh-Schlägen, die alle innerhalb ±START_TOL ihres Medians liegen */
+export const START_RUN = 10, START_TOL = 0.2;
+/** → { idx: erster ausgewerteter Roh-Schlag, t_s: dessen Beginn in s (Gurtzeit) }; ohne stabilen Lauf ab 0 */
+export function stableStart(rr) {
+  const x = rr.rr_ms, n = x.length;
+  for (let i = 0; i + START_RUN <= n; i++) {
+    const w = Array.from(x.slice(i, i + START_RUN)), m = median(w);
+    if (w.every((v) => Math.abs(v - m) <= START_TOL * m)) return { idx: i, t_s: i ? (rr.t_ms[i] - x[i]) / 1000 : 0 };
+  }
+  return { idx: 0, t_s: 0 };
+}
+/** Hinweis, wenn der Anfang nicht ausgewertet wurde */
+export const startNote = (W) => (W.start_s > 0 ? `Ausgewertet ab Sekunde ${f0(W.start_s)}: Davor war das Signal noch nicht stabil (Gurtkontakt), diese Schläge zählen nicht.` : '');
+/** Markierungen ab Roh-Schlag i0 (davor wird nichts ausgewertet) */
+export function artFrom(art, i0) {
+  if (!i0) return art;
+  const f = (a) => (a || []).filter((i) => i >= i0);
+  return { ...art, ectopic: f(art.ectopic), missed: f(art.missed), extra: f(art.extra), longshort: f(art.longshort), contact: f(art.contact) };
+}
 
 /** Gehende Aufnahme? (wie analyse() im Referenzskript) */
 export const isWalk = (meta) => meta.protocol === 'gehen' || meta.posture === 'gehend';
@@ -304,6 +329,7 @@ export function walkSummary(W) {
     windows: W.windows.map((w) => ({ t_mid: w.t_mid, alpha: nz(w.alpha), hr: nz(w.hr), artifact_pct: w.artifact_pct })),
     alpha_median: nz(W.alpha_median), alpha_min: nz(W.alpha_min), alpha_below_share: nz(W.alpha_below_share), alpha_below_indep: W.alpha_below_indep,
     hr_at_thr: nz(W.hr_at_thr), hr_at_thr_r2: nz(W.hr_at_thr_r2),
+    start_s: W.start_s || 0,
     rec60: W.rec60 ? { start_s: W.rec60.start_s, hr: nz(W.rec60.hr), rmssd: nz(W.rec60.rmssd) } : null,
     pauses: (W.pauses || []).map((p) => ({ start_s: p.start_s, end_s: p.end_s, hr: nz(p.hr), source: p.source })),
     grid: { t: Array.from(W.grid_t), roll10: Array.from(W.grid_roll10, (v) => Math.round(v * 100) / 100) },

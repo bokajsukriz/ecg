@@ -5,7 +5,7 @@ import { leanTest } from './stehtest.js';
 import { checkedRr, detrendRr, timeDomain, spectrum, freqGate, freqMsg, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest, standTime, quality, qualityMsg, gapMask, GAP_RR_MS } from './hrv.js';
 import { ecgAnalysis, classifyEctopic, estimateRrEcgMap, ecgSlots, ecgWindow, ECG_GAP_MAX_FRAC } from './ecg.js';
 import { fmt, signed, zword, f0, fmtDur } from './format.js';
-import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctopic, walkNoise, noisyMsg, ectoMsgs, pausesOf, pauseMsg } from './walk.js';
+import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctopic, walkNoise, noisyMsg, ectoMsgs, pausesOf, pauseMsg, artFrom, startNote } from './walk.js';
 import { hubSummary } from '../live.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
@@ -297,12 +297,13 @@ function pushQualityMsg(msgs, qual, noise) {
 }
 
 /** Gehen (analyse_walk): keine Ruhekennzahlen, kein EKG-Teil */
-function analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz }) {
+function analyseWalk(rec, { art: art0, rrClean, when, kontext, notiz, tz }) {
   const { meta, rr } = rec;
   const walkEnd = walkEndOf(meta, rrClean);
   const hrLimit = isNum(Number(meta.hr_limit_bpm)) && Number(meta.hr_limit_bpm) > 0 ? Number(meta.hr_limit_bpm) : null;
-  const W = walkAnalysis(rr, rrClean, art, walkEnd, hrLimit, { pauses: pausesOf(rec.markers, walkEnd) });
-  const idx = allIdx(rr);
+  const W = walkAnalysis(rr, rrClean, art0, walkEnd, hrLimit, { pauses: pausesOf(rec.markers, walkEnd) });
+  // vor dem stabilen Start wird nichts ausgewertet (auch keine Extraschläge oder Fehler gezählt)
+  const art = artFrom(art0, W.start_idx), idx = allIdx(rr).slice(W.start_idx);
   const noise = walkNoise(W, art, idx);
   // viele Störungen: Extraschlag-Muster zählen als Störungen, nicht als Extraschläge
   const moving = movingEctopic(art), ecto = noise.noisy ? [] : moving;
@@ -311,7 +312,8 @@ function analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz }) {
   const qual = quality(rr, meta, art, idx);
   pushQualityMsg(msgs, qual, noise);
   const nEcto = ecto.length, nStoer = nErr + (noise.noisy ? art.ectopic.length : 0);
-  const notes = qualityNotes(meta, rr, allIdx(rr));
+  const notes = qualityNotes(meta, rr, idx);
+  if (startNote(W)) notes.push(startNote(W));
   if (!meta.walk_end_seconds) notes.push('Ende des Gehens nicht markiert: angenommen 2 Minuten vor Aufnahmeende.');
   const nz = (v) => (isNum(v) ? v : null);
   const row = Object.fromEntries([...HIST_COLS, ...EXTRA_COLS].map((c) => [c, null]));
@@ -344,12 +346,12 @@ function analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz }) {
 const ACTIVITY_LABEL = { arztbesuch: 'Arztbesuch', haushalt: 'Haushalt', sonstiges: 'Sonstiges', spaziergang: 'Spaziergang' };
 /** Aktivität ohne Erholungsphase (Arztbesuch, Haushalt, Sonstiges): Pulsverlauf, Mittel, Spitze, Zeit über der Grenze.
  *  Eigene Auswertung der App, nicht Teil von kardio_report.py (dort würde die Aufnahme wie eine Ruhemessung gelesen). */
-function analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz }) {
+function analyseActivity(rec, { art: art0, rrClean, when, kontext, notiz, tz }) {
   const { meta, rr } = rec;
   const total = rrClean.reduce((a, b) => a + b, 0) / 1000;
   const hrLimit = isNum(Number(meta.hr_limit_bpm)) && Number(meta.hr_limit_bpm) > 0 ? Number(meta.hr_limit_bpm) : null;
-  const W = walkAnalysis(rr, rrClean, art, total, hrLimit, { pauses: pausesOf(rec.markers, total) });
-  const idx = allIdx(rr);
+  const W = walkAnalysis(rr, rrClean, art0, total, hrLimit, { pauses: pausesOf(rec.markers, total) });
+  const art = artFrom(art0, W.start_idx), idx = allIdx(rr).slice(W.start_idx);
   const noise = walkNoise(W, art, idx);
   const moving = movingEctopic(art), ecto = noise.noisy ? [] : moving;
   const nEcto = ecto.length, nErr = art.missed.length + art.extra.length, nStoer = nErr + (noise.noisy ? art.ectopic.length : 0);
@@ -362,7 +364,8 @@ function analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz }) {
   msgs.push(...ectoMsgs(moving.length, art.ectopic.length - moving.length, nErr, noise));
   const qual = quality(rr, meta, art, idx);
   pushQualityMsg(msgs, qual, noise);
-  const notes = qualityNotes(meta, rr, allIdx(rr));
+  const notes = qualityNotes(meta, rr, idx);
+  if (startNote(W)) notes.push(startNote(W));
   const row = Object.fromEntries([...HIST_COLS, ...EXTRA_COLS].map((c) => [c, null]));
   Object.assign(row, {
     study_id: meta.study_id, datum: when.datum, uhrzeit: when.uhrzeit, lage: 'aktiv', kontext, notiz, dauer_s: nz(meta.actual_duration_seconds),

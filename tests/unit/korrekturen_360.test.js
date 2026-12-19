@@ -227,3 +227,43 @@ describe('D: Text zur Erholung nach dem Stehenbleiben', () => {
     expect(withStandRef(['a'], rows, Date.now(), REC_STANDING_MSG)).toEqual(['a']);
   });
 });
+
+import { stableStart } from '../../docs/analysis/walk.js';
+import fs from 'node:fs';
+import { parseRecordingZip } from '../../docs/analysis/parse.js';
+describe('E: Störungen am Anfang', () => {
+  const base = walkRr();
+  const disturbed = [1280, 1660, 1450, ...base];
+  it('Auswertung und Grafik beginnen beim ersten Lauf von 10 Schlägen innerhalb ±20 % ihres Medians; Zeitachse bleibt', async () => {
+    const a = await analyse(filesFor(disturbed, walkMeta({ walk_end_seconds: 604 })));
+    expect(a.walk.start_s).toBeCloseTo(4.39, 2);
+    const W = a.walk, i0 = W.grid.t.findIndex((t) => t >= W.start_s);
+    expect(W.grid.t[0]).toBe(0);
+    expect(W.grid.roll10.slice(0, i0).every((v) => !Number.isFinite(v))).toBe(true);
+    expect(Number.isFinite(W.grid.roll10[i0])).toBe(true);
+    // Pulsgrafik: die drei Startschläge (36–47/min) werden nicht gezeichnet
+    expect(a.plot.hr.hr.slice(0, 3)).toEqual([null, null, null]);
+    expect(a.plot.hr_range[0]).toBeGreaterThan(60);
+    expect(Math.min(...W.minutes.map((m) => m.hr))).toBeGreaterThan(75);
+    expect(a.notes.join(' ')).toMatch(/Ausgewertet ab Sekunde 4: Davor war das Signal noch nicht stabil/);
+    // davor nichts gezählt (Fehler, Extraschläge)
+    expect(a.row.messfehler).toBe(0);
+    expect(a.art.missed.concat(a.art.extra, a.art.longshort).every((i) => i >= 3)).toBe(true);
+  });
+  it('stabiler Beginn: Start bei 0, keine Meldung', async () => {
+    const a = await analyse(filesFor(base, walkMeta()));
+    expect(a.walk.start_s).toBe(0);
+    expect(a.notes.join(' ')).not.toMatch(/Ausgewertet ab/);
+  });
+  it('stableStart: ohne stabilen Lauf ab 0', () => {
+    const rr = { rr_ms: [500, 1000, 500, 1000, 500, 1000, 500, 1000, 500, 1000, 500], t_ms: [] };
+    expect(stableStart(rr)).toEqual({ idx: 0, t_s: 0 });
+  });
+  it('synthetische Aufnahme synth_09: Startstörung, Sitzpause und Signallücke', async () => {
+    const a = analyseRecording(await parseRecordingZip(fs.readFileSync('tests/fixtures/synthetic/synth_09_gehen_pause.zip')), { timeZone: 'Europe/Berlin' });
+    expect(a.walk.start_s).toBeGreaterThan(4);
+    expect(a.walk.pauses.length).toBe(1);
+    expect(a.row.rr_luecken).toBe(1);
+    expect(a.msgs.join(' ')).toMatch(/Pause unterwegs von Minute 5,\d bis 6,\d/);
+  });
+});

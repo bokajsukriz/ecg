@@ -191,8 +191,47 @@ def main(out):
               base_meta("synth-07-gehen-woche2", "2027-01-16T14:00:00Z", 730, protocol="gehen", posture="gehend",
                         walk_end_seconds=600, hr_limit_bpm=100, route="Runde A (synthetisch)",
                         recovery_posture="stehend", note="synthetisch"), rr, tt, e)
+    cases_360(out)
     print("ok", sorted(os.listdir(out)))
 
 
+def with_gap(rr, a, dur):
+    """Ersetzt die Schlaege zwischen a und a + dur (s) durch einen einzigen langen Abstand (Gurt meldet nichts)."""
+    t = np.cumsum(rr) / 1000
+    s = t - rr / 1000
+    m = (t > a) & (s < a + dur)
+    i = int(np.argmax(m))
+    return np.r_[rr[:i], rr[m].sum(), rr[~m & (np.arange(len(rr)) > i)]]
+
+
+def cases_360(out):
+    """Auswertung 3.6.0: Signalluecke im Stehtest, Spaziergang mit Stoerung am Anfang, Sitzpause und Luecke."""
+    REST = dict(hr=62, breath=12, rsa=45, mayer=15, noise=8)
+    # 8) Stehtest: der Gurt meldet 6 s nach dem Aufstehen einen RR von etwa 8 s (Signal fehlte)
+    stand = dict(hr=84, breath=14, rsa=15, mayer=35, noise=8)
+    rr, k = make_rr(961, [(0, REST), (360, stand)], seed=8)
+    tt, e = make_ecg(rr, k, lambda t: 12 if t < 360 else 14, 960, seed=8)
+    rr = with_gap(rr, 366, 8)
+    write_zip(f"{out}/synth_08_stehtest_luecke.zip",
+              base_meta("synth-08-stehtest-luecke", "2027-01-10T06:45:00Z", 960, protocol="stehtest", settle_seconds=60,
+                        stand_at_seconds=360.0, posture="liegend", context="morgens", note="synthetisch"), rr, tt, e)
+    # 9) Spaziergang: Kontakt am Anfang noch nicht stabil (3 RR von 1280-1660 ms), 70 s Sitzpause ab Minute 5,5,
+    #    8 s Signalluecke bei Minute 8
+    f0 = walk_phases(72, 92, 96, 80, 40, phi_high=0.8, phi1=0.95, rsa1=4)
+    f = lambda t: dict(f0(t), hr=75.0) if 330 <= t < 400 else f0(t)
+    rr, k = make_rr_walk(731, f, seed=9)
+    rr = np.r_[[1280.0, 1660.0, 1450.0], rr]
+    k = ["normal"] * 3 + k
+    tt, e = make_ecg(rr, k, lambda t: 20, 735, seed=9, noise_uv=25)
+    rr = with_gap(rr, 480, 8)
+    write_zip(f"{out}/synth_09_gehen_pause.zip",
+              base_meta("synth-09-gehen-pause", "2027-01-11T14:00:00Z", 735, protocol="gehen", posture="gehend",
+                        walk_end_seconds=600, hr_limit_bpm=100, route="Runde A (synthetisch)",
+                        recovery_posture="stehend", note="synthetisch"), rr, tt, e)
+
+
 if __name__ == "__main__":
-    main(sys.argv[1])
+    if len(sys.argv) > 2 and sys.argv[2] == "--nur-360":
+        cases_360(sys.argv[1])          # nur die neuen Faelle (die uebrigen Fixtures bleiben byte-gleich)
+    else:
+        main(sys.argv[1])

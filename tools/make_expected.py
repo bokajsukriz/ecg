@@ -52,9 +52,11 @@ for fn in files:
     if meta.get("protocol") == "gehen":
         we = float(meta["walk_end_seconds"])
         W = k.walk_analysis(rr_df, rc, art, we, meta.get("hr_limit_bpm"), k.pauses_of(k.read_markers(fn), we))
+        art = k.art_from(art, W["start_idx"])
+        widx = range(W["start_idx"], len(rr_df))
         out["fixtures"][os.path.basename(fn)] = {
             "study_id": meta.get("study_id"), "study_datetime": meta.get("study_datetime"), "protokoll": "gehen",
-            "anzahl_rr": int(len(rr)), "extraschlaege": len(k.walk_ectopic(art, k.walk_noise(W, art, range(len(rr_df))))),
+            "anzahl_rr": int(len(rr)), "extraschlaege": len(k.walk_ectopic(art, k.walk_noise(W, art, widx))),
             "messfehler": len(art["missed"]) + len(art["extra"]),
             "gehdauer_s": r(W["walk_s"], 1), "gleichmaessig_ab_s": r(W["steady_start_s"], 1),
             "puls_mittel": r(W["hr_mean"]), "puls_gleichmaessig": r(W["hr_steady"]), "puls_spitze_10s": r(W["hr_peak10"]),
@@ -67,7 +69,7 @@ for fn in files:
             "schwellenpuls": r(W["hr_at_thr"], 1), "schwellenpuls_r2": r(W["hr_at_thr_r2"]),
             "fenster": [{"t_mitte_s": r(w["t_mid"], 1), "alpha": r(w["alpha"]), "puls": r(w["hr"], 2),
                          "korrigiert_prozent": r(w["artifact_pct"], 2)} for w in W["windows"]],
-            **qual_values(k.quality(rr_df, meta, art, range(len(rr_df)))),
+            **qual_values(k.quality(rr_df, meta, art, widx)),
         }
         continue
     stand_at = k.stand_time(meta, k.read_markers(fn))
