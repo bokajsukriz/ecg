@@ -40,7 +40,7 @@ const breathMin = () => (S.breathMin ?? pv('breathing.duration_min'));
 const TRASH_DAYS = 30;
 
 // ---------- Navigation
-const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings'];
+const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'usb'];
 let routeSeq = 0; // spätere Ansichtswechsel (auch der Import) gewinnen gegen noch laufende Aufbauten
 function show(view) { routeSeq++; showView(view); }
 function showView(view) {
@@ -76,6 +76,7 @@ async function routeInner(my) {
     case 'more': await renderMore(); return show('more');
     case 'trash': await renderTrash(); return show('trash');
     case 'settings': await renderSettings(); return show('settings');
+    case 'usb': await openUsbCheck(); return show('usb');
     case 'diary': await renderDiary(arg ? decodeURIComponent(arg) : today()); return show('diary');
     case 'result': if (arg) { await openResult(decodeURIComponent(arg)); return show('result'); } break;
     case 'entry': if (arg) { await openEntry(decodeURIComponent(arg)); return show('result'); } break;
@@ -85,6 +86,14 @@ async function routeInner(my) {
   show('home');
 }
 window.addEventListener('popstate', () => route());
+let usbBound = false;
+/** Diagnose „USB-Gerät prüfen“: Modul erst bei Bedarf laden */
+async function openUsbCheck() {
+  if (usbBound) return;
+  const { bindUsbCheck } = await import('./usbcheck.js');
+  bindUsbCheck(document.querySelector('[data-view="usb"]'));
+  usbBound = true;
+}
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
 
 function banner(msg) { const b = $('banner'); b.hidden = !msg; b.textContent = msg || ''; }

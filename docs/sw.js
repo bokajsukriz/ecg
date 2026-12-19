@@ -1,8 +1,8 @@
 // Bei jeder Änderung an einer Shell-Datei VERSION erhöhen, sonst bleibt der alte Cache aktiv.
 // tests/unit/sw.test.js prüft, dass jede Datei der App in SHELL steht.
 const PREFIX = 'ekg-logger-';
-const VERSION = PREFIX + 'v70';
-const SHELL = ['./', 'index.html', 'boot-check.js', 'app.js', 'ble.js', 'store.js', 'zip.js', 'worker.js', 'recfiles.js', 'analyzer.js', 'importer.js', 'backup.js', 'history.js', 'charts.js', 'report.js', 'views.js', 'kpi.js', 'breath.js', 'live.js', 'live-worker.js', 'livedash.js', 'liveview.js', 'motion.js', 'prefs.js', 'style.css', 'manifest.json',
+const VERSION = PREFIX + 'v71';
+const SHELL = ['./', 'index.html', 'boot-check.js', 'app.js', 'ble.js', 'store.js', 'zip.js', 'worker.js', 'recfiles.js', 'analyzer.js', 'importer.js', 'backup.js', 'history.js', 'charts.js', 'report.js', 'views.js', 'kpi.js', 'usbcheck.js', 'breath.js', 'live.js', 'live-worker.js', 'livedash.js', 'liveview.js', 'motion.js', 'prefs.js', 'style.css', 'manifest.json',
   'analysis/auswertung.js', 'analysis/ecg.js', 'analysis/fixpeaks.js', 'analysis/format.js', 'analysis/hrv.js', 'analysis/orthostase.js', 'analysis/stehtest.js', 'analysis/walk.js',
   'analysis/num.js', 'analysis/parse.js', 'analysis/signal.js',
   'icon-192.png', 'icon-512.png', 'icon-512-maskable.png'];
