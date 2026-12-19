@@ -2,19 +2,9 @@
 
 ## Unveröffentlicht
 
-### Diagnose „USB-Gerät prüfen“ (Mehr → Speicher)
-Für Handy-EKGs am USB-C-Anschluss: zeigt, wie sich ein Gerät meldet, ohne etwas an das Gerät zu senden oder zu speichern.
-Service-Worker-Cache v71; neues Modul `docs/usbcheck.js` (wird erst beim Öffnen geladen).
-- **USB-Beschreibung** (WebUSB): Hersteller, Produkt, Hersteller- und Produkt-ID, Schnittstellen mit Klasse und Endpunkten
-  (ohne Seriennummer) und eine Einordnung: Audio, seriell (CDC), HID, Gesundheitsgerät (PHDC), Massenspeicher oder herstellerspezifisch.
-- **Rohdaten 10 s mitlesen** von einem herstellerspezifischen oder seriellen Eingang, als Hexdump; Mitschnitt als `.bin` speicherbar.
-- **Audio-Eingänge prüfen**: listet die Eingänge, nimmt 5 s auf (ohne Echo- und Rauschunterdrückung) und zeigt Pegel,
-  stärkste Frequenz und einen Kurvenausschnitt; ein gleichmäßiger Ton spricht für ein EKG, das als Ton überträgt.
-- **Seriell 10 s mitlesen** (Web Serial, nur wenn der Browser es anbietet), wählbare Baudrate.
-- „Ergebnis kopieren“ sammelt alles als Text für den Chat.
-
 ### Neue Ergebnisseite für Ruhe, Morgen und Stehtest
-Nur Darstellung; die Auswertung (3.6.0) und gespeicherte Ergebnisse bleiben unverändert. Service-Worker-Cache v70.
+Nur Darstellung; die Auswertung (3.6.0) und gespeicherte Ergebnisse bleiben unverändert. Service-Worker-Cache v72
+(v71 enthielt kurzzeitig eine Diagnose „USB-Gerät prüfen“; sie ist wieder entfernt).
 - **Kacheln mit Verlauf** statt der bisherigen Kacheln und „Auf einen Blick“: groß RMSSD und Baevsky (Stressindex), darunter
   Puls, PNS-Index, DFA α1 und Atmung. Jede Kachel zeigt den Wert, einen Pfeil mit der Abweichung vom eigenen Ø (blau günstiger,
   orange ungünstiger, grau etwa gleich, ab 0,5 SD der früheren Werte) und eine Verlaufslinie der letzten bis zu 14 vergleichbaren
