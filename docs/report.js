@@ -168,7 +168,7 @@ export function buildWalkReport(a, rows, meta = {}) {
   const [y, mo, d] = row.datum.split('-');
   const datum = `${d}.${mo}.${y}`;
   const tiles = [['Gehdauer', fmt(W.walk_s / 60, 1), 'Minuten'], ['Puls Hauptabschnitt', fmt(W.hr_steady), W.steady_start_s ? `/min, Mittel ab ${fmtDur(W.steady_start_s)}` : '/min, Mittel der ganzen Gehzeit'],
-    ['Puls Spitze', fmt(W.hr_peak10), 'höchstes 10-s-Mittel'],
+    ['Puls Spitze', fmt(W.hr_peak10), W.hr_peak10_unsure ? 'höchstes 10-s-Mittel, unsicher' : 'höchstes 10-s-Mittel'],
     ['Über der Grenze', W.hr_limit ? fmt((W.time_above_s || 0) / 60, 1) : '–', W.hr_limit ? `Minuten über ${Math.round(W.hr_limit)}` : 'keine Grenze eingestellt'],
     ['DFA α1', fmt(W.alpha_median, 2), 'Median, gleichmäßiger Abschnitt'], ['Erholung 1 min', fmt(W.hrr60), '/min Pulsabfall']];
   const route = row.strecke || '';
@@ -203,7 +203,7 @@ export function buildActivityReport(a, rows, meta = {}) {
   const [y, mo, d] = row.datum.split('-');
   const datum = `${d}.${mo}.${y}`;
   const label = modeLabel({ ...row, protocol: row.protokoll });
-  const tiles = [['Dauer', fmt(W.walk_s / 60, 1), 'Minuten'], ['Puls', fmt(row.puls), 'Mittel'], ['Puls Spitze', fmt(W.hr_peak10), 'höchstes 10-s-Mittel'],
+  const tiles = [['Dauer', fmt(W.walk_s / 60, 1), 'Minuten'], ['Puls', fmt(row.puls), 'Mittel'], ['Puls Spitze', fmt(W.hr_peak10), W.hr_peak10_unsure ? 'höchstes 10-s-Mittel, unsicher' : 'höchstes 10-s-Mittel'],
     ['Über der Grenze', W.hr_limit ? fmt((W.time_above_s || 0) / 60, 1) : '–', W.hr_limit ? `Minuten über ${Math.round(W.hr_limit)}` : 'keine Grenze eingestellt']];
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(label)} ${datum} ${row.uhrzeit}</title><style>${CSS}</style></head><body>

@@ -592,7 +592,7 @@ async function tickWalk(el) {
   if ($('phase').textContent !== label) $('phase').textContent = label;
   const cd = left != null ? fmtDur(Math.ceil(left)) : fmtDur(el);
   $('countdown').textContent = cd;
-  $('pocket-info').textContent = `${label} · ${cd}`;
+  $('pocket-info').textContent = `${label} · ${cd}${w.strap ? ' · Gurt prüfen' : ''}`;
   const total = walkDur ? walkDur + RECOVERY_S : (w.endEl != null ? w.endEl + RECOVERY_S : 0);
   $('progress').value = total ? Math.min(1, el / total) : 0; $('progress').hidden = !total;
   const h = hr10(), lim = rec.meta.hrLimit;
@@ -839,11 +839,14 @@ function startLive({ protocol }) {
   $('lv-alpha-thr').textContent = alpha ? `Schwelle ${f2(Number(pv('walk.alpha1_threshold')))}` : '';
   $('lv-rmssd').textContent = '–'; $('lv-rmssd').classList.remove('stale'); $('lv-note').textContent = rmssd ? 'sammelt …' : '';
   $('lv-first').textContent = ''; $('lv-spark').innerHTML = ''; $('lv-hub').textContent = '–'; $('lv-hub-base').textContent = '';
-  if (!rmssd && !alpha && !breathing) return;
+  // Gehen und Aktivität: Gurtkontakt immer prüfen (Hinweis „Gurt prüfen“), auch ohne Live-α1
+  const strap = protocol === 'gehen' || protocol === 'aktivitaet';
+  $('walk-strap').hidden = true;
+  if (!rmssd && !alpha && !breathing && !strap) return;
   const w = new Worker(new URL('./live-worker.js', import.meta.url), { type: 'module' });
   rec.live = w; rec.liveR = [];
   w.onmessage = (e) => onLive(e.data);
-  w.postMessage({ type: 'start', opts: { rmssd, alpha, alphaThreshold: Number(pv('walk.alpha1_threshold')), alphaAlert: !!pv('walk.alpha1_alert'), walkEnd: null, pacer: null } });
+  w.postMessage({ type: 'start', opts: { rmssd, alpha, strap, alphaThreshold: Number(pv('walk.alpha1_threshold')), alphaAlert: !!pv('walk.alpha1_alert'), walkEnd: null, pacer: null } });
 }
 const f1 = (v) => (v == null || !Number.isFinite(v) ? '–' : v.toFixed(1).replace('.', ','));
 const f2 = (v) => (v == null || !Number.isFinite(v) ? '–' : v.toFixed(2).replace('.', ','));
@@ -867,6 +870,9 @@ function onLive(d) {
       $('lv-alpha-state').textContent = !e.valid ? 'ungültig (Störungen)' : e.below ? 'unter der Schwelle' : 'locker';
       el.classList.toggle('stale', !e.valid); el.classList.toggle('below', !!e.below);
       if (e.alert) { navigator.vibrate?.([90, 110, 90, 110, 90]); addMarker('alarm_alpha1'); }
+    } else if (e.type === 'strap') {
+      if (rec.walk) rec.walk.strap = e.checkStrap;
+      $('walk-strap').hidden = !e.checkStrap;
     } else if (e.type === 'hub') {
       if (e.mean3 != null) $('lv-hub').textContent = f1(e.mean3);
     }

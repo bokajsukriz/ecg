@@ -134,7 +134,7 @@ function walkResultHtml({ a, meta, rows, head, backupInfo }) {
   const tiles = [
     tile('Gehdauer', fmtDur(W.walk_s), r.strecke ? esc(r.strecke) : 'ohne Strecke'),
     tile('Puls Hauptabschnitt', fmt(W.hr_steady), W.steady_start_s ? `/min, Mittel ab ${fmtDur(W.steady_start_s)}` : '/min, Mittel der ganzen Gehzeit'),
-    tile('Spitze', fmt(W.hr_peak10), '/min, 10-s-Mittel'),
+    tile('Spitze', fmt(W.hr_peak10), W.hr_peak10_unsure ? '/min, 10-s-Mittel, unsicher' : '/min, 10-s-Mittel'),
     tile('Über der Grenze', lim ? fmtDur(W.time_above_s || 0) : '–', lim ? `über ${fmt(lim)} /min (min:s)` : 'keine Grenze gesetzt'),
     tile('DFA α1 Median', fmt(W.alpha_median, 2), nOk ? `${nOk} Fenster à 2 min` : 'zu kurz für 2-min-Fenster'),
     tile('Erholung 1 min', W.hrr60 != null ? fmt(W.hrr60) : '–', W.hrr60 != null ? `/min Pulsabfall nach dem Stehenbleiben${r.erholung_haltung ? ' (' + esc(r.erholung_haltung) + ')' : ''}` : 'Aufnahme zu kurz'),
@@ -152,7 +152,7 @@ function walkResultHtml({ a, meta, rows, head, backupInfo }) {
     ${actions(meta, true)}</div>
     ${ctxCard(meta)}
     <div class="card"><h2>Verlauf der Messung</h2>${walkCharts(W, undefined, { alarms: a.alarms })}
-      <p class="small muted">Grau hinterlegt: Erholung nach dem Stehenbleiben.${a.alarms?.length ? ' Dreieck: Hinweis „α1 unter der Schwelle“, Raute: Hinweis Pulsgrenze.' : ''} Hohle Punkte: Fenster mit mehr als 5 % korrigierten Schlägen (unsicher).</p>
+      <p class="small muted">Grau hinterlegt: Erholung nach dem Stehenbleiben.${a.alarms?.length ? ' Dreieck: Hinweis „α1 unter der Schwelle“, Raute: Hinweis Pulsgrenze.' : ''} Hohle Punkte: Fenster mit mehr als ${WALK_SAFE_PCT} % korrigierten Schlägen (unsicher).</p>
       ${mins ? `<h3>Puls je Minute</h3><div class="scroll"><table><tr>${W.minutes.map((m) => `<th class=n>${m.minute}</th>`).join('')}</tr><tr>${mins}</tr></table></div>` : ''}
     </div>
     ${same.length > 1 ? `<div class="card"><h2>Verlauf auf „${esc(route || 'ohne Strecke')}“</h2>${walkTrendCharts(same)}</div>` : ''}`;
@@ -169,7 +169,7 @@ function backupLine(b) {
 function activityResultHtml({ a, meta, head, backupInfo }) {
   const W = a.walk, r = a.row, lim = W.hr_limit;
   const tiles = [tile('Dauer', fmtDur(W.walk_s), esc(ACTIVITIES[r.aktivitaet] || 'Aktivität')), tile('Puls Mittel', fmt(W.hr_mean), 'Schläge/min'),
-    tile('Spitze', fmt(W.hr_peak10), '/min, 10-s-Mittel'), tile('Über der Grenze', lim ? fmtDur(W.time_above_s || 0) : '–', lim ? `über ${fmt(lim)} /min (min:s)` : 'keine Grenze gesetzt'),
+    tile('Spitze', fmt(W.hr_peak10), W.hr_peak10_unsure ? '/min, 10-s-Mittel, unsicher' : '/min, 10-s-Mittel'), tile('Über der Grenze', lim ? fmtDur(W.time_above_s || 0) : '–', lim ? `über ${fmt(lim)} /min (min:s)` : 'keine Grenze gesetzt'),
     tile('Extraschläge', String(r.extraschlaege), 'erkannt'), tile('Puls am Ende', fmt(W.hr_end), '/min, letzte 10 s')];
   return `${head}<div class="tiles">${tiles.join('')}</div>
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>

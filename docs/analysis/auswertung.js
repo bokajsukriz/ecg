@@ -5,7 +5,7 @@ import { leanTest } from './stehtest.js';
 import { checkedRr, detrendRr, timeDomain, spectrum, freqGate, freqMsg, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest, standTime, quality, qualityMsg, gapMask, GAP_RR_MS } from './hrv.js';
 import { ecgAnalysis, classifyEctopic, estimateRrEcgMap, ecgSlots, ecgWindow, ECG_GAP_MAX_FRAC } from './ecg.js';
 import { fmt, signed, zword, f0, fmtDur } from './format.js';
-import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctopic, oddMsg } from './walk.js';
+import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctopic, walkNoise, noisyMsg, ectoMsgs } from './walk.js';
 import { hubSummary } from '../live.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
@@ -288,24 +288,34 @@ function qualityNotes(meta, rr, idx) {
   return notes;
 }
 
+/** Qualitätssatz beim Gehen/bei Aktivität: Der Anteil korrigierter Schläge steht bei vielen Störungen schon im Störungshinweis */
+function pushQualityMsg(msgs, qual, noise) {
+  const m = qualityMsg(qual);
+  if (m && (!noise.noisy || qual.rr_luecken > 0)) msgs.push(m);
+}
+
 /** Gehen (analyse_walk): keine Ruhekennzahlen, kein EKG-Teil */
 function analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz }) {
   const { meta, rr } = rec;
   const walkEnd = walkEndOf(meta, rrClean);
   const hrLimit = isNum(Number(meta.hr_limit_bpm)) && Number(meta.hr_limit_bpm) > 0 ? Number(meta.hr_limit_bpm) : null;
   const W = walkAnalysis(rr, rrClean, art, walkEnd, hrLimit);
-  const ecto = movingEctopic(art);
-  const nEcto = ecto.length, nErr = art.missed.length + art.extra.length;
-  const msgs = walkMessages(W, hrLimit, nEcto, nErr, meta.recovery_posture || null, art.ectopic.length - nEcto);
-  const qual = quality(rr, meta, art, allIdx(rr));
-  if (qualityMsg(qual)) msgs.push(qualityMsg(qual));
+  const idx = allIdx(rr);
+  const noise = walkNoise(W, art, idx);
+  // viele Störungen: Extraschlag-Muster zählen als Störungen, nicht als Extraschläge
+  const moving = movingEctopic(art), ecto = noise.noisy ? [] : moving;
+  const nErr = art.missed.length + art.extra.length;
+  const msgs = walkMessages(W, hrLimit, moving.length, nErr, meta.recovery_posture || null, art.ectopic.length - moving.length, noise);
+  const qual = quality(rr, meta, art, idx);
+  pushQualityMsg(msgs, qual, noise);
+  const nEcto = ecto.length, nStoer = nErr + (noise.noisy ? art.ectopic.length : 0);
   const notes = qualityNotes(meta, rr, allIdx(rr));
   if (!meta.walk_end_seconds) notes.push('Ende des Gehens nicht markiert: angenommen 2 Minuten vor Aufnahmeende.');
   const nz = (v) => (isNum(v) ? v : null);
   const row = Object.fromEntries([...HIST_COLS, ...EXTRA_COLS].map((c) => [c, null]));
   Object.assign(row, {
     study_id: meta.study_id, datum: when.datum, uhrzeit: when.uhrzeit, lage: 'gehend', kontext, notiz, dauer_s: nz(meta.actual_duration_seconds),
-    puls: nz(W.hr_mean), extraschlaege: nEcto, messfehler: nErr, protokoll: 'gehen', strecke: meta.route || '',
+    puls: nz(W.hr_mean), extraschlaege: nEcto, messfehler: nStoer, protokoll: 'gehen', strecke: meta.route || '',
     gehen_dauer_s: W.walk_s, gehen_puls_gleichmaessig: nz(W.hr_steady), gehen_puls_spitze: nz(W.hr_peak10),
     gehen_zeit_ueber_grenze_s: nz(W.time_above_s), gehen_dfa_a1_median: nz(W.alpha_median), gehen_dfa_a1_min: nz(W.alpha_min),
     gehen_schwellenpuls: nz(W.hr_at_thr), erholung_60s: nz(W.hrr60), erholung_120s: nz(W.hrr120),
@@ -322,7 +332,7 @@ function analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz }) {
   if (alarms.length) msgs.push(`Hinweise während des Gehens: ${alarms.filter((a) => a.kind === 'alpha1').length}× α1 unter der Schwelle, ${alarms.filter((a) => a.kind === 'puls').length}× Pulsgrenze.`);
   return {
     analysis_version: ANALYSIS_VERSION, reference: REFERENCE, computed: new Date().toISOString(), timeZone: tz,
-    kind: 'walk', study_id: meta.study_id, row, walk: walkSummary(W), alarms, art, ecto_rows: ecto.map((i) => ({ t: rr.t_ms[i] / 1000, form: '', kind: null })),
+    kind: 'walk', study_id: meta.study_id, row, walk: walkSummary(W), noise, alarms, art, ecto_rows: ecto.map((i) => ({ t: rr.t_ms[i] / 1000, form: '', kind: null })),
     n_rr: rr.rr_ms.length, msgs, notes: [...notes], fs: null, window: [0, W.walk_s],
     quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: nErr, contact_lost: notes.contactLost, ...qualRow(qual) },
     plot: hrPlot(rr, W.start_s || 0),
@@ -337,22 +347,23 @@ function analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz }) {
   const total = rrClean.reduce((a, b) => a + b, 0) / 1000;
   const hrLimit = isNum(Number(meta.hr_limit_bpm)) && Number(meta.hr_limit_bpm) > 0 ? Number(meta.hr_limit_bpm) : null;
   const W = walkAnalysis(rr, rrClean, art, total, hrLimit);
-  const ecto = movingEctopic(art);
-  const nEcto = ecto.length, nErr = art.missed.length + art.extra.length;
+  const idx = allIdx(rr);
+  const noise = walkNoise(W, art, idx);
+  const moving = movingEctopic(art), ecto = noise.noisy ? [] : moving;
+  const nEcto = ecto.length, nErr = art.missed.length + art.extra.length, nStoer = nErr + (noise.noisy ? art.ectopic.length : 0);
   const nz = (v) => (isNum(v) ? v : null);
   const label = ACTIVITY_LABEL[meta.activity] || 'Aktivität';
-  const msgs = [`${label}: ${fmtDur(W.walk_s)} (min:s), Puls im Mittel ${f0(W.hr_mean)}/min, Spitze ${f0(W.hr_peak10)}/min (10-s-Mittel).`];
+  const msgs = [`${label}: ${fmtDur(W.walk_s)} (min:s), Puls im Mittel ${f0(W.hr_mean)}/min, Spitze ${f0(W.hr_peak10)}/min (10-s-Mittel${W.hr_peak10_unsure ? ', unsicher' : ''}).`];
+  if (noise.noisy) msgs.push(noisyMsg(noise.n));
   if (hrLimit) msgs.push(W.time_above_s === 0 ? `Die ganze Zeit unter deiner Grenze von ${fmt(hrLimit)}/min.` : `Etwa ${fmt(W.time_above_s / 60, 1)} Minuten über deiner Grenze von ${fmt(hrLimit)}/min.`);
-  msgs.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto === 1 ? '1 Extraschlag' : `${nEcto} Extraschläge`} erkannt und herausgerechnet.`);
-  if (art.ectopic.length > nEcto) msgs.push(oddMsg(art.ectopic.length - nEcto));
-  if (nErr) msgs.push(`${nErr} Erkennungsfehler korrigiert.`);
-  const qual = quality(rr, meta, art, allIdx(rr));
-  if (qualityMsg(qual)) msgs.push(qualityMsg(qual));
+  msgs.push(...ectoMsgs(moving.length, art.ectopic.length - moving.length, nErr, noise));
+  const qual = quality(rr, meta, art, idx);
+  pushQualityMsg(msgs, qual, noise);
   const notes = qualityNotes(meta, rr, allIdx(rr));
   const row = Object.fromEntries([...HIST_COLS, ...EXTRA_COLS].map((c) => [c, null]));
   Object.assign(row, {
     study_id: meta.study_id, datum: when.datum, uhrzeit: when.uhrzeit, lage: 'aktiv', kontext, notiz, dauer_s: nz(meta.actual_duration_seconds),
-    puls: nz(W.hr_mean), extraschlaege: nEcto, messfehler: nErr, protokoll: 'aktivitaet', strecke: '',
+    puls: nz(W.hr_mean), extraschlaege: nEcto, messfehler: nStoer, protokoll: 'aktivitaet', strecke: '',
     befinden: nz(meta.wellbeing_0_10), garmin_nacht_hrv: nz(meta.garmin_night_hrv_ms),
     quelle: meta.source || meta.app || '', qualitaet: '', rohdaten: 1,
     symptome: Array.isArray(meta.symptoms) ? meta.symptoms.join('; ') : '', mahlzeit_2h: meta.meal_last_2h ?? null, koffein: meta.caffeine ?? null,
@@ -363,7 +374,7 @@ function analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz }) {
   });
   return {
     analysis_version: ANALYSIS_VERSION, reference: REFERENCE + ' (Aktivität: eigene Auswertung der App)', computed: new Date().toISOString(), timeZone: tz,
-    kind: 'activity', study_id: meta.study_id, row, walk: walkSummary(W), art, ecto_rows: ecto.map((i) => ({ t: rr.t_ms[i] / 1000, form: '', kind: null })),
+    kind: 'activity', study_id: meta.study_id, row, walk: walkSummary(W), noise, art, ecto_rows: ecto.map((i) => ({ t: rr.t_ms[i] / 1000, form: '', kind: null })),
     n_rr: rr.rr_ms.length, msgs, notes: [...notes], fs: null, window: [0, W.walk_s],
     quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: nErr, contact_lost: notes.contactLost, ...qualRow(qual) },
     plot: hrPlot(rr, W.start_s || 0),

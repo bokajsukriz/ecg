@@ -92,3 +92,61 @@ describe('A: lange RR-Abstände als Signallücke, 30:15-Quotient', () => {
     expect(ratio3015Info(big, 300).value).toBeNaN();
   });
 });
+
+import { walkAnalysis, NOISY_PCT } from '../../docs/analysis/walk.js';
+import { LiveCalc, LIVE } from '../../docs/live.js';
+/** Spaziergang: walkS s Gehen bei hrWalk (Anstieg in den ersten 60 s), danach 130 s Erholung im Stehen */
+export function walkRr({ walkS = 600, hrWalk = 95, hrRest = 80, total = walkS + 130, hrFn = null } = {}) {
+  return rrSeries(hrFn || ((t) => (t < 60 ? 80 + (hrWalk - 80) * t / 60 : t < walkS ? hrWalk : hrRest + (hrWalk - hrRest) * Math.exp(-(t - walkS) / 30))), total);
+}
+const walkMeta = (o = {}) => ({ study_id: 'synth-gehen', protocol: 'gehen', mode: 'aktivitaet', activity: 'spaziergang', posture: 'gehend', walk_end_seconds: 600, recovery_posture: 'stehend', ...o });
+/** Kontaktstörungen: Schlag k wird in 291 ms + Rest geteilt (falsch erkannte Zacke) */
+const withArtifacts = (rr, ks) => rr.flatMap((v, i) => (ks.includes(i) ? [291, v - 291] : [v]));
+
+describe('C: Signalqualität beim Gehen und bei Aktivitäten', () => {
+  const base = walkRr();
+  const ks = Array.from({ length: 18 }, (_, i) => 60 + i * 35);
+  it('mehr als 1 % korrigiert: Hinweis „Viele Störungen“, keine Extraschläge, Spitze aus ungestörten Fenstern', async () => {
+    const clean = await analyse(filesFor(base, walkMeta()));
+    // dazu ein Extraschlag-Muster (zu früh, danach Pause): wird bei vielen Störungen nicht als Extraschlag gezählt
+    const odd = withArtifacts(base, ks); const j = 400; odd[j] *= 0.7; odd[j + 1] *= 1.3;
+    const a = await analyse(filesFor(odd, walkMeta()));
+    expect(a.noise.noisy).toBe(true);
+    expect(a.noise.pct).toBeGreaterThan(NOISY_PCT);
+    const txt = a.msgs.join(' ');
+    expect(txt).toMatch(/Viele Störungen \(\d+ Schläge\): vermutlich schlechter Gurtkontakt\. Auffällige Schläge nicht als Extraschläge werten; Spitze und α1 unsicher\. Tipp: Elektroden anfeuchten, Gurt enger\./);
+    expect(a.row.extraschlaege).toBe(0);
+    expect(a.row.messfehler).toBeGreaterThanOrEqual(18);
+    expect(txt).not.toMatch(/Extraschläge? erkannt/);
+    expect(Math.abs(a.walk.hr_peak10 - clean.walk.hr_peak10)).toBeLessThan(1);
+    expect(a.walk.hr_peak10_unsure).toBe(false);
+    expect(clean.noise.noisy).toBe(false);
+    expect(clean.msgs.join(' ')).not.toMatch(/Viele Störungen/);
+  });
+  it('Aktivität: derselbe Hinweis', async () => {
+    const a = await analyse(filesFor(withArtifacts(base, ks), { study_id: 'synth-haushalt', protocol: 'aktivitaet', mode: 'aktivitaet', activity: 'haushalt', posture: 'aktiv' }));
+    expect(a.kind).toBe('activity');
+    expect(a.msgs.join(' ')).toMatch(/Viele Störungen/);
+  });
+  it('keine ungestörten 10-s-Fenster: Spitze wie bisher, aber als unsicher markiert', () => {
+    const rr = walkRr({ walkS: 200, total: 260 });
+    let t = 0; const t_ms = Float64Array.from(rr, (v) => (t += v));
+    const art = { ectopic: [], missed: [], extra: [], longshort: rr.map((_, i) => i).filter((i) => i % 6 === 0) };
+    const W = walkAnalysis({ t_ms, rr_ms: Float64Array.from(rr) }, rr, art, 200);
+    expect(W.hr_peak10_unsure).toBe(true);
+    expect(W.hr_peak10).toBeGreaterThan(90);
+  });
+  it('live: „Gurt prüfen“ beim Gehen, wenn der Filter in 60 s mehr als 5 % ersetzt, dreimal hintereinander', () => {
+    const run = (every) => {
+      const c = new LiveCalc({ rmssd: false, alpha: false, strap: true }); const ev = [];
+      for (let i = 0; i < 200; i++) ev.push(...c.feed(i % every === 0 && i > 10 ? [291, 700 - 291] : [700]));
+      return ev.filter((e) => e.type === 'strap');
+    };
+    const bad = run(8), good = run(1000);
+    expect(LIVE.strapPct).toBe(5);
+    expect(bad.length).toBeGreaterThan(5);
+    expect(bad.at(-1).checkStrap).toBe(true);
+    expect(bad.findIndex((e) => e.checkStrap)).toBeGreaterThanOrEqual(2); // erst beim dritten Mal
+    expect(good.some((e) => e.checkStrap)).toBe(false);
+  });
+});

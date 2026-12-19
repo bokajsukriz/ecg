@@ -7,6 +7,12 @@ import { fmt, f0 } from './format.js';
 export const WALK_ALPHA_THR = 0.75;
 /** α1-Fenster mit mehr korrigierten Schlägen (%) gelten als unsicher (Rogers et al. 2021, Sensors 21:821) */
 export const WALK_SAFE_PCT = 3;
+/** Spitze: ein 10-s-Fenster gilt als gestört, wenn ein korrigierter Schlag bis zu so viele s neben ihm endet (Interpolation) */
+export const PEAK_MARGIN_S = 1;
+/** Viele Störungen beim Gehen/bei Aktivität: mehr als so viel % korrigierte Schläge … */
+export const NOISY_PCT = 1;
+/** … oder mehr als so viel % der α1-Fenster unbrauchbar (über WALK_SAFE_PCT korrigiert) */
+export const NOISY_WIN_PCT = 30;
 
 /** pandas rolling(w, center=True, min_periods=1).mean(): Fenster [i − ⌊w/2⌋, i − ⌊w/2⌋ + w − 1]; NaN wird wie bei
  *  pandas übergangen (Mittel der gültigen Werte, NaN wenn keiner) */
@@ -67,11 +73,23 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
     minutes.push({ minute: m + 1, hr: meanIn(60 * m, Math.min(60 * (m + 1), walkEnd)) });
   }
   const steadyStart = walkEnd >= 420 ? 300 : walkEnd >= 180 ? 120 : 0;
-  let peak = -Infinity, above = 0;
-  for (let i = 0; i < nG; i++) if (tg[i] < walkEnd && Number.isFinite(roll10[i])) { if (roll10[i] > peak) peak = roll10[i]; if (hrLimit && roll10[i] > hrLimit) above++; }
+  // markierte (korrigierte) Schläge auf der Roh-Zeitachse t_ms
+  const flagged = [...new Set([...art.ectopic, ...art.missed, ...art.extra, ...art.longshort, ...(art.contact || [])])].sort((a, b) => a - b);
+  const tFlag = flagged.filter((i) => i < rr.t_ms.length).map((i) => rr.t_ms[i] / 1000);
+  // Spitze: höchstes 10-s-Mittel aus Fenstern ohne korrigierten Schlag (ein Artefakt hebt das Mittel sonst um mehrere Schläge/min);
+  // gibt es keines, wie bisher aus allen Fenstern, dann als unsicher markiert
+  let peak = -Infinity, peakAll = -Infinity, above = 0;
+  for (let i = 0; i < nG; i++) {
+    if (!(tg[i] < walkEnd) || !Number.isFinite(roll10[i])) continue;
+    if (roll10[i] > peakAll) peakAll = roll10[i];
+    if (hrLimit && roll10[i] > hrLimit) above++;
+    if (roll10[i] > peak && !tFlag.some((x) => x > tg[i] - 5 - PEAK_MARGIN_S && x < tg[i] + 4 + PEAK_MARGIN_S)) peak = roll10[i];
+  }
+  const peakUnsure = !Number.isFinite(peak) && Number.isFinite(peakAll);
+  if (peakUnsure) peak = peakAll;
   const res = {
     walk_s: walkEnd, steady_start_s: steadyStart, minutes, hr_steady: meanIn(steadyStart, walkEnd), hr_peak10: Number.isFinite(peak) ? peak : NaN,
-    hr_mean: meanIn(0, walkEnd), hr_limit: hrLimit || null, time_above_s: hrLimit ? above : NaN,
+    hr_peak10_unsure: peakUnsure, hr_mean: meanIn(0, walkEnd), hr_limit: hrLimit || null, time_above_s: hrLimit ? above : NaN,
   };
   // Erholung: Puls der letzten 10 s vor dem Stehenbleiben minus Puls 50–60 s bzw. 110–120 s danach
   const endHr = meanIn(walkEnd - 10, walkEnd);
@@ -91,8 +109,6 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
     }
   }
   // DFA α1 in 2-min-Fenstern alle 30 s; Fenster mit > 3 % markierten Schlägen gelten als unsicher
-  const flagged = [...new Set([...art.ectopic, ...art.missed, ...art.extra, ...art.longshort, ...(art.contact || [])])].sort((a, b) => a - b);
-  const tFlag = flagged.filter((i) => i < rr.t_ms.length).map((i) => rr.t_ms[i] / 1000);
   const windows = [];
   const stop = walkEnd - 120 + 1e-9;
   for (let k = 0; k * 30 < stop; k++) {
@@ -148,15 +164,34 @@ export function movingEctopic(art) {
   const err = [...art.missed, ...art.extra];
   return art.ectopic.filter((i) => !err.some((j) => Math.abs(i - j) <= MOVE_ECTO_NEAR));
 }
+/**
+ * Störungen beim Gehen und bei Aktivitäten (vermutlich schlechter Gurtkontakt): mehr als NOISY_PCT % der Schläge
+ * korrigiert oder mehr als NOISY_WIN_PCT % der α1-Fenster unbrauchbar. idx: berücksichtigte Roh-RR.
+ * → { noisy, n (korrigierte Schläge), pct, win_pct }
+ */
+export function walkNoise(W, art, idx) {
+  const fl = new Set([...art.ectopic, ...art.missed, ...art.extra, ...art.longshort, ...(art.contact || [])]);
+  let n = 0; for (const i of idx) if (fl.has(i)) n++;
+  const pct = idx.length ? (100 * n) / idx.length : 0;
+  const winPct = W.alpha_n_all ? (100 * (W.alpha_n_all - W.alpha_n_ok)) / W.alpha_n_all : 0;
+  return { noisy: pct > NOISY_PCT || winPct > NOISY_WIN_PCT, n, pct, win_pct: winPct };
+}
+export const noisyMsg = (n) => `Viele Störungen (${n} ${n === 1 ? 'Schlag' : 'Schläge'}): vermutlich schlechter Gurtkontakt. Auffällige Schläge nicht als Extraschläge werten; Spitze und α1 unsicher. Tipp: Elektroden anfeuchten, Gurt enger.`;
+/** Extraschlag-Muster bei vielen Störungen: als Störungen ausgewiesen, nicht als Extraschläge gezählt */
+export const noisyEctoMsg = (n) => (!n ? '' : n === 1
+  ? '1 Abstand mit Extraschlag-Muster wird bei diesen Störungen als Störung gezählt, nicht als Extraschlag.'
+  : `${n} Abstände mit Extraschlag-Muster werden bei diesen Störungen als Störungen gezählt, nicht als Extraschläge.`);
+
 /** Satz zu den nicht gezählten auffälligen Abständen (leer bei 0) */
 export const oddMsg = (n) => (!n ? '' : n === 1
   ? '1 weiterer auffälliger Abstand direkt neben einem Erkennungsfehler (vermutlich Bewegungsstörung) wurde korrigiert, aber nicht als Extraschlag gezählt.'
   : `${n} weitere auffällige Abstände direkt neben Erkennungsfehlern (vermutlich Bewegungsstörungen) wurden korrigiert, aber nicht als Extraschläge gezählt.`);
 
 /** Klartext wie analyse_walk() */
-export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null, nOdd = 0) {
+export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null, nOdd = 0, noise = null) {
   const msgs = [];
-  msgs.push(`${f0(W.walk_s / 60)} Minuten gegangen, Puls im Hauptabschnitt ${f0(W.hr_steady)}, Spitze ${f0(W.hr_peak10)}.`);
+  msgs.push(`${f0(W.walk_s / 60)} Minuten gegangen, Puls im Hauptabschnitt ${f0(W.hr_steady)}, Spitze ${f0(W.hr_peak10)}${W.hr_peak10_unsure ? ' (unsicher)' : ''}.`);
+  if (noise?.noisy) msgs.push(noisyMsg(noise.n));
   if (hrLimit) {
     msgs.push(W.time_above_s === 0 ? `Die ganze Zeit unter deiner Grenze von ${f0(hrLimit)}.`
       : `Etwa ${fmt(W.time_above_s / 60, 1)} Minuten über deiner Grenze von ${f0(hrLimit)}.`);
@@ -178,10 +213,20 @@ export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null, nO
   if (!Number.isNaN(W.hrr60) && (recoveryPosture === 'sitzend' || recoveryPosture === 'liegend')) {
     msgs.push(`Erholung im ${recoveryPosture === 'sitzend' ? 'Sitzen' : 'Liegen'}: Der Pulsabfall enthält den Lagewechsel und ist nicht mit Erholung im Stehen vergleichbar.`);
   }
-  msgs.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto === 1 ? '1 Extraschlag' : `${nEcto} Extraschläge`} erkannt und herausgerechnet.`);
-  if (nOdd) msgs.push(oddMsg(nOdd));
-  if (nErr) msgs.push(`${nErr} Erkennungsfehler korrigiert.`);
+  msgs.push(...ectoMsgs(nEcto, nOdd, nErr, noise));
   return msgs;
+}
+
+/** Sätze zu Extraschlägen und Erkennungsfehlern (Gehen und Aktivität); bei vielen Störungen kein Extraschlag gezählt */
+export function ectoMsgs(nEcto, nOdd, nErr, noise = null) {
+  const out = [];
+  if (noise?.noisy) { const m = noisyEctoMsg(nEcto + nOdd); if (m) out.push(m); }
+  else {
+    out.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto === 1 ? '1 Extraschlag' : `${nEcto} Extraschläge`} erkannt und herausgerechnet.`);
+    if (nOdd) out.push(oddMsg(nOdd));
+  }
+  if (nErr) out.push(`${nErr} Erkennungsfehler korrigiert.`);
+  return out;
 }
 
 /** Kompakte Fassung für Speicherung und Grafiken (keine 1-s-Raster mit tausenden Punkten doppelt) */
@@ -189,7 +234,7 @@ export function walkSummary(W) {
   const nz = (v) => (isNum(v) ? v : null);
   return {
     walk_s: W.walk_s, steady_start_s: W.steady_start_s, minutes: W.minutes.map((m) => ({ minute: m.minute, hr: nz(m.hr) })),
-    hr_steady: nz(W.hr_steady), hr_peak10: nz(W.hr_peak10), hr_mean: nz(W.hr_mean), hr_limit: W.hr_limit,
+    hr_steady: nz(W.hr_steady), hr_peak10: nz(W.hr_peak10), hr_peak10_unsure: !!W.hr_peak10_unsure, hr_mean: nz(W.hr_mean), hr_limit: W.hr_limit,
     time_above_s: nz(W.time_above_s), hr_end: nz(W.hr_end), hrr60: nz(W.hrr60), hrr120: nz(W.hrr120),
     windows: W.windows.map((w) => ({ t_mid: w.t_mid, alpha: nz(w.alpha), hr: nz(w.hr), artifact_pct: w.artifact_pct })),
     alpha_median: nz(W.alpha_median), alpha_min: nz(W.alpha_min), alpha_below_share: nz(W.alpha_below_share), alpha_below_indep: W.alpha_below_indep,

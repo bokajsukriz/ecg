@@ -53,7 +53,7 @@ for fn in files:
         W = k.walk_analysis(rr_df, rc, art, float(meta["walk_end_seconds"]), meta.get("hr_limit_bpm"))
         out["fixtures"][os.path.basename(fn)] = {
             "study_id": meta.get("study_id"), "study_datetime": meta.get("study_datetime"), "protokoll": "gehen",
-            "anzahl_rr": int(len(rr)), "extraschlaege": len(k.moving_ectopic(art)),
+            "anzahl_rr": int(len(rr)), "extraschlaege": len(k.walk_ectopic(art, k.walk_noise(W, art, range(len(rr_df))))),
             "messfehler": len(art["missed"]) + len(art["extra"]),
             "gehdauer_s": r(W["walk_s"], 1), "gleichmaessig_ab_s": r(W["steady_start_s"], 1),
             "puls_mittel": r(W["hr_mean"]), "puls_gleichmaessig": r(W["hr_steady"]), "puls_spitze_10s": r(W["hr_peak10"]),

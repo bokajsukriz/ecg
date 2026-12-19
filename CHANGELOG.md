@@ -14,6 +14,15 @@ Gespeicherte Auswertungen werden mit 3.6.0 neu berechnet. Referenzskript und Sol
   korrigiert wurde oder der Quotient über 2,0 liegt: „30:15-Quotient nicht bestimmbar (Signal direkt nach dem Aufstehen unterbrochen).“
   (Vorher wurde aus einer 8-s-Lücke ein Quotient von 4,88.) Service-Worker-Cache v64.
 
+#### C. Signalqualität beim Gehen und bei Aktivitäten
+- Neuer Hinweis, wenn mehr als **1 %** der Schläge korrigiert oder mehr als **30 %** der α1-Fenster unbrauchbar sind (bisher erst ab 5 %):
+  „Viele Störungen (N Schläge): vermutlich schlechter Gurtkontakt. Auffällige Schläge nicht als Extraschläge werten; Spitze und α1 unsicher.
+  Tipp: Elektroden anfeuchten, Gurt enger.“ Extraschlag-Muster zählen dann nicht als Extraschläge, sondern als Störungen (`messfehler`).
+- **Spitze** = höchstes 10-s-Mittel nur aus Fenstern ohne korrigierten Schlag (ein 291-ms-Artefakt hob sie vorher von etwa 105 auf 111).
+  Gibt es kein solches Fenster, wie bisher, aber als „unsicher“ markiert.
+- **Live:** „Gurt prüfen (anfeuchten, Sitz)“ jetzt auch beim Gehen und bei Aktivitäten (auch im Taschenmodus), wenn der Live-Filter in den
+  letzten 60 s mehr als 5 % der Schläge ersetzt hat, dreimal hintereinander (Prüfung alle 5 s). Service-Worker-Cache v65.
+
 ### Fehlerbehebung: automatisches Backup nach der Messung
 - Braucht der Backup-Ordner nach dem App-Start wieder Erlaubnis (Chrome Android), kann das Backup am Ende der Messung nicht schreiben, weil dafür ein Tipp nötig ist.
   Die Ergebnisseite zeigt dann den Knopf **„Erlaubnis geben und sichern“**: Er fragt die Erlaubnis und startet das Backup gleich noch einmal. Service-Worker-Cache v63.

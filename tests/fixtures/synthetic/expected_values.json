@@ -1,7 +1,7 @@
 {
  "_info": {
   "erzeugt_mit": "reference/kardio_report.py (Python, NeuroKit2)",
-  "analysis_version": "3.4.0",
+  "analysis_version": "3.6.0",
   "hinweis": "Sollwerte fuer Paritaetstests der JS-Implementierung. Toleranzen siehe 'toleranz'.",
   "toleranz": {
    "puls": "±0.2 /min",
@@ -337,7 +337,7 @@
    "gleichmaessig_ab_s": 300.0,
    "puls_mittel": 93.311,
    "puls_gleichmaessig": 100.31,
-   "puls_spitze_10s": 105.149,
+   "puls_spitze_10s": 104.762,
    "puls_je_minute": [
     75.53,
     86.22,
