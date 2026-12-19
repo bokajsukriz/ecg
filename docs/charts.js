@@ -30,7 +30,17 @@ function frame({ w, h, m, x0, x1, y0, y1, xTicks, yTicks, xFmt = fmtTick, yFmt =
   return { X, Y, s };
 }
 const svg = (w, h, body, label) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" class="chart">${body}</svg>`;
-const path = (pts) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${f1(x)} ${f1(y)}`).join('');
+/** Linienzug; Punkte ohne gültigen Wert (null, NaN: Signallücke, Pause vor dem Start) unterbrechen die Linie */
+const path = (pts) => {
+  let d = '', pen = false;
+  for (const [x, y] of pts) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) { pen = false; continue; }
+    d += `${pen ? 'L' : 'M'}${f1(x)} ${f1(y)}`; pen = true;
+  }
+  return d;
+};
+/** Wert → Koordinate; null bleibt ungültig (Y(null) wäre sonst Y(0)) */
+const yv = (Y, v) => (v == null || !Number.isFinite(v) ? NaN : Y(v));
 
 function range(vals, minSpan) {
   const v = vals.filter(Number.isFinite);
@@ -49,9 +59,9 @@ export function hrChart({ t, hr, marks = [], standAt = null, settle = 0, w = DEF
   let s = fr.s;
   if (settle > 0) s += `<rect x="${fr.X(0)}" y="14" width="${f1(fr.X(settle / 60) - fr.X(0))}" height="${h - 44}" fill="${COL.band2}"/><text x="${f1(fr.X(0) + 3)}" y="26" font-size="11" fill="${COL.text2}">Einschwingen</text>`;
   if (standAt != null) s += `<rect x="${f1(fr.X(standAt / 60))}" y="14" width="${f1(fr.X(x1) - fr.X(standAt / 60))}" height="${h - 44}" fill="#efefef"/><text x="${f1(fr.X(standAt / 60) + 3)}" y="26" font-size="11" fill="${COL.text2}">stehend</text>`;
-  s += `<path d="${path(tm.map((v, i) => [fr.X(v), fr.Y(hr[i])]))}" fill="none" stroke="${COL.blue}" stroke-width="1.4"/>`;
+  s += `<path d="${path(tm.map((v, i) => [fr.X(v), yv(fr.Y, hr[i])]))}" fill="none" stroke="${COL.blue}" stroke-width="1.4"/>`;
   // Extraschlag: gefüllter roter Punkt; Erkennungsfehler (mk.hollow): grauer Ring – auch ohne Farbsehen unterscheidbar
-  for (const mk of marks) for (const i of mk.idx) if (i < hr.length) s += mk.hollow
+  for (const mk of marks) for (const i of mk.idx) if (i < hr.length && Number.isFinite(hr[i])) s += mk.hollow
     ? `<circle cx="${f1(fr.X(tm[i]))}" cy="${f1(fr.Y(hr[i]))}" r="5" fill="#fff" stroke="${mk.color || '#666'}" stroke-width="2"><title>${esc(mk.label)} bei ${f1(t[i])} s</title></circle>`
     : `<circle cx="${f1(fr.X(tm[i]))}" cy="${f1(fr.Y(hr[i]))}" r="5" fill="${mk.color || COL.serious}" stroke="#fff" stroke-width="1.2"><title>${esc(mk.label)} bei ${f1(t[i])} s</title></circle>`;
   return svg(w, h, s, 'Pulsverlauf');
@@ -78,7 +88,7 @@ export function standChart({ t, hr, bp = [], base = null, hrRise = 30, w = DEF_W
   const fr = frame({ w, h, m: { l: 36, r: 8, t: 14, b: 30 }, x0, x1, y0, y1, xTicks: niceTicks(Math.ceil(x0), x1, 7), yTicks: niceTicks(y0, y1), xLabel: 'Minuten (0 = Aufstehen)', title: 'Schläge/min und mmHg' });
   let s = `<rect x="${f1(fr.X(0))}" y="14" width="${f1(fr.X(x1) - fr.X(0))}" height="${h - 44}" fill="#efefef"/><text x="${f1(fr.X(0) + 3)}" y="26" font-size="11" fill="${COL.text2}">stehend</text>` + fr.s;
   if (Number.isFinite(base)) s += `<line x1="${f1(fr.X(0))}" x2="${f1(fr.X(x1))}" y1="${f1(fr.Y(base + hrRise))}" y2="${f1(fr.Y(base + hrRise))}" stroke="${COL.blue}" stroke-width="1" stroke-dasharray="4 3" opacity=".6"/><text x="${f1(fr.X(x1) - 3)}" y="${f1(fr.Y(base + hrRise) - 3)}" text-anchor="end" font-size="11" fill="${COL.text2}">Puls-Schwelle +${hrRise}</text>`;
-  s += `<path d="${path(tm.map((v, i) => [fr.X(v), fr.Y(hr[i])]))}" fill="none" stroke="${COL.blue}" stroke-width="1.8"/>`;
+  s += `<path d="${path(tm.map((v, i) => [fr.X(v), yv(fr.Y, hr[i])]))}" fill="none" stroke="${COL.blue}" stroke-width="1.8"/>`;
   const pts = (k) => bp.map((b) => [fr.X(b.t / 60), fr.Y(b[k])]);
   for (const [k, col] of [['sys', COL.serious], ['dia', COL.orange]]) {
     if (bp.length > 1) s += `<path d="${monoPath(pts(k))}" fill="none" stroke="${col}" stroke-width="1.6"/>`;
@@ -280,7 +290,7 @@ export function walkCharts(W, w = DEF_W, { alpha = true, alarms = [] } = {}) {
   let s = `<rect x="${f1(fr.X(we))}" y="${m.t}" width="${f1(Math.max(0, fr.X(x1) - fr.X(we)))}" height="${h - m.t - m.b}" fill="${COL.band2}"/>` + fr.s;
   if (x1 > we) s += `<text x="${f1(fr.X(we) + 3)}" y="${h - m.b - 4}" font-size="11" fill="${COL.text2}">Erholung</text>`;
   if (W.hr_limit) s += `<line x1="${m.l}" x2="${w - m.r}" y1="${f1(fr.Y(W.hr_limit))}" y2="${f1(fr.Y(W.hr_limit))}" stroke="${COL.serious}" stroke-width="1.2" stroke-dasharray="5 3"/><text x="${m.l + 3}" y="${f1(fr.Y(W.hr_limit) - 3)}" font-size="11" fill="${COL.text}">Grenze ${Math.round(W.hr_limit)}</text>`;
-  s += `<path d="${path(t.map((v, i) => [fr.X(v), fr.Y(roll[i])]))}" fill="none" stroke="${COL.blue}" stroke-width="1.6"/>`;
+  s += `<path d="${path(t.map((v, i) => [fr.X(v), yv(fr.Y, roll[i])]))}" fill="none" stroke="${COL.blue}" stroke-width="1.6"/>`;
   // Live-Hinweise während der Aufnahme: Dreieck oben (α1) bzw. Raute (Pulsgrenze)
   for (const al of alarms || []) {
     const x = fr.X(Math.min(al.t / 60, x1)), y = m.t + 6, txt = al.kind === 'alpha1' ? 'Hinweis α1 unter der Schwelle' : 'Hinweis Pulsgrenze';

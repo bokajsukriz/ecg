@@ -115,15 +115,49 @@ export function rrGapCount(rr, meta, idx) {
   return k;
 }
 
-/** quality(): Datenqualität im Auswertefenster (idx: Indizes der Roh-RR im Fenster) */
-export function quality(rr, meta, art, idx) {
+/**
+ * Signallücke: Ein roher RR-Abstand über GAP_RR_MS heißt, dass der Gurt Schläge nicht gemeldet hat (z. B. 8 s ohne
+ * Kontakt beim Aufstehen). Die Kubios-Korrektur verteilt ihn auf mehrere erfundene Schläge; diese zählen nicht als Puls.
+ */
+export const GAP_RR_MS = 2500;
+/** Indizes der Roh-RR über GAP_RR_MS (optional nur im Fenster idx) */
+export function longRrIdx(rr, idx = null) {
+  const out = [], n = rr.rr_ms.length;
+  for (const i of idx || Array.from({ length: n }, (_, k) => k)) if (rr.rr_ms[i] > GAP_RR_MS) out.push(i);
+  return out;
+}
+/** Zeitspannen der Signallücken in s auf der Roh-Zeitachse t_ms: [[Beginn, Ende], …] */
+export function gapSpans(rr) {
+  return longRrIdx(rr).map((i) => [(rr.t_ms[i] - rr.rr_ms[i]) / 1000, rr.t_ms[i] / 1000]);
+}
+/** Schläge der bereinigten Folge (eigene Zeitachse), die mehr als tol s in eine Signallücke hineinreichen: 1 = Lücke */
+export function gapMask(rr, rrClean, tol = 0.1) {
+  const n = rrClean.length, mask = new Uint8Array(n), spans = gapSpans(rr);
+  if (!spans.length) return mask;
+  let e = 0;
+  for (let j = 0; j < n; j++) {
+    const s = e; e += rrClean[j] / 1000;
+    for (const [a, b] of spans) if (e > a + tol && s < b - tol) { mask[j] = 1; break; }
+  }
+  return mask;
+}
+
+/**
+ * quality(): Datenqualität im Auswertefenster (idx: Indizes der Roh-RR im Fenster). extraIdx: weitere Roh-RR, deren
+ * Signallücken in rr_luecken mitzählen (Stehphase des Stehtests); qualitaet_unsicher bezieht sich nur auf das Fenster.
+ */
+export function quality(rr, meta, art, idx, extraIdx = null) {
   const contact = new Set(art.contact || []);
   const flagged = new Set([...art.ectopic, ...art.missed, ...art.extra, ...art.longshort, ...contact]);
   let nf = 0, lost = 0; for (const i of idx) { if (flagged.has(i)) nf++; if (contact.has(i)) lost++; }
   const pct = idx.length ? (100 * nf) / idx.length : NaN;
-  const gaps = rrGapCount(rr, meta, idx);
-  const unsure = (Number.isFinite(pct) && pct > QUAL_MAX_PCT) || (Number.isFinite(gaps) && gaps > 0) ? 1 : 0;
-  return { korrigiert_anteil_pct: pct, rr_luecken: gaps, kontaktverlust: lost, qualitaet_unsicher: unsure };
+  // RR-Lücken: Sprünge der Ankunftszeit (rr_gap_count) plus Signallücken (roher Abstand über GAP_RR_MS)
+  const g0 = rrGapCount(rr, meta, idx), nWin = longRrIdx(rr, idx).length;
+  const nLong = extraIdx ? longRrIdx(rr, [...new Set([...idx, ...extraIdx])]).length : nWin;
+  const gaps = Number.isFinite(g0) ? g0 + nLong : nLong ? nLong : NaN;
+  const unsure = (Number.isFinite(pct) && pct > QUAL_MAX_PCT) || (Number.isFinite(g0) && g0 > 0) || nWin > 0 ? 1 : 0;
+  const winGaps = (Number.isFinite(g0) ? g0 : 0) + nWin;
+  return { korrigiert_anteil_pct: pct, rr_luecken: gaps, kontaktverlust: lost, qualitaet_unsicher: unsure, luecken_fenster: winGaps };
 }
 
 /** quality_msg(): ein Satz zur Messqualität, wenn sie unsicher ist (sonst null) */
@@ -131,7 +165,7 @@ export function qualityMsg(q) {
   if (!q.qualitaet_unsicher) return null;
   const parts = [];
   if (q.korrigiert_anteil_pct > QUAL_MAX_PCT) parts.push(`${fmt(q.korrigiert_anteil_pct, 1)} % der Schläge korrigiert`);
-  if (q.rr_luecken > 0) parts.push(`${q.rr_luecken} ${q.rr_luecken === 1 ? 'Lücke' : 'Lücken'} im Pulssignal ohne Verbindungsabbruch`);
+  if (q.rr_luecken > 0 && q.luecken_fenster !== 0) parts.push(`${q.rr_luecken} ${q.rr_luecken === 1 ? 'Lücke' : 'Lücken'} im Pulssignal ohne Verbindungsabbruch`);
   return `Messqualität eingeschränkt: ${parts.join(' und ')}. Die Werte sind nur vorsichtig mit anderen Messungen vergleichbar.`;
 }
 
@@ -344,12 +378,14 @@ export function standTime(meta, markers = null) {
  * stand_test(): Puls je Zeitpunkt aus den bereinigten RR (eigene Zeitachse): liegend = Mittel 60–5 s vor dem Aufstehen,
  * nach m min = Mittel m min ± 15 s. Reicht die Aufnahme nicht bis m min + 15 s, zählen die letzten 30 s (sofern mindestens
  * m min − 10 s gestanden); kürzer gestanden: NaN. stehtest_min = tatsächliche Stehdauer, auf ganze Minuten gerundet.
+ * mask (gapMask): Schläge in Signallücken werden nicht gemittelt.
  */
-export function standTest(rrCleanIn, standS, maxStandS = 600) {
+export function standTest(rrCleanIn, standS, maxStandS = 600, mask = null) {
   const rr = F(rrCleanIn), t = cumsum(rr).map((v) => v / 1000), hr = rr.map((v) => 60000 / v);
   // Der Test zählt nur bis maxStandS: läuft die Aufnahme länger (Blutdruck nachtragen), verschiebt das die Werte nicht
   const tLast = Math.min(t[t.length - 1], standS + maxStandS);
-  const meanIf = (f) => { let s = 0, n = 0; for (let i = 0; i < t.length; i++) if (f(t[i])) { s += hr[i]; n++; } return n ? s / n : NaN; };
+  // Schläge in Signallücken (mask) zählen nicht als Puls
+  const meanIf = (f) => { let s = 0, n = 0; for (let i = 0; i < t.length; i++) if (f(t[i]) && !(mask && mask[i])) { s += hr[i]; n++; } return n ? s / n : NaN; };
   const base = meanIf((x) => x >= standS - 60 && x < standS - 5);
   const standing = tLast - standS;
   const res = { puls_liegend: base, stehtest_min: standing > 0 ? roundHalfEven(standing / 60) : NaN };

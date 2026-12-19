@@ -71,7 +71,7 @@ for fn in files:
         continue
     stand_at = k.stand_time(meta, k.read_markers(fn))
     settle, end, seg, raw_win = k.analysis_window(meta, rr_df, rc, stand_at)
-    q = k.quality(rr_df, meta, art, raw_win.index)
+    q = k.quality(rr_df, meta, art, raw_win.index, k.stand_idx(rr_df, stand_at) if stand_at is not None else None)
     segd = k.detrend_rr(seg)
     td = k.time_domain(seg)   # Zeitbereich und Stressindex ohne Trendbereinigung (doku/AUDIT.md)
     bv = k.baevsky(seg); pns, sns = k.pns_sns(td, bv["si_sqrt"])
@@ -90,7 +90,7 @@ for fn in files:
                    gap_frac=np.nan)
     fd = k.gate_slow_breath(fd, E["breath_min"])
     ei = lambda key: None if er is None else (bool(er[key]) if isinstance(er[key], (bool, np.bool_)) else int(er[key]))
-    st = k.stand_test(rc, stand_at) if stand_at is not None else None
+    st = k.stand_test(rc, stand_at, k.gap_mask(rr_df, rc)) if stand_at is not None else None
     out["fixtures"][os.path.basename(fn)] = {
         "study_id": meta.get("study_id"), "study_datetime": meta.get("study_datetime"),
         "anzahl_rr": int(len(rr)), "extraschlaege": len(art["ectopic"]),

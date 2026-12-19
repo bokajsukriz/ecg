@@ -1,6 +1,6 @@
 // Geh-Auswertung, entspricht walk_analysis() und analyse_walk() in reference/kardio_report.py (Version 3).
 import { F, cumsum, interp, mean, median, polyfit1, corrcoef, isNum } from './num.js';
-import { dfaAlpha1, detrendRr } from './hrv.js';
+import { dfaAlpha1, detrendRr, gapMask } from './hrv.js';
 import { fmt, f0 } from './format.js';
 
 /** DFA α1 ≈ erste ventilatorische Schwelle (VT1), Rogers et al. 2021 */
@@ -8,14 +8,37 @@ export const WALK_ALPHA_THR = 0.75;
 /** α1-Fenster mit mehr korrigierten Schlägen (%) gelten als unsicher (Rogers et al. 2021, Sensors 21:821) */
 export const WALK_SAFE_PCT = 3;
 
-/** pandas rolling(w, center=True, min_periods=1).mean(): Fenster [i − ⌊w/2⌋, i − ⌊w/2⌋ + w − 1] */
+/** pandas rolling(w, center=True, min_periods=1).mean(): Fenster [i − ⌊w/2⌋, i − ⌊w/2⌋ + w − 1]; NaN wird wie bei
+ *  pandas übergangen (Mittel der gültigen Werte, NaN wenn keiner) */
 export function rollingMeanCenter(a, w) {
-  const n = a.length, o = new Float64Array(n), c = cumsum(a);
+  const n = a.length, o = new Float64Array(n), c = new Float64Array(n), k = new Float64Array(n);
+  let s = 0, m = 0;
+  for (let i = 0; i < n; i++) { if (Number.isFinite(a[i])) { s += a[i]; m++; } c[i] = s; k[i] = m; }
   for (let i = 0; i < n; i++) {
     const lo = Math.max(0, i - Math.floor(w / 2)), hi = Math.min(n - 1, i - Math.floor(w / 2) + w - 1);
-    o[i] = (c[hi] - (lo > 0 ? c[lo - 1] : 0)) / (hi - lo + 1);
+    const cnt = k[hi] - (lo > 0 ? k[lo - 1] : 0);
+    o[i] = cnt ? (c[hi] - (lo > 0 ? c[lo - 1] : 0)) / cnt : NaN;
   }
   return o;
+}
+
+/**
+ * 1-s-Raster des Pulses aus der bereinigten Folge. Schläge in Signallücken (gapMask) fließen nicht ein; Rasterpunkte
+ * innerhalb einer Lücke sind NaN (werden weder gemittelt noch gezeichnet).
+ */
+export function hrGrid(t, hr, mask) {
+  const nG = Math.floor(t[t.length - 1]) + 1;
+  const tg = Float64Array.from({ length: nG }, (_, i) => i);
+  if (!mask || !mask.some((v) => v)) return { tg, hrG: interp(tg, t, hr) };
+  const keep = []; for (let i = 0; i < t.length; i++) if (!mask[i]) keep.push(i);
+  const hrG = interp(tg, Float64Array.from(keep, (i) => t[i]), Float64Array.from(keep, (i) => hr[i]));
+  for (let j = 0; j < t.length; j++) {
+    if (!mask[j] || (j > 0 && mask[j - 1])) continue;
+    let e = j; while (e + 1 < t.length && mask[e + 1]) e++;
+    const a = t[j] - 60 / hr[j], b = t[e];
+    for (let g = Math.max(0, Math.floor(a) + 1); g < nG && g < b; g++) hrG[g] = NaN;
+  }
+  return { tg, hrG };
 }
 
 /**
@@ -26,15 +49,15 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
   const rrClean = F(rrCleanIn);
   const t = cumsum(rrClean).map((v) => v / 1000);
   const hr = rrClean.map((v) => 60000 / v);
-  const nG = Math.floor(t[t.length - 1]) + 1;
-  const tg = Float64Array.from({ length: nG }, (_, i) => i);
-  const hrG = interp(tg, t, hr);
+  const gmask = gapMask(rr, rrClean);
+  const { tg, hrG } = hrGrid(t, hr, gmask);
+  const nG = tg.length;
   const roll10 = rollingMeanCenter(hrG, 10);
   const tLast = tg[nG - 1];
   const walkEnd = Math.min(walkEndIn, tLast);
   const meanIn = (a, b) => {
     let s = 0, k = 0;
-    for (let i = 0; i < nG; i++) if (tg[i] >= a && tg[i] < b) { s += hrG[i]; k++; }
+    for (let i = 0; i < nG; i++) if (tg[i] >= a && tg[i] < b && Number.isFinite(hrG[i])) { s += hrG[i]; k++; }
     return k ? s / k : NaN;
   };
   const minutes = [];
@@ -45,9 +68,9 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
   }
   const steadyStart = walkEnd >= 420 ? 300 : walkEnd >= 180 ? 120 : 0;
   let peak = -Infinity, above = 0;
-  for (let i = 0; i < nG; i++) if (tg[i] < walkEnd) { if (roll10[i] > peak) peak = roll10[i]; if (hrLimit && roll10[i] > hrLimit) above++; }
+  for (let i = 0; i < nG; i++) if (tg[i] < walkEnd && Number.isFinite(roll10[i])) { if (roll10[i] > peak) peak = roll10[i]; if (hrLimit && roll10[i] > hrLimit) above++; }
   const res = {
-    walk_s: walkEnd, steady_start_s: steadyStart, minutes, hr_steady: meanIn(steadyStart, walkEnd), hr_peak10: peak,
+    walk_s: walkEnd, steady_start_s: steadyStart, minutes, hr_steady: meanIn(steadyStart, walkEnd), hr_peak10: Number.isFinite(peak) ? peak : NaN,
     hr_mean: meanIn(0, walkEnd), hr_limit: hrLimit || null, time_above_s: hrLimit ? above : NaN,
   };
   // Erholung: Puls der letzten 10 s vor dem Stehenbleiben minus Puls 50–60 s bzw. 110–120 s danach

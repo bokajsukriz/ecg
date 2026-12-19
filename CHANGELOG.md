@@ -2,6 +2,18 @@
 
 ## Unveröffentlicht
 
+### Korrekturen aus echten Messungen (Auswertung 3.6.0)
+Gespeicherte Auswertungen werden mit 3.6.0 neu berechnet. Referenzskript und Sollwerte der Paritätstests sind mitgezogen.
+
+#### A. Lange RR-Abstände und 30:15-Quotient (Fehlerbehebung)
+- Ein roher RR-Abstand über **2500 ms** gilt überall als **Signallücke** (der Gurt hat Schläge nicht gemeldet): Er zählt in
+  `rr_luecken` (bisher leer oder 0; beim Stehtest auch in der Stehphase), wird in Pulsgrafiken nicht gezeichnet (Linie unterbrochen),
+  und die Schläge, die die Kubios-Korrektur in die Lücke setzt, werden nicht als Puls gemittelt (Stehtest-Werte, geglätteter Puls,
+  Geh- und Aktivitätsauswertung). Beim Stehtest erscheint der Hinweis „Signallücke im Stehen: … s ohne Pulssignal“.
+- **30:15-Quotient** nicht bestimmbar, wenn in den Schlägen 1–40 nach dem Aufstehen ein roher RR über 2000 ms liegt, ein Schlag
+  korrigiert wurde oder der Quotient über 2,0 liegt: „30:15-Quotient nicht bestimmbar (Signal direkt nach dem Aufstehen unterbrochen).“
+  (Vorher wurde aus einer 8-s-Lücke ein Quotient von 4,88.) Service-Worker-Cache v64.
+
 ### Fehlerbehebung: automatisches Backup nach der Messung
 - Braucht der Backup-Ordner nach dem App-Start wieder Erlaubnis (Chrome Android), kann das Backup am Ende der Messung nicht schreiben, weil dafür ein Tipp nötig ist.
   Die Ergebnisseite zeigt dann den Knopf **„Erlaubnis geben und sichern“**: Er fragt die Erlaubnis und startet das Backup gleich noch einmal. Service-Worker-Cache v63.

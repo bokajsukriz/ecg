@@ -1,0 +1,94 @@
+// Korrekturen aus echten Messungen (Auswertung 3.6.0), nur mit synthetischen Aufnahmen.
+import { describe, it, expect } from 'vitest';
+import { parseRecordingFiles } from '../../docs/analysis/parse.js';
+import { analyseRecording } from '../../docs/analysis/auswertung.js';
+import { GAP_RR_MS, gapMask, quality } from '../../docs/analysis/hrv.js';
+import { ratio3015Info, R3015_TXT } from '../../docs/analysis/stehtest.js';
+
+const HEAD = 'index,t_ms,rr_raw,rr_ms,hr_bpm,flags,contact_supported,contact_detected,arrival_ms';
+/** RR-Liste (ms) → Dateien einer Aufnahme (rr_raw.csv ohne Ankunftszeit-Sprünge, Ankunft = Gurtzeit) */
+export function filesFor(rrList, meta, markers = null) {
+  const lines = [HEAD]; let t = 0;
+  rrList.forEach((rr, i) => { t += rr; lines.push(`${i},${t.toFixed(0)},${Math.round(rr * 1.024)},${rr.toFixed(2)},${Math.round(60000 / rr)},0x16,1,1,${t.toFixed(1)}`); });
+  const f = { 'study_meta.json': JSON.stringify({ app: 'EKG-Logger', synthetic: true, study_datetime: '2027-03-01T07:00:00Z', actual_duration_seconds: Math.round(t / 1000), ...meta }), 'rr_raw.csv': lines.join('\n') };
+  if (markers) f['markers.csv'] = ['t_ms,ecg_sample,ecg_time_s,label,uncertain', ...markers.map(([ts, lab]) => `${Math.round(ts * 1000)},0,0,${lab},0`)].join('\n');
+  return f;
+}
+/** Puls hrAt(s) mit leichter Atemschwankung (12/min, ±2 %), damit nichts als Fehler gilt */
+export function rrSeries(hrAt, total) {
+  const out = []; let t = 0;
+  while (t < total) { const v = (60000 / hrAt(t)) * (1 + 0.02 * Math.sin(2 * Math.PI * 0.2 * t)); out.push(v); t += v / 1000; }
+  return out;
+}
+/** ersetzt die Schläge zwischen a und a + dur (s) durch einen einzigen langen Abstand */
+export function withGap(rr, a, dur) {
+  const out = []; let t = 0, gap = 0, done = false;
+  for (const v of rr) {
+    const s = t; t += v / 1000;
+    if (t > a && s < a + dur) { gap += v; continue; }
+    if (gap && !done) { out.push(gap); done = true; }
+    out.push(v);
+  }
+  return out;
+}
+const analyse = async (files) => analyseRecording(await parseRecordingFiles(files), { timeZone: 'Europe/Berlin' });
+
+describe('A: lange RR-Abstände als Signallücke, 30:15-Quotient', () => {
+  const stand = rrSeries((t) => (t < 300 ? 62 : t < 330 ? 62 + (t - 300) * 0.8 : 86), 300 + 610);
+  const meta = { study_id: 'synth-stehtest-luecke', protocol: 'stehtest', mode: 'morgen', posture: 'liegend', settle_seconds: 60, stand_at_seconds: 300 };
+  const gapRr = withGap(stand, 306, 8);
+  it('synthetischer Stehtest: der Gurt meldet einen RR von etwa 8000 ms 6 s nach dem Aufstehen', () => {
+    expect(Math.max(...gapRr)).toBeGreaterThan(7800);
+    expect(Math.max(...gapRr)).toBeGreaterThan(GAP_RR_MS);
+  });
+  it('Quotient nicht bestimmbar, rr_luecken = 1, übrige Stehtest-Werte wie ohne Lücke (±1/min)', async () => {
+    const a0 = await analyse(filesFor(stand, meta)), a = await analyse(filesFor(gapRr, meta));
+    expect(a0.lean.r3015).toBeGreaterThan(1);
+    expect(a.lean.r3015).toBeNull();
+    expect(a.lean.r3015_reason).toBe('luecke');
+    expect(a.lean.extras).toContain(R3015_TXT.luecke);
+    expect(a.lean.extras.join(' ')).not.toMatch(/30:15-Quotient \d/);
+    expect(a.row.rr_luecken).toBe(1);
+    expect(a.quality.rr_luecken).toBe(1);
+    expect(a0.row.rr_luecken).toBe(0);
+    for (const k of ['puls_liegend', 'puls_1min', 'puls_3min', 'puls_5min', 'puls_10min']) expect(Math.abs(a.stand[k] - a0.stand[k])).toBeLessThanOrEqual(1);
+    const peak = (l) => l.checks.find((c) => c.label.startsWith('Höchster')).value;
+    expect(Math.abs(parseInt(peak(a.lean).replace('−', '-')) - parseInt(peak(a0.lean).replace('−', '-')))).toBeLessThanOrEqual(1);
+    // geglätteter Puls ohne die erfundenen Schläge der Lücke: kein Einbruch
+    expect(Math.min(...a.lean.plot.hr.filter((_, i) => a.lean.plot.t[i] > 0))).toBeGreaterThan(60);
+  });
+  it('Pulsgrafik: die Lücke wird nicht gezeichnet (Linie unterbrochen)', async () => {
+    const a = await analyse(filesFor(gapRr, meta));
+    expect(a.plot.hr.hr.filter((v) => v === null).length).toBe(1);
+    expect(a.plot.hr_range[0]).toBeGreaterThan(50);
+  });
+  it('gapMask markiert die von der Korrektur erfundenen Schläge, sonst nichts', () => {
+    let t = 0; const t_ms = gapRr.map((v) => (t += v));
+    const rr = { t_ms: Float64Array.from(t_ms), rr_ms: Float64Array.from(gapRr) };
+    const clean = [...gapRr.slice(0, 10)]; // ohne Lücke: keine Markierung
+    expect(gapMask({ t_ms: rr.t_ms.slice(0, 10), rr_ms: rr.rr_ms.slice(0, 10) }, clean).some((v) => v)).toBe(false);
+    const j = gapRr.findIndex((v) => v > GAP_RR_MS);
+    const split = [...gapRr.slice(0, j), ...Array(8).fill(gapRr[j] / 8), ...gapRr.slice(j + 1)];
+    const m = gapMask(rr, split);
+    expect([...m].reduce((p, q) => p + q, 0)).toBe(8);
+    expect(m[j - 1]).toBe(0); expect(m[j + 8]).toBe(0);
+  });
+  it('rr_luecken zählt Signallücken auch ohne Ankunftszeit (bisher null)', () => {
+    const rr = { t_ms: Float64Array.from([800, 1600, 9600, 10400]), rr_ms: Float64Array.from([800, 800, 8000, 800]) };
+    const art = { ectopic: [], missed: [], extra: [], longshort: [] };
+    expect(quality(rr, {}, art, [0, 1, 2, 3]).rr_luecken).toBe(1);
+    expect(quality(rr, {}, art, [0, 1, 2, 3]).qualitaet_unsicher).toBe(1);
+    expect(quality(rr, {}, art, [0, 1]).rr_luecken).toBeNaN();
+  });
+  it('30:15: korrigierter Schlag oder roher RR über 2000 ms in den Schlägen 1–40 → nicht bestimmbar; Quotient über 2,0 unplausibel', () => {
+    const rr = rrSeries((t) => (t < 300 ? 60 : 80), 400);
+    let t = 0; const t_ms = rr.map((v) => (t += v));
+    expect(ratio3015Info(rr, 300).reason).toBeNull();
+    expect(ratio3015Info(rr, 300, { t_ms, rr_ms: rr, flagged: new Set([t_ms.findIndex((v) => v > 310000)]) }).reason).toBe('luecke');
+    const odd = rr.slice(); const k = t_ms.findIndex((v) => v > 320000); odd[k] = 2100;
+    expect(ratio3015Info(rr, 300, { t_ms, rr_ms: odd, flagged: new Set() }).reason).toBe('luecke');
+    const big = rr.slice(); big[k] = 1900; big[t_ms.findIndex((v) => v > 305000)] = 600;
+    expect(ratio3015Info(big, 300).reason).toBe('unplausibel');
+    expect(ratio3015Info(big, 300).value).toBeNaN();
+  });
+});
