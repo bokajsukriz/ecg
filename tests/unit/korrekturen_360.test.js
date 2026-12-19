@@ -150,3 +150,41 @@ describe('C: Signalqualität beim Gehen und bei Aktivitäten', () => {
     expect(good.some((e) => e.checkStrap)).toBe(false);
   });
 });
+
+import { pausesOf, PAUSE } from '../../docs/analysis/walk.js';
+import { walkCharts } from '../../docs/charts.js';
+describe('B: Pausen beim Gehen und bei Aktivitäten', () => {
+  // 70 s Sitzpause mitten im Spaziergang: Puls 75 statt 94
+  const hrFn = (t) => (t < 60 ? 80 + 14 * t / 60 : t < 600 ? (t >= 300 && t < 370 ? 75 : 94) : 80 + 14 * Math.exp(-(t - 600) / 30));
+  const paused = walkRr({ hrFn });
+  it('automatisch erkannt: aus Hauptabschnitt und α1 herausgenommen, Puls je Minute unverändert', async () => {
+    const a = await analyse(filesFor(paused, walkMeta()));
+    const W = a.walk;
+    expect(W.pauses.length).toBe(1);
+    const p = W.pauses[0];
+    expect(p.source).toBe('auto');
+    expect(p.start_s).toBeGreaterThan(295); expect(p.start_s).toBeLessThan(310);
+    expect(p.end_s).toBeGreaterThan(365); expect(p.end_s).toBeLessThan(380);
+    expect(Math.round(p.hr)).toBeGreaterThanOrEqual(75); expect(Math.round(p.hr)).toBeLessThanOrEqual(77);
+    expect(Math.abs(W.hr_steady - 94)).toBeLessThan(1);
+    expect(a.msgs.join(' ')).toMatch(/Pause unterwegs von Minute 5,\d bis 6,\d \(Puls um 7\d\); aus Hauptabschnitt und α1 herausgenommen\./);
+    // kein α1-Fenster mit mehr als 20 s Pause
+    for (const w of W.windows) expect(Math.max(0, Math.min(p.end_s, w.t_mid + 60) - Math.max(p.start_s, w.t_mid - 60))).toBeLessThanOrEqual(PAUSE.winMax);
+    expect(W.minutes[5].hr).toBeLessThan(85); // Minute 6 zeigt die Pause ehrlich
+    expect(walkCharts(W)).toContain('Pause von Minute');
+  });
+  it('ohne Pause: keine Meldung, Hauptabschnitt wie gemessen', async () => {
+    const a = await analyse(filesFor(walkRr({ hrWalk: 94 }), walkMeta()));
+    expect(a.walk.pauses).toEqual([]);
+    expect(a.msgs.join(' ')).not.toMatch(/Pause/);
+  });
+  it('gesetzte Pausen (Marker pause_start/pause_end) haben Vorrang vor der automatischen Erkennung', async () => {
+    const a = await analyse(filesFor(paused, walkMeta(), [[150, 'pause_start'], [200, 'pause_end']]));
+    expect(a.walk.pauses).toEqual([expect.objectContaining({ start_s: 150, end_s: 200, source: 'gesetzt' })]);
+    expect(a.msgs.join(' ')).toMatch(/Pause unterwegs von Minute 2,5 bis 3,3 .*mit „Pause“ gesetzt/);
+  });
+  it('Marker: offene Pause bis zum Ende des Gehens, Ende ohne Beginn wird übergangen', () => {
+    const m = { header: ['t_ms', 'label'], rows: [['50000', 'pause_end'], ['100000', 'pause_start'], ['130000', 'pause_end'], ['400000', 'pause_start']] };
+    expect(pausesOf(m, 600)).toEqual([[100, 130], [400, 600]]);
+  });
+});

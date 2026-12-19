@@ -152,7 +152,7 @@ function walkResultHtml({ a, meta, rows, head, backupInfo }) {
     ${actions(meta, true)}</div>
     ${ctxCard(meta)}
     <div class="card"><h2>Verlauf der Messung</h2>${walkCharts(W, undefined, { alarms: a.alarms })}
-      <p class="small muted">Grau hinterlegt: Erholung nach dem Stehenbleiben.${a.alarms?.length ? ' Dreieck: Hinweis „α1 unter der Schwelle“, Raute: Hinweis Pulsgrenze.' : ''} Hohle Punkte: Fenster mit mehr als ${WALK_SAFE_PCT} % korrigierten Schlägen (unsicher).</p>
+      <p class="small muted">Grau hinterlegt: Erholung nach dem Stehenbleiben${W.pauses?.length ? '; dunkler: Pause unterwegs (nicht im Hauptabschnitt und in α1)' : ''}.${a.alarms?.length ? ' Dreieck: Hinweis „α1 unter der Schwelle“, Raute: Hinweis Pulsgrenze.' : ''} Hohle Punkte: Fenster mit mehr als ${WALK_SAFE_PCT} % korrigierten Schlägen (unsicher).</p>
       ${mins ? `<h3>Puls je Minute</h3><div class="scroll"><table><tr>${W.minutes.map((m) => `<th class=n>${m.minute}</th>`).join('')}</tr><tr>${mins}</tr></table></div>` : ''}
     </div>
     ${same.length > 1 ? `<div class="card"><h2>Verlauf auf „${esc(route || 'ohne Strecke')}“</h2>${walkTrendCharts(same)}</div>` : ''}`;

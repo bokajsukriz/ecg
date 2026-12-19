@@ -6,7 +6,7 @@ import { WALK_SAFE_PCT } from './analysis/walk.js';
 let DEF_W = 560;
 /** Breite der Grafiken in CSS-Pixeln (App: Breite der Karte), damit Schrift und Linien nicht verkleinert werden */
 export const setChartWidth = (w) => { DEF_W = Math.round(w); };
-export const COL = { blue: '#257de0', orange: '#f47230', serious: '#d9534f', text: '#191919', text2: '#666', grid: '#e6e6e6', band1: '#e9eef5', band2: '#f4f6f9' };
+export const COL = { blue: '#257de0', orange: '#f47230', serious: '#d9534f', text: '#191919', text2: '#666', grid: '#e6e6e6', band1: '#e9eef5', band2: '#f4f6f9', pause: '#dcdcdc' };
 const f1 = (v) => (Math.round(v * 10) / 10).toString();
 
 function niceTicks(lo, hi, n = 4) {
@@ -276,6 +276,17 @@ export function normsChart(rows, w = DEF_W) {
   return svg(w, h, s, 'Vergleich mit Normwerten');
 }
 
+/** Pausen unterwegs als graue Flächen (über dem Raster, unter der Kurve) */
+function pauseRects(W, fr, m, h, label) {
+  let s = '';
+  for (const p of W.pauses || []) {
+    const x0 = fr.X(p.start_s / 60), x1 = fr.X(p.end_s / 60);
+    s += `<rect x="${f1(x0)}" y="${m.t}" width="${f1(Math.max(1, x1 - x0))}" height="${h - m.t - m.b}" fill="${COL.pause}"><title>Pause von Minute ${f1(p.start_s / 60)} bis ${f1(p.end_s / 60)}</title></rect>`;
+    if (label) s += `<text x="${f1(x0 + 2)}" y="${m.t + 11}" font-size="10" fill="${COL.text2}">Pause</text>`;
+  }
+  return s;
+}
+
 /**
  * Gehen: Puls (10-s-Mittel) mit Grenzlinie und markierter Erholung; darunter DFA α1 je 2-min-Fenster mit Linie bei 0,75.
  * Zwei getrennte Grafiken mit gemeinsamer Zeitachse (Minuten), nie zwei y-Achsen in einer.
@@ -289,6 +300,7 @@ export function walkCharts(W, w = DEF_W, { alpha = true, alarms = [] } = {}) {
   let fr = frame({ w, h, m, x0: 0, x1, y0, y1, xTicks: xt, yTicks: niceTicks(y0, y1), title: 'Puls (Mittel über 10 s), Schläge/min' });
   let s = `<rect x="${f1(fr.X(we))}" y="${m.t}" width="${f1(Math.max(0, fr.X(x1) - fr.X(we)))}" height="${h - m.t - m.b}" fill="${COL.band2}"/>` + fr.s;
   if (x1 > we) s += `<text x="${f1(fr.X(we) + 3)}" y="${h - m.b - 4}" font-size="11" fill="${COL.text2}">Erholung</text>`;
+  s += pauseRects(W, fr, m, h, true);
   if (W.hr_limit) s += `<line x1="${m.l}" x2="${w - m.r}" y1="${f1(fr.Y(W.hr_limit))}" y2="${f1(fr.Y(W.hr_limit))}" stroke="${COL.serious}" stroke-width="1.2" stroke-dasharray="5 3"/><text x="${m.l + 3}" y="${f1(fr.Y(W.hr_limit) - 3)}" font-size="11" fill="${COL.text}">Grenze ${Math.round(W.hr_limit)}</text>`;
   s += `<path d="${path(t.map((v, i) => [fr.X(v), yv(fr.Y, roll[i])]))}" fill="none" stroke="${COL.blue}" stroke-width="1.6"/>`;
   // Live-Hinweise während der Aufnahme: Dreieck oben (α1) bzw. Raute (Pulsgrenze)
@@ -307,6 +319,7 @@ export function walkCharts(W, w = DEF_W, { alpha = true, alarms = [] } = {}) {
   y0 = Math.min(0.4, ...ws.map((x) => x.alpha - 0.1)); y1 = Math.max(1.5, ...ws.map((x) => x.alpha + 0.1));
   fr = frame({ w, h, m, x0: 0, x1, y0, y1, xTicks: xt, yTicks: niceTicks(y0, y1, 3), title: 'DFA α1 (2-min-Fenster)' });
   s = `<rect x="${f1(fr.X(we))}" y="${m.t}" width="${f1(Math.max(0, fr.X(x1) - fr.X(we)))}" height="${h - m.t - m.b}" fill="${COL.band2}"/>` + fr.s;
+  s += pauseRects(W, fr, m, h, false);
   s += `<line x1="${m.l}" x2="${w - m.r}" y1="${f1(fr.Y(0.75))}" y2="${f1(fr.Y(0.75))}" stroke="#c9cfd8" stroke-width="1.2"/><text x="${w - m.r - 2}" y="${f1(fr.Y(0.75) - 3)}" text-anchor="end" font-size="11" fill="${COL.text2}">0,75 ≈ VT1</text>`;
   const good = ws.filter((x) => x.artifact_pct <= WALK_SAFE_PCT);
   if (good.length > 1) s += `<path d="${path(good.map((x) => [fr.X(x.t_mid / 60), fr.Y(x.alpha)]))}" fill="none" stroke="${COL.blue}" stroke-width="1.4"/>`;

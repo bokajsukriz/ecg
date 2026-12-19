@@ -23,6 +23,14 @@ Gespeicherte Auswertungen werden mit 3.6.0 neu berechnet. Referenzskript und Sol
 - **Live:** „Gurt prüfen (anfeuchten, Sitz)“ jetzt auch beim Gehen und bei Aktivitäten (auch im Taschenmodus), wenn der Live-Filter in den
   letzten 60 s mehr als 5 % der Schläge ersetzt hat, dreimal hintereinander (Prüfung alle 5 s). Service-Worker-Cache v65.
 
+#### B. Pausen beim Gehen und bei Aktivitäten
+- **Automatisch:** ab 120 s Gehzeit mindestens 30 s am Stück, in denen das 10-s-Mittel mehr als 12/min unter dem Median der Gehzeit liegt,
+  gelten als Pause. Pausen fallen aus „Puls im Hauptabschnitt“ und aus den α1-Fenstern (Fenster mit mehr als 20 s Pause werden verworfen).
+  Meldung: „Pause unterwegs von Minute X bis Y (Puls um Z); aus Hauptabschnitt und α1 herausgenommen.“ In der Pulsgrafik als graue Fläche.
+  Puls je Minute bleibt unverändert (zeigt die Pause).
+- **Knopf „Pause“ / „Weiter“** in der Geh-Anzeige, im Taschenmodus per 2-s-Druck (mittlere Zone). Marker `pause_start` / `pause_end`;
+  gesetzte Pausen haben Vorrang vor der automatischen Erkennung. Service-Worker-Cache v66.
+
 ### Fehlerbehebung: automatisches Backup nach der Messung
 - Braucht der Backup-Ordner nach dem App-Start wieder Erlaubnis (Chrome Android), kann das Backup am Ende der Messung nicht schreiben, weil dafür ein Tipp nötig ist.
   Die Ergebnisseite zeigt dann den Knopf **„Erlaubnis geben und sichern“**: Er fragt die Erlaubnis und startet das Backup gleich noch einmal. Service-Worker-Cache v63.

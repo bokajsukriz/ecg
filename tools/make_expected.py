@@ -50,7 +50,8 @@ for fn in files:
     rr = rr_df.rr_ms.to_numpy(float)
     art, rc = k.checked_rr(rr_df)
     if meta.get("protocol") == "gehen":
-        W = k.walk_analysis(rr_df, rc, art, float(meta["walk_end_seconds"]), meta.get("hr_limit_bpm"))
+        we = float(meta["walk_end_seconds"])
+        W = k.walk_analysis(rr_df, rc, art, we, meta.get("hr_limit_bpm"), k.pauses_of(k.read_markers(fn), we))
         out["fixtures"][os.path.basename(fn)] = {
             "study_id": meta.get("study_id"), "study_datetime": meta.get("study_datetime"), "protokoll": "gehen",
             "anzahl_rr": int(len(rr)), "extraschlaege": len(k.walk_ectopic(art, k.walk_noise(W, art, range(len(rr_df))))),

@@ -5,7 +5,7 @@ import { leanTest } from './stehtest.js';
 import { checkedRr, detrendRr, timeDomain, spectrum, freqGate, freqMsg, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest, standTime, quality, qualityMsg, gapMask, GAP_RR_MS } from './hrv.js';
 import { ecgAnalysis, classifyEctopic, estimateRrEcgMap, ecgSlots, ecgWindow, ECG_GAP_MAX_FRAC } from './ecg.js';
 import { fmt, signed, zword, f0, fmtDur } from './format.js';
-import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctopic, walkNoise, noisyMsg, ectoMsgs } from './walk.js';
+import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctopic, walkNoise, noisyMsg, ectoMsgs, pausesOf, pauseMsg } from './walk.js';
 import { hubSummary } from '../live.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
@@ -299,7 +299,7 @@ function analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz }) {
   const { meta, rr } = rec;
   const walkEnd = walkEndOf(meta, rrClean);
   const hrLimit = isNum(Number(meta.hr_limit_bpm)) && Number(meta.hr_limit_bpm) > 0 ? Number(meta.hr_limit_bpm) : null;
-  const W = walkAnalysis(rr, rrClean, art, walkEnd, hrLimit);
+  const W = walkAnalysis(rr, rrClean, art, walkEnd, hrLimit, { pauses: pausesOf(rec.markers, walkEnd) });
   const idx = allIdx(rr);
   const noise = walkNoise(W, art, idx);
   // viele Störungen: Extraschlag-Muster zählen als Störungen, nicht als Extraschläge
@@ -346,7 +346,7 @@ function analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz }) {
   const { meta, rr } = rec;
   const total = rrClean.reduce((a, b) => a + b, 0) / 1000;
   const hrLimit = isNum(Number(meta.hr_limit_bpm)) && Number(meta.hr_limit_bpm) > 0 ? Number(meta.hr_limit_bpm) : null;
-  const W = walkAnalysis(rr, rrClean, art, total, hrLimit);
+  const W = walkAnalysis(rr, rrClean, art, total, hrLimit, { pauses: pausesOf(rec.markers, total) });
   const idx = allIdx(rr);
   const noise = walkNoise(W, art, idx);
   const moving = movingEctopic(art), ecto = noise.noisy ? [] : moving;
@@ -355,6 +355,7 @@ function analyseActivity(rec, { art, rrClean, when, kontext, notiz, tz }) {
   const label = ACTIVITY_LABEL[meta.activity] || 'Aktivität';
   const msgs = [`${label}: ${fmtDur(W.walk_s)} (min:s), Puls im Mittel ${f0(W.hr_mean)}/min, Spitze ${f0(W.hr_peak10)}/min (10-s-Mittel${W.hr_peak10_unsure ? ', unsicher' : ''}).`];
   if (noise.noisy) msgs.push(noisyMsg(noise.n));
+  for (const p of W.pauses) msgs.push(pauseMsg(p, true));
   if (hrLimit) msgs.push(W.time_above_s === 0 ? `Die ganze Zeit unter deiner Grenze von ${fmt(hrLimit)}/min.` : `Etwa ${fmt(W.time_above_s / 60, 1)} Minuten über deiner Grenze von ${fmt(hrLimit)}/min.`);
   msgs.push(...ectoMsgs(moving.length, art.ectopic.length - moving.length, nErr, noise));
   const qual = quality(rr, meta, art, idx);

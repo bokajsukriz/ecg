@@ -1206,8 +1206,61 @@ def hr_grid(t, hr, mask):
     return tg, hr_g
 
 
-def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
-    """Auswertung einer Geh-Aufnahme. Zeitachse: bereinigte RR-Folge ab Aufnahmebeginn."""
+PAUSE_AFTER, PAUSE_MIN, PAUSE_DROP, PAUSE_WIN_MAX = 120.0, 30, 12.0, 20.0  # s, s, /min, s (siehe find_pauses)
+
+
+def find_pauses(tg, hr_g, roll10, walk_end, manual=None):
+    """Pausen unterwegs: gesetzte (Marker pause_start/pause_end, Vorrang) oder automatisch: ab PAUSE_AFTER s Gehzeit
+    mindestens PAUSE_MIN s am Stueck, in denen das 10-s-Mittel mehr als PAUSE_DROP /min unter dem Median der Gehzeit liegt."""
+    def hr_in(a, b):
+        m = (tg >= a) & (tg < b) & np.isfinite(hr_g)
+        return float(np.mean(hr_g[m])) if np.any(m) else np.nan
+    out = []
+    if manual:
+        for a, b in manual:
+            s0, e0 = max(0.0, a), min(b, walk_end)
+            if e0 > s0:
+                out.append(dict(start_s=s0, end_s=e0, hr=hr_in(s0, e0), source="gesetzt"))
+        return out
+    wv = roll10[(tg < walk_end) & np.isfinite(roll10)]
+    if not len(wv):
+        return out
+    thr = float(np.median(wv)) - PAUSE_DROP
+    c = (tg >= PAUSE_AFTER) & (tg < walk_end) & np.isfinite(roll10) & (roll10 < thr)
+    run = -1
+    for i in range(len(tg) + 1):
+        ci = i < len(tg) and c[i]
+        if ci and run < 0:
+            run = i
+        if not ci and run >= 0:
+            if i - run >= PAUSE_MIN:
+                a, b = float(tg[run]), float(tg[i - 1]) + 1
+                out.append(dict(start_s=a, end_s=b, hr=hr_in(a, b), source="auto"))
+            run = -1
+    return out
+
+
+def pauses_of(markers, walk_end=np.inf):
+    """Gesetzte Pausen aus markers.csv (pause_start/pause_end); eine offene Pause dauert bis zum Ende des Gehens."""
+    if markers is None or not {"label", "t_ms"} <= set(markers.columns):
+        return []
+    ev = [(float(t) / 1000, str(l).strip()) for t, l in zip(pd.to_numeric(markers.t_ms, errors="coerce"), markers.label)
+          if str(l).strip() in ("pause_start", "pause_end") and np.isfinite(t)]
+    out, opn = [], None
+    for t, lab in sorted(ev):
+        if lab == "pause_start" and opn is None:
+            opn = t
+        elif lab == "pause_end" and opn is not None:
+            if t > opn:
+                out.append((opn, t))
+            opn = None
+    if opn is not None and walk_end > opn:
+        out.append((opn, walk_end))
+    return out
+
+
+def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None, pauses=None):
+    """Auswertung einer Geh-Aufnahme. Zeitachse: bereinigte RR-Folge ab Aufnahmebeginn. pauses: gesetzte Pausen."""
     t = np.cumsum(rr_clean) / 1000.0
     hr = 60000.0 / rr_clean
     gm = gap_mask(rr_df, rr_clean)
@@ -1215,9 +1268,15 @@ def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
     roll10 = pd.Series(hr_g).rolling(10, center=True, min_periods=1).mean().to_numpy()
     walk_end = float(min(walk_end, tg[-1]))
     w = (tg < walk_end) & np.isfinite(roll10)
-    def mean_in(a, b):
+    def mean_in(a, b, skip=None):
         m = (tg >= a) & (tg < b) & np.isfinite(hr_g)
+        if skip is not None:
+            m &= ~skip
         return float(np.mean(hr_g[m])) if np.any(m) else np.nan
+    pz = find_pauses(tg, hr_g, roll10, walk_end, pauses)
+    in_pause = np.zeros(len(tg), bool)
+    for p in pz:
+        in_pause |= (tg >= p["start_s"]) & (tg < p["end_s"])
     minutes = [dict(minute=m + 1, hr=mean_in(60 * m, min(60 * (m + 1), walk_end)))
                for m in range(int(np.ceil(walk_end / 60)))]
     steady_start = 300.0 if walk_end >= 420 else (120.0 if walk_end >= 180 else 0.0)
@@ -1232,7 +1291,7 @@ def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
     peak_unsure = not np.any(w & clean) and np.any(w)
     peak = float(np.max(roll10[w & clean])) if np.any(w & clean) else peak_all
     res = dict(walk_s=walk_end, steady_start_s=steady_start, minutes=minutes,
-               hr_steady=mean_in(steady_start, walk_end), hr_peak10=peak, hr_peak10_unsure=bool(peak_unsure),
+               hr_steady=mean_in(steady_start, walk_end, in_pause), hr_peak10=peak, pauses=pz, hr_peak10_unsure=bool(peak_unsure),
                hr_mean=mean_in(0, walk_end), hr_limit=hr_limit,
                time_above_s=float(np.sum(roll10[w] > hr_limit)) if hr_limit else np.nan)
     # Erholung: Puls der letzten 10 s vor dem Stehenbleiben minus Puls 50–60 s bzw. 110–120 s danach
@@ -1246,6 +1305,8 @@ def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
     for s0 in np.arange(0, walk_end - 120 + 1e-9, 30):
         m = (t >= s0) & (t < s0 + 120)
         if m.sum() < 50:
+            continue
+        if sum(max(0.0, min(p["end_s"], s0 + 120) - max(p["start_s"], s0)) for p in pz) > PAUSE_WIN_MAX:
             continue
         n_art = int(np.sum((t_flag >= s0) & (t_flag < s0 + 120)))
         wins.append(dict(t_mid=float(s0 + 60), alpha=dfa_alpha1(detrend_rr(rr_clean[m])), hr=float(np.mean(hr[m])),
@@ -1287,6 +1348,8 @@ def plot_walk(W):
     _style(ax)
     ax.axvspan(W["walk_s"] / 60, tg[-1] / 60, color=BAND2, lw=0)
     ax.text(W["walk_s"] / 60 + 0.15, 0.05, "Erholung", transform=ax.get_xaxis_transform(), va="bottom", fontsize=8.5, color=TEXT2)
+    for p in W.get("pauses", []):
+        ax.axvspan(p["start_s"] / 60, p["end_s"] / 60, color="#dcdcdc", lw=0)   # Pause unterwegs
     top = float(np.nanmax(roll))
     if W["hr_limit"]:
         top = max(top, W["hr_limit"])
@@ -1430,12 +1493,17 @@ def odd_msg(n):
             "aber nicht als Extraschläge gezählt.")
 
 
-def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz):
+def pause_msg(p):
+    return (f"Pause unterwegs von Minute {fmt(p['start_s'] / 60, 1)} bis {fmt(p['end_s'] / 60, 1)} (Puls um {p['hr']:.0f})"
+            + (", mit „Pause“ gesetzt" if p["source"] == "gesetzt" else "") + "; aus Hauptabschnitt und α1 herausgenommen.")
+
+
+def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz, markers=None):
     art, rr_clean = checked_rr(rr_df)
     total = float(np.sum(rr_clean)) / 1000
     walk_end = float(meta.get("walk_end_seconds") or max(total - 120, total * 0.8))
     hr_limit = meta.get("hr_limit_bpm")
-    W = walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit)
+    W = walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit, pauses_of(markers, walk_end))
     idx = range(len(rr_df))
     noise = walk_noise(W, art, idx)
     moving = moving_ectopic(art)
@@ -1447,6 +1515,8 @@ def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz):
                 + (" (unsicher)." if W["hr_peak10_unsure"] else "."))
     if noise["noisy"]:
         msgs.append(noisy_msg(noise["n"]))
+    for p in W["pauses"]:
+        msgs.append(pause_msg(p))
     if hr_limit:
         msgs.append("Die ganze Zeit unter deiner Grenze von {:.0f}.".format(hr_limit) if W["time_above_s"] == 0 else
                     f"Etwa {fmt(W['time_above_s'] / 60, 1)} Minuten über deiner Grenze von {hr_limit:.0f}.")
@@ -1524,7 +1594,7 @@ def analyse(path, args):
                or ("morgens" if when.hour < 11 else "abends" if when.hour >= 18 else "tagsueber"))
     notiz = args.notiz or meta.get("note") or ""
     if (meta.get("protocol") == "gehen") or getattr(args, "protokoll", None) == "gehen" or args.lage == "gehend":
-        return analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz)
+        return analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz, read_markers(path))
     stand_at = args.aufstehen_bei if args.aufstehen_bei is not None else stand_time(meta, read_markers(path))
     befinden = meta.get("wellbeing_0_10")
     garmin = meta.get("garmin_night_hrv_ms")

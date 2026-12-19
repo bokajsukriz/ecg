@@ -9,6 +9,12 @@ export const WALK_ALPHA_THR = 0.75;
 export const WALK_SAFE_PCT = 3;
 /** Spitze: ein 10-s-Fenster gilt als gestört, wenn ein korrigierter Schlag bis zu so viele s neben ihm endet (Interpolation) */
 export const PEAK_MARGIN_S = 1;
+/**
+ * Pause unterwegs (automatisch): ab PAUSE.after s Gehzeit mindestens PAUSE.min s am Stück, in denen das 10-s-Mittel mehr als
+ * PAUSE.drop /min unter dem Median der Gehzeit liegt. Pausen fallen aus dem Hauptabschnitt und aus den α1-Fenstern (Fenster mit
+ * mehr als PAUSE.winMax s Pause werden verworfen). Gesetzte Pausen (Marker pause_start/pause_end) haben Vorrang.
+ */
+export const PAUSE = { after: 120, min: 30, drop: 12, winMax: 20 };
 /** Viele Störungen beim Gehen/bei Aktivität: mehr als so viel % korrigierte Schläge … */
 export const NOISY_PCT = 1;
 /** … oder mehr als so viel % der α1-Fenster unbrauchbar (über WALK_SAFE_PCT korrigiert) */
@@ -49,9 +55,9 @@ export function hrGrid(t, hr, mask) {
 
 /**
  * rr: { t_ms, rr_ms } (Rohfolge), rrClean: bereinigte Abstände, art: { ectopic, missed, extra, longshort },
- * walkEnd: Sekunde ab Aufnahmebeginn, hrLimit: Pulsgrenze oder null
+ * walkEnd: Sekunde ab Aufnahmebeginn, hrLimit: Pulsgrenze oder null, pauses: gesetzte Pausen [[Beginn, Ende], …] in s oder null
  */
-export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
+export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null, { pauses: manualPauses = null } = {}) {
   const rrClean = F(rrCleanIn);
   const t = cumsum(rrClean).map((v) => v / 1000);
   const hr = rrClean.map((v) => 60000 / v);
@@ -61,11 +67,14 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
   const roll10 = rollingMeanCenter(hrG, 10);
   const tLast = tg[nG - 1];
   const walkEnd = Math.min(walkEndIn, tLast);
-  const meanIn = (a, b) => {
+  const meanIn = (a, b, skip = null) => {
     let s = 0, k = 0;
-    for (let i = 0; i < nG; i++) if (tg[i] >= a && tg[i] < b && Number.isFinite(hrG[i])) { s += hrG[i]; k++; }
+    for (let i = 0; i < nG; i++) if (tg[i] >= a && tg[i] < b && Number.isFinite(hrG[i]) && !(skip && skip[i])) { s += hrG[i]; k++; }
     return k ? s / k : NaN;
   };
+  const pauses = findPauses(tg, hrG, roll10, walkEnd, manualPauses);
+  const inPause = new Uint8Array(nG);
+  for (const p of pauses) for (let i = 0; i < nG; i++) if (tg[i] >= p.start_s && tg[i] < p.end_s) inPause[i] = 1;
   const minutes = [];
   // Eine angefangene letzte Minute zählt erst ab 30 s (App 2.2; kardio_report.py v3 zählt jede angefangene Minute)
   for (let m = 0; m < Math.ceil(walkEnd / 60); m++) {
@@ -88,7 +97,7 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
   const peakUnsure = !Number.isFinite(peak) && Number.isFinite(peakAll);
   if (peakUnsure) peak = peakAll;
   const res = {
-    walk_s: walkEnd, steady_start_s: steadyStart, minutes, hr_steady: meanIn(steadyStart, walkEnd), hr_peak10: Number.isFinite(peak) ? peak : NaN,
+    walk_s: walkEnd, steady_start_s: steadyStart, minutes, hr_steady: meanIn(steadyStart, walkEnd, inPause), hr_peak10: Number.isFinite(peak) ? peak : NaN, pauses,
     hr_peak10_unsure: peakUnsure, hr_mean: meanIn(0, walkEnd), hr_limit: hrLimit || null, time_above_s: hrLimit ? above : NaN,
   };
   // Erholung: Puls der letzten 10 s vor dem Stehenbleiben minus Puls 50–60 s bzw. 110–120 s danach
@@ -115,6 +124,7 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
     const s0 = k * 30;
     const idx = []; for (let i = 0; i < t.length; i++) if (t[i] >= s0 && t[i] < s0 + 120) idx.push(i);
     if (idx.length < 50) continue;
+    if (pauses.reduce((acc, p) => acc + Math.max(0, Math.min(p.end_s, s0 + 120) - Math.max(p.start_s, s0)), 0) > PAUSE.winMax) continue;
     const nArt = tFlag.filter((x) => x >= s0 && x < s0 + 120).length;
     windows.push({ t_mid: s0 + 60, alpha: dfaAlpha1(detrendRr(idx.map((i) => rrClean[i]))), hr: mean(Float64Array.from(idx, (i) => hr[i])), artifact_pct: (100 * nArt) / idx.length });
   }
@@ -147,6 +157,50 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null) {
   res.grid_t = tg; res.grid_hr = hrG; res.grid_roll10 = roll10;
   return res;
 }
+
+/** Pausen: gesetzte (Vorrang) oder automatisch erkannte; → [{ start_s, end_s, hr, source: 'gesetzt' | 'auto' }] */
+export function findPauses(tg, hrG, roll10, walkEnd, manual = null) {
+  const nG = tg.length, out = [];
+  const hrIn = (a, b) => { let s = 0, k = 0; for (let i = 0; i < nG; i++) if (tg[i] >= a && tg[i] < b && Number.isFinite(hrG[i])) { s += hrG[i]; k++; } return k ? s / k : NaN; };
+  if (manual && manual.length) {
+    for (const [a, b] of manual) {
+      const s0 = Math.max(0, a), e0 = Math.min(b, walkEnd);
+      if (e0 > s0) out.push({ start_s: s0, end_s: e0, hr: hrIn(s0, e0), source: 'gesetzt' });
+    }
+    return out;
+  }
+  const w = []; for (let i = 0; i < nG; i++) if (tg[i] < walkEnd && Number.isFinite(roll10[i])) w.push(roll10[i]);
+  if (!w.length) return out;
+  const thr = median(w) - PAUSE.drop;
+  let run = -1;
+  for (let i = 0; i <= nG; i++) {
+    const c = i < nG && tg[i] >= PAUSE.after && tg[i] < walkEnd && Number.isFinite(roll10[i]) && roll10[i] < thr;
+    if (c && run < 0) run = i;
+    if (!c && run >= 0) {
+      if (i - run >= PAUSE.min) out.push({ start_s: tg[run], end_s: tg[i - 1] + 1, hr: hrIn(tg[run], tg[i - 1] + 1), source: 'auto' });
+      run = -1;
+    }
+  }
+  return out;
+}
+
+/** gesetzte Pausen aus markers.csv (pause_start/pause_end, t in s auf der RR-Achse); offene Pause bis zum Ende des Gehens */
+export function pausesOf(markers, walkEnd = Infinity) {
+  if (!markers || !markers.header) return [];
+  const jl = markers.header.indexOf('label'), jt = markers.header.indexOf('t_ms');
+  if (jl < 0 || jt < 0) return [];
+  const ev = markers.rows.map((r) => ({ lab: (r[jl] || '').trim(), t: Number(r[jt]) / 1000 }))
+    .filter((e) => (e.lab === 'pause_start' || e.lab === 'pause_end') && Number.isFinite(e.t)).sort((a, b) => a.t - b.t);
+  const out = []; let open = null;
+  for (const e of ev) {
+    if (e.lab === 'pause_start' && open == null) open = e.t;
+    else if (e.lab === 'pause_end' && open != null) { if (e.t > open) out.push([open, e.t]); open = null; }
+  }
+  if (open != null && walkEnd > open) out.push([open, walkEnd]);
+  return out;
+}
+/** Satz zu einer Pause */
+export const pauseMsg = (p, activity = false) => `Pause${activity ? '' : ' unterwegs'} von Minute ${fmt(p.start_s / 60, 1)} bis ${fmt(p.end_s / 60, 1)} (Puls um ${f0(p.hr)})${p.source === 'gesetzt' ? ', mit „Pause“ gesetzt' : ''}; aus ${activity ? 'α1' : 'Hauptabschnitt und α1'} herausgenommen.`;
 
 /** Gehende Aufnahme? (wie analyse() im Referenzskript) */
 export const isWalk = (meta) => meta.protocol === 'gehen' || meta.posture === 'gehend';
@@ -192,6 +246,7 @@ export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null, nO
   const msgs = [];
   msgs.push(`${f0(W.walk_s / 60)} Minuten gegangen, Puls im Hauptabschnitt ${f0(W.hr_steady)}, Spitze ${f0(W.hr_peak10)}${W.hr_peak10_unsure ? ' (unsicher)' : ''}.`);
   if (noise?.noisy) msgs.push(noisyMsg(noise.n));
+  for (const p of W.pauses || []) msgs.push(pauseMsg(p));
   if (hrLimit) {
     msgs.push(W.time_above_s === 0 ? `Die ganze Zeit unter deiner Grenze von ${f0(hrLimit)}.`
       : `Etwa ${fmt(W.time_above_s / 60, 1)} Minuten über deiner Grenze von ${f0(hrLimit)}.`);
@@ -240,6 +295,7 @@ export function walkSummary(W) {
     alpha_median: nz(W.alpha_median), alpha_min: nz(W.alpha_min), alpha_below_share: nz(W.alpha_below_share), alpha_below_indep: W.alpha_below_indep,
     hr_at_thr: nz(W.hr_at_thr), hr_at_thr_r2: nz(W.hr_at_thr_r2),
     rec60: W.rec60 ? { start_s: W.rec60.start_s, hr: nz(W.rec60.hr), rmssd: nz(W.rec60.rmssd) } : null,
+    pauses: (W.pauses || []).map((p) => ({ start_s: p.start_s, end_s: p.end_s, hr: nz(p.hr), source: p.source })),
     grid: { t: Array.from(W.grid_t), roll10: Array.from(W.grid_roll10, (v) => Math.round(v * 100) / 100) },
   };
 }

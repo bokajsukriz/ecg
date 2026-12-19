@@ -473,7 +473,8 @@ async function startRecording() {
   startLive({ protocol, mode });
   $('sound-toggle').hidden = !rec.breath; $('sound-toggle').textContent = S.sound ? 'Klang aus' : 'Klang an';
   $('skip-settle').hidden = phases[0]?.key !== 'settle';
-  $('walk-panel').hidden = !live; $('walk-stop').hidden = false; $('walk-hr').textContent = '–'; $('walk-hr').classList.remove('over');
+  $('walk-panel').hidden = !live; $('walk-stop').hidden = false; $('walk-pause').hidden = !live; $('pocket-pause').hidden = !live;
+  if (rec.walk) { rec.walk.paused = false; pauseUi(); } $('walk-hr').textContent = '–'; $('walk-hr').classList.remove('over');
   $('walk-stop').textContent = activity ? 'Fertig' : 'Stehen bleiben';
   $('pocket-stop-txt').textContent = `${activity ? 'Fertig' : 'Stehen bleiben'}: 2 s halten`;
   $('walk-limit').textContent = live ? (rec.meta.hrLimit ? `Pulsgrenze ${rec.meta.hrLimit}/min` : 'Keine Pulsgrenze eingestellt') + (ctx.route ? ` · ${ctx.route}` : '') : '';
@@ -590,6 +591,7 @@ async function tickWalk(el) {
     label = rec.phases[1].label;
   }
   if ($('phase').textContent !== label) $('phase').textContent = label;
+  if (w.paused && w.endEl == null) label = 'Pause';
   const cd = left != null ? fmtDur(Math.ceil(left)) : fmtDur(el);
   $('countdown').textContent = cd;
   $('pocket-info').textContent = `${label} · ${cd}${w.strap ? ' · Gurt prüfen' : ''}`;
@@ -601,8 +603,26 @@ async function tickWalk(el) {
   $('walk-hr').classList.toggle('over', over);
   if (over && el - w.lastVib >= 60) { w.lastVib = el; navigator.vibrate?.(250); addMarker('alarm_puls'); }
 }
+/** Pause unterwegs: Marker pause_start / pause_end; gesetzte Pausen haben in der Auswertung Vorrang vor der automatischen Erkennung */
+function walkPause(force = null) {
+  const w = rec?.walk;
+  if (!w || w.endEl != null) return;
+  const on = force ?? !w.paused;
+  if (on === !!w.paused) return;
+  w.paused = on;
+  addMarker(on ? 'pause_start' : 'pause_end');
+  if (force == null) navigator.vibrate?.(on ? 60 : [60, 80, 60]);
+  pauseUi();
+}
+function pauseUi() {
+  const p = !!rec?.walk?.paused;
+  $('walk-pause').textContent = p ? 'Weiter' : 'Pause';
+  $('walk-pause').classList.toggle('active', p);
+  $('pocket-pause-txt').textContent = `${p ? 'Weiter' : 'Pause'}: 2 s halten`;
+}
 function walkStop(auto) {
   if (!rec?.walk || rec.walk.endEl != null) return;
+  walkPause(false); // eine laufende Pause endet mit dem Stehenbleiben bzw. „Fertig“
   if (rec.walk.activity) { navigator.vibrate?.(150); stopRecording('completed'); return; }
   rec.walk.endEl = strapNow();
   rec.meta.walkEnd = rrAxisNow();
@@ -611,7 +631,7 @@ function walkStop(auto) {
   dev?.notify?.('walk-stop');
   navigator.vibrate?.(auto ? [500, 200, 500, 200, 500] : 150);
   if (auto) beep();
-  $('walk-stop').hidden = true;
+  $('walk-stop').hidden = true; $('walk-pause').hidden = true; $('pocket-pause').hidden = true;
   $('walk-hr').classList.remove('over');
 }
 
@@ -1023,6 +1043,7 @@ $('mark').onclick = () => {
   navigator.vibrate?.(60);
 };
 $('walk-stop').onclick = () => walkStop(false);
+$('walk-pause').onclick = () => walkPause();
 
 // Taschenmodus: schwarzer Vollbild-Overlay, Bedienung nur per 2-s-Druck
 function pocket(on) { $('pocket').hidden = !on; }
@@ -1035,6 +1056,7 @@ function holdZone(el, action) {
 }
 holdZone($('pocket-unlock'), () => pocket(false));
 holdZone($('pocket-stop'), () => walkStop(false));
+holdZone($('pocket-pause'), () => walkPause());
 $('pocket').addEventListener('contextmenu', (e) => e.preventDefault());
 $('pocket').addEventListener('click', (e) => e.preventDefault());
 

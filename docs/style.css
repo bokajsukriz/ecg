@@ -91,6 +91,7 @@ footer { max-width: 760px; margin: 24px auto 0; border-top: 1px solid var(--line
 .pocket-zone i { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: #444; }
 .pocket-zone.hold i { width: 100%; transition: width 2s linear; }
 .pocket-info { color: #333; text-align: center; font-size: .95rem; }
+.pocket-zone.small-zone { flex-basis: 18%; }
 #ctx-form.walk .posture-field { display: none; }
 
 /* 2.1: Modus-Optionen, Tabs, Tagebuch */
