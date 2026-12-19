@@ -95,7 +95,7 @@ Ab App 2.2 (nur ergänzt): `wall_duration_seconds` (Dauer nach Wanduhr) und `tim
 der Ausgangswert ohne Takt); beim Gehen mit Live-α1 `alpha1_threshold`, `alpha1_alert`. `markers.csv` hat
 die zusätzliche Spalte `uncertain` (1 = Position geschätzt: App war im Hintergrund oder Lücke > 3 s);
 `t_ms` liegt auf der RR-Achse (Summe der RR-Abstände), `ecg_sample` auf der EKG-Achse. Marker-Bezeichnungen
-u. a. `Stehen bleiben`, `Aufstehen`, `Markierung`, `takt_start`, `alarm_alpha1`, `alarm_puls`.
+u. a. `Stehen bleiben`, `Aufstehen`, `Markierung`, `takt_start`, `alarm_alpha1`, `alarm_puls`, ab Auswertung 3.6 `pause_start`, `pause_end`.
 
 Ab Auswertung 3.3 (nur ergänzt, ältere Dateien bleiben gültig, fehlende Angaben werden wie bisher behandelt):
 `ecg_raw.tsv`/`time_s` legt das EKG auf das Abtastraster von `ecg_sampling_rate_hz`; springt `time_s` um mehr als
@@ -106,6 +106,11 @@ Messfehler ersetzt) und `arrival_ms` (Ankunftszeit der Meldung, ms ab Aufnahmebe
 bei Rückstau oder rückwärts laufender Differenz bleibt `rr_luecken` leer)
 enthalten. Der Marker `Aufstehen` in `markers.csv` (`t_ms` auf der RR-Achse) hat beim Stehtest Vorrang vor
 `stand_at_seconds`.
+
+Ab Auswertung 3.6 (nur ergänzt): Ein roher Abstand in `rr_raw.csv` über 2500 ms gilt als Signallücke und zählt in
+`rr_luecken` (auch ohne `arrival_ms`). Beim Gehen und bei Aktivitäten markieren `pause_start` und `pause_end` in
+`markers.csv` eine Pause unterwegs (eine offene Pause dauert bis zum Ende des Gehens); gesetzte Pausen haben Vorrang
+vor der automatischen Erkennung. Neue Ergebnisspalte `puls_stehen_letzte3` (Stehtest, Mittel der letzten 3 min).
 
 Exporte aus KardioAS haben dasselbe Format und lassen sich auch einzeln importieren.
 

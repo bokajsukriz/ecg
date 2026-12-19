@@ -47,6 +47,11 @@ Gespeicherte Auswertungen werden mit 3.6.0 neu berechnet. Referenzskript und Sol
   (Startstörung, 70 s Sitzpause, Signallücke) mit Sollwerten aus dem Referenzskript (`tools/make_synthetic.py OUT --nur-360`).
   Service-Worker-Cache v68.
 
+#### F. Pulsgrenze ohne Dauervibration
+- Neue Einstellungen unter „Mehr → Persönliche Einstellungen“: **„Pulsgrenze: Hinweis erst nach … s über der Grenze“** (Voreinstellung 0 =
+  wie bisher, Vorschlag 20 s) und **„Pulsgrenze: frühestens alle … min wieder“** (Voreinstellung 1, wählbar 1–5). Liegt die Grenze knapp
+  am normalen Gehpuls, vibriert es so nicht mehr 7- bis 10-mal pro Spaziergang. Service-Worker-Cache v69.
+
 ### Fehlerbehebung: automatisches Backup nach der Messung
 - Braucht der Backup-Ordner nach dem App-Start wieder Erlaubnis (Chrome Android), kann das Backup am Ende der Messung nicht schreiben, weil dafür ein Tipp nötig ist.
   Die Ergebnisseite zeigt dann den Knopf **„Erlaubnis geben und sichern“**: Er fragt die Erlaubnis und startet das Backup gleich noch einmal. Service-Worker-Cache v63.

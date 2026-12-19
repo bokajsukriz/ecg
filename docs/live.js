@@ -64,6 +64,18 @@ export function alphaAlertStep(state, { T, value, valid }, { alphaThreshold = 0.
   return false;
 }
 
+/**
+ * Pulsgrenze beim Gehen und bei Aktivität: Hinweis, wenn das 10-s-Mittel seit mindestens delayS s ununterbrochen über der
+ * Grenze liegt und der letzte Hinweis mindestens gapS s zurückliegt. state = { since, last } wird fortgeschrieben.
+ * Voreinstellung (0 s, 60 s) = Verhalten bis 2.5: sofort, höchstens einmal pro Minute.
+ */
+export function limitAlertStep(state, T, over, { delayS = 0, gapS = 60 } = {}) {
+  if (!over) { state.since = null; return false; }
+  if (state.since == null) state.since = T;
+  if (T - state.since >= delayS && T - state.last >= gapS) { state.last = T; return true; }
+  return false;
+}
+
 /** Fenster-Statistik über entschiedene Schläge mit Ende in (a, b] */
 function windowOf(beats, a, b) {
   const sel = beats.filter((x) => x.t > a && x.t <= b);

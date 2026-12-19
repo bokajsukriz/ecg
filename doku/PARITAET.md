@@ -8,10 +8,11 @@ NumPy 2.5, Pandas 3.1 (`tools/requirements-reference.txt`). Die JS-Portierung li
 
 | Prüfung | Fälle | Ergebnis |
 |---|---|---|
-| `tests/fixtures/synthetic/*.zip` gegen `expected_values.json` | 5 | alle Kennzahlen innerhalb der Toleranzen |
+| `tests/fixtures/synthetic/*.zip` gegen `expected_values.json` | 9 | alle Kennzahlen innerhalb der Toleranzen |
 | synthetische Härtefälle `tools/make_stress.py` (CI, Job `paritaet-erweitert`) | 26 Ruhe/Stehtest/Übung + 8 Gehen | alle Kennzahlen innerhalb der Toleranzen |
 
-Die Fixtures enthalten 5 Ruhe-/Stehtest-Aufnahmen und 2 Spaziergänge (`synth_06`, `synth_07`).
+Die Fixtures enthalten 6 Ruhe-/Stehtest-Aufnahmen (`synth_08`: Stehtest mit 8-s-Signallücke) und 3 Spaziergänge
+(`synth_06`, `synth_07`, `synth_09`: Startstörung, Sitzpause, Signallücke).
 
 Tatsächliche Abweichung: Bei allen Kennzahlen liegt sie unter der Rundung der Sollwerte (3 Nachkommastellen),
 also weit innerhalb der Toleranzen. Extraschlag-Indizes, Messfehler, Zahl der R-Zacken, Auswertefenster,
@@ -154,3 +155,19 @@ Referenz und App gemeinsam geändert, Sollwerte neu erzeugt (nur erwartete Abwei
 Zeitbereich (SDNN, RMSSD, pNN50, SD1/SD2) und Stressindex nun aus der bereinigten, **nicht** trendbereinigten Folge;
 Kohärenz nur ab 6 Welch-Segmenten (`COH_MIN_SEG`), sonst NaN; Pulstrend aus der bereinigten Folge; Form der Extraschläge
 „QRS ähnlich/abweichend vom Referenz-QRS“. Übereinstimmung der beiden Implementierungen ist kein Nachweis der fachlichen Richtigkeit.
+
+## Version 3.6 (Auswertung 3.6.0): Korrekturen aus echten Messungen
+
+Referenz und App gemeinsam geändert, Sollwerte neu erzeugt; auf `synth_01`–`synth_07` ändert sich nur die Spitze von
+`synth_06` (−0,4/min, ein 10-s-Fenster mit korrigiertem Schlag fällt weg). Neu in beiden:
+- **Signallücke** (`GAP_RR_MS` = 2500 ms, `gap_mask`/`gapMask`): roher RR darüber zählt in `rr_luecken` (beim Stehtest
+  auch in der Stehphase, `qualitaet_unsicher` weiter nur aus dem Auswertefenster); die von der Kubios-Korrektur in die
+  Lücke gesetzten Schläge (mehr als 0,1 s Überlappung) zählen in `stand_test` und im 1-s-Raster des Gehens nicht als Puls,
+  Rasterpunkte in der Lücke sind NaN (pandas `rolling(min_periods=1)` übergeht sie, JS ebenso).
+- **Gehen:** stabiler Start (`stable_start`: erster Lauf von 10 Roh-RR innerhalb ±20 % ihres Medians; davor Raster NaN,
+  Markierungen und Qualität erst ab dort), Pausen (`find_pauses`, `pauses_of`), Spitze nur aus 10-s-Fenstern ohne
+  korrigierten Schlag (±1 s), Störungen (`walk_noise`: über 1 % korrigiert oder über 30 % unbrauchbare α1-Fenster; dann
+  keine Extraschläge), `rec_disturbed` für den Erholungstext.
+- **Nur in der App:** 30:15-Quotient (Stehtest-Einordnung), Live-Hinweis „Gurt prüfen“, Pulsgrenze mit Verzögerung,
+  Vergleich der Erholung mit dem letzten Stehtest.
+

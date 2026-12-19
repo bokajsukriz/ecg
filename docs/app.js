@@ -13,6 +13,7 @@ import { setChartWidth } from './charts.js';
 import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
 import { LiveDash, CaptureBuffer, EcgRing, showPeaks, DASH, dashConfig } from './livedash.js';
+import { limitAlertStep } from './live.js';
 import { StandDetector } from './motion.js';
 import { BP_PLAN, BP_MIN, STAND_S, LIE_S } from './analysis/orthostase.js';
 const BP_GRACE_S = 180; // so lange darf der Stehtest nach den 10 min für die letzte Blutdruck-Eingabe weiterlaufen
@@ -453,7 +454,7 @@ async function startRecording() {
       ...((walk || activity) && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
       ...(walk ? { walkEnd: null, recoveryPosture: S.recoveryPosture, plannedWalk: phases[0].dur || null } : {}),
     },
-    walk: walk || activity ? { endEl: null, lastVib: -Infinity, recent: [], activity } : null,
+    walk: walk || activity ? { endEl: null, lim: { since: null, last: -Infinity }, limOpts: { delayS: Number(pv('walk.hr_limit_delay_s')) || 0, gapS: 60 * (Number(pv('walk.hr_limit_gap_min')) || 1) }, recent: [], activity } : null,
     breath: mode === 'atemuebung' ? { key: S.breath, last: null } : null,
     bp: protocol === 'stehtest' ? bpSetup(phases) : null,
     sw: protocol === 'stehtest' && dev.hasAcc ? swSetup(phases) : null,
@@ -601,7 +602,7 @@ async function tickWalk(el) {
   $('walk-hr').textContent = h ? Math.round(h) : '–';
   const over = !!(lim && h && h > lim && w.endEl == null);
   $('walk-hr').classList.toggle('over', over);
-  if (over && el - w.lastVib >= 60) { w.lastVib = el; navigator.vibrate?.(250); addMarker('alarm_puls'); }
+  if (limitAlertStep(w.lim, el, over, w.limOpts)) { navigator.vibrate?.(250); addMarker('alarm_puls'); }
 }
 /** Pause unterwegs: Marker pause_start / pause_end; gesetzte Pausen haben in der Auswertung Vorrang vor der automatischen Erkennung */
 function walkPause(force = null) {

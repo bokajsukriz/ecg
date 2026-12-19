@@ -267,3 +267,37 @@ describe('E: Störungen am Anfang', () => {
     expect(a.msgs.join(' ')).toMatch(/Pause unterwegs von Minute 5,\d bis 6,\d/);
   });
 });
+
+import { limitAlertStep } from '../../docs/live.js';
+describe('F: Pulsgrenze ohne Dauervibration', () => {
+  /** Puls pendelt um die Grenze: je 15 s darüber, 10 s darunter, 20 min lang (1-s-Takt wie die Anzeige) */
+  const run = (opts) => {
+    const st = { since: null, last: -Infinity }; let n = 0;
+    for (let T = 0; T < 1200; T++) if (limitAlertStep(st, T, T % 25 < 15, opts)) n++;
+    return n;
+  };
+  it('Voreinstellung wie bisher: sofort, höchstens einmal pro Minute', () => {
+    expect(run()).toBe(20);
+    expect(run({ delayS: 0, gapS: 60 })).toBe(20);
+  });
+  it('„erst nach 20 s über der Grenze“: kurze Ausflüge lösen nichts aus', () => {
+    expect(run({ delayS: 20, gapS: 60 })).toBe(0);
+    const st = { since: null, last: -Infinity }, hits = [];
+    for (let T = 0; T < 200; T++) if (limitAlertStep(st, T, T >= 30, { delayS: 20, gapS: 60 })) hits.push(T);
+    expect(hits).toEqual([50, 110, 170]);
+  });
+  it('„frühestens alle 3 min“', () => {
+    expect(run({ delayS: 0, gapS: 180 })).toBe(7);
+  });
+  it('neue Einstellungen mit Voreinstellung 0 s und 1 min', async () => {
+    const { vi } = await import('vitest');
+    vi.doMock('../../docs/store.js', () => ({ getSetting: async () => null, setSetting: async () => {} }));
+    const P = await import('../../docs/prefs.js');
+    const e = P.emptySettings();
+    expect(P.eff(e, 'walk.hr_limit_delay_s')).toBe(0);
+    expect(P.eff(e, 'walk.hr_limit_gap_min')).toBe(1);
+    const gap = P.FIELDS.find((f) => f.path === 'walk.hr_limit_gap_min');
+    expect(P.normalize(gap, '6')).toBeNull();
+    expect(P.normalize(gap, '5')).toBe(5);
+  });
+});
