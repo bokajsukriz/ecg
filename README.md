@@ -48,9 +48,13 @@ Pause; abschaltbar. Jeder Hinweis wird als Marker gespeichert und in der Pulsgra
 **Pulsgrenze und Taschenmodus (Aktivität):** Live-Puls groß sichtbar. Optionale Pulsgrenze unter „Mehr → Persönliche Einstellungen“
 (Standard aus); als Hilfe zeigt die App zwei Faustregeln, ohne eine vorzuwählen: Ruhepuls + 15 (Mittel der
 letzten liegenden Ruhemessungen) und 55 % von (220 − Alter). Liegt das 10-s-Mittel über der Grenze, vibriert das
-Handy kurz, höchstens einmal pro Minute. **Taschenmodus:** schwarzer Vollbild-Overlay mit Touch-Sperre, der
-Bildschirm bleibt an; Entsperren und Beenden per 2-s-Druck. Strecke beim Spaziergang optional, als Chips. Keine
-Ziele, keine Belohnung für längeres oder schnelleres Gehen.
+Handy kurz, höchstens einmal pro Minute; einstellbar sind „Hinweis erst nach … s über der Grenze“ (Standard 0, Vorschlag 20 s)
+und „frühestens alle … min wieder“ (1–5, Standard 1). **Pause / Weiter:** Knopf in der Geh-Anzeige (Marker `pause_start`,
+`pause_end`); die Pause fällt aus dem Hauptabschnitt und aus α1. Ohne Knopf erkennt die Auswertung längere Pausen selbst
+(ab Minute 2 mindestens 30 s mehr als 12/min unter dem Median). **Gurt prüfen:** Ersetzt der Live-Filter in 60 s mehr
+als 5 % der Schläge (dreimal hintereinander), erscheint „Gurt prüfen (anfeuchten, Sitz)“. **Taschenmodus:** schwarzer
+Vollbild-Overlay mit Touch-Sperre, der Bildschirm bleibt an; Entsperren, Pause und Beenden per 2-s-Druck. Strecke beim
+Spaziergang optional, als Chips. Keine Ziele, keine Belohnung für längeres oder schnelleres Gehen.
 
 **Tagebuch:** ein Tag pro Seite, mit Wischen (oder ‹ ›) durch die Tage, um auch vergangene Tage nachzutragen.
 Befinden 0–10, Aktivitäten und Symptome als Chips mit Stufen (Tippen: leicht → mittel → stark → aus), eigene

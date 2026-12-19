@@ -13,6 +13,7 @@ import { setChartWidth } from './charts.js';
 import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
 import { LiveDash, CaptureBuffer, EcgRing, showPeaks, DASH, dashConfig } from './livedash.js';
+import { limitAlertStep } from './live.js';
 import { StandDetector } from './motion.js';
 import { BP_PLAN, BP_MIN, STAND_S, LIE_S } from './analysis/orthostase.js';
 const BP_GRACE_S = 180; // so lange darf der Stehtest nach den 10 min für die letzte Blutdruck-Eingabe weiterlaufen
@@ -39,7 +40,7 @@ const breathMin = () => (S.breathMin ?? pv('breathing.duration_min'));
 const TRASH_DAYS = 30;
 
 // ---------- Navigation
-const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings'];
+const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'usb'];
 let routeSeq = 0; // spätere Ansichtswechsel (auch der Import) gewinnen gegen noch laufende Aufbauten
 function show(view) { routeSeq++; showView(view); }
 function showView(view) {
@@ -75,6 +76,7 @@ async function routeInner(my) {
     case 'more': await renderMore(); return show('more');
     case 'trash': await renderTrash(); return show('trash');
     case 'settings': await renderSettings(); return show('settings');
+    case 'usb': await openUsbCheck(); return show('usb');
     case 'diary': await renderDiary(arg ? decodeURIComponent(arg) : today()); return show('diary');
     case 'result': if (arg) { await openResult(decodeURIComponent(arg)); return show('result'); } break;
     case 'entry': if (arg) { await openEntry(decodeURIComponent(arg)); return show('result'); } break;
@@ -84,6 +86,14 @@ async function routeInner(my) {
   show('home');
 }
 window.addEventListener('popstate', () => route());
+let usbBound = false;
+/** Diagnose „USB-Gerät prüfen“: Modul erst bei Bedarf laden */
+async function openUsbCheck() {
+  if (usbBound) return;
+  const { bindUsbCheck } = await import('./usbcheck.js');
+  bindUsbCheck(document.querySelector('[data-view="usb"]'));
+  usbBound = true;
+}
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
 
 function banner(msg) { const b = $('banner'); b.hidden = !msg; b.textContent = msg || ''; }
@@ -453,7 +463,7 @@ async function startRecording() {
       ...((walk || activity) && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
       ...(walk ? { walkEnd: null, recoveryPosture: S.recoveryPosture, plannedWalk: phases[0].dur || null } : {}),
     },
-    walk: walk || activity ? { endEl: null, lastVib: -Infinity, recent: [], activity } : null,
+    walk: walk || activity ? { endEl: null, lim: { since: null, last: -Infinity }, limOpts: { delayS: Number(pv('walk.hr_limit_delay_s')) || 0, gapS: 60 * (Number(pv('walk.hr_limit_gap_min')) || 1) }, recent: [], activity } : null,
     breath: mode === 'atemuebung' ? { key: S.breath, last: null } : null,
     bp: protocol === 'stehtest' ? bpSetup(phases) : null,
     sw: protocol === 'stehtest' && dev.hasAcc ? swSetup(phases) : null,
@@ -473,7 +483,8 @@ async function startRecording() {
   startLive({ protocol, mode });
   $('sound-toggle').hidden = !rec.breath; $('sound-toggle').textContent = S.sound ? 'Klang aus' : 'Klang an';
   $('skip-settle').hidden = phases[0]?.key !== 'settle';
-  $('walk-panel').hidden = !live; $('walk-stop').hidden = false; $('walk-hr').textContent = '–'; $('walk-hr').classList.remove('over');
+  $('walk-panel').hidden = !live; $('walk-stop').hidden = false; $('walk-pause').hidden = !live; $('pocket-pause').hidden = !live;
+  if (rec.walk) { rec.walk.paused = false; pauseUi(); } $('walk-hr').textContent = '–'; $('walk-hr').classList.remove('over');
   $('walk-stop').textContent = activity ? 'Fertig' : 'Stehen bleiben';
   $('pocket-stop-txt').textContent = `${activity ? 'Fertig' : 'Stehen bleiben'}: 2 s halten`;
   $('walk-limit').textContent = live ? (rec.meta.hrLimit ? `Pulsgrenze ${rec.meta.hrLimit}/min` : 'Keine Pulsgrenze eingestellt') + (ctx.route ? ` · ${ctx.route}` : '') : '';
@@ -590,19 +601,38 @@ async function tickWalk(el) {
     label = rec.phases[1].label;
   }
   if ($('phase').textContent !== label) $('phase').textContent = label;
+  if (w.paused && w.endEl == null) label = 'Pause';
   const cd = left != null ? fmtDur(Math.ceil(left)) : fmtDur(el);
   $('countdown').textContent = cd;
-  $('pocket-info').textContent = `${label} · ${cd}`;
+  $('pocket-info').textContent = `${label} · ${cd}${w.strap ? ' · Gurt prüfen' : ''}`;
   const total = walkDur ? walkDur + RECOVERY_S : (w.endEl != null ? w.endEl + RECOVERY_S : 0);
   $('progress').value = total ? Math.min(1, el / total) : 0; $('progress').hidden = !total;
   const h = hr10(), lim = rec.meta.hrLimit;
   $('walk-hr').textContent = h ? Math.round(h) : '–';
   const over = !!(lim && h && h > lim && w.endEl == null);
   $('walk-hr').classList.toggle('over', over);
-  if (over && el - w.lastVib >= 60) { w.lastVib = el; navigator.vibrate?.(250); addMarker('alarm_puls'); }
+  if (limitAlertStep(w.lim, el, over, w.limOpts)) { navigator.vibrate?.(250); addMarker('alarm_puls'); }
+}
+/** Pause unterwegs: Marker pause_start / pause_end; gesetzte Pausen haben in der Auswertung Vorrang vor der automatischen Erkennung */
+function walkPause(force = null) {
+  const w = rec?.walk;
+  if (!w || w.endEl != null) return;
+  const on = force ?? !w.paused;
+  if (on === !!w.paused) return;
+  w.paused = on;
+  addMarker(on ? 'pause_start' : 'pause_end');
+  if (force == null) navigator.vibrate?.(on ? 60 : [60, 80, 60]);
+  pauseUi();
+}
+function pauseUi() {
+  const p = !!rec?.walk?.paused;
+  $('walk-pause').textContent = p ? 'Weiter' : 'Pause';
+  $('walk-pause').classList.toggle('active', p);
+  $('pocket-pause-txt').textContent = `${p ? 'Weiter' : 'Pause'}: 2 s halten`;
 }
 function walkStop(auto) {
   if (!rec?.walk || rec.walk.endEl != null) return;
+  walkPause(false); // eine laufende Pause endet mit dem Stehenbleiben bzw. „Fertig“
   if (rec.walk.activity) { navigator.vibrate?.(150); stopRecording('completed'); return; }
   rec.walk.endEl = strapNow();
   rec.meta.walkEnd = rrAxisNow();
@@ -611,7 +641,7 @@ function walkStop(auto) {
   dev?.notify?.('walk-stop');
   navigator.vibrate?.(auto ? [500, 200, 500, 200, 500] : 150);
   if (auto) beep();
-  $('walk-stop').hidden = true;
+  $('walk-stop').hidden = true; $('walk-pause').hidden = true; $('pocket-pause').hidden = true;
   $('walk-hr').classList.remove('over');
 }
 
@@ -839,11 +869,14 @@ function startLive({ protocol }) {
   $('lv-alpha-thr').textContent = alpha ? `Schwelle ${f2(Number(pv('walk.alpha1_threshold')))}` : '';
   $('lv-rmssd').textContent = '–'; $('lv-rmssd').classList.remove('stale'); $('lv-note').textContent = rmssd ? 'sammelt …' : '';
   $('lv-first').textContent = ''; $('lv-spark').innerHTML = ''; $('lv-hub').textContent = '–'; $('lv-hub-base').textContent = '';
-  if (!rmssd && !alpha && !breathing) return;
+  // Gehen und Aktivität: Gurtkontakt immer prüfen (Hinweis „Gurt prüfen“), auch ohne Live-α1
+  const strap = protocol === 'gehen' || protocol === 'aktivitaet';
+  $('walk-strap').hidden = true;
+  if (!rmssd && !alpha && !breathing && !strap) return;
   const w = new Worker(new URL('./live-worker.js', import.meta.url), { type: 'module' });
   rec.live = w; rec.liveR = [];
   w.onmessage = (e) => onLive(e.data);
-  w.postMessage({ type: 'start', opts: { rmssd, alpha, alphaThreshold: Number(pv('walk.alpha1_threshold')), alphaAlert: !!pv('walk.alpha1_alert'), walkEnd: null, pacer: null } });
+  w.postMessage({ type: 'start', opts: { rmssd, alpha, strap, alphaThreshold: Number(pv('walk.alpha1_threshold')), alphaAlert: !!pv('walk.alpha1_alert'), walkEnd: null, pacer: null } });
 }
 const f1 = (v) => (v == null || !Number.isFinite(v) ? '–' : v.toFixed(1).replace('.', ','));
 const f2 = (v) => (v == null || !Number.isFinite(v) ? '–' : v.toFixed(2).replace('.', ','));
@@ -867,6 +900,9 @@ function onLive(d) {
       $('lv-alpha-state').textContent = !e.valid ? 'ungültig (Störungen)' : e.below ? 'unter der Schwelle' : 'locker';
       el.classList.toggle('stale', !e.valid); el.classList.toggle('below', !!e.below);
       if (e.alert) { navigator.vibrate?.([90, 110, 90, 110, 90]); addMarker('alarm_alpha1'); }
+    } else if (e.type === 'strap') {
+      if (rec.walk) rec.walk.strap = e.checkStrap;
+      $('walk-strap').hidden = !e.checkStrap;
     } else if (e.type === 'hub') {
       if (e.mean3 != null) $('lv-hub').textContent = f1(e.mean3);
     }
@@ -1017,6 +1053,7 @@ $('mark').onclick = () => {
   navigator.vibrate?.(60);
 };
 $('walk-stop').onclick = () => walkStop(false);
+$('walk-pause').onclick = () => walkPause();
 
 // Taschenmodus: schwarzer Vollbild-Overlay, Bedienung nur per 2-s-Druck
 function pocket(on) { $('pocket').hidden = !on; }
@@ -1029,6 +1066,7 @@ function holdZone(el, action) {
 }
 holdZone($('pocket-unlock'), () => pocket(false));
 holdZone($('pocket-stop'), () => walkStop(false));
+holdZone($('pocket-pause'), () => walkPause());
 $('pocket').addEventListener('contextmenu', (e) => e.preventDefault());
 $('pocket').addEventListener('click', (e) => e.preventDefault());
 

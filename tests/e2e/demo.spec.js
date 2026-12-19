@@ -1007,3 +1007,14 @@ test('Menüleiste ohne Titel; Mehr zeigt Version und „Update prüfen“', asyn
   await expect(page.locator('#update-status')).toContainText(/Aktuell: Version|Kein Service Worker|Noch kein Service Worker|Neue Version/, { timeout: 30000 });
   await page.screenshot({ path: 'test-results/mehr-version.png', fullPage: true });
 });
+
+test('Mehr: „USB-Gerät prüfen“ öffnet die Diagnose, ohne etwas zu senden', async ({ page }) => {
+  await emptyStart(page);
+  await page.click('nav [data-go="more"]');
+  await page.click('#usb-open');
+  await expect(page.locator('[data-view="usb"]')).toBeVisible();
+  await expect(page.locator('#usb-support')).toContainText('Dieser Browser kann: WebUSB');
+  await expect(page.locator('#usb-pick')).toBeVisible();
+  await expect(page.locator('#usb-audio')).toBeVisible();
+  await page.screenshot({ path: 'test-results/usb-pruefen.png', fullPage: true });
+});

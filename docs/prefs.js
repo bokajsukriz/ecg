@@ -8,7 +8,9 @@ export const SETTINGS_FORMAT = 'hrv-settings', SETTINGS_VERSION = 1, SETTINGS_FI
 /** Felder: Pfad, Voreinstellung, Typ, Bereich, Beschriftung, Erklärung */
 export const FIELDS = [
   { path: 'person.age_years', def: null, type: 'int', min: 10, max: 110, label: 'Alter (Jahre)', help: 'Nur für die Faustregel 55 % von (220 − Alter) bei der Pulsgrenze.' },
-  { path: 'walk.hr_limit_bpm', def: null, type: 'int', min: 60, max: 200, label: 'Pulsgrenze bei Aktivität (/min)', help: 'Liegt das 10-s-Mittel darüber, vibriert das Handy kurz (höchstens einmal pro Minute). Leer = aus. Eine persönliche Vorgabe, keine Empfehlung der App.' },
+  { path: 'walk.hr_limit_bpm', def: null, type: 'int', min: 60, max: 200, label: 'Pulsgrenze bei Aktivität (/min)', help: 'Liegt das 10-s-Mittel darüber, vibriert das Handy kurz (wie oft: die beiden Einstellungen darunter). Leer = aus. Eine persönliche Vorgabe, keine Empfehlung der App.' },
+  { path: 'walk.hr_limit_delay_s', def: 0, type: 'int', min: 0, max: 120, label: 'Pulsgrenze: Hinweis erst nach … s über der Grenze', help: '0 = sofort (wie bisher). Liegt die Grenze knapp am normalen Gehpuls, vibriert es sonst oft; Vorschlag: 20 s.' },
+  { path: 'walk.hr_limit_gap_min', def: 1, type: 'int', min: 1, max: 5, label: 'Pulsgrenze: frühestens alle … min wieder', help: '1–5 Minuten zwischen zwei Hinweisen.' },
   { path: 'walk.alpha1_alert', def: true, type: 'bool', label: 'α1-Hinweis bei Aktivität', help: 'Drei kurze Vibrationen, wenn DFA α1 in zwei gültigen Fenstern hintereinander unter der Schwelle liegt; danach mindestens 2 Minuten Ruhe.' },
   { path: 'walk.alpha1_threshold', def: 0.75, type: 'num', min: 0.3, max: 1.5, step: 0.05, label: 'α1-Schwelle', help: '0,75 ≈ erste ventilatorische Schwelle bei Gesunden (Rogers et al. 2021); nach Virusinfekten nicht geprüft.' },
   { path: 'breathing.inhale_s', def: 4, type: 'num', min: 3, max: 6, step: 0.5, label: 'Eigener Takt: einatmen (s)', help: 'Für die Atemübung „Eigener Takt“, 3–6 s.' },

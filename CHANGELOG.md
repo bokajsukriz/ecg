@@ -2,6 +2,84 @@
 
 ## Unveröffentlicht
 
+### Diagnose „USB-Gerät prüfen“ (Mehr → Speicher)
+Für Handy-EKGs am USB-C-Anschluss: zeigt, wie sich ein Gerät meldet, ohne etwas an das Gerät zu senden oder zu speichern.
+Service-Worker-Cache v71; neues Modul `docs/usbcheck.js` (wird erst beim Öffnen geladen).
+- **USB-Beschreibung** (WebUSB): Hersteller, Produkt, Hersteller- und Produkt-ID, Schnittstellen mit Klasse und Endpunkten
+  (ohne Seriennummer) und eine Einordnung: Audio, seriell (CDC), HID, Gesundheitsgerät (PHDC), Massenspeicher oder herstellerspezifisch.
+- **Rohdaten 10 s mitlesen** von einem herstellerspezifischen oder seriellen Eingang, als Hexdump; Mitschnitt als `.bin` speicherbar.
+- **Audio-Eingänge prüfen**: listet die Eingänge, nimmt 5 s auf (ohne Echo- und Rauschunterdrückung) und zeigt Pegel,
+  stärkste Frequenz und einen Kurvenausschnitt; ein gleichmäßiger Ton spricht für ein EKG, das als Ton überträgt.
+- **Seriell 10 s mitlesen** (Web Serial, nur wenn der Browser es anbietet), wählbare Baudrate.
+- „Ergebnis kopieren“ sammelt alles als Text für den Chat.
+
+### Neue Ergebnisseite für Ruhe, Morgen und Stehtest
+Nur Darstellung; die Auswertung (3.6.0) und gespeicherte Ergebnisse bleiben unverändert. Service-Worker-Cache v70.
+- **Kacheln mit Verlauf** statt der bisherigen Kacheln und „Auf einen Blick“: groß RMSSD und Baevsky (Stressindex), darunter
+  Puls, PNS-Index, DFA α1 und Atmung. Jede Kachel zeigt den Wert, einen Pfeil mit der Abweichung vom eigenen Ø (blau günstiger,
+  orange ungünstiger, grau etwa gleich, ab 0,5 SD der früheren Werte) und eine Verlaufslinie der letzten bis zu 14 vergleichbaren
+  Messungen (30 Tage, gleiche Art wie beim bisherigen 7-Tage-Mittel): blaue Fläche = üblicher Bereich (RMSSD und Puls aus dem
+  persönlichen Normalbereich, PNS −2 bis +2, DFA 0,75–1,5, Atmung Ø ± 1 SD), gestrichelt = Ø, Punkt = heute.
+  Baevsky mit festen Zonen: grau unter 80, grün 80–150, orange über 150. Neues Modul `docs/kpi.js`, neue Funktion `recentValues`.
+- **Stehtest-Karte**: Status („unauffällig“, „grenzwertig“, „auffällig“, „offen“), Einordnung, Kachel „Anstieg im Stehtest“ mit
+  Verlauf und Zonen (unter/über 30/min), Puls- und Blutdruckgrafik, Prüfwerte als Chips, Blutdrucktabelle; die Zusatztexte
+  eingeklappt unter „Mehr zum Stehtest“.
+- **Hinweise ohne Wiederholung**: Sätze, die nur Kachelwerte wiederholen (RMSSD mit PNS/Stressindex, Atmung im normalen Bereich,
+  Anstieg im Stehtest), werden neben den Kacheln ausgeblendet (`TILE_REPEATS` in `auswertung.js`); alle anderen Hinweise bleiben.
+- **Details eingeklappt**: Pulsverlauf, Spektrum, Poincaré, Medianschlag und „Weitere Werte“ (SNS, Bremsfähigkeit, Normalbereich).
+- Der HTML-Bericht beginnt mit denselben Kacheln und „Hinweise“; die ausführlichen Abschnitte bleiben. Atemübung, Gehen und
+  Aktivität sind unverändert.
+
+### Korrekturen aus echten Messungen (Auswertung 3.6.0)
+Gespeicherte Auswertungen werden mit 3.6.0 neu berechnet. Referenzskript und Sollwerte der Paritätstests sind mitgezogen.
+
+#### A. Lange RR-Abstände und 30:15-Quotient (Fehlerbehebung)
+- Ein roher RR-Abstand über **2500 ms** gilt überall als **Signallücke** (der Gurt hat Schläge nicht gemeldet): Er zählt in
+  `rr_luecken` (bisher leer oder 0; beim Stehtest auch in der Stehphase), wird in Pulsgrafiken nicht gezeichnet (Linie unterbrochen),
+  und die Schläge, die die Kubios-Korrektur in die Lücke setzt, werden nicht als Puls gemittelt (Stehtest-Werte, geglätteter Puls,
+  Geh- und Aktivitätsauswertung). Beim Stehtest erscheint der Hinweis „Signallücke im Stehen: … s ohne Pulssignal“.
+- **30:15-Quotient** nicht bestimmbar, wenn in den Schlägen 1–40 nach dem Aufstehen ein roher RR über 2000 ms liegt, ein Schlag
+  korrigiert wurde oder der Quotient über 2,0 liegt: „30:15-Quotient nicht bestimmbar (Signal direkt nach dem Aufstehen unterbrochen).“
+  (Vorher wurde aus einer 8-s-Lücke ein Quotient von 4,88.) Service-Worker-Cache v64.
+
+#### C. Signalqualität beim Gehen und bei Aktivitäten
+- Neuer Hinweis, wenn mehr als **1 %** der Schläge korrigiert oder mehr als **30 %** der α1-Fenster unbrauchbar sind (bisher erst ab 5 %):
+  „Viele Störungen (N Schläge): vermutlich schlechter Gurtkontakt. Auffällige Schläge nicht als Extraschläge werten; Spitze und α1 unsicher.
+  Tipp: Elektroden anfeuchten, Gurt enger.“ Extraschlag-Muster zählen dann nicht als Extraschläge, sondern als Störungen (`messfehler`).
+- **Spitze** = höchstes 10-s-Mittel nur aus Fenstern ohne korrigierten Schlag (ein 291-ms-Artefakt hob sie vorher von etwa 105 auf 111).
+  Gibt es kein solches Fenster, wie bisher, aber als „unsicher“ markiert.
+- **Live:** „Gurt prüfen (anfeuchten, Sitz)“ jetzt auch beim Gehen und bei Aktivitäten (auch im Taschenmodus), wenn der Live-Filter in den
+  letzten 60 s mehr als 5 % der Schläge ersetzt hat, dreimal hintereinander (Prüfung alle 5 s). Service-Worker-Cache v65.
+
+#### B. Pausen beim Gehen und bei Aktivitäten
+- **Automatisch:** ab 120 s Gehzeit mindestens 30 s am Stück, in denen das 10-s-Mittel mehr als 12/min unter dem Median der Gehzeit liegt,
+  gelten als Pause. Pausen fallen aus „Puls im Hauptabschnitt“ und aus den α1-Fenstern (Fenster mit mehr als 20 s Pause werden verworfen).
+  Meldung: „Pause unterwegs von Minute X bis Y (Puls um Z); aus Hauptabschnitt und α1 herausgenommen.“ In der Pulsgrafik als graue Fläche.
+  Puls je Minute bleibt unverändert (zeigt die Pause).
+- **Knopf „Pause“ / „Weiter“** in der Geh-Anzeige, im Taschenmodus per 2-s-Druck (mittlere Zone). Marker `pause_start` / `pause_end`;
+  gesetzte Pausen haben Vorrang vor der automatischen Erkennung. Service-Worker-Cache v66.
+
+#### D. Text zur Erholung nach dem Stehenbleiben
+- „Ein Anstieg … ungewöhnlich; oft verfälscht eine Messstörung …“ nur noch, wenn in den letzten 10 s vor dem Stehenbleiben oder 50–60 s
+  danach korrigierte Schläge liegen.
+- Bei Erholung im Stehen und einer Änderung zwischen −5 und +5/min stattdessen: „Im Stehen fällt der Puls oft kaum, weil die Wadenmuskeln
+  nicht mehr pumpen und der Kreislauf das Stehen ausgleichen muss. Für die Erholung selbst ist Sitzen aussagekräftiger.“ Liegt ein Stehtest
+  vor, steht daneben „Puls im Stehtest (letzte 3 min): X am <Datum, Uhrzeit>“ (neue Spalte `puls_stehen_letzte3`, hinten angehängt).
+  Service-Worker-Cache v67.
+
+#### E. Störungen am Anfang
+- Geh- und Aktivitätsauswertung sowie Grafik beginnen beim ersten Lauf von 10 Schlägen, die alle innerhalb ±20 % ihres Medians liegen
+  (vorher zeigten drei RR von 1280–1660 ms in den ersten 8 s kurz Puls 36–47). Davor wird nichts ausgewertet und nichts gezählt;
+  der Startzeitpunkt bleibt die Gurtzeit 0. Hinweis „Ausgewertet ab Sekunde X …“.
+- Neue synthetische Testaufnahmen `synth_08_stehtest_luecke.zip` (8-s-Lücke nach dem Aufstehen) und `synth_09_gehen_pause.zip`
+  (Startstörung, 70 s Sitzpause, Signallücke) mit Sollwerten aus dem Referenzskript (`tools/make_synthetic.py OUT --nur-360`).
+  Service-Worker-Cache v68.
+
+#### F. Pulsgrenze ohne Dauervibration
+- Neue Einstellungen unter „Mehr → Persönliche Einstellungen“: **„Pulsgrenze: Hinweis erst nach … s über der Grenze“** (Voreinstellung 0 =
+  wie bisher, Vorschlag 20 s) und **„Pulsgrenze: frühestens alle … min wieder“** (Voreinstellung 1, wählbar 1–5). Liegt die Grenze knapp
+  am normalen Gehpuls, vibriert es so nicht mehr 7- bis 10-mal pro Spaziergang. Service-Worker-Cache v69.
+
 ### Fehlerbehebung: automatisches Backup nach der Messung
 - Braucht der Backup-Ordner nach dem App-Start wieder Erlaubnis (Chrome Android), kann das Backup am Ende der Messung nicht schreiben, weil dafür ein Tipp nötig ist.
   Die Ergebnisseite zeigt dann den Knopf **„Erlaubnis geben und sichern“**: Er fragt die Erlaubnis und startet das Backup gleich noch einmal. Service-Worker-Cache v63.

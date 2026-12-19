@@ -50,10 +50,13 @@ for fn in files:
     rr = rr_df.rr_ms.to_numpy(float)
     art, rc = k.checked_rr(rr_df)
     if meta.get("protocol") == "gehen":
-        W = k.walk_analysis(rr_df, rc, art, float(meta["walk_end_seconds"]), meta.get("hr_limit_bpm"))
+        we = float(meta["walk_end_seconds"])
+        W = k.walk_analysis(rr_df, rc, art, we, meta.get("hr_limit_bpm"), k.pauses_of(k.read_markers(fn), we))
+        art = k.art_from(art, W["start_idx"])
+        widx = range(W["start_idx"], len(rr_df))
         out["fixtures"][os.path.basename(fn)] = {
             "study_id": meta.get("study_id"), "study_datetime": meta.get("study_datetime"), "protokoll": "gehen",
-            "anzahl_rr": int(len(rr)), "extraschlaege": len(k.moving_ectopic(art)),
+            "anzahl_rr": int(len(rr)), "extraschlaege": len(k.walk_ectopic(art, k.walk_noise(W, art, widx))),
             "messfehler": len(art["missed"]) + len(art["extra"]),
             "gehdauer_s": r(W["walk_s"], 1), "gleichmaessig_ab_s": r(W["steady_start_s"], 1),
             "puls_mittel": r(W["hr_mean"]), "puls_gleichmaessig": r(W["hr_steady"]), "puls_spitze_10s": r(W["hr_peak10"]),
@@ -66,12 +69,12 @@ for fn in files:
             "schwellenpuls": r(W["hr_at_thr"], 1), "schwellenpuls_r2": r(W["hr_at_thr_r2"]),
             "fenster": [{"t_mitte_s": r(w["t_mid"], 1), "alpha": r(w["alpha"]), "puls": r(w["hr"], 2),
                          "korrigiert_prozent": r(w["artifact_pct"], 2)} for w in W["windows"]],
-            **qual_values(k.quality(rr_df, meta, art, range(len(rr_df)))),
+            **qual_values(k.quality(rr_df, meta, art, widx)),
         }
         continue
     stand_at = k.stand_time(meta, k.read_markers(fn))
     settle, end, seg, raw_win = k.analysis_window(meta, rr_df, rc, stand_at)
-    q = k.quality(rr_df, meta, art, raw_win.index)
+    q = k.quality(rr_df, meta, art, raw_win.index, k.stand_idx(rr_df, stand_at) if stand_at is not None else None)
     segd = k.detrend_rr(seg)
     td = k.time_domain(seg)   # Zeitbereich und Stressindex ohne Trendbereinigung (doku/AUDIT.md)
     bv = k.baevsky(seg); pns, sns = k.pns_sns(td, bv["si_sqrt"])
@@ -90,7 +93,7 @@ for fn in files:
                    gap_frac=np.nan)
     fd = k.gate_slow_breath(fd, E["breath_min"])
     ei = lambda key: None if er is None else (bool(er[key]) if isinstance(er[key], (bool, np.bool_)) else int(er[key]))
-    st = k.stand_test(rc, stand_at) if stand_at is not None else None
+    st = k.stand_test(rc, stand_at, k.gap_mask(rr_df, rc)) if stand_at is not None else None
     out["fixtures"][os.path.basename(fn)] = {
         "study_id": meta.get("study_id"), "study_datetime": meta.get("study_datetime"),
         "anzahl_rr": int(len(rr)), "extraschlaege": len(art["ectopic"]),

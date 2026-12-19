@@ -64,6 +64,18 @@ export function alphaAlertStep(state, { T, value, valid }, { alphaThreshold = 0.
   return false;
 }
 
+/**
+ * Pulsgrenze beim Gehen und bei Aktivität: Hinweis, wenn das 10-s-Mittel seit mindestens delayS s ununterbrochen über der
+ * Grenze liegt und der letzte Hinweis mindestens gapS s zurückliegt. state = { since, last } wird fortgeschrieben.
+ * Voreinstellung (0 s, 60 s) = Verhalten bis 2.5: sofort, höchstens einmal pro Minute.
+ */
+export function limitAlertStep(state, T, over, { delayS = 0, gapS = 60 } = {}) {
+  if (!over) { state.since = null; return false; }
+  if (state.since == null) state.since = T;
+  if (T - state.since >= delayS && T - state.last >= gapS) { state.last = T; return true; }
+  return false;
+}
+
 /** Fenster-Statistik über entschiedene Schläge mit Ende in (a, b] */
 function windowOf(beats, a, b) {
   const sel = beats.filter((x) => x.t > a && x.t <= b);
@@ -75,21 +87,25 @@ export function rmssdOf(rr) {
   return Math.sqrt(s / (rr.length - 1));
 }
 
-export const LIVE = { rmssdWin: 60, rmssdStep: 5, rmssdMin: 20, alphaWin: 120, alphaStep: 20, alphaFirst: 120, alphaMin: 50, maxReplacedPct: 3, alphaGap: 120 };
+export const LIVE = { rmssdWin: 60, rmssdStep: 5, rmssdMin: 20, alphaWin: 120, alphaStep: 20, alphaFirst: 120, alphaMin: 50, maxReplacedPct: 3, alphaGap: 120,
+  // Gurtkontakt beim Gehen und bei Aktivitäten: mehr als strapPct % ersetzt in den letzten 60 s, strapRun-mal hintereinander (alle 5 s)
+  strapPct: 5, strapRun: 3 };
 
 /**
  * Ein Live-Rechner je Aufnahme. feed(rrList) → Ereignisse:
  *   { type: 'rmssd', T, value, valid, n, replacedPct, checkStrap }
  *   { type: 'alpha', T, value, valid, n, replacedPct, alert }
  *   { type: 'hub', cycle, T, value, mean3 }
+ *   { type: 'strap', T, replacedPct, checkStrap }   (Gehen, Aktivität: Gurtkontakt, alle 5 s ab 60 s)
  *   { type: 'collect', what: 'rmssd'|'alpha', left }   (vor dem ersten Fenster)
- * opts: { rmssd: bool, alpha: bool, alphaThreshold, walkEnd: Gurtzeit des Stehenbleibens (s) | null,
+ * opts: { rmssd: bool, alpha: bool, strap: bool, alphaThreshold, walkEnd: Gurtzeit des Stehenbleibens (s) | null,
  *         pacer: { start_s, cycle_s } | null }
  */
 export class LiveCalc {
   constructor(opts = {}) {
-    this.o = { rmssd: true, alpha: false, alphaThreshold: 0.75, alphaAlert: true, walkEnd: null, pacer: null, ...opts };
+    this.o = { rmssd: true, alpha: false, strap: false, alphaThreshold: 0.75, alphaAlert: true, walkEnd: null, pacer: null, ...opts };
     this.f = new LiveFilter(); this.beats = []; this.nextR = LIVE.rmssdWin; this.nextA = LIVE.alphaFirst; this.nextHub = 0;
+    this.nextS = LIVE.rmssdWin; this.strapBad = 0;
     this.invalidRun = 0; this.al = { belowRun: 0, lastAlertT: -Infinity }; this.hubs = []; this.first = null;
   }
   set(opts) { Object.assign(this.o, opts); }
@@ -107,6 +123,7 @@ export class LiveCalc {
       while (openEnd > this.nextA) { ev.push(this._alpha(this.nextA)); this.nextA += LIVE.alphaStep; }
       if (this.nextA === LIVE.alphaFirst && openEnd < LIVE.alphaFirst) ev.push({ type: 'collect', what: 'alpha', left: Math.ceil(LIVE.alphaFirst - openEnd) });
     }
+    if (this.o.strap) while (openEnd > this.nextS) { ev.push(this._strap(this.nextS)); this.nextS += LIVE.rmssdStep; }
     if (this.o.pacer) ev.push(...this._hub(openEnd));
     // Speicher begrenzen: Schläge älter als das längste Fenster verwerfen (Puls-Hub braucht nur den laufenden Takt)
     const keepFrom = openEnd - LIVE.alphaWin - 30;
@@ -120,6 +137,12 @@ export class LiveCalc {
     this.invalidRun = valid ? 0 : this.invalidRun + 1;
     if (valid && this.first == null) this.first = { T, value };
     return { type: 'rmssd', T, value, valid, n: w.n, replacedPct: w.replacedPct, checkStrap: this.invalidRun >= 3, first: this.first };
+  }
+  /** Gurtkontakt: Anteil der vom Live-Filter ersetzten Schläge in den letzten 60 s */
+  _strap(T) {
+    const w = windowOf(this.beats, T - LIVE.rmssdWin, T);
+    this.strapBad = w.n >= LIVE.rmssdMin && w.replacedPct > LIVE.strapPct ? this.strapBad + 1 : 0;
+    return { type: 'strap', T, replacedPct: w.replacedPct, checkStrap: this.strapBad >= LIVE.strapRun };
   }
   _alpha(T) {
     const w = windowOf(this.beats, T - LIVE.alphaWin, T);

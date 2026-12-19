@@ -1,0 +1,109 @@
+// Ergebnis-Kacheln (Ruhe, Morgen, Stehtest): Wert, Pfeil gegenüber dem eigenen Ø und Verlauf der letzten Messungen.
+// Reines Markup ohne Inline-Styles (CSP style-src 'self'); Farben über Klassen in style.css bzw. im Bericht-CSS.
+import { fmt, signed, esc } from './analysis/format.js';
+import { recentValues } from './history.js';
+import { POTS_HINT } from './analysis/auswertung.js';
+
+const mean = (v, log) => (log ? Math.exp(v.reduce((s, x) => s + Math.log(x), 0) / v.length) : v.reduce((s, x) => s + x, 0) / v.length);
+const sdOf = (v) => {
+  if (v.length < 2) return 0;
+  const mu = v.reduce((s, x) => s + x, 0) / v.length;
+  return Math.sqrt(v.reduce((s, x) => s + (x - mu) ** 2, 0) / (v.length - 1));
+};
+/** Zonen beim Stressindex nach Baevsky und beim Pulsanstieg im Stehen (fester Maßstab statt eigenem Bereich) */
+export const SI_ZONES = [{ from: -Infinity, to: 80, cls: 'z-lo' }, { from: 80, to: 150, cls: 'z-ok' }, { from: 150, to: Infinity, cls: 'z-hi' }];
+export const RISE_ZONES = [{ from: -Infinity, to: POTS_HINT, cls: 'z-ok' }, { from: POTS_HINT, to: Infinity, cls: 'z-hi' }];
+
+/**
+ * Bewertung gegenüber dem Ø der früheren Werte.
+ * prior: frühere Werte, v: heute, dir: +1 höher günstiger, −1 niedriger günstiger, 0 ohne Wertung, band: [lo, hi] oder null.
+ * Bedeutsam ist eine Abweichung über 0,5 SD der früheren Werte (ab 3 Werten), sonst über 8 % der Bandbreite bzw. 5 % des Ø.
+ * → { mean, delta, arrow: ↑|↓|→, tone: good|bad|flat } oder null ohne frühere Werte.
+ */
+export function compare(prior, v, { dir = 0, band = null, log = false } = {}) {
+  const p = prior.filter((x) => Number.isFinite(x) && (!log || x > 0));
+  if (!p.length || !Number.isFinite(v)) return null;
+  const m = mean(p, log), d = v - m;
+  const thr = p.length >= 3 ? 0.5 * sdOf(p) : band ? 0.08 * (band[1] - band[0]) : 0.05 * Math.abs(m);
+  const sig = Math.abs(d) > Math.max(thr, 1e-9);
+  const tone = !sig || !dir ? 'flat' : Math.sign(d) === dir ? 'good' : 'bad';
+  return { mean: m, delta: d, arrow: !sig ? '→' : d > 0 ? '↑' : '↓', tone };
+}
+
+/** Verlaufslinie als SVG: frühere Werte und heute (rechts, Punkt in der Farbe der Bewertung), Band oder Zonen, Ø gestrichelt */
+export function sparkline({ prior, v, m, band = null, zones = null, ext = null, tone = 'flat', h = 44, w: W = 160, label = '' }) {
+  const xs = [...prior, v].filter(Number.isFinite);
+  if (xs.length < 2) return '';
+  const lims = [...xs, ...(band || []), ...(ext || []), ...(Number.isFinite(m) ? [m] : [])];
+  let lo = Math.min(...lims), hi = Math.max(...lims);
+  if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+  const pad = ext ? 0 : (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const y = (x) => 3 + (1 - (Math.min(hi, Math.max(lo, x)) - lo) / (hi - lo)) * (h - 6);
+  const X = (i) => 4 + i * (W - 12) / (xs.length - 1);
+  const rect = (a, b, cls) => { const t = y(Math.min(b, hi)), bt = y(Math.max(a, lo)); return bt - t > 0.2 ? `<rect class="${cls}" x="0" y="${t.toFixed(1)}" width="${W}" height="${(bt - t).toFixed(1)}"/>` : ''; };
+  let s = zones ? zones.map((z) => rect(z.from, z.to, `kpi-zone ${z.cls}`)).join('') : band ? rect(band[0], band[1], 'kpi-band') : '';
+  if (Number.isFinite(m)) s += `<line class="kpi-mean" x1="0" x2="${W}" y1="${y(m).toFixed(1)}" y2="${y(m).toFixed(1)}"/>`;
+  s += `<path class="kpi-line" d="${xs.map((x, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${y(x).toFixed(1)}`).join('')}"/>`;
+  s += `<circle class="kpi-dot ${tone}" cx="${X(xs.length - 1).toFixed(1)}" cy="${y(v).toFixed(1)}" r="4"/>`;
+  return `<svg class="kpi-spark" viewBox="0 0 ${W} ${h}" role="img" aria-label="${esc(label)}">${s}</svg>`;
+}
+
+/**
+ * Eine Kachel. spec: { label, v, text (angezeigter Wert), unit, dec (Nachkommastellen der Abweichung), prior, dir, band,
+ * zones, ext, log, big, key (data-k für Tests) }
+ */
+export function kpiTile(spec) {
+  const { label, v, text, unit = '', dec = 0, prior = [], dir = 0, band = null, zones = null, ext = null, log = false, big = false, wide = false, signedMean = false } = spec;
+  const c = compare(prior, v, { dir, band, log });
+  const fm = (x) => (signedMean ? signed(x, dec) : fmt(x, dec));
+  const chip = c ? `<span class="kpi-d ${c.tone}" title="gegenüber deinem Ø">${c.arrow} ${fmt(Math.abs(c.delta), dec)}</span>` : '';
+  const spark = c ? sparkline({ prior, v, m: c.mean, band, zones, ext, tone: c.tone, h: big ? 52 : 36, w: wide ? 340 : 160,
+    label: `${label}: Verlauf der letzten ${prior.length + 1} Messungen, heute ${text}, Ø ${fm(c.mean)}` }) : '';
+  return `<div class="kpi${big ? ' big' : ''}"><div class="kpi-h"><span class="kpi-k">${esc(label)}</span>${chip}</div>
+    <div class="kpi-v"><b>${text}</b>${unit ? ` <span>${esc(unit)}</span>` : ''}</div>${spark}
+    <div class="kpi-m">${c ? `Ø ${fm(c.mean)}` : '<span class="muted">noch kein Vergleich</span>'}</div></div>`;
+}
+
+/** Erster vorhandener Anstieg im Stehtest (10, 5, 3, 1 min) → [Minuten, Wert] oder null */
+export function standRise(stand) {
+  if (!stand) return null;
+  return [10, 5, 3, 1].map((m) => [m, stand[`anstieg_${m}min`]]).find(([, x]) => Number.isFinite(x)) || null;
+}
+
+/**
+ * Kacheln einer Ruhe-/Morgenmessung: groß RMSSD und Stressindex, klein Puls, PNS-Index, DFA α1, Atmung;
+ * stand: Kachel „Anstieg im Stehtest“ (oder ''). nr: üblicher Bereich (normalRange) oder null.
+ */
+export function restKpis({ a, rows, cur, nr = null }) {
+  const td = a.td, r = a.row;
+  const prior = (key) => recentValues(rows, cur, key);
+  const own = (key) => { const p = prior(key).filter(Number.isFinite); if (p.length < 5) return null; const mu = p.reduce((s, x) => s + x, 0) / p.length, sd = sdOf(p); return [mu - sd, mu + sd]; };
+  const rmBand = nr && Number.isFinite(nr.lo) ? [nr.lo, nr.hi] : own('rmssd');
+  const hrBand = nr && Number.isFinite(nr.hr_mu) && Number.isFinite(nr.hr_sd) && nr.hr_sd > 0 ? [nr.hr_mu - nr.hr_sd, nr.hr_mu + nr.hr_sd] : own('puls');
+  const big = [
+    kpiTile({ label: 'RMSSD', v: td.rmssd, text: fmt(td.rmssd), unit: 'ms', prior: prior('rmssd'), dir: 1, band: rmBand, log: true, big: true }),
+    kpiTile({ label: 'Baevsky', v: a.bv.si, text: fmt(a.bv.si), prior: prior('stressindex'), dir: -1, zones: SI_ZONES, ext: [50, 220], big: true }),
+  ];
+  const small = [
+    kpiTile({ label: 'Puls', v: td.puls, text: fmt(td.puls), unit: '/min', prior: prior('puls'), dir: -1, band: hrBand }),
+    kpiTile({ label: 'PNS-Index', v: a.pns, text: signed(a.pns, 1), prior: prior('pns_index'), dir: 1, band: [-2, 2], dec: 1, signedMean: true }),
+    kpiTile({ label: 'DFA α1', v: a.dfa, text: fmt(a.dfa, 2), prior: prior('dfa_a1'), band: [0.75, 1.5], dec: 2 }),
+    kpiTile({ label: 'Atmung', v: r.atmung_min, text: fmt(r.atmung_min, 1), unit: '/min', prior: prior('atmung_min'), band: own('atmung_min'), dec: 1 }),
+  ];
+  const rise = standRise(a.stand);
+  const stand = rise ? kpiTile({ label: 'Anstieg im Stehtest', v: rise[1], text: signed(rise[1], 0), unit: `/min nach ${rise[0]} min Stehen`,
+    prior: prior(`anstieg_${rise[0]}min`), dir: -1, zones: RISE_ZONES, ext: [0, 40], signedMean: true, wide: true }) : '';
+  return { big, small, stand };
+}
+
+/** CSS der Kacheln für den eigenständigen Bericht (die App nutzt style.css) */
+export const KPI_CSS = `.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.kpis.one{grid-template-columns:1fr}
+.kpi{border:1px solid #e6e6e6;border-radius:14px;padding:10px 12px 8px;display:flex;flex-direction:column;gap:3px}
+.kpi-h{display:flex;justify-content:space-between;align-items:center;gap:6px}.kpi-k{font-size:13px;color:#555;font-weight:600}
+.kpi-d{padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpi-d.good{background:#e3eefa;color:#174f8c}.kpi-d.bad{background:#fdeedd;color:#8a4200}.kpi-d.flat{background:#efefef;color:#444}
+.kpi-v b{font-size:24px;font-variant-numeric:tabular-nums}.kpi.big .kpi-v b{font-size:32px}.kpi-v span{font-size:12px;color:#666}
+.kpi-m{font-size:11px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}.kpi-m .muted{color:#666;font-weight:400}
+svg.kpi-spark{width:100%;height:auto;margin:2px 0;overflow:visible}.kpi-band{fill:#e7eff8}.kpi-zone.z-ok{fill:#dcebd9}.kpi-zone.z-hi{fill:#fbe3cc}.kpi-zone.z-lo{fill:#ececec}
+.kpi-mean{stroke:#1b1b1b;stroke-width:1;stroke-dasharray:3 3}.kpi-line{fill:none;stroke:#8a948c;stroke-width:1.5}
+.kpi-dot{stroke:#fff;stroke-width:2}.kpi-dot.good{fill:#2f74c0}.kpi-dot.bad{fill:#c26a00}.kpi-dot.flat{fill:#3f4640}`;

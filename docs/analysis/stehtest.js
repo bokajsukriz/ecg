@@ -8,41 +8,64 @@ const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const sgn = (v, d = 0) => (Number.isFinite(v) ? (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(d).replace('.', ',') : '–');
 
-/** Geglätteter Puls (Mittel ±15 s, alle 5 s) mit Zeit relativ zum Aufstehen; bis STAND_S + 20 s */
-export function smoothHr(rrClean, standAt, half = 15, step = 5) {
+/** Geglätteter Puls (Mittel ±15 s, alle 5 s) mit Zeit relativ zum Aufstehen; bis STAND_S + 20 s. mask: Schläge in Signallücken auslassen */
+export function smoothHr(rrClean, standAt, half = 15, step = 5, mask = null) {
   const rr = F(rrClean), t = cumsum(rr).map((v) => v / 1000), hr = rr.map((v) => 60000 / v), out = { t: [], hr: [] };
   if (!t.length) return out;
   const end = Math.min(t[t.length - 1], standAt + STAND_S + 20);
   for (let g = Math.ceil(half); g <= end; g += step) {
     let s = 0, n = 0;
-    for (let i = 0; i < t.length; i++) if (t[i] >= g - half && t[i] < g + half) { s += hr[i]; n++; }
+    for (let i = 0; i < t.length; i++) if (t[i] >= g - half && t[i] < g + half && !(mask && mask[i])) { s += hr[i]; n++; }
     if (n >= 3) { out.t.push(g - standAt); out.hr.push(s / n); }
   }
   return out;
 }
 
-/** 30:15-Quotient (Ewing): längster RR um Schlag 30 geteilt durch kürzesten um Schlag 15 nach dem Aufstehen. NaN, wenn zu wenig Schläge. */
-export function ratio3015(rrClean, standAt) {
+/** 30:15-Quotient: nicht bestimmbar, wenn in den Schlägen 1–40 nach dem Aufstehen ein roher RR darüber liegt (ms) … */
+export const R3015_RAW_MAX_MS = 2000;
+/** … oder der Quotient darüber liegt (physiologisch kaum möglich, Ewing: normal ab 1,04) */
+export const R3015_MAX = 2.0;
+export const R3015_TXT = {
+  luecke: '30:15-Quotient nicht bestimmbar (Signal direkt nach dem Aufstehen unterbrochen).',
+  unplausibel: '30:15-Quotient nicht bestimmbar (Wert über 2,0: vermutlich eine Störung direkt nach dem Aufstehen).',
+};
+
+/**
+ * 30:15-Quotient (Ewing): längster RR um Schlag 30 geteilt durch kürzesten um Schlag 15 nach dem Aufstehen.
+ * raw = { t_ms, rr_ms, flagged: Set } (Roh-RR und korrigierte Indizes), mask = gapMask der bereinigten Folge.
+ * → { value, reason }: reason 'kurz' (zu wenig Schläge), 'luecke' (roher RR über 2000 ms, korrigierter Schlag oder
+ * Signallücke in den Schlägen 1–40), 'unplausibel' (über 2,0); sonst null.
+ */
+export function ratio3015Info(rrClean, standAt, raw = null, mask = null) {
   const rr = F(rrClean), t = cumsum(rr).map((v) => v / 1000);
   const k0 = t.findIndex((v) => v > standAt);
-  if (k0 < 0 || rr.length < k0 + 40) return NaN;
+  if (k0 < 0 || rr.length < k0 + 40) return { value: NaN, reason: 'kurz' };
+  if (mask) for (let k = k0; k < k0 + 40; k++) if (mask[k]) return { value: NaN, reason: 'luecke' };
+  if (raw) {
+    const j0 = raw.t_ms.findIndex((v) => v / 1000 > standAt);
+    if (j0 >= 0) for (let j = j0; j < Math.min(j0 + 40, raw.rr_ms.length); j++) if (raw.rr_ms[j] > R3015_RAW_MAX_MS || raw.flagged?.has(j)) return { value: NaN, reason: 'luecke' };
+  }
   const b = (n) => rr[k0 + n - 1];
   let sIdx = 5, sv = Infinity;
   for (let n = 5; n <= 25; n++) if (b(n) < sv) { sv = b(n); sIdx = n; }
   let lv = 0;
   for (let n = sIdx; n <= 40; n++) if (b(n) > lv) lv = b(n);
-  return lv / sv;
+  const v = lv / sv;
+  return v > R3015_MAX ? { value: NaN, reason: 'unplausibel' } : { value: v, reason: null };
 }
+/** nur der Wert (NaN, wenn nicht bestimmbar) */
+export const ratio3015 = (rrClean, standAt, raw = null, mask = null) => ratio3015Info(rrClean, standAt, raw, mask).value;
 
 /**
  * rrClean: bereinigte RR (ms), standAt: Aufstehzeitpunkt (s, RR-Achse), stand: standTest(), bpList: meta.orthostatic_bp, rmssdLie: aus dem Liegefenster.
- * → { status: ok | grenz | auff | offen, headline, checks, extras, plot }
+ * raw: { t_ms, rr_ms, flagged } für den 30:15-Quotienten, mask: gapMask (Schläge in Signallücken zählen nicht als Puls).
+ * → { status: ok | grenz | auff | offen, headline, checks, extras, plot, r3015, r3015_reason }
  */
-export function leanTest({ rrClean, standAt, stand, bpList, rmssdLie = NaN }) {
+export function leanTest({ rrClean, standAt, stand, bpList, rmssdLie = NaN, raw = null, mask = null }) {
   const ob = orthoBp(bpList, stand);
   const rr = F(rrClean), t = cumsum(rr).map((v) => v / 1000);
-  const hrAt = (a, b) => { const x = []; for (let i = 0; i < t.length; i++) if (t[i] >= a && t[i] < b) x.push(60000 / rr[i]); return x; };
-  const sm = smoothHr(rrClean, standAt), base = stand.puls_liegend;
+  const hrAt = (a, b) => { const x = []; for (let i = 0; i < t.length; i++) if (t[i] >= a && t[i] < b && !(mask && mask[i])) x.push(60000 / rr[i]); return x; };
+  const sm = smoothHr(rrClean, standAt, 15, 5, mask), base = stand.puls_liegend;
   // Puls: Mittel der letzten 3 min (Kriterium), sonst das letzte erreichte Fenster
   const sus = [stand.anstieg_letzte3, stand.anstieg_10min, stand.anstieg_5min, stand.anstieg_3min, stand.anstieg_1min].find(Number.isFinite);
   let peak = NaN, peakT = NaN;
@@ -73,9 +96,11 @@ export function leanTest({ rrClean, standAt, stand, bpList, rmssdLie = NaN }) {
   }
   const miss = BP_PLAN.filter((b) => !(ob?.rows || []).some((r) => r.min === b.min)).map((b) => b.label);
   if (miss.length && ob) extras.push(`Nicht eingetragen: ${miss.join(', ')}.`);
-  const r3015 = ratio3015(rrClean, standAt);
+  const r3 = ratio3015Info(rrClean, standAt, raw, mask), r3015 = r3.value;
+  if (R3015_TXT[r3.reason]) extras.push(R3015_TXT[r3.reason]);
   if (Number.isFinite(r3015)) extras.push(`30:15-Quotient ${r3015.toFixed(2).replace('.', ',')} (Pulsantwort der ersten Schläge nach dem Aufstehen; ab 1,04 normal, 1,01–1,03 grenzwertig, bis 1,00 vermindert). Grobe Näherung: hängt am genauen Aufstehzeitpunkt.`);
-  const stRmssd = (() => { const x = []; for (let i = 0; i < t.length; i++) if (t[i] >= standAt + 60 && t[i] < standAt + STAND_S) x.push(rr[i]); return x.length > 30 ? timeDomain(x).rmssd : NaN; })();
+  // RMSSD im Stehen: Abschnitt mit Signallücke nicht zusammenstückeln, dann lieber kein Wert
+  const stRmssd = (() => { const x = []; let gap = false; for (let i = 0; i < t.length; i++) if (t[i] >= standAt + 60 && t[i] < standAt + STAND_S) { if (mask && mask[i]) gap = true; x.push(rr[i]); } return x.length > 30 && !gap ? timeDomain(x).rmssd : NaN; })();
   if (Number.isFinite(stRmssd) && Number.isFinite(rmssdLie)) extras.push(`RMSSD liegend ${Math.round(rmssdLie)} ms, stehend ${Math.round(stRmssd)} ms (Minute 2–10): Im Stehen sinkt er normalerweise, weil der Vagus zurücktritt.`);
   const m5 = mean(hrAt(standAt + 240, standAt + 300)), m10 = mean(hrAt(standAt + 540, standAt + 600));
   if (Number.isFinite(m5) && Number.isFinite(m10) && m10 - m5 >= 5) extras.push(`Der Puls stieg zwischen Minute 5 und 10 weiter an (${sgn(m10 - m5)}/min): kein Einpendeln.`);
@@ -92,5 +117,5 @@ export function leanTest({ rrClean, standAt, stand, bpList, rmssdLie = NaN }) {
   else { status = 'ok'; headline = `Unauffällig: kein Blutdruckabfall über der Schwelle, Puls ${sI}/min (Schwelle ${HR_RISE}). Der Test ist nicht „gerissen“.`; }
 
   const bp = ob ? ob.rows.filter((r) => Number.isFinite(r.t) || r.min !== null).map((r) => ({ t: Number.isFinite(r.t) ? r.t - standAt : (r.min <= 0 ? -30 : r.min * 60 - 30), sys: r.sys, dia: r.dia, min: r.min })) : [];
-  return { status, headline, checks, extras, plot: { t: sm.t, hr: sm.hr, bp, base } };
+  return { status, headline, checks, extras, plot: { t: sm.t, hr: sm.hr, bp, base }, r3015: Number.isFinite(r3015) ? r3015 : null, r3015_reason: r3.reason };
 }

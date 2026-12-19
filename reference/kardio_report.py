@@ -56,7 +56,7 @@ SERIOUS = "#f18a59"
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 BAND1, BAND2 = "#e9eef5", "#f4f6f9"
 
-ANALYSIS_VERSION = "3.4.0"   # gleich ANALYSIS_VERSION in docs/analysis/auswertung.js
+ANALYSIS_VERSION = "3.6.0"   # gleich ANALYSIS_VERSION in docs/analysis/auswertung.js
 ECG_FS_DEFAULT = 130
 SLOW_BREATH = 9.0       # /min; darunter liegt die Atmung im LF-Band
 MAYER_MIN, MAYER_REL = 4.5, 3.0   # Mayer-Hinweis: LF-Gipfel ab 4,5/min und mind. 3-mal ueber dem Median des LF-Bands
@@ -213,15 +213,58 @@ def rr_gap_count(rr_df, meta, idx):
     return int(sum(1 for p in pos if p in sel and all(abs(p - r) > w for r in rec)))
 
 
-def quality(rr_df, meta, art, idx):
-    """Datenqualitaet im Auswertefenster (idx: Indizes der Roh-RR im Fenster)."""
+GAP_RR_MS = 2500.0          # ms; ein roher RR-Abstand darueber ist eine Signalluecke (Gurt hat Schlaege nicht gemeldet)
+
+
+def long_rr_idx(rr_df, idx=None):
+    """Indizes der Roh-RR ueber GAP_RR_MS (optional nur im Fenster idx)."""
+    rr = rr_df.rr_ms.to_numpy(float)
+    idx = range(len(rr)) if idx is None else idx
+    return [int(i) for i in idx if rr[int(i)] > GAP_RR_MS]
+
+
+def gap_spans(rr_df):
+    """Zeitspannen der Signalluecken in s auf der Roh-Zeitachse t_ms."""
+    t, rr = rr_df.t_ms.to_numpy(float), rr_df.rr_ms.to_numpy(float)
+    return [((t[i] - rr[i]) / 1000.0, t[i] / 1000.0) for i in long_rr_idx(rr_df)]
+
+
+def gap_mask(rr_df, rr_clean, tol=0.1):
+    """Schlaege der bereinigten Folge (eigene Zeitachse), die mehr als tol s in eine Signalluecke hineinreichen.
+    Die Kubios-Korrektur verteilt einen langen Abstand auf erfundene Schlaege; diese zaehlen nicht als Puls."""
+    rc = np.asarray(rr_clean, float)
+    mask = np.zeros(len(rc), bool)
+    spans = gap_spans(rr_df)
+    if not spans:
+        return mask
+    e = np.cumsum(rc) / 1000.0
+    s0 = e - rc / 1000.0
+    for a, b in spans:
+        mask |= (e > a + tol) & (s0 < b - tol)
+    return mask
+
+
+def quality(rr_df, meta, art, idx, extra_idx=None):
+    """Datenqualitaet im Auswertefenster (idx: Indizes der Roh-RR im Fenster). rr_luecken = Spruenge der
+    Ankunftszeit (rr_gap_count) plus Signalluecken (roher Abstand ueber GAP_RR_MS) im Fenster und in extra_idx
+    (Stehphase des Stehtests); qualitaet_unsicher bezieht sich nur auf das Fenster."""
     flagged = set(art["ectopic"]) | set(art["missed"]) | set(art["extra"]) | set(art["longshort"]) | set(art.get("contact", []))
     idx = [int(i) for i in idx]
     pct = 100.0 * sum(1 for i in idx if i in flagged) / len(idx) if idx else np.nan
-    gaps = rr_gap_count(rr_df, meta, idx)
+    g0, n_win = rr_gap_count(rr_df, meta, idx), len(long_rr_idx(rr_df, idx))
+    n_long = len(long_rr_idx(rr_df, sorted(set(idx) | set(int(i) for i in extra_idx)))) if extra_idx is not None else n_win
+    gaps = g0 + n_long if not np.isnan(g0) else (n_long if n_long else np.nan)
     lost = sum(1 for i in idx if i in set(art.get("contact", [])))
-    unsure = int((not np.isnan(pct) and pct > QUAL_MAX_PCT) or (not np.isnan(gaps) and gaps > 0))
-    return dict(korrigiert_anteil_pct=pct, rr_luecken=gaps, kontaktverlust=lost, qualitaet_unsicher=unsure)
+    unsure = int((not np.isnan(pct) and pct > QUAL_MAX_PCT) or (not np.isnan(g0) and g0 > 0) or n_win > 0)
+    win_gaps = (0 if np.isnan(g0) else g0) + n_win
+    return dict(korrigiert_anteil_pct=pct, rr_luecken=gaps, kontaktverlust=lost, qualitaet_unsicher=unsure,
+                luecken_fenster=win_gaps)
+
+
+def stand_idx(rr_df, stand_at, stand_s=600.0):
+    """Roh-RR der Stehphase (fuer rr_luecken)."""
+    t, rr = rr_df.t_ms.to_numpy(float) / 1000.0, rr_df.rr_ms.to_numpy(float) / 1000.0
+    return [int(i) for i in np.nonzero((t > stand_at) & (t - rr < stand_at + stand_s))[0]]
 
 
 def quality_msg(q):
@@ -231,7 +274,7 @@ def quality_msg(q):
     parts = []
     if q["korrigiert_anteil_pct"] > QUAL_MAX_PCT:
         parts.append(f"{fmt(q['korrigiert_anteil_pct'], 1)} % der Schläge korrigiert")
-    if q["rr_luecken"] and q["rr_luecken"] > 0:
+    if q["rr_luecken"] and q["rr_luecken"] > 0 and q.get("luecken_fenster", 1) != 0:
         n = int(q["rr_luecken"])
         parts.append(f"{n} {'Lücke' if n == 1 else 'Lücken'} im Pulssignal ohne Verbindungsabbruch")
     return ("Messqualität eingeschränkt: " + " und ".join(parts)
@@ -627,15 +670,16 @@ def stand_time(meta, markers=None):
     return float(v) if v is not None else None
 
 
-def stand_test(rr_clean, stand_s):
+def stand_test(rr_clean, stand_s, mask=None):
     """Puls je Zeitpunkt aus den bereinigten RR (eigene Zeitachse wie beim Gehen): liegend = Mittel 60-5 s vor
     dem Aufstehen, nach m min = Mittel m min +-15 s. Reicht die Aufnahme nicht bis m min + 15 s, zaehlen die
     letzten 30 s (sofern mindestens m min - 10 s gestanden); kuerzer gestanden: nan. stehtest_min = tatsaechliche
-    Stehdauer, auf ganze Minuten gerundet."""
+    Stehdauer, auf ganze Minuten gerundet. mask (gap_mask): Schlaege in Signalluecken werden nicht gemittelt."""
     t = np.cumsum(rr_clean) / 1000.0
     hr = 60000 / np.asarray(rr_clean, float)
     t_last = float(t[-1])
-    mean_m = lambda m: float(np.mean(hr[m])) if np.any(m) else np.nan
+    ok = np.ones(len(t), bool) if mask is None else ~np.asarray(mask, bool)
+    mean_m = lambda m: float(np.mean(hr[m & ok])) if np.any(m & ok) else np.nan
     base = mean_m((t >= stand_s - 60) & (t < stand_s - 5))
     standing = t_last - stand_s
     res = dict(puls_liegend=base, stehtest_min=float(round(standing / 60)) if standing > 0 else np.nan)
@@ -678,7 +722,8 @@ def fig_to_b64(fig):
 
 def plot_hr(rr_df, flagged, stand_s=None):
     t = rr_df.t_ms.to_numpy() / 1000.0
-    hr = 60000 / rr_df.rr_ms.to_numpy()
+    rr = rr_df.rr_ms.to_numpy(float)
+    hr = np.where(rr > GAP_RR_MS, np.nan, 60000 / rr)   # Signalluecke: Linie unterbrechen
     fig, ax = plt.subplots(figsize=(5.4, 2.3))
     _style(ax)
     if stand_s is not None:
@@ -1137,23 +1182,142 @@ durch phasengleichgerichtete Mittelung (Bauer et al. 2006). Nicht enthalten: Ayu
 # ================================================================= Gehen
 WALK_ALPHA_THR = 0.75     # DFA α1 ≈ erste ventilatorische Schwelle (VT1), Rogers et al. 2021
 WALK_SAFE_PCT = 3.0       # %, Fenster mit mehr korrigierten Schlaegen gelten als unsicher (Rogers et al. 2021, Sensors)
+PEAK_MARGIN_S = 1.0       # s; Spitze: 10-s-Fenster gestoert, wenn ein korrigierter Schlag bis zu so weit daneben endet
+NOISY_PCT = 1.0           # %; viele Stoerungen beim Gehen: mehr korrigierte Schlaege ...
+NOISY_WIN_PCT = 30.0      # % ... oder mehr unbrauchbare alpha1-Fenster
 
 
-def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
-    """Auswertung einer Geh-Aufnahme. Zeitachse: bereinigte RR-Folge ab Aufnahmebeginn."""
+def hr_grid(t, hr, mask):
+    """1-s-Raster des Pulses; Schlaege in Signalluecken (mask) fliessen nicht ein, Rasterpunkte in einer Luecke sind nan."""
+    tg = np.arange(0, np.floor(t[-1]) + 1)
+    if mask is None or not np.any(mask):
+        return tg, np.interp(tg, t, hr)
+    keep = ~mask
+    hr_g = np.interp(tg, t[keep], hr[keep])
+    n = len(t)
+    for j in range(n):
+        if not mask[j] or (j > 0 and mask[j - 1]):
+            continue
+        e = j
+        while e + 1 < n and mask[e + 1]:
+            e += 1
+        a, b = t[j] - 60.0 / hr[j], t[e]
+        hr_g[(tg > np.floor(a)) & (tg < b)] = np.nan
+    return tg, hr_g
+
+
+PAUSE_AFTER, PAUSE_MIN, PAUSE_DROP, PAUSE_WIN_MAX = 120.0, 30, 12.0, 20.0  # s, s, /min, s (siehe find_pauses)
+
+
+def find_pauses(tg, hr_g, roll10, walk_end, manual=None):
+    """Pausen unterwegs: gesetzte (Marker pause_start/pause_end, Vorrang) oder automatisch: ab PAUSE_AFTER s Gehzeit
+    mindestens PAUSE_MIN s am Stueck, in denen das 10-s-Mittel mehr als PAUSE_DROP /min unter dem Median der Gehzeit liegt."""
+    def hr_in(a, b):
+        m = (tg >= a) & (tg < b) & np.isfinite(hr_g)
+        return float(np.mean(hr_g[m])) if np.any(m) else np.nan
+    out = []
+    if manual:
+        for a, b in manual:
+            s0, e0 = max(0.0, a), min(b, walk_end)
+            if e0 > s0:
+                out.append(dict(start_s=s0, end_s=e0, hr=hr_in(s0, e0), source="gesetzt"))
+        return out
+    wv = roll10[(tg < walk_end) & np.isfinite(roll10)]
+    if not len(wv):
+        return out
+    thr = float(np.median(wv)) - PAUSE_DROP
+    c = (tg >= PAUSE_AFTER) & (tg < walk_end) & np.isfinite(roll10) & (roll10 < thr)
+    run = -1
+    for i in range(len(tg) + 1):
+        ci = i < len(tg) and c[i]
+        if ci and run < 0:
+            run = i
+        if not ci and run >= 0:
+            if i - run >= PAUSE_MIN:
+                a, b = float(tg[run]), float(tg[i - 1]) + 1
+                out.append(dict(start_s=a, end_s=b, hr=hr_in(a, b), source="auto"))
+            run = -1
+    return out
+
+
+def pauses_of(markers, walk_end=np.inf):
+    """Gesetzte Pausen aus markers.csv (pause_start/pause_end); eine offene Pause dauert bis zum Ende des Gehens."""
+    if markers is None or not {"label", "t_ms"} <= set(markers.columns):
+        return []
+    ev = [(float(t) / 1000, str(l).strip()) for t, l in zip(pd.to_numeric(markers.t_ms, errors="coerce"), markers.label)
+          if str(l).strip() in ("pause_start", "pause_end") and np.isfinite(t)]
+    out, opn = [], None
+    for t, lab in sorted(ev):
+        if lab == "pause_start" and opn is None:
+            opn = t
+        elif lab == "pause_end" and opn is not None:
+            if t > opn:
+                out.append((opn, t))
+            opn = None
+    if opn is not None and walk_end > opn:
+        out.append((opn, walk_end))
+    return out
+
+
+START_RUN, START_TOL = 10, 0.2   # stabiler Start: 10 Roh-Schlaege, alle innerhalb +-20 % ihres Medians
+
+
+def stable_start(rr_df):
+    """Erster Lauf von START_RUN Roh-Schlaegen innerhalb +-START_TOL ihres Medians: (Index, Beginn in s); sonst (0, 0)."""
+    x, tm = rr_df.rr_ms.to_numpy(float), rr_df.t_ms.to_numpy(float)
+    for i in range(len(x) - START_RUN + 1):
+        w = x[i:i + START_RUN]
+        m = float(np.median(w))
+        if np.all(np.abs(w - m) <= START_TOL * m):
+            return i, (0.0 if i == 0 else float(tm[i] - x[i]) / 1000.0)
+    return 0, 0.0
+
+
+def art_from(art, i0):
+    """Markierungen ab Roh-Schlag i0 (davor wird beim Gehen nichts ausgewertet)."""
+    if not i0:
+        return art
+    return {k: [i for i in v if i >= i0] if isinstance(v, (list, tuple)) else v for k, v in art.items()}
+
+
+def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None, pauses=None):
+    """Auswertung einer Geh-Aufnahme. Zeitachse: bereinigte RR-Folge ab Aufnahmebeginn. pauses: gesetzte Pausen.
+    Stoerungen am Anfang: ausgewertet wird erst ab dem stabilen Start (stable_start); die Zeitachse bleibt."""
     t = np.cumsum(rr_clean) / 1000.0
     hr = 60000.0 / rr_clean
-    tg = np.arange(0, np.floor(t[-1]) + 1)
-    hr_g = np.interp(tg, t, hr)
-    roll10 = pd.Series(hr_g).rolling(10, center=True, min_periods=1).mean().to_numpy()
+    gm = gap_mask(rr_df, rr_clean)
+    i0, start_s = stable_start(rr_df)
+    art = art_from(art, i0)
+    tg, hr_g = hr_grid(t, hr, gm)
+    hr_g[tg < start_s] = np.nan
+    roll10 = pd.Series(hr_g).rolling(10, center=True, min_periods=1).mean().to_numpy().copy()
+    roll10[tg < start_s] = np.nan   # vor dem stabilen Start auch kein 10-s-Mittel
     walk_end = float(min(walk_end, tg[-1]))
-    w = tg < walk_end
-    mean_in = lambda a, b: float(np.mean(hr_g[(tg >= a) & (tg < b)])) if np.any((tg >= a) & (tg < b)) else np.nan
+    w = (tg < walk_end) & np.isfinite(roll10)
+    def mean_in(a, b, skip=None):
+        m = (tg >= a) & (tg < b) & np.isfinite(hr_g)
+        if skip is not None:
+            m &= ~skip
+        return float(np.mean(hr_g[m])) if np.any(m) else np.nan
+    pz = find_pauses(tg, hr_g, roll10, walk_end, pauses)
+    in_pause = np.zeros(len(tg), bool)
+    for p in pz:
+        in_pause |= (tg >= p["start_s"]) & (tg < p["end_s"])
     minutes = [dict(minute=m + 1, hr=mean_in(60 * m, min(60 * (m + 1), walk_end)))
                for m in range(int(np.ceil(walk_end / 60)))]
     steady_start = 300.0 if walk_end >= 420 else (120.0 if walk_end >= 180 else 0.0)
+    # markierte (korrigierte) Schlaege auf der Roh-Zeitachse t_ms
+    t_raw = rr_df.t_ms.to_numpy() / 1000.0
+    flagged = sorted(set(art["ectopic"]) | set(art["missed"]) | set(art["extra"]) | set(art["longshort"])
+                     | set(art.get("contact", [])))
+    t_flag = t_raw[[i for i in flagged if i < len(t_raw)]] if flagged else np.array([])
+    # Spitze: hoechstes 10-s-Mittel aus Fenstern ohne korrigierten Schlag; gibt es keines, aus allen (unsicher)
+    clean = np.array([not np.any((t_flag > g - 5 - PEAK_MARGIN_S) & (t_flag < g + 4 + PEAK_MARGIN_S)) for g in tg], bool)
+    peak_all = float(np.max(roll10[w])) if np.any(w) else np.nan
+    peak_unsure = not np.any(w & clean) and np.any(w)
+    peak = float(np.max(roll10[w & clean])) if np.any(w & clean) else peak_all
     res = dict(walk_s=walk_end, steady_start_s=steady_start, minutes=minutes,
-               hr_steady=mean_in(steady_start, walk_end), hr_peak10=float(np.max(roll10[w])),
+               hr_steady=mean_in(steady_start, walk_end, in_pause), hr_peak10=peak, pauses=pz, hr_peak10_unsure=bool(peak_unsure),
                hr_mean=mean_in(0, walk_end), hr_limit=hr_limit,
                time_above_s=float(np.sum(roll10[w] > hr_limit)) if hr_limit else np.nan)
     # Erholung: Puls der letzten 10 s vor dem Stehenbleiben minus Puls 50–60 s bzw. 110–120 s danach
@@ -1162,15 +1326,16 @@ def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
     res["hr_end"] = end_hr
     res["hrr60"] = end_hr - mean_in(walk_end + 50, walk_end + 60) if have(60) else np.nan
     res["hrr120"] = end_hr - mean_in(walk_end + 110, walk_end + 120) if have(120) else np.nan
+    # korrigierte Schlaege dort, wo die Erholung gemessen wird (letzte 10 s vor dem Stehenbleiben, 50-60 s danach)
+    res["rec_disturbed"] = bool(np.any(((t_flag >= walk_end - 10) & (t_flag < walk_end))
+                                       | ((t_flag >= walk_end + 50) & (t_flag < walk_end + 60))))
     # DFA α1 in 2-min-Fenstern, alle 30 s; Fenster mit > 3 % korrigierten Schlägen gelten als unsicher
-    t_raw = rr_df.t_ms.to_numpy() / 1000.0
-    flagged = sorted(set(art["ectopic"]) | set(art["missed"]) | set(art["extra"]) | set(art["longshort"])
-                     | set(art.get("contact", [])))
-    t_flag = t_raw[[i for i in flagged if i < len(t_raw)]] if flagged else np.array([])
     wins = []
     for s0 in np.arange(0, walk_end - 120 + 1e-9, 30):
-        m = (t >= s0) & (t < s0 + 120)
+        m = (t >= s0) & (t < s0 + 120) & (t - rr_clean / 1000.0 >= start_s - 1e-9)
         if m.sum() < 50:
+            continue
+        if sum(max(0.0, min(p["end_s"], s0 + 120) - max(p["start_s"], s0)) for p in pz) > PAUSE_WIN_MAX:
             continue
         n_art = int(np.sum((t_flag >= s0) & (t_flag < s0 + 120)))
         wins.append(dict(t_mid=float(s0 + 60), alpha=dfa_alpha1(detrend_rr(rr_clean[m])), hr=float(np.mean(hr[m])),
@@ -1201,6 +1366,7 @@ def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None):
                 if x.min() - 5 <= h <= x.max() + 5:
                     res["hr_at_thr"] = float(h)
                 res["hr_at_thr_r2"] = r2
+    res["start_idx"], res["start_s"] = i0, start_s
     res["grid_t"], res["grid_hr"], res["grid_roll10"] = tg, hr_g, roll10
     return res
 
@@ -1212,6 +1378,8 @@ def plot_walk(W):
     _style(ax)
     ax.axvspan(W["walk_s"] / 60, tg[-1] / 60, color=BAND2, lw=0)
     ax.text(W["walk_s"] / 60 + 0.15, 0.05, "Erholung", transform=ax.get_xaxis_transform(), va="bottom", fontsize=8.5, color=TEXT2)
+    for p in W.get("pauses", []):
+        ax.axvspan(p["start_s"] / 60, p["end_s"] / 60, color="#dcdcdc", lw=0)   # Pause unterwegs
     top = float(np.nanmax(roll))
     if W["hr_limit"]:
         top = max(top, W["hr_limit"])
@@ -1325,6 +1493,27 @@ def moving_ectopic(art):
     return [i for i in art["ectopic"] if not any(abs(i - j) <= MOVE_ECTO_NEAR for j in err)]
 
 
+def walk_noise(W, art, idx):
+    """Viele Stoerungen (vermutlich schlechter Gurtkontakt): mehr als NOISY_PCT % der Schlaege korrigiert oder mehr als
+    NOISY_WIN_PCT % der alpha1-Fenster unbrauchbar. Extraschlag-Muster zaehlen dann als Stoerungen."""
+    fl = set(art["ectopic"]) | set(art["missed"]) | set(art["extra"]) | set(art["longshort"]) | set(art.get("contact", []))
+    idx = [int(i) for i in idx]
+    n = sum(1 for i in idx if i in fl)
+    pct = 100.0 * n / len(idx) if idx else 0.0
+    win_pct = 100.0 * (W["alpha_n_all"] - W["alpha_n_ok"]) / W["alpha_n_all"] if W["alpha_n_all"] else 0.0
+    return dict(noisy=bool(pct > NOISY_PCT or win_pct > NOISY_WIN_PCT), n=n, pct=pct, win_pct=win_pct)
+
+
+def noisy_msg(n):
+    return (f"Viele Störungen ({n} {'Schlag' if n == 1 else 'Schläge'}): vermutlich schlechter Gurtkontakt. Auffällige Schläge "
+            "nicht als Extraschläge werten; Spitze und α1 unsicher. Tipp: Elektroden anfeuchten, Gurt enger.")
+
+
+def walk_ectopic(art, noise):
+    """Gezaehlte Extraschlaege beim Gehen: bei vielen Stoerungen keine, sonst moving_ectopic."""
+    return [] if noise["noisy"] else moving_ectopic(art)
+
+
 def odd_msg(n):
     if not n:
         return ""
@@ -1334,17 +1523,31 @@ def odd_msg(n):
             "aber nicht als Extraschläge gezählt.")
 
 
-def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz):
+def pause_msg(p):
+    return (f"Pause unterwegs von Minute {fmt(p['start_s'] / 60, 1)} bis {fmt(p['end_s'] / 60, 1)} (Puls um {p['hr']:.0f})"
+            + (", mit „Pause“ gesetzt" if p["source"] == "gesetzt" else "") + "; aus Hauptabschnitt und α1 herausgenommen.")
+
+
+def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz, markers=None):
     art, rr_clean = checked_rr(rr_df)
     total = float(np.sum(rr_clean)) / 1000
     walk_end = float(meta.get("walk_end_seconds") or max(total - 120, total * 0.8))
     hr_limit = meta.get("hr_limit_bpm")
-    W = walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit)
-    ecto = moving_ectopic(art)
+    W = walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit, pauses_of(markers, walk_end))
+    art = art_from(art, W["start_idx"])            # vor dem stabilen Start nichts zaehlen
+    idx = range(W["start_idx"], len(rr_df))
+    noise = walk_noise(W, art, idx)
+    moving = moving_ectopic(art)
+    ecto = walk_ectopic(art, noise)
     n_ecto, n_err = len(ecto), len(art["missed"]) + len(art["extra"])
-    n_odd = len(art["ectopic"]) - n_ecto
+    n_odd = len(art["ectopic"]) - len(moving)
     msgs = []
-    msgs.append(f"{W['walk_s'] / 60:.0f} Minuten gegangen, Puls im Hauptabschnitt {W['hr_steady']:.0f}, Spitze {W['hr_peak10']:.0f}.")
+    msgs.append(f"{W['walk_s'] / 60:.0f} Minuten gegangen, Puls im Hauptabschnitt {W['hr_steady']:.0f}, Spitze {W['hr_peak10']:.0f}"
+                + (" (unsicher)." if W["hr_peak10_unsure"] else "."))
+    if noise["noisy"]:
+        msgs.append(noisy_msg(noise["n"]))
+    for p in W["pauses"]:
+        msgs.append(pause_msg(p))
     if hr_limit:
         msgs.append("Die ganze Zeit unter deiner Grenze von {:.0f}.".format(hr_limit) if W["time_above_s"] == 0 else
                     f"Etwa {fmt(W['time_above_s'] / 60, 1)} Minuten über deiner Grenze von {hr_limit:.0f}.")
@@ -1364,19 +1567,31 @@ def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz):
     if not np.isnan(W["hrr60"]):
         # hrr = Puls am Ende minus Puls danach: positiv = Abfall, negativ = Anstieg
         chg = lambda v, lab: f"{lab} kaum verändert" if abs(v) < 0.5 else f"{lab} um {abs(v):.0f} {'gefallen' if v > 0 else 'gestiegen'}"
+        rise = W["hrr60"] <= -0.5 or (not np.isnan(W["hrr120"]) and W["hrr120"] <= -0.5)
         msgs.append(f"Nach dem Stehenbleiben: Puls {chg(W['hrr60'], 'nach 1 Minute')}"
                     + (f", {chg(W['hrr120'], 'nach 2 Minuten')}." if not np.isnan(W["hrr120"]) else ".")
                     + (" Ein Anstieg nach dem Stehenbleiben ist ungewöhnlich; oft verfälscht eine Messstörung am Ende des Gehens den Ausgangswert."
-                       if W["hrr60"] <= -0.5 or (not np.isnan(W["hrr120"]) and W["hrr120"] <= -0.5) else ""))
-    msgs.append("Keine Extraschläge." if not n_ecto else
-                ("1 Extraschlag" if n_ecto == 1 else f"{n_ecto} Extraschläge") + " erkannt und herausgerechnet.")
-    if n_odd:
-        msgs.append(odd_msg(n_odd))
+                       if rise and W["rec_disturbed"] else ""))
+        if not (rise and W["rec_disturbed"]) and meta.get("recovery_posture") in (None, "stehend") and abs(W["hrr60"]) <= 5:
+            msgs.append("Im Stehen fällt der Puls oft kaum, weil die Wadenmuskeln nicht mehr pumpen und der Kreislauf das Stehen "
+                        "ausgleichen muss. Für die Erholung selbst ist Sitzen aussagekräftiger.")
+    if noise["noisy"]:
+        k = len(art["ectopic"])
+        if k:
+            msgs.append("1 Abstand mit Extraschlag-Muster wird bei diesen Störungen als Störung gezählt, nicht als Extraschlag."
+                        if k == 1 else f"{k} Abstände mit Extraschlag-Muster werden bei diesen Störungen als Störungen gezählt, nicht als Extraschläge.")
+    else:
+        msgs.append("Keine Extraschläge." if not n_ecto else
+                    ("1 Extraschlag" if n_ecto == 1 else f"{n_ecto} Extraschläge") + " erkannt und herausgerechnet.")
+        if n_odd:
+            msgs.append(odd_msg(n_odd))
     if n_err:
         msgs.append(f"{n_err} Erkennungsfehler korrigiert.")
-    qual = quality(rr_df, meta, art, range(len(rr_df)))
-    if quality_msg(qual):
+    qual = quality(rr_df, meta, art, idx)
+    if quality_msg(qual) and (not noise["noisy"] or (qual["rr_luecken"] and qual["rr_luecken"] > 0)):
         msgs.append(quality_msg(qual))
+    if noise["noisy"]:
+        n_err += len(art["ectopic"])   # als Stoerungen ausgewiesen
     route = meta.get("route") or ""
     row = dict(study_id=meta.get("study_id"), datum=when.strftime("%Y-%m-%d"), uhrzeit=when.strftime("%H:%M"),
                lage="gehend", kontext=kontext, notiz=notiz, dauer_s=meta.get("actual_duration_seconds"),
@@ -1414,13 +1629,13 @@ def analyse(path, args):
                or ("morgens" if when.hour < 11 else "abends" if when.hour >= 18 else "tagsueber"))
     notiz = args.notiz or meta.get("note") or ""
     if (meta.get("protocol") == "gehen") or getattr(args, "protokoll", None) == "gehen" or args.lage == "gehend":
-        return analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz)
+        return analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz, read_markers(path))
     stand_at = args.aufstehen_bei if args.aufstehen_bei is not None else stand_time(meta, read_markers(path))
     befinden = meta.get("wellbeing_0_10")
     garmin = meta.get("garmin_night_hrv_ms")
 
     art, rr_clean = checked_rr(rr_df)
-    stand = stand_test(rr_clean, stand_at) if stand_at is not None else None
+    stand = stand_test(rr_clean, stand_at, gap_mask(rr_df, rr_clean)) if stand_at is not None else None
     settle, end, seg_rr, raw_win = analysis_window(meta, rr_df, rr_clean, stand_at)
     td_raw = time_domain(raw_win.rr_ms.to_numpy(float))
     # Zeitbereich und Stressindex aus der bereinigten, nicht trendbereinigten Folge (Normwerte stammen aus unbereinigten
@@ -1450,7 +1665,7 @@ def analyse(path, args):
     breath = ecgres["breath_min"] if ecgres else np.nan
     n_ecto = len(art["ectopic"])
     n_err = len(art["missed"]) + len(art["extra"])
-    qual = quality(rr_df, meta, art, raw_win.index)
+    qual = quality(rr_df, meta, art, raw_win.index, stand_idx(rr_df, stand_at) if stand_at is not None else None)
     fd = freq_gate(fd, win_len, qual["korrigiert_anteil_pct"])
     # Atmung unter 9/min: Atemschwankung im LF-Band, LF/HF und n.u.-Anteile nicht ausgeben (doku/AUDIT.md)
     fd = gate_slow_breath(fd, breath)

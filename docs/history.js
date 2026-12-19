@@ -27,6 +27,18 @@ export function modeLabel(r) {
 export const POSTURES = { liegend: 'liegend', sitzend: 'sitzend', stehend: 'stehend', gehend: 'gehend', aktiv: 'aktiv' };
 /** Gehen ist keine Ruhemessung: nie in Ruhe-Trends, Normalbereich oder Ruhetabelle */
 export const isWalkRow = (r) => r.protocol === 'gehen' || r.lage === 'gehend';
+
+/** Gehen: hinter dem Satz zur Erholung im Stehen der Puls im letzten Stehtest davor (Mittel der letzten 3 min), wenn es einen gibt */
+export function withStandRef(msgs, rows, time, standMsg) {
+  const i = msgs.indexOf(standMsg);
+  if (i < 0) return msgs;
+  const ref = (rows || []).filter((r) => r.kind !== 'diary' && Number.isFinite(r.puls_stehen_letzte3) && Number.isFinite(r.time) && !(r.time > time))
+    .sort((p, q) => q.time - p.time)[0];
+  if (!ref) return msgs;
+  const [y, m, d] = String(ref.datum).split('-');
+  const txt = `Puls im Stehtest (letzte 3 min): ${Math.round(ref.puls_stehen_letzte3)} am ${d}.${m}.${y}, ${ref.uhrzeit} Uhr.`;
+  return [...msgs.slice(0, i + 1), txt, ...msgs.slice(i + 1)];
+}
 /** Zeilen für Ruhe-Auswertungen: Morgen, Ruhe und Tagebuch (ohne Atemübung und Aktivität) */
 /** Ruhe-Verlauf, Normalbereich und Ruhe-Tabelle nur aus ruhe und stehtest (und älteren Einträgen ohne Protokoll) */
 export const isRestProtocol = (r) => !r.protocol || r.protocol === 'ruhe' || r.protocol === 'stehtest';
@@ -253,6 +265,18 @@ export function weekMean(rows, cur, key, { log = false } = {}) {
   if (!vals.length) return null;
   const mu = vals.reduce((a, b) => a + b, 0) / vals.length;
   return { v: log ? Math.exp(mu) : mu, n: vals.length };
+}
+/**
+ * Frühere Werte einer Spalte für die Verlaufslinie der Ergebnis-Kacheln: gleiche Art wie bei weekMean (Messmodus, Lage,
+ * bei Ruhe gleiche Tageszeit, bei Atemübung gleiches Muster), Rohdaten, ohne Demo und unsichere Messungen, die Messung
+ * selbst ausgenommen; die letzten n Messungen der letzten `days` Tage, nach Zeit sortiert. Gibt Zahlen zurück.
+ */
+export function recentValues(rows, cur, key, { n = 14, days = 30 } = {}) {
+  const m = rowMode(cur);
+  return rows.filter((r) => r.kind === 'rec' && r.id !== cur.id && r.rohdaten === 1 && !r.demo && !isTrue(r.qualitaet_unsicher)
+    && r.time < cur.time && r.time > cur.time - days * DAY && rowMode(r) === m && r.lage === cur.lage && !isWalkRow(r)
+    && (m === 'atemuebung' ? r.atemuebung === cur.atemuebung : m === 'ruhe' ? r.kontext === cur.kontext : true)
+    && Number.isFinite(r[key])).sort((x, y) => x.time - y.time).slice(-n).map((r) => r[key]);
 }
 export function meanLastDays(rows, key, days, now = Date.now()) {
   const v = rows.filter((r) => r.time > now - days * DAY && Number.isFinite(r[key])).map((r) => r[key]);
