@@ -33,7 +33,9 @@ export const EXTRA_COLS = ['quelle', 'qualitaet', 'rohdaten', 'symptome', 'mahlz
   'erholung_puls_60s', 'erholung_rmssd_60s', 'puls_hub_takt', 'puls_hub_vorher',
   // ab 3.3: EKG-Lücken, Datenqualität im Auswertefenster, Dauer des Stehtests, unsichere Frequenzwerte
   'ekg_luecken', 'ekg_luecken_s', 'korrigiert_anteil_pct', 'rr_luecken', 'qualitaet_unsicher', 'stehtest_min',
-  'frequenz_unsicher'];
+  'frequenz_unsicher',
+  // ab 3.6: Puls im Stehtest, Mittel der letzten 3 min (Vergleich mit der Erholung im Stehen nach dem Gehen)
+  'puls_stehen_letzte3'];
 
 /** Messmodus aus study_meta (mode), für ältere Aufnahmen aus dem Protokoll abgeleitet */
 export function modeOf(meta) {
@@ -204,7 +206,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
     puls_liegend: stand ? nz(stand.puls_liegend) : null,
     anstieg_1min: stand ? nz(stand.anstieg_1min) : null, anstieg_3min: stand ? nz(stand.anstieg_3min) : null,
     anstieg_5min: stand ? nz(stand.anstieg_5min) : null, anstieg_10min: stand ? nz(stand.anstieg_10min) : null,
-    stehtest_min: stand ? nz(stand.stehtest_min) : null,
+    stehtest_min: stand ? nz(stand.stehtest_min) : null, puls_stehen_letzte3: stand ? nz(stand.puls_letzte3) : null,
     befinden: nz(meta.wellbeing_0_10), garmin_nacht_hrv: nz(meta.garmin_night_hrv_ms),
     // angehängt
     protokoll: meta.protocol || (standAt != null ? 'stehtest' : 'ruhe'), strecke: '',

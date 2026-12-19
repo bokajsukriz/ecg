@@ -106,6 +106,8 @@ export function walkAnalysis(rr, rrCleanIn, art, walkEndIn, hrLimit = null, { pa
   res.hr_end = endHr;
   res.hrr60 = have(60) ? endHr - meanIn(walkEnd + 50, walkEnd + 60) : NaN;
   res.hrr120 = have(120) ? endHr - meanIn(walkEnd + 110, walkEnd + 120) : NaN;
+  // korrigierte Schläge dort, wo die Erholung gemessen wird: letzte 10 s vor dem Stehenbleiben oder 50–60 s danach
+  res.rec_disturbed = tFlag.some((x) => (x >= walkEnd - 10 && x < walkEnd) || (x >= walkEnd + 50 && x < walkEnd + 60));
   // Ende der Erholung: Puls und RMSSD der letzten 60 s, wenn sie frühestens 30 s nach dem Stehenbleiben beginnen
   res.rec60 = null;
   const tEndAll = t[t.length - 1];
@@ -241,6 +243,11 @@ export const oddMsg = (n) => (!n ? '' : n === 1
   ? '1 weiterer auffälliger Abstand direkt neben einem Erkennungsfehler (vermutlich Bewegungsstörung) wurde korrigiert, aber nicht als Extraschlag gezählt.'
   : `${n} weitere auffällige Abstände direkt neben Erkennungsfehlern (vermutlich Bewegungsstörungen) wurden korrigiert, aber nicht als Extraschläge gezählt.`);
 
+/** Erholung im Stehen (ältere Aufnahmen ohne Angabe: stehend) mit einer Änderung nach 1 min zwischen −5 und +5/min */
+export const REC_FLAT = 5;
+export const recStandingFlat = (W, posture) => (posture == null || posture === 'stehend') && Number.isFinite(W.hrr60) && Math.abs(W.hrr60) <= REC_FLAT;
+export const REC_STANDING_MSG = 'Im Stehen fällt der Puls oft kaum, weil die Wadenmuskeln nicht mehr pumpen und der Kreislauf das Stehen ausgleichen muss. Für die Erholung selbst ist Sitzen aussagekräftiger.';
+
 /** Klartext wie analyse_walk() */
 export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null, nOdd = 0, noise = null) {
   const msgs = [];
@@ -261,8 +268,11 @@ export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null, nO
   if (!Number.isNaN(W.hrr60)) {
     // hrr = Puls am Ende minus Puls danach: positiv = Abfall, negativ = Anstieg (oft eine Störung am Ende des Gehens)
     const chg = (v, lab) => (Math.abs(v) < 0.5 ? `${lab} kaum verändert` : `${lab} um ${f0(Math.abs(v))} ${v > 0 ? 'gefallen' : 'gestiegen'}`);
+    // Störungs-Satz nur, wenn dort, wo gemessen wird, korrigierte Schläge liegen
+    const rise = W.hrr60 <= -0.5 || W.hrr120 <= -0.5;
     msgs.push(`Nach dem Stehenbleiben: Puls ${chg(W.hrr60, 'nach 1 Minute')}` + (!Number.isNaN(W.hrr120) ? `, ${chg(W.hrr120, 'nach 2 Minuten')}.` : '.')
-      + ((W.hrr60 <= -0.5 || W.hrr120 <= -0.5) ? ' Ein Anstieg nach dem Stehenbleiben ist ungewöhnlich; oft verfälscht eine Messstörung am Ende des Gehens den Ausgangswert.' : ''));
+      + (rise && W.rec_disturbed ? ' Ein Anstieg nach dem Stehenbleiben ist ungewöhnlich; oft verfälscht eine Messstörung am Ende des Gehens den Ausgangswert.' : ''));
+    if (!(rise && W.rec_disturbed) && recStandingFlat(W, recoveryPosture)) msgs.push(REC_STANDING_MSG);
   }
   if (W.rec60) msgs.push(`Letzte Minute der Erholung: Puls ${f0(W.rec60.hr)}, RMSSD ${f0(W.rec60.rmssd)} ms.`);
   if (!Number.isNaN(W.hrr60) && (recoveryPosture === 'sitzend' || recoveryPosture === 'liegend')) {
@@ -290,7 +300,7 @@ export function walkSummary(W) {
   return {
     walk_s: W.walk_s, steady_start_s: W.steady_start_s, minutes: W.minutes.map((m) => ({ minute: m.minute, hr: nz(m.hr) })),
     hr_steady: nz(W.hr_steady), hr_peak10: nz(W.hr_peak10), hr_peak10_unsure: !!W.hr_peak10_unsure, hr_mean: nz(W.hr_mean), hr_limit: W.hr_limit,
-    time_above_s: nz(W.time_above_s), hr_end: nz(W.hr_end), hrr60: nz(W.hrr60), hrr120: nz(W.hrr120),
+    time_above_s: nz(W.time_above_s), hr_end: nz(W.hr_end), hrr60: nz(W.hrr60), hrr120: nz(W.hrr120), rec_disturbed: !!W.rec_disturbed,
     windows: W.windows.map((w) => ({ t_mid: w.t_mid, alpha: nz(w.alpha), hr: nz(w.hr), artifact_pct: w.artifact_pct })),
     alpha_median: nz(W.alpha_median), alpha_min: nz(W.alpha_min), alpha_below_share: nz(W.alpha_below_share), alpha_below_indep: W.alpha_below_indep,
     hr_at_thr: nz(W.hr_at_thr), hr_at_thr_r2: nz(W.hr_at_thr_r2),

@@ -188,3 +188,42 @@ describe('B: Pausen beim Gehen und bei Aktivitäten', () => {
     expect(pausesOf(m, 600)).toEqual([[100, 130], [400, 600]]);
   });
 });
+
+import { walkMessages, REC_STANDING_MSG } from '../../docs/analysis/walk.js';
+import { withStandRef } from '../../docs/history.js';
+describe('D: Text zur Erholung nach dem Stehenbleiben', () => {
+  const W = (o) => ({ walk_s: 600, hr_steady: 95, hr_peak10: 100, time_above_s: 0, rec60: null, hr_at_thr: NaN, alpha_median: NaN, hrr120: NaN, ...o });
+  it('Puls 1 min danach 1/min höher, Ende ohne Störungen: kein Störungs-Satz, sondern der Hinweis zum Stehen', () => {
+    const m = walkMessages(W({ hrr60: -1, rec_disturbed: false }), null, 0, 0, 'stehend');
+    expect(m.join(' ')).not.toMatch(/Messstörung/);
+    expect(m).toContain(REC_STANDING_MSG);
+  });
+  it('Störungs-Satz nur mit korrigierten Schlägen in den letzten 10 s vor dem Stehenbleiben oder 50–60 s danach', async () => {
+    const m = walkMessages(W({ hrr60: -1, rec_disturbed: true }), null, 0, 0, 'stehend').join(' ');
+    expect(m).toMatch(/ungewöhnlich; oft verfälscht eine Messstörung/);
+    expect(m).not.toContain(REC_STANDING_MSG);
+    // in der Auswertung: Artefakt 55 s nach dem Stehenbleiben
+    const base = walkRr({ hrRest: 96 });
+    let t = 0; const k = base.findIndex((v) => (t += v / 1000) > 655);
+    const a = await analyse(filesFor(withArtifacts(base, [k]), walkMeta()));
+    expect(a.walk.rec_disturbed).toBe(true);
+    const a0 = await analyse(filesFor(base, walkMeta()));
+    expect(a0.walk.rec_disturbed).toBe(false);
+    expect(a0.msgs).toContain(REC_STANDING_MSG);
+  });
+  it('nur im Stehen und nur bei Änderung zwischen −5 und +5/min', () => {
+    expect(walkMessages(W({ hrr60: 4.9 }), null, 0, 0, 'stehend')).toContain(REC_STANDING_MSG);
+    expect(walkMessages(W({ hrr60: 12 }), null, 0, 0, 'stehend')).not.toContain(REC_STANDING_MSG);
+    expect(walkMessages(W({ hrr60: 2 }), null, 0, 0, 'sitzend')).not.toContain(REC_STANDING_MSG);
+  });
+  it('mit Stehtest: daneben der Puls im Stehtest (letzte 3 min) mit Datum und Uhrzeit', async () => {
+    const st = await analyse(filesFor(rrSeries((t) => (t < 300 ? 62 : 84), 910), { study_id: 'synth-st', protocol: 'stehtest', mode: 'morgen', posture: 'liegend', settle_seconds: 60, stand_at_seconds: 300 }));
+    expect(Math.round(st.row.puls_stehen_letzte3)).toBe(84);
+    const rows = [{ ...st.row, id: 's', kind: 'rec', time: Date.parse('2027-02-28T07:00:00Z') }];
+    const msgs = ['a', REC_STANDING_MSG, 'b'];
+    const out = withStandRef(msgs, rows, Date.parse('2027-03-01T15:00:00Z'), REC_STANDING_MSG);
+    expect(out[2]).toBe(`Puls im Stehtest (letzte 3 min): 84 am ${st.row.datum.split('-').reverse().join('.')}, ${st.row.uhrzeit} Uhr.`);
+    expect(withStandRef(msgs, rows, Date.parse('2027-02-01T15:00:00Z'), REC_STANDING_MSG)).toEqual(msgs); // nur frühere Stehtests
+    expect(withStandRef(['a'], rows, Date.now(), REC_STANDING_MSG)).toEqual(['a']);
+  });
+});

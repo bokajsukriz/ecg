@@ -31,6 +31,14 @@ Gespeicherte Auswertungen werden mit 3.6.0 neu berechnet. Referenzskript und Sol
 - **Knopf „Pause“ / „Weiter“** in der Geh-Anzeige, im Taschenmodus per 2-s-Druck (mittlere Zone). Marker `pause_start` / `pause_end`;
   gesetzte Pausen haben Vorrang vor der automatischen Erkennung. Service-Worker-Cache v66.
 
+#### D. Text zur Erholung nach dem Stehenbleiben
+- „Ein Anstieg … ungewöhnlich; oft verfälscht eine Messstörung …“ nur noch, wenn in den letzten 10 s vor dem Stehenbleiben oder 50–60 s
+  danach korrigierte Schläge liegen.
+- Bei Erholung im Stehen und einer Änderung zwischen −5 und +5/min stattdessen: „Im Stehen fällt der Puls oft kaum, weil die Wadenmuskeln
+  nicht mehr pumpen und der Kreislauf das Stehen ausgleichen muss. Für die Erholung selbst ist Sitzen aussagekräftiger.“ Liegt ein Stehtest
+  vor, steht daneben „Puls im Stehtest (letzte 3 min): X am <Datum, Uhrzeit>“ (neue Spalte `puls_stehen_letzte3`, hinten angehängt).
+  Service-Worker-Cache v67.
+
 ### Fehlerbehebung: automatisches Backup nach der Messung
 - Braucht der Backup-Ordner nach dem App-Start wieder Erlaubnis (Chrome Android), kann das Backup am Ende der Messung nicht schreiben, weil dafür ein Tipp nötig ist.
   Die Ergebnisseite zeigt dann den Knopf **„Erlaubnis geben und sichern“**: Er fragt die Erlaubnis und startet das Backup gleich noch einmal. Service-Worker-Cache v63.

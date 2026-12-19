@@ -52,8 +52,9 @@ describe('Gehen: Puls nach dem Stehenbleiben mit Richtung', () => {
   const W = (o) => ({ walk_s: 600, hr_steady: 95, hr_peak10: 100, time_above_s: 0, rec60: null, hr_at_thr: NaN, alpha_median: NaN, ...o });
   const txt = (o) => walkMessages(W(o), null, 0, 0).join(' ');
   it('Abfall', () => expect(txt({ hrr60: 19, hrr120: 21 })).toContain('Puls nach 1 Minute um 19 gefallen, nach 2 Minuten um 21 gefallen.'));
-  it('Anstieg statt „fiel um −12“, mit Hinweis auf Störung', () => {
-    const t = txt({ hrr60: -12.4, hrr120: NaN });
+  it('Anstieg statt „fiel um −12“, mit Hinweis auf Störung (nur bei korrigierten Schlägen am Ende des Gehens)', () => {
+    expect(txt({ hrr60: -12.4, hrr120: NaN })).not.toMatch(/Messstörung/);
+    const t = txt({ hrr60: -12.4, hrr120: NaN, rec_disturbed: true });
     expect(t).toContain('nach 1 Minute um 12 gestiegen.');
     expect(t).toMatch(/ungewöhnlich; oft verfälscht eine Messstörung/);
     expect(t).not.toMatch(/um -|um −/);

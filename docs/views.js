@@ -2,10 +2,10 @@
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
 import { standChart, hrChart, spectrumChart, poincareChart, medianChart, trendChart, walkCharts, walkTrendCharts } from './charts.js';
-import { normalRange, weekMean, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL } from './history.js';
+import { normalRange, weekMean, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, withStandRef, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL } from './history.js';
 import { BREATH } from './breath.js';
 import { HUB_NOTE, POTS_HINT } from './analysis/auswertung.js';
-import { WALK_SAFE_PCT } from './analysis/walk.js';
+import { WALK_SAFE_PCT, REC_STANDING_MSG } from './analysis/walk.js';
 
 export const SYMPTOMS = ['Erschöpfung', 'Schwindel', 'Herzstolpern', 'Kurzatmigkeit', 'Kopfschmerz', 'Konzentration', 'Sonstiges'];
 
@@ -143,7 +143,7 @@ function walkResultHtml({ a, meta, rows, head, backupInfo }) {
   const route = r.strecke || '';
   const same = walkRows(rows, route).filter((x) => x.rohdaten === 1 || Number.isFinite(x.gehen_puls_gleichmaessig));
   return `${head}<div class="tiles">${tiles.join('')}</div>
-    <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
+    <ul class="msgs">${[...withStandRef(a.msgs, rows, Date.parse(meta.started), REC_STANDING_MSG), ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
     ${ectoNote(a.row.extraschlaege)}
     ${recoveryVsRest(W, r, rows, Date.parse(meta.started))}
     <p class="small">${esc(ROGERS_NOTE)}</p>

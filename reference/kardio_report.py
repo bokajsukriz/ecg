@@ -1300,6 +1300,9 @@ def walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit=None, pauses=None):
     res["hr_end"] = end_hr
     res["hrr60"] = end_hr - mean_in(walk_end + 50, walk_end + 60) if have(60) else np.nan
     res["hrr120"] = end_hr - mean_in(walk_end + 110, walk_end + 120) if have(120) else np.nan
+    # korrigierte Schlaege dort, wo die Erholung gemessen wird (letzte 10 s vor dem Stehenbleiben, 50-60 s danach)
+    res["rec_disturbed"] = bool(np.any(((t_flag >= walk_end - 10) & (t_flag < walk_end))
+                                       | ((t_flag >= walk_end + 50) & (t_flag < walk_end + 60))))
     # DFA α1 in 2-min-Fenstern, alle 30 s; Fenster mit > 3 % korrigierten Schlägen gelten als unsicher
     wins = []
     for s0 in np.arange(0, walk_end - 120 + 1e-9, 30):
@@ -1536,10 +1539,14 @@ def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz, markers=None):
     if not np.isnan(W["hrr60"]):
         # hrr = Puls am Ende minus Puls danach: positiv = Abfall, negativ = Anstieg
         chg = lambda v, lab: f"{lab} kaum verändert" if abs(v) < 0.5 else f"{lab} um {abs(v):.0f} {'gefallen' if v > 0 else 'gestiegen'}"
+        rise = W["hrr60"] <= -0.5 or (not np.isnan(W["hrr120"]) and W["hrr120"] <= -0.5)
         msgs.append(f"Nach dem Stehenbleiben: Puls {chg(W['hrr60'], 'nach 1 Minute')}"
                     + (f", {chg(W['hrr120'], 'nach 2 Minuten')}." if not np.isnan(W["hrr120"]) else ".")
                     + (" Ein Anstieg nach dem Stehenbleiben ist ungewöhnlich; oft verfälscht eine Messstörung am Ende des Gehens den Ausgangswert."
-                       if W["hrr60"] <= -0.5 or (not np.isnan(W["hrr120"]) and W["hrr120"] <= -0.5) else ""))
+                       if rise and W["rec_disturbed"] else ""))
+        if not (rise and W["rec_disturbed"]) and meta.get("recovery_posture") in (None, "stehend") and abs(W["hrr60"]) <= 5:
+            msgs.append("Im Stehen fällt der Puls oft kaum, weil die Wadenmuskeln nicht mehr pumpen und der Kreislauf das Stehen "
+                        "ausgleichen muss. Für die Erholung selbst ist Sitzen aussagekräftiger.")
     if noise["noisy"]:
         k = len(art["ectopic"])
         if k:

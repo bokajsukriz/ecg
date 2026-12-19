@@ -27,6 +27,18 @@ export function modeLabel(r) {
 export const POSTURES = { liegend: 'liegend', sitzend: 'sitzend', stehend: 'stehend', gehend: 'gehend', aktiv: 'aktiv' };
 /** Gehen ist keine Ruhemessung: nie in Ruhe-Trends, Normalbereich oder Ruhetabelle */
 export const isWalkRow = (r) => r.protocol === 'gehen' || r.lage === 'gehend';
+
+/** Gehen: hinter dem Satz zur Erholung im Stehen der Puls im letzten Stehtest davor (Mittel der letzten 3 min), wenn es einen gibt */
+export function withStandRef(msgs, rows, time, standMsg) {
+  const i = msgs.indexOf(standMsg);
+  if (i < 0) return msgs;
+  const ref = (rows || []).filter((r) => r.kind !== 'diary' && Number.isFinite(r.puls_stehen_letzte3) && Number.isFinite(r.time) && !(r.time > time))
+    .sort((p, q) => q.time - p.time)[0];
+  if (!ref) return msgs;
+  const [y, m, d] = String(ref.datum).split('-');
+  const txt = `Puls im Stehtest (letzte 3 min): ${Math.round(ref.puls_stehen_letzte3)} am ${d}.${m}.${y}, ${ref.uhrzeit} Uhr.`;
+  return [...msgs.slice(0, i + 1), txt, ...msgs.slice(i + 1)];
+}
 /** Zeilen für Ruhe-Auswertungen: Morgen, Ruhe und Tagebuch (ohne Atemübung und Aktivität) */
 /** Ruhe-Verlauf, Normalbereich und Ruhe-Tabelle nur aus ruhe und stehtest (und älteren Einträgen ohne Protokoll) */
 export const isRestProtocol = (r) => !r.protocol || r.protocol === 'ruhe' || r.protocol === 'stehtest';
