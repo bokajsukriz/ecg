@@ -246,7 +246,6 @@
       <h2>Speicher</h2>
       <p id="storage-info" class="small"></p>
       <div class="btns"><button id="trash-open" class="secondary">Papierkorb</button><button id="reanalyse" class="secondary">Alle neu auswerten</button></div>
-      <div class="btns"><button id="usb-open" class="secondary" data-go="usb">USB-Gerät prüfen</button></div>
       <progress id="reanalyse-progress" max="1" value="0" hidden></progress>
     </div>
     <div class="card">
@@ -254,30 +253,6 @@
       <p class="small">EKG-Logger <span id="app-version"></span>, Auswertung <span id="analysis-version"></span> (Definitionen aus kardio_report.py). Alle Daten bleiben auf diesem Gerät; es gibt keinen Server und kein Tracking.
       Nicht ausgewertet werden QT-Zeit und ST-Strecke (ein Brustgurt-Kanal mit 130 Hz reicht dafür nicht) sowie „Emotions“-, Ayurveda- oder TCM-Profile.</p>
       <p class="small">Alle Website-Daten dieser Adresse zu löschen (Chrome-Einstellungen) löscht auch alle Messungen. Vorher ein Vollbackup sichern.</p>
-    </div>
-  </section>
-
-  <!-- Diagnose: angeschlossenes USB-Gerät (z. B. Handy-EKG) -->
-  <section data-view="usb" hidden>
-    <div class="card">
-      <h2>USB-Gerät prüfen</h2>
-      <p class="small">Zeigt, wie sich ein per USB-C angeschlossenes Gerät meldet und ob Daten ankommen. Die App sendet nichts an das Gerät und speichert nichts. Die Hersteller-App vorher schließen.</p>
-      <p id="usb-support" class="small muted"></p>
-      <h3>1. USB-Beschreibung</h3>
-      <div class="btns"><button id="usb-pick">USB-Gerät auswählen</button></div>
-      <div id="usb-out"></div>
-      <h3>2. Audio-Eingang</h3>
-      <p class="small">Manche Handy-EKGs übertragen das Signal als Ton. Die App fragt dafür nach dem Mikrofon.</p>
-      <div class="btns"><button id="usb-audio" class="secondary">Audio-Eingänge prüfen</button></div>
-      <div id="usb-audio-out"></div>
-      <div id="usb-serial-box">
-        <h3>3. Seriell</h3>
-        <label>Baudrate <select id="usb-baud"><option>9600</option><option selected>115200</option><option>230400</option><option>460800</option><option>921600</option></select></label>
-        <div class="btns"><button id="usb-serial" class="secondary">Seriell 10 s mitlesen</button></div>
-        <div id="usb-serial-out"></div>
-      </div>
-      <div class="btns"><button id="usb-copy" hidden>Ergebnis kopieren</button><button data-go="more" class="secondary">Zurück</button></div>
-      <p id="usb-status" class="small muted" role="status"></p>
     </div>
   </section>
 
