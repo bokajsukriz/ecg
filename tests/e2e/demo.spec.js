@@ -886,6 +886,7 @@ test('Stehtest: Start beim Aufstehen (Bewegungssensor), Liegezeit wird verlänge
   await expect(page.locator('#stand-signal')).toBeVisible();
   await expect(page.locator('#stand-signal')).not.toHaveText('Jetzt aufstehen');
   await page.click('#stop');
+  await page.click('#stop-save');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   const [m] = await metas(page);
   expect(m.standMethod).toBe('motion');
@@ -940,6 +941,7 @@ test('Stehtest: Knopf „Jetzt aufgestanden“, wenn der Gurt keine Bewegung mel
   await expect(page.locator('#stand-wait')).toBeHidden();
   await expect(page.locator('#stand-signal')).toBeVisible();
   await page.click('#stop');
+  await page.click('#stop-save');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   const [m] = await metas(page);
   expect(m.standMethod).toBe('manual');
@@ -1098,4 +1100,30 @@ test('Atemübung ohne Gurt: endet nach der gewählten Dauer von selbst', async (
   await page.clock.runFor(181000);
   await expect(page.locator('#pr-end')).toBeVisible();
   await expect(page.locator('#pr-summary')).toHaveText('3:00 min geübt, 18 Atemzüge. Nichts gespeichert.');
+});
+
+test('Beenden vor dem Ende: Speichern, Verwerfen (Papierkorb) oder weiter messen', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=10');
+  await page.click('[data-mode="ruhe"]');
+  await opt(page, 'restMin', '5');
+  await page.click('#start');
+  await expect(page.locator('#phase')).toContainText('Einschwingen');
+  // Weiter messen: Dialog zu, Messung läuft
+  await page.click('#stop');
+  await expect(page.locator('#stop-dialog')).toBeVisible();
+  await expect(page.locator('#stop-title')).toHaveText('Messung vorzeitig beenden?');
+  await expect(page.locator('#stop-info')).toContainText('von 6:00 min gemessen');
+  await page.click('#stop-cancel');
+  await expect(page.locator('#stop-dialog')).toBeHidden();
+  expect(await page.evaluate(() => !!window.__ekg.rec)).toBe(true);
+  // Verwerfen: zurück zur Startseite, Aufnahme im Papierkorb, keine Auswertung
+  await page.click('#stop');
+  await page.click('#stop-discard');
+  await expect(page.locator('[data-view="home"]')).toBeVisible();
+  await expect(page.locator('#banner')).toContainText('Messung verworfen');
+  const [m] = await metas(page);
+  expect(m.deleted_at).toBeTruthy();
+  expect(m.status).toBe('stopped');
+  expect(await analysis(page, m.id)).toBeFalsy();
+  await expect(page.locator('#recent-card')).toBeHidden();
 });

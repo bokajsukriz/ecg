@@ -20,12 +20,12 @@ export const RISE_ZONES = [{ from: -Infinity, to: POTS_HINT, cls: 'z-ok' }, { fr
  * Bedeutsam ist eine Abweichung über 0,5 SD der früheren Werte (ab 3 Werten), sonst über 8 % der Bandbreite bzw. 5 % des Ø.
  * → { mean, delta, arrow: ↑|↓|→, tone: good|bad|flat } oder null ohne frühere Werte.
  */
-export function compare(prior, v, { dir = 0, band = null, log = false } = {}) {
+export function compare(prior, v, { dir = 0, band = null, log = false, minDelta = 0 } = {}) {
   const p = prior.filter((x) => Number.isFinite(x) && (!log || x > 0));
   if (!p.length || !Number.isFinite(v)) return null;
   const m = mean(p, log), d = v - m;
   const thr = p.length >= 3 ? 0.5 * sdOf(p) : band ? 0.08 * (band[1] - band[0]) : 0.05 * Math.abs(m);
-  const sig = Math.abs(d) > Math.max(thr, 1e-9);
+  const sig = Math.abs(d) > Math.max(thr, 1e-9) && Math.abs(d) >= minDelta;
   const tone = !sig || !dir ? 'flat' : Math.sign(d) === dir ? 'good' : 'bad';
   return { mean: m, delta: d, arrow: !sig ? '→' : d > 0 ? '↑' : '↓', tone };
 }
@@ -53,15 +53,55 @@ export function sparkline({ prior, v, m, band = null, zones = null, ext = null, 
  * zones, ext, log, big, key (data-k für Tests) }
  */
 export function kpiTile(spec) {
-  const { label, v, text, unit = '', dec = 0, prior = [], dir = 0, band = null, zones = null, ext = null, log = false, big = false, wide = false, signedMean = false } = spec;
-  const c = compare(prior, v, { dir, band, log });
+  const { label, v, text, unit = '', dec = 0, prior = [], dir = 0, band = null, zones = null, ext = null, log = false, big = false, wide = false, signedMean = false,
+    vid = null, cls = '', minDelta = 0, chipTitle = 'gegenüber deinem Ø', meanLabel = 'Ø', foot = null, empty = 'noch kein Vergleich', what = 'Messungen', now = 'heute' } = spec;
+  const c = compare(prior, v, { dir, band, log, minDelta });
   const fm = (x) => (signedMean ? signed(x, dec) : fmt(x, dec));
-  const chip = c ? `<span class="kpi-d ${c.tone}" title="gegenüber deinem Ø">${c.arrow} ${fmt(Math.abs(c.delta), dec)}</span>` : '';
+  const chip = c ? `<span class="kpi-d ${c.tone}" title="${esc(chipTitle)}">${c.arrow} ${fmt(Math.abs(c.delta), dec)}</span>` : '';
   const spark = c ? sparkline({ prior, v, m: c.mean, band, zones, ext, tone: c.tone, h: big ? 52 : 36, w: wide ? 340 : 160,
-    label: `${label}: Verlauf der letzten ${prior.length + 1} Messungen, heute ${text}, Ø ${fm(c.mean)}` }) : '';
-  return `<div class="kpi${big ? ' big' : ''}"><div class="kpi-h"><span class="kpi-k">${esc(label)}</span>${chip}</div>
-    <div class="kpi-v"><b>${text}</b>${unit ? ` <span>${esc(unit)}</span>` : ''}</div>${spark}
-    <div class="kpi-m">${c ? `Ø ${fm(c.mean)}` : '<span class="muted">noch kein Vergleich</span>'}</div></div>`;
+    label: `${label}: Verlauf der letzten ${prior.length + 1} ${what}, ${now} ${text}, ${meanLabel} ${fm(c.mean)}` }) : '';
+  const m = foot ?? (c ? `${meanLabel} ${fm(c.mean)}` : `<span class="muted">${esc(empty)}</span>`);
+  return `<div class="kpi${big ? ' big' : ''}${cls ? ' ' + cls : ''}"><div class="kpi-h"><span class="kpi-k">${esc(label)}</span>${chip}</div>
+    <div class="kpi-v"><b${vid ? ` id="${vid}"` : ''}>${text}</b>${unit ? ` <span>${esc(unit)}</span>` : ''}</div>${spark}
+    <div class="kpi-m">${m}</div></div>`;
+}
+
+/**
+ * Live-Kacheln im Stil der Ergebnisseite: Wert, Pfeil gegenüber dem Ø der letzten 5 min, Verlaufslinie der letzten 5 min.
+ * D: LiveDash, kpis: welche Kacheln (hr, rmssd, alpha, si), p: Präfix der Kennungen, lastHr: Puls vor der ersten Auswertung.
+ */
+export function liveKpis(D, kpis, { p = 'lv-', thr = 0.75, lastHr = null, first = {} } = {}) {
+  const WIN = 300, i0 = (x) => fmt(x, 0), f2 = (x) => fmt(x, 2);
+  const series = (k) => (D ? D.s[k].filter(([t, x]) => x != null && t > D.T - WIN).map(([, x]) => x) : []);
+  const wait = (k) => `sammelt … noch ${Math.max(0, Math.ceil((first[k] ?? 0) - (D ? D.T : 0)))} s`;
+  const live = { chipTitle: 'gegenüber dem Ø der letzten 5 min', meanLabel: 'Ø 5 min', what: 'Werte (5 min)', now: 'jetzt' };
+  // Mindestspanne der Verlaufslinie um den Ø, damit kleine Schwankungen nicht wie große aussehen
+  const span = (s, f) => { if (s.length < 2) return null; const m = s.reduce((a, b) => a + b, 0) / s.length; return f(m); };
+  const tile = (k, spec) => {
+    const s = series(k), v = s.at(-1);
+    return kpiTile({ ...live, ...spec, ext: spec.ext ?? (spec.span ? span(s, spec.span) : null), vid: p + spec.id, v, prior: s.slice(0, -1), text: Number.isFinite(v) ? spec.f(v) : (spec.fallback ?? '–'),
+      empty: Number.isFinite(v) ? 'noch kein Vergleich' : spec.waitText ?? wait(k) });
+  };
+  const two = kpis.filter((k) => k !== 'hr').length <= 1;
+  const out = [];
+  if (kpis.includes('hr')) {
+    const hm = D?.range('hr', WIN);
+    out.push(tile('hr', { id: 'hr', label: 'Puls', unit: '/min', f: i0, dir: -1, big: true, minDelta: 1, span: (m) => [m - 5, m + 5], fallback: lastHr ?? '–', waitText: 'sammelt …',
+      foot: hm && series('hr').length > 1 ? `Ø 5 min ${i0(D.avg('hr', WIN))} · ${i0(hm.min)}–${i0(hm.max)}` : null }));
+  }
+  if (kpis.includes('rmssd')) out.push(tile('rmssd', { id: 'rm', label: 'RMSSD', unit: 'ms', f: i0, dir: 1, log: true, big: true, minDelta: 1, span: (m) => [m * 0.8, m * 1.2] }));
+  if (kpis.includes('alpha')) {
+    const al = D?.s.alpha.at(-1), ok = al && al[1] != null;
+    out.push(tile('alpha', { id: 'al', label: 'DFA α1', f: f2, dec: 2, band: [0.75, 1.5], big: two, minDelta: 0.05,
+      cls: ok && al[1] < thr ? 'below' : '', waitText: al && al[1] == null ? 'ungültig (Störungen)' : undefined,
+      foot: ok ? `${al[1] < thr ? 'unter' : 'über'} der Schwelle ${f2(thr)}` : null }));
+  }
+  if (kpis.includes('si')) {
+    const unsure = D?.isUnsure('si');
+    out.push(tile('si', { id: 'si', label: 'Baevsky', f: i0, dir: -1, zones: SI_ZONES, ext: [50, 220], big: two, minDelta: 5, cls: unsure ? 'unsure' : '',
+      foot: unsure && series('si').length ? 'unsicher (Störungen)' : null }));
+  }
+  return out.join('');
 }
 
 /** Erster vorhandener Anstieg im Stehtest (10, 5, 3, 1 min) → [Minuten, Wert] oder null */

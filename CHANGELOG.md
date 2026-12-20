@@ -2,6 +2,18 @@
 
 ## Unveröffentlicht
 
+### Live-Bild im Stil der Ergebnisseite
+- Die Kacheln im Reiter „Live“ und im Live-Bild während der Messung sehen jetzt aus wie auf der Ergebnisseite (`liveKpis` in `kpi.js`):
+  Wert groß, Pfeil mit der Abweichung vom Ø der letzten 5 min (blau günstiger, orange ungünstiger, grau etwa gleich; erst ab 1/min,
+  1 ms, 0,05 bzw. 5), Verlaufslinie der letzten 5 min mit gestricheltem Ø und Punkt für jetzt, unten der Ø. Puls und RMSSD groß;
+  DFA α1 mit Bereich 0,75–1,5 und „unter/über der Schwelle“, Baevsky mit den festen Zonen. Die Verlaufslinien haben eine Mindestspanne
+  (Puls ±5/min, RMSSD ±20 %), damit kleine Schwankungen nicht groß aussehen.
+
+### Beenden: speichern oder verwerfen
+- „Beenden“ öffnet statt der Rückfrage einen Dialog: **Speichern und auswerten**, **Verwerfen** oder **Weiter messen**. Bei fester Dauer
+  heißt er „Messung vorzeitig beenden?“ und zeigt die bisherige Dauer. Verworfene Messungen landen im Papierkorb (30 Tage), ohne
+  Auswertung und ohne Backup. Service-Worker-Cache v77.
+
 ### Atemübung ohne Gurt
 - Bei „Atemübung“ neuer Knopf **„Nur üben, ohne Gurt“**: eigene Vollbild-Seite mit demselben Taktgeber (gewählte Übung und Dauer,
   Klangschale, Vibration, Ton am Ende), Restzeit und „Beenden“. Läuft nach der Uhr des Handys, ohne Bluetooth und ohne Ausgangswert-Minute;
