@@ -2,7 +2,7 @@
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
 import { standChart, hrChart, spectrumChart, poincareChart, medianChart, trendChart, walkCharts, walkTrendCharts } from './charts.js';
-import { normalRange, weekMean, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, withStandRef, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL, stepsBin, STEP_BIN_SIZE } from './history.js';
+import { normalRange, weekMean, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, withStandRef, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL, stepsShade, STEPS_FULL } from './history.js';
 import { BREATH } from './breath.js';
 import { HUB_NOTE, POTS_HINT, repeatsTile } from './analysis/auswertung.js';
 import { WALK_SAFE_PCT, REC_STANDING_MSG } from './analysis/walk.js';
@@ -393,20 +393,19 @@ function exertionHeatmap(days, keys) {
   }).join('')}</tr>`;
   const stepRow = `<tr><th class="name">👣 Schritte</th>${keys.map((k) => {
     const v = st[k];
-    return `<td class="hm s${v != null ? ' b' + stepsBin(v) : ' na'}" title="${dmy(k)} Schritte: ${v != null ? fmt(v) : 'nicht eingetragen'}"></td>`;
+    return `<td class="hm s${v != null ? ' t' + stepsShade(v) : ' na'}" title="${dmy(k)} Schritte: ${v != null ? fmt(v) : 'nicht eingetragen'}"></td>`;
   }).join('')}</tr>`;
   const avg = (key) => (have.reduce((a, k) => a + ex[k][key], 0) / have.length).toFixed(1).replace('.', ',');
   const avgSt = haveSt.length ? fmt(haveSt.reduce((a, k) => a + st[k], 0) / haveSt.length) : '';
   const unklar = [...new Set(have.flatMap((k) => ex[k].unklar))];
   const sw = (key) => [0, 1, 2, 3, 4, 5].map((b) => `<i class="hm ${key} b${b}"></i>`).join('');
-  const kSt = STEP_BIN_SIZE / 1000;
   return `<div class="card"><h2>Anstrengung pro Tag</h2>
     <p class="small muted">Kognitiv und körperlich: Summe der Stufen aller Aktivitäten des Tages (leicht 1, mittel 2, schwer 3); „beides“ zählt in beiden Zeilen.
-    Schritte: Tageswert von der Uhr, feste Stufen je ${fmt(STEP_BIN_SIZE)} (unter ${kSt} Tsd., ${kSt}–${2 * kSt} Tsd. … ab ${4 * kSt} Tsd.), damit ein Anstieg über die Wochen sichtbar wird.
+    Schritte: Tageswert von der Uhr, stufenlos: je mehr Schritte, desto dunkler, auf fester Skala bis ${fmt(STEPS_FULL)} (ab da voll), damit ein Anstieg über die Wochen sichtbar wird.
     Links heute, nach rechts zurück. Leere Felder: kein Eintrag.</p>
     <div class="scroll"><table class="grid"><tr><th class="name muted">Tage</th>${head}</tr>${row('k', 'kognitiv', '🧠')}${row('p', 'körperlich', '💪')}${haveSt.length ? stepRow : ''}</table></div>
     <p class="small">Ø pro eingetragenem Tag: kognitiv ${avg('k')}, körperlich ${avg('p')} (${have.length} Tage)${haveSt.length ? `; Schritte ${avgSt} (${haveSt.length} Tage)` : ''}.</p>
-    <p class="small muted hm-leg">kognitiv ${sw('k')} · körperlich ${sw('p')}${haveSt.length ? ` · Schritte ${sw('s')}` : ''} · wenig → viel</p>
+    <p class="small muted hm-leg">kognitiv ${sw('k')} · körperlich ${sw('p')}${haveSt.length ? ` · Schritte 0 <i class="hm-grad s"></i> ${fmt(STEPS_FULL)}+` : ''} · wenig → viel</p>
     ${unklar.length ? `<p class="small warn">Ohne Art, nicht gezählt: ${unklar.map(esc).join(', ')}. Unter Tagebuch → „Art der Aktivitäten ändern“ zuordnen.</p>` : ''}</div>`;
 }
 /** Verlauf des Tagebuchs: Befinden, Nacht-HRV, Symptome und Aktivitäten mit Stufen, Liste der Tage */

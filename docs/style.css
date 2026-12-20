@@ -305,7 +305,9 @@ table.grid td.hm, i.hm { width: 14px; height: 14px; padding: 0; border-radius: 3
 i.hm { display: inline-block; width: 12px; height: 12px; vertical-align: -2px; }
 table.grid td.hm.na { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 .hm.k.b1 { background: #5b588040; } .hm.k.b2 { background: #5b588080; } .hm.k.b3 { background: #5b5880b0; } .hm.k.b4 { background: #5b5880e0; } .hm.k.b5 { background: #3f3c63; }
-.hm.s.b1 { background: #9a6b3440; } .hm.s.b2 { background: #9a6b3480; } .hm.s.b3 { background: #9a6b34b0; } .hm.s.b4 { background: #9a6b34e0; } .hm.s.b5 { background: #6e4a22; }
+/* Schritte: 21 Töne (je 500 Schritte), wirken als Verlauf; siehe stepsShade in history.js */
+.hm.s.t0 { background: rgb(110 74 34 / 0.080); } .hm.s.t1 { background: rgb(110 74 34 / 0.126); } .hm.s.t2 { background: rgb(110 74 34 / 0.172); } .hm.s.t3 { background: rgb(110 74 34 / 0.218); } .hm.s.t4 { background: rgb(110 74 34 / 0.264); } .hm.s.t5 { background: rgb(110 74 34 / 0.310); } .hm.s.t6 { background: rgb(110 74 34 / 0.356); } .hm.s.t7 { background: rgb(110 74 34 / 0.402); } .hm.s.t8 { background: rgb(110 74 34 / 0.448); } .hm.s.t9 { background: rgb(110 74 34 / 0.494); } .hm.s.t10 { background: rgb(110 74 34 / 0.540); } .hm.s.t11 { background: rgb(110 74 34 / 0.586); } .hm.s.t12 { background: rgb(110 74 34 / 0.632); } .hm.s.t13 { background: rgb(110 74 34 / 0.678); } .hm.s.t14 { background: rgb(110 74 34 / 0.724); } .hm.s.t15 { background: rgb(110 74 34 / 0.770); } .hm.s.t16 { background: rgb(110 74 34 / 0.816); } .hm.s.t17 { background: rgb(110 74 34 / 0.862); } .hm.s.t18 { background: rgb(110 74 34 / 0.908); } .hm.s.t19 { background: rgb(110 74 34 / 0.954); } .hm.s.t20 { background: rgb(110 74 34 / 1.000); }
+i.hm-grad.s { display: inline-block; width: 64px; height: 12px; vertical-align: -2px; border-radius: 3px; background: linear-gradient(to right, rgb(110 74 34 / 0.08), rgb(110 74 34 / 1)); }
 .hm.p.b1 { background: #4f7f7a40; } .hm.p.b2 { background: #4f7f7a80; } .hm.p.b3 { background: #4f7f7ab0; } .hm.p.b4 { background: #4f7f7ae0; } .hm.p.b5 { background: #365a56; }
 
 /* Stehtest-Einordnung */

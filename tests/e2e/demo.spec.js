@@ -998,9 +998,13 @@ test('Tagebuch: Farbampel statt Text, Art der Aktivität (Icon), eigene Aktivit�
   await expect(card.locator('td.hm.p.b3')).toHaveCount(1);
   await expect(card.locator('td.hm.k.b3')).toHaveAttribute('title', /kognitiv: 5/);
   await expect(card.locator('td.hm.p.b3')).toHaveAttribute('title', /körperlich: 6/);
-  // eigene Zeile Schritte: 4512 → Stufe 3 (4000–5999)
-  await expect(card.locator('td.hm.s.b3')).toHaveCount(1);
-  await expect(card.locator('td.hm.s.b3')).toHaveAttribute('title', /Schritte: 4512/);
+  // eigene Zeile Schritte als Verlauf: 4512 → Ton 9 von 20
+  const stepCell = card.locator('td.hm.s:not(.na)');
+  await expect(stepCell).toHaveCount(1);
+  await expect(stepCell).toHaveAttribute('title', /Schritte: 4512/);
+  await expect(stepCell).toHaveClass(/\bt9\b/);
+  // Farbe kommt wirklich an (CSP sperrt Inline-Styles; hier über Klassen)
+  expect(await stepCell.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(110, 74, 34, 0.494)');
   await expect(card).toContainText('Schritte 4512 (1 Tage)');
   await page.screenshot({ path: 'test-results/tagebuch-heatmap.png', fullPage: true });
 });
