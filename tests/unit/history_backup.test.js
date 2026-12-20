@@ -1,6 +1,6 @@
 // Verlauf, Normalbereich, Exporte und summaries.csv – reine Funktionen, synthetische Werte.
 import { describe, it, expect } from 'vitest';
-import { buildRows, filterRows, comparable, normalRange, normalRangeText, mean7, meanLastDays, verlaufCsv, shortMarkdown, EXPORT_COLS, restRows, walkRows, walkRoutes, isWalkRow } from '../../docs/history.js';
+import { buildRows, filterRows, comparable, normalRange, normalRangeText, mean7, meanLastDays, verlaufCsv, shortMarkdown, EXPORT_COLS, stepsBin, restRows, walkRows, walkRoutes, isWalkRow } from '../../docs/history.js';
 import { parseSummaries, SUMMARY_COLS } from '../../docs/importer.js';
 import { summariesCsv, summaryMarkdown } from '../../docs/backup.js';
 import { HIST_COLS } from '../../docs/analysis/auswertung.js';
@@ -82,10 +82,10 @@ describe('Verlauf', () => {
       { id: 'c', started: '2027-01-03T07:00:00Z', status: 'recording' },
     ];
     const analyses = [{ id: 'a', row: { study_id: 'a', rmssd: 40, ln_rmssd: Math.log(40), lage: 'liegend', kontext: 'morgens' } }];
-    const entries = [{ entry_id: 'd1', kind: 'day', datetime: '2027-01-01T20:00:00Z', garmin_night_hrv_ms: 42, wellbeing_0_10: 7 }];
+    const entries = [{ entry_id: 'd1', kind: 'day', datetime: '2027-01-01T20:00:00Z', garmin_night_hrv_ms: 42, wellbeing_0_10: 7, steps: 4500 }];
     const rows = buildRows(metas, analyses, entries);
     expect(rows.map((r) => r.id)).toEqual(['d1', 'a']);
-    expect(rows[0]).toMatchObject({ kind: 'day', rohdaten: 0, garmin_nacht_hrv: 42, befinden: 7 });
+    expect(rows[0]).toMatchObject({ kind: 'day', rohdaten: 0, garmin_nacht_hrv: 42, befinden: 7, schritte: 4500 });
     expect(rows[1]).toMatchObject({ rohdaten: 1, rmssd: 40 });
   });
   it('verlauf.csv: Referenzspalten zuerst, neue Spalten hinten', () => {
@@ -109,13 +109,13 @@ describe('summaries.csv', () => {
     const entries = [
       { entry_id: 'kardio-1', datetime: '2027-01-02T06:00:00+01:00', source: 'KardioAS', quality: 'Zusammenfassung', protocol: 'ruhe', posture: 'liegend', context: 'morgens',
         hr_bpm: 61, rmssd_ms: 38.5, sdnn_ms: 44, lf_ms2: 500, hf_ms2: 700, lf_hf: 0.71, stressindex: 120, extra_beats: 0, stand_rise_bpm: null,
-        garmin_night_hrv_ms: null, wellbeing_0_10: null, note: 'Notiz, mit "Komma"', walk_hr_steady_bpm: null, walk_hrr60_bpm: null, route: null, symptoms: null, activities: null, kind: 'summary' },
+        garmin_night_hrv_ms: null, wellbeing_0_10: null, note: 'Notiz, mit "Komma"', walk_hr_steady_bpm: null, walk_hrr60_bpm: null, route: null, symptoms: null, activities: null, steps: null, kind: 'summary' },
       { entry_id: 'walk-1', datetime: '2027-01-02T16:00:00+01:00', source: 'Garmin', quality: 'Herstellerwert', protocol: 'gehen', posture: 'gehend', context: 'tagsueber',
         hr_bpm: 96, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null, extra_beats: null, stand_rise_bpm: null,
-        garmin_night_hrv_ms: null, wellbeing_0_10: null, note: null, walk_hr_steady_bpm: 98, walk_hrr60_bpm: 17, route: 'Parkrunde', symptoms: null, activities: null, kind: 'summary' },
+        garmin_night_hrv_ms: null, wellbeing_0_10: null, note: null, walk_hr_steady_bpm: 98, walk_hrr60_bpm: 17, route: 'Parkrunde', symptoms: null, activities: null, steps: null, kind: 'summary' },
       { entry_id: 'day-1', datetime: '2027-01-03T20:00:00+01:00', source: 'EKG-Logger (Tageseintrag)', quality: 'eigene Angabe', protocol: null, posture: null, context: null,
         hr_bpm: null, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null, extra_beats: null, stand_rise_bpm: null,
-        garmin_night_hrv_ms: 45, wellbeing_0_10: 6, note: null, walk_hr_steady_bpm: null, walk_hrr60_bpm: null, route: null, symptoms: 'Schwindel:2; Erschöpfung:1', activities: 'Haushalt:1', kind: 'day' },
+        garmin_night_hrv_ms: 45, wellbeing_0_10: 6, note: null, walk_hr_steady_bpm: null, walk_hrr60_bpm: null, route: null, symptoms: 'Schwindel:2; Erschöpfung:1', activities: 'Haushalt:1', steps: 4512, kind: 'day' },
     ];
     const csv = summariesCsv(entries);
     expect(csv.split('\n')[0].split(',')).toEqual([...SUMMARY_COLS, 'entry_kind']);
@@ -292,5 +292,14 @@ describe('Aktivitäten: Art der Anstrengung und Tagessumme', () => {
     // Summe der Stufen: Arbeit schwer 3 (k), Spaziergang leicht 1 (p), Einkaufen mittel 2 (beides), Pause zählt nicht, Unbekanntes in unklar
     expect(exertionOf({ Arbeit: 3, Spaziergang: 1, Einkaufen: 2, 'Hinlegen/Pause': 3, Gartenarbeit: 2 })).toEqual({ k: 5, p: 3, unklar: ['Gartenarbeit'] });
     expect(exertionOf(null)).toEqual({ k: 0, p: 0, unklar: [] });
+  });
+});
+
+describe('Schritte (Garmin)', () => {
+  it('feste Stufen je 2000 Schritte für die Heatmap', () => {
+    expect([null, 0, 1, 1999, 2000, 3000, 4500, 6000, 7999, 8000, 15000].map(stepsBin)).toEqual([0, 0, 1, 1, 2, 2, 3, 4, 4, 5, 5]);
+  });
+  it('verlauf.csv hat die Spalte schritte hinten', () => {
+    expect(EXPORT_COLS[EXPORT_COLS.length - 1]).toBe('schritte');
   });
 });

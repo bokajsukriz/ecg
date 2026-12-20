@@ -351,6 +351,7 @@ test('Tagebuch: Symptome und Aktivitäten in Stufen, Tage nachtragen per Wischen
   await page.click('[data-add="sym"]');
   await expect(page.locator('[data-kind="sym"][data-name="Kribbeln"]')).toHaveAttribute('data-level', '1');
   await page.fill('[data-d="garmin"]', '41');
+  await page.fill('[data-d="steps"]', '4512');
   await expect(page.locator('#diary-saved')).toContainText('gespeichert', { timeout: 5000 });
   await page.waitForTimeout(800);
   const es = await page.evaluate(() => window.__ekg.store.allEntries());
@@ -360,6 +361,7 @@ test('Tagebuch: Symptome und Aktivitäten in Stufen, Tage nachtragen per Wischen
   expect(es[0].entry_id).toBe('day-' + key);
   expect(es[0].wellbeing_0_10).toBe(6);
   expect(es[0].garmin_night_hrv_ms).toBe(41);
+  expect(es[0].steps).toBe(4512);
   expect(es[0].symptoms).toContain('Schwindel:2');
   expect(es[0].symptoms).toContain('Kribbeln:1');
   expect(es[0].activities).toBe('Haushalt:1');
@@ -984,7 +986,9 @@ test('Tagebuch: Farbampel statt Text, Art der Aktivität (Icon), eigene Aktivit�
   // Arbeit schwer (3), Einkaufen mittel (2)
   for (let i = 0; i < 3; i++) await chip('Arbeit').click();
   for (let i = 0; i < 2; i++) await chip('Einkaufen').click();
+  await page.fill('[data-d="steps"]', '4512');
   await expect(page.locator('#diary-saved')).toContainText('gespeichert', { timeout: 5000 });
+  await page.waitForTimeout(800);
   await page.click('nav [data-go="history"]');
   await page.click('[data-tab="tagebuch"]');
   const card = page.locator('#history .card', { hasText: 'Anstrengung pro Tag' });
@@ -994,6 +998,10 @@ test('Tagebuch: Farbampel statt Text, Art der Aktivität (Icon), eigene Aktivit�
   await expect(card.locator('td.hm.p.b3')).toHaveCount(1);
   await expect(card.locator('td.hm.k.b3')).toHaveAttribute('title', /kognitiv: 5/);
   await expect(card.locator('td.hm.p.b3')).toHaveAttribute('title', /körperlich: 6/);
+  // eigene Zeile Schritte: 4512 → Stufe 3 (4000–5999)
+  await expect(card.locator('td.hm.s.b3')).toHaveCount(1);
+  await expect(card.locator('td.hm.s.b3')).toHaveAttribute('title', /Schritte: 4512/);
+  await expect(card).toContainText('Schritte 4512 (1 Tage)');
   await page.screenshot({ path: 'test-results/tagebuch-heatmap.png', fullPage: true });
 });
 

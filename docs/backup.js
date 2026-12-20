@@ -188,7 +188,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
     lines.push('');
   }
   lines.push('### Tagebuch', '', '| Kennzahl | letzte 7 Tage | 7 Tage davor |', '|---|---|---|');
-  for (const [k, lab, dd] of [['befinden', 'Befinden (0–10)', 1], ['garmin_nacht_hrv', 'Garmin-Nacht-HRV (ms)', 0]]) {
+  for (const [k, lab, dd] of [['befinden', 'Befinden (0–10)', 1], ['garmin_nacht_hrv', 'Garmin-Nacht-HRV (ms)', 0], ['schritte', 'Schritte (Garmin)', 0]]) {
     lines.push(`| ${lab} | ${r1(meanLastDays(rows, k, 7, now), dd)} | ${r1(meanLastDays(rows, k, 7, now - 7 * 86400000), dd)} |`);
   }
   const walks = walkRows(rows);
