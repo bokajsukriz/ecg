@@ -132,6 +132,7 @@ Fehlende Spalten gelten ebenfalls als unbekannt (ältere Dateien haben z. B. die
 | `walk_hr_steady_bpm`, `walk_hrr60_bpm`, `route` | beim Gehen: Puls im gleichmäßigen Abschnitt, Abfall in 1 min, Strecke |
 | `garmin_night_hrv_ms`, `wellbeing_0_10` | Tageswerte |
 | `steps` | Tagebuch: Schritte des Tages (ganze Zahl, z. B. von der Garmin-Uhr); neu, hinten angehängt |
+| `garmin_stress` | Tagebuch: Garmin-Stress, Tagesdurchschnitt 0–100; neu, hinten angehängt |
 | `note` | freier Text |
 | `symptoms`, `activities` | Tagebuch: `Name:Stufe` mit `; ` getrennt, Stufe 1 = leicht, 2 = mittel, 3 = stark (z. B. `Schwindel:2; Haushalt:1`) |
 
