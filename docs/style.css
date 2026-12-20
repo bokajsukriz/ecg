@@ -378,7 +378,7 @@ dialog.stop-dialog h2 { margin-top: 0; }
 .ed-list { list-style: none; margin: 0 0 8px; padding: 0; }
 .ed-row { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .ed-row:last-child { border-bottom: 0; }
-.ed-name { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+.ed-name { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .ed-row select { flex: 0 1 8.2rem; min-width: 0; padding: 6px 4px; font-size: .85rem; }
 .ed-row.off .ed-name, .ed-row.off select { opacity: .45; }
 .ed-row.off .ed-name { text-decoration: line-through; }

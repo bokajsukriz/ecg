@@ -455,7 +455,7 @@ const editBtn = (edit) => edit
 /** Bearbeiten: je Eintrag Art (nur Aktivitäten), Ein-/Ausblenden, Löschen; darunter neu hinzufügen */
 const editList = (kind, names, hidden) => `<ul class="ed-list">${names.map((n) => {
   const h = hidden.includes(n), c = actCat(n);
-  return `<li class="ed-row${h ? ' off' : ''}"><span class="ed-name">${esc(n)}</span>
+  return `<li class="ed-row${h ? ' off' : ''}"><span class="ed-name">${esc(n).replaceAll('/', '/<wbr>')}</span>
     ${kind === 'act' ? `<select data-cat-sel="${esc(n)}" aria-label="Art von ${esc(n)}">${c == null ? '<option value="" selected>Art …</option>' : ''}${CAT_OPTS.map(([v, l]) => `<option value="${v}"${c === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` : ''}
     <button type="button" class="icon-btn" data-hide-kind="${kind}" data-name="${esc(n)}" aria-pressed="${h}" aria-label="${esc(n)} ${h ? 'einblenden' : 'ausblenden'}" title="${h ? 'ausgeblendet – antippen zum Einblenden' : 'ausblenden'}">${h ? SVG_EYE_OFF : SVG_EYE}</button>
     <button type="button" class="icon-btn del" data-del-kind="${kind}" data-name="${esc(n)}" aria-label="${esc(n)} löschen" title="löschen">${SVG_TRASH}</button></li>`;
