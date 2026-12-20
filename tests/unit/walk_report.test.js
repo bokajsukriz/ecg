@@ -18,7 +18,7 @@ describe('Gehen: Bericht und Ergebniskarte', async () => {
     const html = buildReport(a, [row], rec.meta);
     expect(html).toContain('<h1>Geh-Bericht</h1>');
     expect(html).toContain('Rogers et al. 2021');
-    expect(html).toContain('112');
+    expect(html).toContain('Kein Medizinprodukt');
     expect(html).not.toContain('Stressindex');
     expect(html).not.toContain('PNS-Index');
     expect(html).toContain('nicht zum Ruhe-Verlauf');

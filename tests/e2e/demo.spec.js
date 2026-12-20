@@ -19,9 +19,9 @@ async function emptyStart(page, query = '') {
   await expect(page.locator('[data-view="home"]')).toBeVisible();
 }
 
-test('Fester 112-Hinweis und Kennzeichnung „Kein Medizinprodukt“', async ({ page }) => {
+test('Kennzeichnung „Kein Medizinprodukt“', async ({ page }) => {
   await page.goto('./');
-  await expect(page.locator('footer')).toContainText('112');
+  await expect(page.locator('footer')).not.toContainText('112');
   await expect(page.locator('footer')).toContainText('Kein Medizinprodukt');
 });
 
@@ -347,9 +347,12 @@ test('Tagebuch: Symptome und Aktivitäten in Stufen, Tage nachtragen per Wischen
   await sym.click(); await sym.click();
   await expect(sym).toHaveAttribute('data-level', '2');
   await page.click('[data-kind="act"][data-name="Haushalt"]');
-  await page.locator('details.add-own:has([data-new="sym"]) summary').click();
+  await page.locator('[data-edit]').first().click();
   await page.fill('[data-new="sym"]', 'Kribbeln');
   await page.click('[data-add="sym"]');
+  await expect(page.locator('.ed-name', { hasText: 'Kribbeln' })).toBeVisible();
+  await page.locator('[data-edit]').first().click();
+  await page.click('[data-kind="sym"][data-name="Kribbeln"]');
   await expect(page.locator('[data-kind="sym"][data-name="Kribbeln"]')).toHaveAttribute('data-level', '1');
   await page.fill('[data-d="garmin"]', '41');
   await page.fill('[data-d="steps"]', '4512');
@@ -480,13 +483,13 @@ test('Chat-Paket, Kurzfassung und Bericht', async ({ page, context }) => {
   const clip = await page.evaluate(() => navigator.clipboard.readText());
   expect(clip).toContain('| Datum |');
 
-  // Bericht einer Aufnahme: eigenständiges HTML ohne externe Quellen, mit 112-Hinweis
+  // Bericht einer Aufnahme: eigenständiges HTML ohne externe Quellen, mit Hinweis „Kein Medizinprodukt“
   const [m] = await metas(page);
   await page.goto('./#result/' + m.id);
   const rdl = page.waitForEvent('download');
   await page.click('[data-act="report-dl"]');
   const html = fs.readFileSync(await (await rdl).path(), 'utf8');
-  expect(html).toContain('112');
+  expect(html).toContain('Kein Medizinprodukt');
   expect(html).not.toMatch(/(src|href)=["']https?:/);
 });
 
@@ -884,8 +887,8 @@ test('Stehtest: Start beim Aufstehen (Bewegungssensor), Liegezeit wird verlänge
   await expect(page.locator('#stand-signal')).toBeHidden();
   // Bewegung des Gurts startet den Stehtest ohne Signalton
   await expect(page.locator('#stand-wait')).toBeHidden({ timeout: 30000 });
-  await expect(page.locator('#stand-signal')).toBeVisible();
-  await expect(page.locator('#stand-signal')).not.toHaveText('Jetzt aufstehen');
+  await expect(page.locator('#stand-signal')).toBeHidden(); // kein Hinweisfeld beim Aufstehen per Bewegung
+  await expect(page.locator('#phase')).not.toContainText('warte auf das Aufstehen');
   await page.click('#stop');
   await page.click('#stop-save');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
@@ -940,7 +943,7 @@ test('Stehtest: Knopf „Jetzt aufgestanden“, wenn der Gurt keine Bewegung mel
   await expect(page.locator('#stand-wait')).toBeVisible({ timeout: 40000 });
   await page.click('#stand-now');
   await expect(page.locator('#stand-wait')).toBeHidden();
-  await expect(page.locator('#stand-signal')).toBeVisible();
+  await expect(page.locator('#stand-signal')).toBeHidden();
   await page.click('#stop');
   await page.click('#stop-save');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
@@ -973,18 +976,20 @@ test('Tagebuch: Farbampel statt Text, Art der Aktivität (Icon), eigene Aktivit�
   await expect(chip('Einkaufen').locator('.ic svg')).toHaveCount(2);
   await expect(chip('Hinlegen/Pause').locator('.ic')).toHaveCount(0);
   // eigene Aktivität nur mit Art
-  await page.locator('details.add-own:has([data-new="act"]) summary').click();
+  await page.locator('[data-edit]').first().click();
   await page.fill('[data-new="act"]', 'Gartenarbeit');
   await page.click('[data-add="act"]');
   await expect(page.locator('#banner')).toContainText('Art der Anstrengung');
   await page.selectOption('[data-new-cat]', 'p');
   await page.click('[data-add="act"]');
+  // Art ändern im Bearbeiten-Modus: Arbeit → beides
+  await page.selectOption('[data-cat-sel="Arbeit"]', 'b');
+  await expect(page.locator('[data-cat-sel="Arbeit"]')).toHaveValue('b');
+  await page.locator('[data-edit]').first().click();
+  await chip('Gartenarbeit').click();
   await expect(chip('Gartenarbeit').locator('.ic')).toHaveAttribute('title', 'körperlich');
   await expect(chip('Gartenarbeit').locator('.ic svg')).toHaveCount(1);
-  await expect(chip('Gartenarbeit')).toHaveAttribute('data-level', '1'); // gleich ausgewählt
-  // Art ändern: Arbeit → beides
-  await page.locator('details.act-cats summary').click();
-  await page.click('[data-cat-for="Arbeit"][data-cat="b"]');
+  await expect(chip('Gartenarbeit')).toHaveAttribute('data-level', '1');
   await expect(chip('Arbeit').locator('.ic')).toHaveAttribute('title', 'kognitiv und körperlich');
   await expect(chip('Arbeit').locator('.ic svg')).toHaveCount(2);
   // Arbeit schwer (3), Einkaufen mittel (2)
@@ -1128,4 +1133,41 @@ test('Beenden vor dem Ende: Speichern, Verwerfen (Papierkorb) oder weiter messen
   expect(m.status).toBe('stopped');
   expect(await analysis(page, m.id)).toBeFalsy();
   await expect(page.locator('#recent-card')).toBeHidden();
+});
+
+test('Tagebuch bearbeiten: ausblenden, löschen, zurückholen; Stufen des Tages bleiben', async ({ page }) => {
+  await emptyStart(page);
+  await page.click('nav [data-go="diary"]');
+  const chip = (k, n) => page.locator(`[data-kind="${k}"][data-name="${n}"]`);
+  await chip('act', 'Arbeit').click(); await chip('act', 'Arbeit').click();
+  await chip('sym', 'Schwindel').click();
+  page.on('dialog', (d) => d.accept());
+  await page.locator('[data-edit]').first().click();
+  await expect(page.locator('.dsec.editing')).toHaveCount(2);
+  // Autofahren ausblenden, Übelkeit löschen, Schwindel (heute eingetragen) ausblenden
+  await page.click('[data-hide-kind="act"][data-name="Autofahren"]');
+  await expect(page.locator('[data-hide-kind="act"][data-name="Autofahren"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.click('[data-del-kind="sym"][data-name="Übelkeit"]');
+  await expect(page.locator('.ed-name', { hasText: 'Übelkeit' })).toHaveCount(0);
+  await expect(page.locator('[data-restore="sym"]')).toBeVisible();
+  await page.click('[data-hide-kind="sym"][data-name="Schwindel"]');
+  await page.locator('[data-edit]').first().click();
+  await expect(page.locator('.dsec.editing')).toHaveCount(0);
+  await expect(chip('act', 'Autofahren')).toHaveCount(0);
+  await expect(chip('sym', 'Übelkeit')).toHaveCount(0);
+  // heute eingetragen: bleibt trotz Ausblenden sichtbar, Stufen unverändert
+  await expect(chip('sym', 'Schwindel')).toHaveAttribute('data-level', '1');
+  await expect(chip('act', 'Arbeit')).toHaveAttribute('data-level', '2');
+  const es = await page.evaluate(() => window.__ekg.store.allEntries());
+  expect(es[0].activities).toBe('Arbeit:2');
+  expect(es[0].symptoms).toBe('Schwindel:1');
+  // Einstellungen überleben ein Neuladen; Zurückholen bringt Übelkeit wieder
+  await page.reload(); await page.click('nav [data-go="diary"]');
+  await expect(chip('act', 'Autofahren')).toHaveCount(0);
+  await page.locator('[data-edit]').first().click();
+  await page.click('[data-restore="sym"]');
+  await page.click('[data-hide-kind="act"][data-name="Autofahren"]');
+  await page.locator('[data-edit]').first().click();
+  await expect(chip('sym', 'Übelkeit')).toHaveCount(1);
+  await expect(chip('act', 'Autofahren')).toHaveCount(1);
 });
