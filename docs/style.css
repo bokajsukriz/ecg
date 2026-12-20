@@ -359,7 +359,7 @@ dialog.stop-dialog h2 { margin-top: 0; }
 #diary .dsec:first-child { border-top: 0; padding-top: 4px; }
 #diary .dsec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 #diary .dsec-h h3 { margin: 0; }
-#diary .dsec.watch { background: #1565c00d; border: 1px solid #1565c033; border-radius: 12px; padding: 10px 10px 12px; margin-bottom: 10px; }
+#diary .dsec.watch { background: #1565c00d; border: 1px solid #1565c033; border-radius: 12px; padding: 8px; margin: 4px 0 10px; }
 .wtiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .wt { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; gap: 0; }
 .wt:focus-within { border-color: #1565c0; }
@@ -376,6 +376,5 @@ dialog.stop-dialog h2 { margin-top: 0; }
 .add-own .add input { flex: 1 1 10rem; }
 .add-own .add select { flex: 1 1 7rem; max-width: none; }
 #diary textarea { width: 100%; box-sizing: border-box; }
-#diary .lv-legend2 { margin: 4px 0 0; }
 .lv-legend2 .dot.l1 { background: #65876c; } .lv-legend2 .dot.l2 { background: #b08243; } .lv-legend2 .dot.l3 { background: #a45656; }
 @media (prefers-color-scheme: dark) { #diary .dsec.watch { background: #64b5f612; border-color: #64b5f640; } .wt:focus-within { border-color: #64b5f6; } }

@@ -438,28 +438,27 @@ const levelChips = (kind, names, cur) => `<div class="chips levels">${names.map(
   const v = cur[n] || 0;
   return `<button type="button" data-kind="${kind}" data-name="${esc(n)}" data-level="${v}" aria-pressed="${v > 0}" title="${v ? LEVELS[v] : 'nicht dabei'}" aria-label="${esc(n)}: ${v ? LEVELS[v] : 'nicht dabei'}">${kind === 'act' ? catIcon(n) : ''}${esc(n)}</button>`;
 }).join('')}</div>`;
-const LV_LEGEND = '<p class="small muted lv-legend2"><span class="dot l0"></span>nicht dabei <span class="dot l1"></span>leicht <span class="dot l2"></span>mittel <span class="dot l3"></span>schwer · Antippen wechselt die Stufe</p>';
 const CAT_OPTS = [['k', '🧠 kognitiv'], ['p', '💪 körperlich'], ['b', '🧠💪 beides'], ['n', 'keine']];
 const catRows = (names) => `<details class="act-cats"><summary>Art der Aktivitäten ändern</summary>${names.map((n) => `<div class="opt"><span class="small">${esc(n)}</span><div class="seg" role="radiogroup">${CAT_OPTS.map(([v, l]) =>
   `<button type="button" role="radio" data-cat-for="${esc(n)}" data-cat="${v}" aria-checked="${actCat(n) === v}">${l}</button>`).join('')}</div></div>`).join('')}</details>`;
 /** Eingabekachel für einen Uhrwert: Bezeichnung oben, Zahl groß, Einheit daneben */
 const watchTile = (key, label, unit, v, { min, max }) => `<label class="wt"><span class="wt-l">${label}</span>
   <span class="wt-v"><input data-d="${key}" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" placeholder="–" value="${esc(v ?? '')}"><span class="wt-u">${unit}</span></span></label>`;
-const sec = (title, meta, body, cls = '') => `<section class="dsec ${cls}"><div class="dsec-h"><h3>${title}</h3>${meta ? `<span class="small muted">${meta}</span>` : ''}</div>${body}</section>`;
+const sec = (title, meta, body, cls = '') => `<section class="dsec ${cls}">${title ? `<div class="dsec-h"><h3>${title}</h3>${meta ? `<span class="small muted">${meta}</span>` : ''}</div>` : ''}${body}</section>`;
 export function diaryHtml(e, custom, recsHtml, { canCopyPrev = false } = {}) {
   const sym = parseLevels(e?.symptoms), act = parseLevels(e?.activities);
   const symNames = [...new Set([...DIARY_SYMPTOMS, ...custom.symptoms, ...Object.keys(sym)])];
   const actNames = [...new Set([...DIARY_ACTIVITIES, ...custom.activities, ...Object.keys(act)])];
   const wb = e?.wellbeing_0_10;
   return `
-    ${sec('⌚ Von der Uhr', 'Garmin', `<div class="wtiles">
+    ${sec('', '', `<div class="wtiles">
       ${watchTile('garmin', 'Nacht-HRV', 'ms', e?.garmin_night_hrv_ms, { min: 5, max: 250 })}
       ${watchTile('steps', 'Schritte', '', e?.steps, { min: 0, max: 100000 })}
       ${watchTile('stress', 'Stress', '/100', e?.garmin_stress, { min: 0, max: 100 })}</div>`, 'watch')}
     ${canCopyPrev ? `<div class="copy-prev"><button type="button" id="diary-copy-prev" class="secondary">Vom Vortag übernehmen</button>
       <span class="small muted">Befinden, Aktivitäten und Symptome von gestern; danach anpassen.</span></div>` : ''}
     ${sec('Befinden', '0 sehr schlecht · 10 sehr gut', `<div class="seg wb">${Array.from({ length: 11 }, (_, i) => `<button type="button" data-wb="${i}" aria-checked="${wb === i}">${i}</button>`).join('')}</div>`)}
-    ${sec('Aktivitäten', `<span class="ic">${CAT_ICON.k}</span> kognitiv · <span class="ic">${CAT_ICON.p}</span> körperlich`, `${levelChips('act', actNames, act)}${LV_LEGEND}
+    ${sec('Aktivitäten', `<span class="ic">${CAT_ICON.k}</span> kognitiv · <span class="ic">${CAT_ICON.p}</span> körperlich`, `${levelChips('act', actNames, act)}
       <details class="add-own"><summary>+ eigene Aktivität</summary><div class="add"><input data-new="act" maxlength="30" placeholder="Name">
         <select data-new-cat aria-label="Art der Anstrengung"><option value="">Art …</option>${CAT_OPTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
         <button type="button" data-add="act" class="small-btn">Hinzufügen</button></div></details>
