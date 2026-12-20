@@ -94,7 +94,7 @@ gerechnet, nur innerhalb einer Lage) und üblichem Bereich als Fläche; Ausreiß
 Datum und Wert; Stehtests verschiedener Dauer je Zeitpunkt in eigenen Diagrammen; Stressindex und PNS-Index eingeklappt; Tabelle mit fixierter Datumsspalte (Ruhe mit Lage-Filter).
 Aktivität: je Strecke (Puls im Hauptabschnitt, Erholung 1 min, α1-Median) und je Art. Atemübung: eigener Verlauf je Übung (RMSSD, Puls-Hub,
 Puls). Tagebuch: Befinden, Nacht-HRV und Schritte im Zeitverlauf, Symptome und Aktivitäten der letzten 4 Wochen als
-Stufen-Raster, die Heatmap „Anstrengung pro Tag“ (kognitiv, körperlich und als eigene Zeile Schritte, stufenlos dunkler je mehr Schritte bis 10 000) und eine Liste aller Tage. Aktivitäten und Atemübungen zählen nie zu Ruhe-Trends, üblichem Bereich oder Ruhe-Mitteln.
+Stufen-Raster, die Heatmap „Anstrengung pro Tag“ (kognitiv, körperlich und als eigene Zeile Schritte, stufenlos dunkler je mehr Schritte bis 20 000) und eine Liste aller Tage. Aktivitäten und Atemübungen zählen nie zu Ruhe-Trends, üblichem Bereich oder Ruhe-Mitteln.
 
 ## Daten sichern
 

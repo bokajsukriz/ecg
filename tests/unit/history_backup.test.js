@@ -296,8 +296,8 @@ describe('Aktivitäten: Art der Anstrengung und Tagessumme', () => {
 });
 
 describe('Schritte (Garmin)', () => {
-  it('Verlauf für die Heatmap: 21 Töne je 500 Schritte, feste Skala bis 10000, darüber voll', () => {
-    expect([null, 0, 240, 3000, 4500, 4512, 6000, 10000, 15000].map(stepsShade)).toEqual([0, 0, 0, 6, 9, 9, 12, 20, 20]);
+  it('Verlauf für die Heatmap: 41 Töne je 500 Schritte, feste Skala bis 20000, darüber voll', () => {
+    expect([null, 0, 240, 3000, 4500, 4512, 6000, 10000, 20000, 30000].map(stepsShade)).toEqual([0, 0, 0, 6, 9, 9, 12, 20, 40, 40]);
   });
   it('verlauf.csv hat die Spalte schritte hinten', () => {
     expect(EXPORT_COLS[EXPORT_COLS.length - 1]).toBe('schritte');
