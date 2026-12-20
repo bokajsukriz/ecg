@@ -362,11 +362,11 @@ export function exertionOf(actLevels) {
 /**
  * Schritte (Garmin) als eigene Zeile der Heatmap: je mehr Schritte, desto dunkler, linear in feinen Tönen je 500 Schritte,
  * die wie ein Verlauf wirken. Feste Skala von STEPS_START bis STEPS_FULL (nicht relativ zum eigenen Mittel), damit ein
- * Anstieg über Wochen sichtbar wird, auch später mit Joggen; darunter ganz hell, darüber voll dunkel. Klassen statt
+ * Anstieg über Wochen sichtbar wird; bei mehr Aktivität STEPS_FULL anheben (CSS-Töne mitziehen). Darunter ganz hell, darüber voll dunkel. Klassen statt
  * style-Attribut, weil die CSP (style-src 'self') Inline-Styles sperrt.
  * Ergebnis: Ton 0 (bis STEPS_START) bis STEPS_TONES (ab STEPS_FULL); Deckkraft in style.css 0,08 + 0,92 × Ton / STEPS_TONES.
  */
-export const STEPS_START = 2000, STEPS_FULL = 20000, STEPS_PER_TONE = 500;
+export const STEPS_START = 2000, STEPS_FULL = 10000, STEPS_PER_TONE = 500;
 export const STEPS_TONES = (STEPS_FULL - STEPS_START) / STEPS_PER_TONE;
 export const stepsShade = (v) => (Number.isFinite(v) ? Math.round(Math.min(1, Math.max(0, (v - STEPS_START) / (STEPS_FULL - STEPS_START))) * STEPS_TONES) : 0);
 export function parseLevels(t) {
