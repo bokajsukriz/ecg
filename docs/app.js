@@ -963,9 +963,8 @@ function standSignal() {
   rec.meta.standMethod = !sw ? 'timer' : sw.auto ? 'motion' : 'manual';
   dev?.notify?.('stand');
   const s = $('stand-signal');
-  if (!sw) { navigator.vibrate?.([500, 200, 500, 200, 500]); beep(); s.hidden = false; s.textContent = 'Jetzt aufstehen'; }
-  else { s.hidden = false; s.textContent = 'Stehtest läuft.'; }
-  setTimeout(() => { if (rec) s.textContent = 'Ruhig stehen bleiben. Bei Schwindel oder Schwarzwerden vor Augen sofort hinsetzen oder hinlegen und „Beenden“ tippen.'; }, sw ? 3000 : 8000);
+  // Nur beim Zeitgeber ein kurzes Signal zum Aufstehen; mit Bewegungssensor oder „Jetzt aufstehen“ weiß man es schon
+  if (!sw) { navigator.vibrate?.([500, 200, 500, 200, 500]); beep(); s.hidden = false; s.textContent = 'Jetzt aufstehen'; setTimeout(() => { s.hidden = true; }, 8000); }
 }
 function unlockAudio() {
   try { audio ??= new AudioContext(); audio.resume?.(); } catch { /* ohne Ton */ }

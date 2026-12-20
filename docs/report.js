@@ -61,7 +61,7 @@ export function buildReport(a, rows, meta = {}) {
 <title>HRV-Bericht ${datum} ${row.uhrzeit}</title><style>${CSS}</style></head><body>
 <h1>HRV-Bericht</h1>
 <div class="sub">${datum} · ${row.uhrzeit} Uhr · ${esc(modeLabel({ ...row, protocol: row.protokoll }))} · ${esc(row.lage)} · ${esc(String(row.kontext).replace('ue', 'ü'))}${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
-<p class="warn">Kein Medizinprodukt, keine Diagnose. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.</p>
+<p class="warn">Kein Medizinprodukt, keine Diagnose.</p>
 ${K ? `<div class="kpis">${K.big.join('')}${K.small.join('')}</div>${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}`
     : `<div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>`}
 ${hints.length ? `<h2>Hinweise</h2><ul>${hints.join('')}</ul>` : ''}
@@ -184,7 +184,7 @@ export function buildWalkReport(a, rows, meta = {}) {
 <title>Geh-Bericht ${datum} ${row.uhrzeit}</title><style>${CSS}</style></head><body>
 <h1>Geh-Bericht</h1>
 <div class="sub">${datum} · ${row.uhrzeit} Uhr${route ? ' · ' + esc(route) : ''}${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
-<p class="warn">Kein Medizinprodukt, keine Diagnose. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.</p>
+<p class="warn">Kein Medizinprodukt, keine Diagnose.</p>
 <div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>
 <h2>Auf einen Blick</h2><ul>${[...withStandRef(a.msgs, rows, Date.parse(meta.started || meta.study_datetime || row.datum), REC_STANDING_MSG), ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
 ${a.row.extraschlaege > 0 ? `<p class="small">${ECTO_NOTE}</p>` : ''}
@@ -197,7 +197,7 @@ ${walkCharts(W, undefined, { alarms: a.alarms })}
 <h2>Puls je Minute</h2><table><tr><th></th><th>Puls</th></tr>${W.minutes.map((m) => `<tr><td>Minute ${m.minute}</td><td class=n>${fmt(m.hr)}</td></tr>`).join('')}</table>
 ${trend}
 <h2>Methode und Grenzen</h2>
-<p class="small">RR-Abstände vom Polar H10, Extraschläge und Messfehler wie im Ruhebericht korrigiert. Puls auf 1 s interpoliert, Spitze als höchstes 10-s-Mittel. DFA α1 über 4–16 Schläge in 2-min-Fenstern alle 30 s, jedes Fenster vorher wie bei Kubios trendbereinigt (Rogers et al. 2021). Der Bezug von α1 = 0,75 zu VT1 ist an Gesunden und Sportlern gezeigt und gilt nur ohne Ermüdung; für Menschen nach Virusinfekten ist er nicht geprüft. Erholung = Puls der letzten 10 s vor dem Stehenbleiben minus Puls 50–60 s (bzw. 110–120 s) danach; nur mit den eigenen Werten vergleichen. Kein Medizinprodukt. Bei Brustschmerz, Schwindel oder ungewöhnlicher Atemnot sofort anhalten, im Notfall 112.
+<p class="small">RR-Abstände vom Polar H10, Extraschläge und Messfehler wie im Ruhebericht korrigiert. Puls auf 1 s interpoliert, Spitze als höchstes 10-s-Mittel. DFA α1 über 4–16 Schläge in 2-min-Fenstern alle 30 s, jedes Fenster vorher wie bei Kubios trendbereinigt (Rogers et al. 2021). Der Bezug von α1 = 0,75 zu VT1 ist an Gesunden und Sportlern gezeigt und gilt nur ohne Ermüdung; für Menschen nach Virusinfekten ist er nicht geprüft. Erholung = Puls der letzten 10 s vor dem Stehenbleiben minus Puls 50–60 s (bzw. 110–120 s) danach; nur mit den eigenen Werten vergleichen. Kein Medizinprodukt.
 Erstellt mit ${APP} ${APP_VERSION}, Auswertung ${esc(a.analysis_version)} (${esc(a.reference)}). Studie ${esc(a.id)}.</p>
 </body></html>`;
 }
@@ -215,7 +215,7 @@ export function buildActivityReport(a, rows, meta = {}) {
 <title>${esc(label)} ${datum} ${row.uhrzeit}</title><style>${CSS}</style></head><body>
 <h1>${esc(label)}</h1>
 <div class="sub">${datum} · ${row.uhrzeit} Uhr${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
-<p class="warn">Kein Medizinprodukt, keine Diagnose. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.</p>
+<p class="warn">Kein Medizinprodukt, keine Diagnose.</p>
 <div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>
 <h2>Auf einen Blick</h2><ul>${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
 ${a.row.extraschlaege > 0 ? `<p class="small">${ECTO_NOTE}</p>` : ''}

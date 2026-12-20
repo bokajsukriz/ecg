@@ -50,7 +50,7 @@ export function readCtx(el, prefix) {
 const tile = (k, v, u, w = '') => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div>${w ? `<div class="w">${w}</div>` : ''}</div>`;
 
 /** Einordnung bei Extraschlägen (T-05): an der Stelle, wo sie gemeldet werden */
-export const ECTO_NOTE = 'Einzelne Extraschläge kommen auch bei Gesunden häufig vor. Treten sie oft auf oder zusammen mit Schwindel, Atemnot oder Brustschmerz: ärztlich abklären lassen; bei Brustschmerz oder Ohnmacht 112.';
+export const ECTO_NOTE = 'Einzelne Extraschläge kommen auch bei Gesunden häufig vor. Treten sie oft auf oder zusammen mit Schwindel, Atemnot oder Brustschmerz: ärztlich abklären lassen.';
 const ectoNote = (n) => (n > 0 ? `<p class="small ecto-note">${esc(ECTO_NOTE)}</p>` : '');
 export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
   const head = `<div class="card"><h2>${fresh ? 'Ergebnis' : 'Messung'} · ${esc(new Date(meta.started).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }))}</h2>
@@ -492,7 +492,7 @@ export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = fals
       ? `${sec('Aktivitäten bearbeiten', '', `${editList('act', allAct, hidden.act)}${addRow('act')}${restoreBtn('act', removed.act)}<div hidden>${chipsAct}</div>`, 'editing', editBtn(true))}
          ${sec('Symptome bearbeiten', '', `${editList('sym', allSym, hidden.sym)}${addRow('sym')}${restoreBtn('sym', removed.sym)}<div hidden>${chipsSym}</div>`, 'editing', editBtn(true))}`
       : `${sec('Aktivitäten', `<span class="ic">${CAT_ICON.k}</span> kognitiv · <span class="ic">${CAT_ICON.p}</span> körperlich`, chipsAct, '', editBtn(false))}
-         ${sec('Symptome', '', `${chipsSym}<p class="small warn">Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.</p>`, '', editBtn(false))}`}
+         ${sec('Symptome', '', chipsSym, '', editBtn(false))}`}
     ${sec('Notiz', '', `<textarea data-d="note" rows="3" maxlength="1000" aria-label="Notiz" placeholder="Was war heute besonders?">${esc(e?.note ?? '')}</textarea>`)}
     <p class="small muted right" id="diary-saved">${e ? 'gespeichert' : ''}</p>
     ${recsHtml ? sec('Messungen an diesem Tag', '', `<ul class="list">${recsHtml}</ul>`) : ''}`;

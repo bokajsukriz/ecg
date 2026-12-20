@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+### Weniger Hinweise
+- Die 112-Hinweise sind aus der App und den Berichten entfernt (Fußzeile, Tagebuch, Extraschlag-Hinweis, Ruhe-, Geh- und Stehtest-Bericht);
+  „Kein Medizinprodukt“ bleibt.
+- Stehtest: kein blinkender Dauerhinweis mehr. Nur beim Zeitgeber erscheint 8 s lang „Jetzt aufstehen“ (mit Ton und Vibration);
+  beim Aufstehen per Bewegungssensor oder Knopf erscheint nichts. Service-Worker-Cache v81.
+
+### Tests schneller
+- Playwright führt die Tests parallel aus (`fullyParallel`, 4 Worker): 1,2 statt 4 Minuten.
+
 ### Tagebuch: Bearbeiten-Modus
 - Stift neben „Aktivitäten“ und „Symptome“ öffnet die ganze Liste zum Bearbeiten: je Eintrag die Art (kognitiv, körperlich, beides, keine),
   ein Auge zum Aus- und Einblenden und ein Papierkorb zum Löschen (mit Rückfrage). Dort auch neue Aktivitäten und Symptome anlegen.

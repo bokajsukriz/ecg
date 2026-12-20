@@ -19,9 +19,9 @@ async function emptyStart(page, query = '') {
   await expect(page.locator('[data-view="home"]')).toBeVisible();
 }
 
-test('Fester 112-Hinweis und Kennzeichnung „Kein Medizinprodukt“', async ({ page }) => {
+test('Kennzeichnung „Kein Medizinprodukt“', async ({ page }) => {
   await page.goto('./');
-  await expect(page.locator('footer')).toContainText('112');
+  await expect(page.locator('footer')).not.toContainText('112');
   await expect(page.locator('footer')).toContainText('Kein Medizinprodukt');
 });
 
@@ -483,13 +483,13 @@ test('Chat-Paket, Kurzfassung und Bericht', async ({ page, context }) => {
   const clip = await page.evaluate(() => navigator.clipboard.readText());
   expect(clip).toContain('| Datum |');
 
-  // Bericht einer Aufnahme: eigenständiges HTML ohne externe Quellen, mit 112-Hinweis
+  // Bericht einer Aufnahme: eigenständiges HTML ohne externe Quellen, mit Hinweis „Kein Medizinprodukt“
   const [m] = await metas(page);
   await page.goto('./#result/' + m.id);
   const rdl = page.waitForEvent('download');
   await page.click('[data-act="report-dl"]');
   const html = fs.readFileSync(await (await rdl).path(), 'utf8');
-  expect(html).toContain('112');
+  expect(html).toContain('Kein Medizinprodukt');
   expect(html).not.toMatch(/(src|href)=["']https?:/);
 });
 
@@ -887,8 +887,8 @@ test('Stehtest: Start beim Aufstehen (Bewegungssensor), Liegezeit wird verlänge
   await expect(page.locator('#stand-signal')).toBeHidden();
   // Bewegung des Gurts startet den Stehtest ohne Signalton
   await expect(page.locator('#stand-wait')).toBeHidden({ timeout: 30000 });
-  await expect(page.locator('#stand-signal')).toBeVisible();
-  await expect(page.locator('#stand-signal')).not.toHaveText('Jetzt aufstehen');
+  await expect(page.locator('#stand-signal')).toBeHidden(); // kein Hinweisfeld beim Aufstehen per Bewegung
+  await expect(page.locator('#phase')).not.toContainText('warte auf das Aufstehen');
   await page.click('#stop');
   await page.click('#stop-save');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
@@ -943,7 +943,7 @@ test('Stehtest: Knopf „Jetzt aufgestanden“, wenn der Gurt keine Bewegung mel
   await expect(page.locator('#stand-wait')).toBeVisible({ timeout: 40000 });
   await page.click('#stand-now');
   await expect(page.locator('#stand-wait')).toBeHidden();
-  await expect(page.locator('#stand-signal')).toBeVisible();
+  await expect(page.locator('#stand-signal')).toBeHidden();
   await page.click('#stop');
   await page.click('#stop-save');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
