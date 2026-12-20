@@ -10,6 +10,7 @@ import { BREATH, BREATH_WORD, phaseAt as breathPhase, perMin, bowl, setCustomBre
 import * as prefs from './prefs.js';
 import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
 import { buildReport, reportName } from './report.js';
+import { liveKpis } from './kpi.js';
 import { setChartWidth } from './charts.js';
 import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
@@ -251,30 +252,9 @@ const liveVisible = () => !document.querySelector('[data-view="live"]').hidden;
 function paintDash(p, cfg, st, hrLine = null) {
   const D = dash, set = (id, t) => { const e = document.getElementById(p + id); if (e) e.textContent = t; };
   const cls = (id, c) => { const e = document.getElementById(p + id); if (e) e.className = c; };
-  if (!D) { set('hr', lastHrBpm ?? '–'); return; }
-  const T = D.T, hr = D.last('hr'), rm = D.last('rmssd'), al = D.s.alpha.at(-1), si = D.last('si'), thr = D.o.alphaThreshold;
-  if (cfg.kpis.includes('hr')) {
-    set('hr', hr ? fInt(hr[1]) : (lastHrBpm ?? '–'));
-    const tr = D.hrTrend(); set('hr-trend', tr != null && Math.abs(tr) >= 1 ? `${tr > 0 ? '▲' : '▼'} ${fInt(Math.abs(tr))} in 1 min` : '');
-    const ha = D.avg('hr', 300), hm = D.range('hr', 300);
-    set('hr-avg', ha != null ? `Ø 5 min: ${fInt(ha)}` : ''); set('hr-mm', hm ? `min ${fInt(hm.min)} · max ${fInt(hm.max)}` : '');
-  }
-  if (cfg.kpis.includes('rmssd')) {
-    set('rm', rm ? fInt(rm[1]) : '–');
-    const ra = D.avg('rmssd', 300); set('rm-sub', rm ? `Ø 5 min: ${fInt(ra)}` : `sammelt … noch ${Math.max(0, Math.ceil(DASH.rmssdFirst - T))} s`);
-  }
-  if (cfg.kpis.includes('alpha')) {
-    if (al && al[1] != null) {
-      set('al', f2(al[1])); const below = al[1] < thr; set('al-chip', below ? 'unter der Schwelle' : 'über der Schwelle'); cls('al-chip', 'chip' + (below ? ' low' : ''));
-      const aa = D.avg('alpha', 300); set('al-sub', `${aa != null ? 'Ø 5 min: ' + f2(aa) + ' · ' : ''}Schwelle ${f2(thr)}`);
-    } else { set('al', '–'); cls('al-chip', 'chip wait'); set('al-chip', al ? 'ungültig (Störungen)' : `sammelt … noch ${Math.max(0, Math.ceil(DASH.alphaFirst - T))} s`); set('al-sub', `Schwelle ${f2(thr)}`); }
-  }
-  if (cfg.kpis.includes('si')) {
-    const unsure = D.isUnsure('si'); set('si', si ? fInt(si[1]) : '–');
-    $(`${p}si`).parentElement.classList.toggle('unsure', unsure);
-    set('si-chip', unsure ? 'unsicher (Störungen)' : 'Baevsky'); cls('si-chip', 'chip wait');
-    set('si-sub', si ? 'Fenster 5 min' : `sammelt … noch ${Math.max(0, Math.ceil(DASH.siFirst - T))} s`);
-  }
+  if (!D) { if (cfg.kpis.length && $(`${p}hero`)) $(`${p}hero`).innerHTML = liveKpis(null, cfg.kpis, { p, lastHr: lastHrBpm }); return; }
+  const T = D.T, thr = D.o.alphaThreshold;
+  if (cfg.kpis.length && $(`${p}hero`)) $(`${p}hero`).innerHTML = liveKpis(D, cfg.kpis, { p, thr, lastHr: lastHrBpm, first: { rmssd: DASH.rmssdFirst, alpha: DASH.alphaFirst, si: DASH.siFirst, hr: DASH.hrFirst } });
   if (st.chart === 'ecg') { ecgTick(p); set('leg-l', LV_DESC.ecg); set('leg-r', '25 mm/s'); return; }
   const k = st.chart, pts = D.points(k, st.range), first = D.s[k].find((x) => x[1] != null)?.[0] ?? T;
   const T0 = Math.max(T - st.range, Math.min(first, T - 30));
@@ -1016,8 +996,9 @@ function endSignal() {
   } catch { /* ohne Ton */ }
 }
 
-async function stopRecording(reason) {
+async function stopRecording(reason, { discard = false } = {}) {
   if (!rec) return;
+  closeStop();
   const r = rec; clearInterval(r.timer);
   r.live?.terminate(); r.live = null;
   if (r.walk && !r.walk.activity && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // vorzeitig beendet: Gehen endet hier, keine Erholung
@@ -1043,6 +1024,14 @@ async function stopRecording(reason) {
     alertMsg('');
     banner(`Die letzten Daten (${lost} Herzschläge) konnten nicht gespeichert werden: ${saveError.message}. Der bereits gespeicherte Teil bleibt erhalten.`);
   }
+  if (discard) {
+    // Verwerfen: in den Papierkorb (30 Tage), keine Auswertung, kein Backup
+    r.meta.deleted_at = new Date().toISOString();
+    try { await store.putMeta(r.meta); } catch (e) { showError(e); }
+    await go('home');
+    banner('Messung verworfen. Sie liegt 30 Tage im Papierkorb (Mehr → Papierkorb).');
+    return;
+  }
   await afterRecording(r.meta);
 }
 
@@ -1060,7 +1049,19 @@ async function afterRecording(meta) {
   }
 }
 
-$('stop').onclick = () => { if (rec && confirm('Messung beenden? Die bisher aufgezeichneten Daten bleiben gespeichert.')) stopRecording('stopped'); };
+/** Beenden: speichern (wie bisher) oder verwerfen (Papierkorb, 30 Tage); bei fester Dauer mit Hinweis „vorzeitig“ */
+$('stop').onclick = () => {
+  if (!rec) return;
+  const pl = rec.meta.planned, el = strapS(), early = pl && el < pl;
+  $('stop-title').textContent = early ? 'Messung vorzeitig beenden?' : 'Messung beenden?';
+  $('stop-info').textContent = early ? `${fmtDur(Math.floor(el))} von ${fmtDur(pl)} min gemessen. Gespeichert wird sie als „vorzeitig beendet“ ausgewertet.`
+    : `${fmtDur(Math.floor(el))} min gemessen.`;
+  $('stop-dialog').showModal?.() ?? ($('stop-dialog').open = true);
+};
+const closeStop = () => { if ($('stop-dialog').open) $('stop-dialog').close(); };
+$('stop-save').onclick = () => { closeStop(); if (rec) stopRecording('stopped'); };
+$('stop-discard').onclick = () => { closeStop(); if (rec) stopRecording('stopped', { discard: true }); };
+$('stop-cancel').onclick = closeStop;
 $('mark').onclick = () => {
   if (!rec) return;
   addMarker('Markierung');

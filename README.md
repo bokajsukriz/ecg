@@ -31,6 +31,8 @@ ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt dir
 - **Atemübung ohne Gurt:** Bei „Atemübung“ startet „Nur üben, ohne Gurt“ nur den Taktgeber (gleiche Übung, Dauer,
   Klangschale, Vibration, Ton am Ende) nach der Uhr des Handys, ohne Bluetooth. Es wird nichts gemessen und nichts gespeichert;
   am Ende steht nur, wie lange geübt wurde.
+- **Beenden:** „Beenden“ fragt „Speichern und auswerten“, „Verwerfen“ (in den Papierkorb, 30 Tage, ohne Auswertung und Backup)
+  oder „Weiter messen“; bei fester Dauer als „Messung vorzeitig beenden?“ mit bisheriger Dauer.
 - Das Einschwingen lässt sich während der Messung mit „Einschwingen überspringen“ abkürzen (wird in der Aufnahme vermerkt).
 - Blindmodus (Standard): Puls und EKG sind bei Morgen, Ruhe mit fester Dauer und Atemübung ausgeblendet.
 - **Live-RMSSD** (abschaltbar) bei Ruhe ohne feste Dauer und bei der Atemübung: alle 5 s über die letzte Minute,

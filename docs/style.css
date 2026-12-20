@@ -343,3 +343,14 @@ svg.kpi-spark { width: 100%; height: auto; display: block; margin: 2px 0; overfl
 .lean-chip.grenz { background: #fdeedd; color: #8a4200; } .lean-chip.warn { background: #fdecea; color: #8c1d17; } .lean-chip.grenz b, .lean-chip.warn b { color: inherit; }
 details.fold { border-top: 1px solid var(--line); } details.fold > summary { padding: 12px 0; min-height: 24px; color: var(--fg); } details.fold > summary .small { margin-left: 4px; }
 ul.msgs.hints li { margin: 6px 0; }
+/* Live-Kacheln im Stil der Ergebnisseite (liveKpis in kpi.js) */
+.kpis.live { margin: 10px 0; } .measure .kpis.live { text-align: left; }
+.kpis.live .kpi { background: var(--card); }
+.kpis.live .kpi.unsure .kpi-v b { opacity: .55; }
+.kpis.live .kpi.below .kpi-m { color: #8a4200; }
+@media (prefers-color-scheme: dark) { .kpis.live .kpi.below .kpi-m { color: #ffc690; } }
+/* Dialog „Messung beenden?“ */
+dialog.stop-dialog { border: none; border-radius: 16px; padding: 18px; max-width: 360px; width: calc(100% - 40px); background: var(--card); color: var(--fg); }
+dialog.stop-dialog::backdrop { background: #0008; }
+dialog.stop-dialog h2 { margin-top: 0; }
+.btns.col { flex-direction: column; align-items: stretch; } .btns.col button { width: 100%; }

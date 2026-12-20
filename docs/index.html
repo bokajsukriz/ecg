@@ -327,6 +327,17 @@
   <div class="pocket-zone small-zone" id="pocket-pause"><span id="pocket-pause-txt">Pause: 2 s halten</span><i></i></div>
   <div class="pocket-zone" id="pocket-stop"><span id="pocket-stop-txt">Stehen bleiben: 2 s halten</span><i></i></div>
 </div>
+<!-- Beenden: speichern oder verwerfen -->
+<dialog id="stop-dialog" class="stop-dialog" aria-labelledby="stop-title">
+  <h2 id="stop-title">Messung beenden?</h2>
+  <p id="stop-info" class="small"></p>
+  <div class="btns col">
+    <button id="stop-save">Speichern und auswerten</button>
+    <button id="stop-discard" class="secondary">Verwerfen</button>
+    <button id="stop-cancel" class="secondary">Weiter messen</button>
+  </div>
+  <p class="small muted">Verworfene Messungen liegen 30 Tage im Papierkorb.</p>
+</dialog>
 <footer>Kein Medizinprodukt, keine Diagnose. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: <b>112</b>.</footer>
 </body>
 </html>
