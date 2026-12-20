@@ -299,7 +299,6 @@ details.terms dl { margin: 6px 0; } details.terms dt { font-weight: 600; margin-
 .lv-legend2 .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin: 0 3px 0 8px; vertical-align: -1px; background: #8885; }
 .lv-legend2 .dot.l1 { background: #2e7d32; } .lv-legend2 .dot.l2 { background: #e65100; } .lv-legend2 .dot.l3 { background: #c62828; }
 .add select { max-width: 11rem; }
-.act-cats { margin: 6px 0; } .act-cats summary { cursor: pointer; font-size: .85rem; color: var(--mut); }
 /* Heatmap Anstrengung: kognitiv violett, körperlich blaugrün, Stärke über die Deckkraft */
 table.grid td.hm, i.hm { width: 14px; height: 14px; padding: 0; border-radius: 3px; background: var(--line); display: table-cell; }
 i.hm { display: inline-block; width: 12px; height: 12px; vertical-align: -2px; }
@@ -369,12 +368,26 @@ dialog.stop-dialog h2 { margin-top: 0; }
 .wt-v input::-webkit-outer-spin-button, .wt-v input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .wt-v input:focus { outline: none; }
 .wt-u { font-size: .8rem; color: var(--mut); white-space: nowrap; }
-.add-own { margin: 8px 0 4px; }
-.add-own summary { cursor: pointer; font-size: .85rem; color: var(--acc); list-style: none; display: inline-block; padding: 6px 0; }
-.add-own summary::-webkit-details-marker { display: none; }
-.add-own .add { flex-wrap: wrap; }
-.add-own .add input { flex: 1 1 10rem; }
-.add-own .add select { flex: 1 1 7rem; max-width: none; }
 #diary textarea { width: 100%; box-sizing: border-box; }
 .lv-legend2 .dot.l1 { background: #65876c; } .lv-legend2 .dot.l2 { background: #b08243; } .lv-legend2 .dot.l3 { background: #a45656; }
 @media (prefers-color-scheme: dark) { #diary .dsec.watch { background: #64b5f612; border-color: #64b5f640; } .wt:focus-within { border-color: #64b5f6; } }
+/* Tagebuch: Bearbeiten-Modus für Aktivitäten und Symptome */
+.ed-toggle { margin-left: auto; background: transparent; color: var(--mut); border: 1px solid var(--line); border-radius: 18px; padding: 6px 10px; min-height: 36px; line-height: 1; }
+.ed-toggle .ic-svg { width: 1.1em; height: 1.1em; vertical-align: -.15em; }
+.ed-toggle.done { background: var(--acc); color: #fff; border-color: var(--acc); padding: 6px 14px; font-weight: 600; }
+.ed-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.ed-row { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.ed-row:last-child { border-bottom: 0; }
+.ed-name { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+.ed-row select { flex: 0 1 8.2rem; min-width: 0; padding: 6px 4px; font-size: .85rem; }
+.ed-row.off .ed-name, .ed-row.off select { opacity: .45; }
+.ed-row.off .ed-name { text-decoration: line-through; }
+.icon-btn { background: transparent; color: var(--fg); border: 1px solid transparent; padding: 0; width: 40px; height: 40px; border-radius: 8px; flex: none; }
+.icon-btn .ic-svg { width: 1.25em; height: 1.25em; vertical-align: -.25em; }
+.icon-btn[aria-pressed="true"] { color: var(--mut); }
+.icon-btn.del { color: var(--acc); }
+.icon-btn:hover { border-color: var(--line); }
+#diary .dsec.editing .add { flex-wrap: wrap; margin-top: 4px; }
+#diary .dsec.editing .add input { flex: 1 1 10rem; }
+#diary .dsec.editing .add select { flex: 1 1 7rem; max-width: none; }
+.linkish { background: transparent; color: var(--acc); padding: 8px 0; border: 0; text-decoration: underline; }

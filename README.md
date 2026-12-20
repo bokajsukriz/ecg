@@ -62,8 +62,8 @@ Vollbild-Overlay mit Touch-Sperre, der Bildschirm bleibt an; Entsperren, Pause u
 Spaziergang optional, als Chips. Keine Ziele, keine Belohnung für längeres oder schnelleres Gehen.
 
 **Tagebuch:** ein Tag pro Seite, mit Wischen (oder ‹ ›) durch die Tage, um auch vergangene Tage nachzutragen.
-Befinden 0–10, Aktivitäten und Symptome als Chips mit Stufen (Tippen: leicht → mittel → stark → aus), eigene
-Einträge ergänzbar, Garmin-Nacht-HRV, Schritte und Garmin-Stress (Tageswerte von der Uhr, von Hand übertragen) und Notiz. Wird sofort gespeichert; darunter die Messungen des Tages. Auf
+Befinden 0–10, Aktivitäten und Symptome als Chips mit Stufen (Tippen: leicht → mittel → stark → aus). Der Stift
+öffnet die Liste zum Bearbeiten: Art je Aktivität, ausblenden, löschen, neue anlegen. Garmin-Nacht-HRV, Schritte und Garmin-Stress (Tageswerte von der Uhr, von Hand übertragen) und Notiz. Wird sofort gespeichert; darunter die Messungen des Tages. Auf
 einem noch leeren Tag übernimmt „Vom Vortag übernehmen“ Befinden, Aktivitäten und Symptome von gestern.
 
 **Tageswerte eintragen** (unter „Mehr → Einstellungen“): Stress, Schritte oder Nacht-HRV für viele Tage auf einmal ins

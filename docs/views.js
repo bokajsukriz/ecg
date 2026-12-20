@@ -439,33 +439,60 @@ const levelChips = (kind, names, cur) => `<div class="chips levels">${names.map(
   return `<button type="button" data-kind="${kind}" data-name="${esc(n)}" data-level="${v}" aria-pressed="${v > 0}" title="${v ? LEVELS[v] : 'nicht dabei'}" aria-label="${esc(n)}: ${v ? LEVELS[v] : 'nicht dabei'}">${kind === 'act' ? catIcon(n) : ''}${esc(n)}</button>`;
 }).join('')}</div>`;
 const CAT_OPTS = [['k', '🧠 kognitiv'], ['p', '💪 körperlich'], ['b', '🧠💪 beides'], ['n', 'keine']];
-const catRows = (names) => `<details class="act-cats"><summary>Art der Aktivitäten ändern</summary>${names.map((n) => `<div class="opt"><span class="small">${esc(n)}</span><div class="seg" role="radiogroup">${CAT_OPTS.map(([v, l]) =>
-  `<button type="button" role="radio" data-cat-for="${esc(n)}" data-cat="${v}" aria-checked="${actCat(n) === v}">${l}</button>`).join('')}</div></div>`).join('')}</details>`;
+// Icons: Lucide pencil, eye, eye-off, trash-2 (ISC), siehe docs/LICENSES-ICONS.md
+const svg = (d) => `<svg class="ic-svg" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const SVG_PENCIL = svg('<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>');
+const SVG_EYE = svg('<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>');
+const SVG_EYE_OFF = svg('<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>');
+const SVG_TRASH = svg('<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>');
 /** Eingabekachel für einen Uhrwert: Bezeichnung oben, Zahl groß, Einheit daneben */
 const watchTile = (key, label, unit, v, { min, max }) => `<label class="wt"><span class="wt-l">${label}</span>
   <span class="wt-v"><input data-d="${key}" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" placeholder="–" value="${esc(v ?? '')}"><span class="wt-u">${unit}</span></span></label>`;
-const sec = (title, meta, body, cls = '') => `<section class="dsec ${cls}">${title ? `<div class="dsec-h"><h3>${title}</h3>${meta ? `<span class="small muted">${meta}</span>` : ''}</div>` : ''}${body}</section>`;
-export function diaryHtml(e, custom, recsHtml, { canCopyPrev = false } = {}) {
+const sec = (title, meta, body, cls = '', tool = '') => `<section class="dsec ${cls}">${title ? `<div class="dsec-h"><h3>${title}</h3>${meta ? `<span class="small muted">${meta}</span>` : ''}${tool}</div>` : ''}${body}</section>`;
+const editBtn = (edit) => edit
+  ? '<button type="button" class="ed-toggle done" data-edit aria-pressed="true">Fertig</button>'
+  : `<button type="button" class="ed-toggle" data-edit aria-pressed="false" aria-label="Aktivitäten und Symptome bearbeiten" title="Bearbeiten">${SVG_PENCIL}</button>`;
+/** Bearbeiten: je Eintrag Art (nur Aktivitäten), Ein-/Ausblenden, Löschen; darunter neu hinzufügen */
+const editList = (kind, names, hidden) => `<ul class="ed-list">${names.map((n) => {
+  const h = hidden.includes(n), c = actCat(n);
+  return `<li class="ed-row${h ? ' off' : ''}"><span class="ed-name">${esc(n)}</span>
+    ${kind === 'act' ? `<select data-cat-sel="${esc(n)}" aria-label="Art von ${esc(n)}">${c == null ? '<option value="" selected>Art …</option>' : ''}${CAT_OPTS.map(([v, l]) => `<option value="${v}"${c === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` : ''}
+    <button type="button" class="icon-btn" data-hide-kind="${kind}" data-name="${esc(n)}" aria-pressed="${h}" aria-label="${esc(n)} ${h ? 'einblenden' : 'ausblenden'}" title="${h ? 'ausgeblendet – antippen zum Einblenden' : 'ausblenden'}">${h ? SVG_EYE_OFF : SVG_EYE}</button>
+    <button type="button" class="icon-btn del" data-del-kind="${kind}" data-name="${esc(n)}" aria-label="${esc(n)} löschen" title="löschen">${SVG_TRASH}</button></li>`;
+}).join('')}</ul>`;
+const addRow = (kind) => kind === 'act'
+  ? `<div class="add"><input data-new="act" maxlength="30" placeholder="neue Aktivität">
+      <select data-new-cat aria-label="Art der Anstrengung"><option value="">Art …</option>${CAT_OPTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+      <button type="button" data-add="act" class="small-btn">Hinzufügen</button></div>`
+  : `<div class="add"><input data-new="sym" maxlength="30" placeholder="neues Symptom"><button type="button" data-add="sym" class="small-btn">Hinzufügen</button></div>`;
+const restoreBtn = (kind, removed) => removed.length ? `<button type="button" class="linkish small" data-restore="${kind}">Gelöschte Standard-${kind === 'act' ? 'Aktivitäten' : 'Symptome'} zurückholen (${removed.length})</button>` : '';
+/**
+ * Tagebuch eines Tages. lists: { custom: {activities, symptoms}, hidden: {act, sym}, removed: {act, sym} }.
+ * Ausgeblendete und gelöschte Einträge erscheinen nicht zur Auswahl, außer sie sind an diesem Tag eingetragen.
+ * Im Bearbeiten-Modus stehen die Auswahlknöpfe versteckt im Dokument, damit Speichern die Stufen des Tages behält.
+ */
+export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = false } = {}) {
+  const { custom, hidden = { act: [], sym: [] }, removed = { act: [], sym: [] } } = lists;
   const sym = parseLevels(e?.symptoms), act = parseLevels(e?.activities);
-  const symNames = [...new Set([...DIARY_SYMPTOMS, ...custom.symptoms, ...Object.keys(sym)])];
-  const actNames = [...new Set([...DIARY_ACTIVITIES, ...custom.activities, ...Object.keys(act)])];
+  const allSym = [...new Set([...DIARY_SYMPTOMS.filter((n) => !removed.sym.includes(n)), ...custom.symptoms])];
+  const allAct = [...new Set([...DIARY_ACTIVITIES.filter((n) => !removed.act.includes(n)), ...custom.activities])];
+  const symNames = [...new Set([...allSym.filter((n) => !hidden.sym.includes(n)), ...Object.keys(sym)])];
+  const actNames = [...new Set([...allAct.filter((n) => !hidden.act.includes(n)), ...Object.keys(act)])];
   const wb = e?.wellbeing_0_10;
+  const chipsAct = levelChips('act', actNames, act), chipsSym = levelChips('sym', symNames, sym);
   return `
     ${sec('', '', `<div class="wtiles">
       ${watchTile('garmin', 'Nacht-HRV', 'ms', e?.garmin_night_hrv_ms, { min: 5, max: 250 })}
       ${watchTile('steps', 'Schritte', '', e?.steps, { min: 0, max: 100000 })}
       ${watchTile('stress', 'Stress', '/100', e?.garmin_stress, { min: 0, max: 100 })}</div>`, 'watch')}
-    ${canCopyPrev ? `<div class="copy-prev"><button type="button" id="diary-copy-prev" class="secondary">Vom Vortag übernehmen</button>
+    ${canCopyPrev && !edit ? `<div class="copy-prev"><button type="button" id="diary-copy-prev" class="secondary">Vom Vortag übernehmen</button>
       <span class="small muted">Befinden, Aktivitäten und Symptome von gestern; danach anpassen.</span></div>` : ''}
     ${sec('Befinden', '0 sehr schlecht · 10 sehr gut', `<div class="seg wb">${Array.from({ length: 11 }, (_, i) => `<button type="button" data-wb="${i}" aria-checked="${wb === i}">${i}</button>`).join('')}</div>`)}
-    ${sec('Aktivitäten', `<span class="ic">${CAT_ICON.k}</span> kognitiv · <span class="ic">${CAT_ICON.p}</span> körperlich`, `${levelChips('act', actNames, act)}
-      <details class="add-own"><summary>+ eigene Aktivität</summary><div class="add"><input data-new="act" maxlength="30" placeholder="Name">
-        <select data-new-cat aria-label="Art der Anstrengung"><option value="">Art …</option>${CAT_OPTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
-        <button type="button" data-add="act" class="small-btn">Hinzufügen</button></div></details>
-      ${catRows(actNames)}`)}
-    ${sec('Symptome', '', `${levelChips('sym', symNames, sym)}
-      <details class="add-own"><summary>+ eigenes Symptom</summary><div class="add"><input data-new="sym" maxlength="30" placeholder="Name"><button type="button" data-add="sym" class="small-btn">Hinzufügen</button></div></details>
-      <p class="small warn">Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.</p>`)}
+    ${edit
+      ? `${sec('Aktivitäten bearbeiten', '', `${editList('act', allAct, hidden.act)}${addRow('act')}${restoreBtn('act', removed.act)}<div hidden>${chipsAct}</div>`, 'editing', editBtn(true))}
+         ${sec('Symptome bearbeiten', '', `${editList('sym', allSym, hidden.sym)}${addRow('sym')}${restoreBtn('sym', removed.sym)}<div hidden>${chipsSym}</div>`, 'editing', editBtn(true))}`
+      : `${sec('Aktivitäten', `<span class="ic">${CAT_ICON.k}</span> kognitiv · <span class="ic">${CAT_ICON.p}</span> körperlich`, chipsAct, '', editBtn(false))}
+         ${sec('Symptome', '', `${chipsSym}<p class="small warn">Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.</p>`, '', editBtn(false))}`}
     ${sec('Notiz', '', `<textarea data-d="note" rows="3" maxlength="1000" aria-label="Notiz" placeholder="Was war heute besonders?">${esc(e?.note ?? '')}</textarea>`)}
     <p class="small muted right" id="diary-saved">${e ? 'gespeichert' : ''}</p>
     ${recsHtml ? sec('Messungen an diesem Tag', '', `<ul class="list">${recsHtml}</ul>`) : ''}`;

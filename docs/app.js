@@ -5,7 +5,7 @@ import * as analyzer from './analyzer.js';
 import * as importer from './importer.js';
 import * as backup from './backup.js';
 import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, ACTIVITIES, referenceFor, dayHintFor, setReferenceSettings, isRestProtocol, setActCats, actCat } from './history.js';
-import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary } from './views.js';
+import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES } from './views.js';
 import { BREATH, BREATH_WORD, phaseAt as breathPhase, perMin, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
 import * as prefs from './prefs.js';
 import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
@@ -30,7 +30,7 @@ const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx:
   mode: 'morgen', morningStand: false, standMin: 10, restPosture: 'liegend', restMin: 5,
   activity: 'spaziergang', walkMin: 0, recoveryPosture: 'stehend', hrLimit: null, age: null, routes: [], route: '',
   breath: '4-6', breathMin: null, sound: true, breathVibrate: false, histTab: 'morgen', histLage: '', histSummaries: true, histRange: '91', endSound: true,
-  customSymptoms: [], customActivities: [], actCat: {}, liveChart: 'hr', liveRange: 300, liveAlarm: false, liveLage: 'liegend' };
+  customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveChart: 'hr', liveRange: 300, liveAlarm: false, liveLage: 'liegend' };
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
 const RECOVERY_S = 125; // Erholung nach dem Stehenbleiben, danach automatisches Ende
@@ -81,7 +81,7 @@ async function routeInner(my) {
     case 'settings': await renderSettings(); return show('settings');
     case 'dayvalues': await renderDayValues(); return show('dayvalues');
     case 'practice': if (practice) return show('practice'); break;
-    case 'diary': await renderDiary(arg ? decodeURIComponent(arg) : today()); return show('diary');
+    case 'diary': diaryEdit = false; await renderDiary(arg ? decodeURIComponent(arg) : today()); return show('diary');
     case 'result': if (arg) { await openResult(decodeURIComponent(arg)); return show('result'); } break;
     case 'entry': if (arg) { await openEntry(decodeURIComponent(arg)); return show('result'); } break;
     case 'welcome': return show('welcome');
@@ -1335,7 +1335,8 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const dateKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const today = () => dateKey(new Date());
 const shiftDay = (key, n) => { const [y, m, d] = key.split('-').map(Number); return dateKey(new Date(y, m - 1, d + n)); };
-let diaryDate = null, diarySaveTimer = null, backupTimer = null;
+let diaryDate = null, diarySaveTimer = null, backupTimer = null, diaryEdit = false;
+const lst = (o, k) => (Array.isArray(o?.[k]) ? o[k] : []);
 async function dayEntry(key) {
   const all = (await store.allEntries()).filter((e) => e.kind === 'day' && !e.deleted_at && dateKey(new Date(e.datetime)) === key);
   return all.find((e) => e.entry_id === 'day-' + key) || all[0] || null;
@@ -1355,8 +1356,11 @@ async function renderDiary(key, { copyFrom = null } = {}) {
   const shown = copyFrom ? { wellbeing_0_10: copyFrom.wellbeing_0_10 ?? null, symptoms: copyFrom.symptoms || null, activities: copyFrom.activities || null } : e;
   const { rows, metas } = await loadRows();
   const recs = rows.filter((r) => r.kind === 'rec' && r.datum === key);
-  $('diary').innerHTML = diaryHtml(shown, { symptoms: S.customSymptoms, activities: S.customActivities },
-    recs.map((r) => listItem(r, metas.find((x) => x.id === r.id))).join(''), { canCopyPrev });
+  $('diary').innerHTML = diaryHtml(shown, {
+    custom: { symptoms: S.customSymptoms, activities: S.customActivities },
+    hidden: { act: lst(S.diaryHidden, 'act'), sym: lst(S.diaryHidden, 'sym') },
+    removed: { act: lst(S.diaryRemoved, 'act'), sym: lst(S.diaryRemoved, 'sym') },
+  }, recs.map((r) => listItem(r, metas.find((x) => x.id === r.id))).join(''), { canCopyPrev, edit: diaryEdit });
   history.replaceState(null, '', `#diary/${key}`);
 }
 async function saveDiary() {
@@ -1391,11 +1395,26 @@ $('diary').addEventListener('click', async (e) => {
     lv.dataset.level = n; lv.setAttribute('aria-pressed', String(n > 0)); lv.title = t; lv.setAttribute('aria-label', `${lv.dataset.name}: ${t}`);
     queueDiarySave(); return;
   }
-  const cat = e.target.closest('[data-cat]');
-  if (cat) {
-    S.actCat = { ...S.actCat, [cat.dataset.catFor]: cat.dataset.cat }; setActCats(S.actCat); await store.setSetting('actCat', S.actCat);
-    await saveDiary(); await renderDiary(diaryDate); $('diary').querySelector('.act-cats')?.setAttribute('open', ''); return;
+  if (e.target.closest('[data-edit]')) {
+    await flushDiary(); diaryEdit = !diaryEdit; await renderDiary(diaryDate);
+    $('diary').querySelector('.dsec.editing, .ed-toggle')?.scrollIntoView({ block: 'nearest' }); return;
   }
+  const hide = e.target.closest('[data-hide-kind]');
+  if (hide) {
+    const kind = hide.dataset.hideKind, name = hide.dataset.name, cur = lst(S.diaryHidden, kind);
+    await setDiaryList('diaryHidden', kind, cur.includes(name) ? cur.filter((n) => n !== name) : [...cur, name]); return;
+  }
+  const del = e.target.closest('[data-del-kind]');
+  if (del) {
+    const kind = del.dataset.delKind, name = del.dataset.name, word = kind === 'act' ? 'Aktivität' : 'Symptom';
+    if (!confirm(`${word} „${name}“ aus der Liste löschen?\nFrühere Tagebuch-Einträge behalten sie.`)) return;
+    const key = kind === 'sym' ? 'customSymptoms' : 'customActivities';
+    if (S[key].includes(name)) { S[key] = S[key].filter((n) => n !== name); await store.setSetting(key, S[key]); }
+    else await setDiaryList('diaryRemoved', kind, [...lst(S.diaryRemoved, kind), name], false);
+    await setDiaryList('diaryHidden', kind, lst(S.diaryHidden, kind).filter((n) => n !== name)); return;
+  }
+  const restore = e.target.closest('[data-restore]');
+  if (restore) { await setDiaryList('diaryRemoved', restore.dataset.restore, []); return; }
   const wb = e.target.closest('[data-wb]');
   if (wb) { for (const b of $('diary').querySelectorAll('[data-wb]')) b.setAttribute('aria-checked', String(b === wb && wb.getAttribute('aria-checked') !== 'true')); queueDiarySave(); return; }
   const add = e.target.closest('[data-add]');
@@ -1406,17 +1425,28 @@ $('diary').addEventListener('click', async (e) => {
     if (kind === 'act' && !catSel.value) { banner('Bitte die Art der Anstrengung wählen (kognitiv, körperlich, beides oder keine).'); catSel.focus(); return; }
     banner('');
     if (kind === 'act') { S.actCat = { ...S.actCat, [name]: catSel.value }; setActCats(S.actCat); await store.setSetting('actCat', S.actCat); }
-    const key = kind === 'sym' ? 'customSymptoms' : 'customActivities';
-    S[key] = [...new Set([...S[key], name])]; await store.setSetting(key, S[key]);
-    await saveDiary(); await renderDiary(diaryDate);
-    const chip = [...$('diary').querySelectorAll(`[data-kind="${kind}"]`)].find((c) => c.dataset.name === name);
-    chip?.click();
+    const key = kind === 'sym' ? 'customSymptoms' : 'customActivities', base = kind === 'sym' ? DIARY_SYMPTOMS : DIARY_ACTIVITIES;
+    if (!base.includes(name)) { S[key] = [...new Set([...S[key], name])]; await store.setSetting(key, S[key]); }
+    await setDiaryList('diaryRemoved', kind, lst(S.diaryRemoved, kind).filter((n) => n !== name), false);
+    await setDiaryList('diaryHidden', kind, lst(S.diaryHidden, kind).filter((n) => n !== name));
     return;
   }
   const li = e.target.closest('li[data-id]');
   if (li) { await flushDiary(); go('result', li.dataset.id); }
 });
-$('diary').addEventListener('input', (e) => { if (!e.target.dataset.new && e.target.dataset.newCat === undefined) queueDiarySave(); });
+$('diary').addEventListener('input', (e) => { const d = e.target.dataset; if (!d.new && d.newCat === undefined && d.catSel === undefined) queueDiarySave(); });
+$('diary').addEventListener('change', async (e) => {
+  const name = e.target.dataset.catSel;
+  if (name === undefined || !e.target.value) return;
+  S.actCat = { ...S.actCat, [name]: e.target.value }; setActCats(S.actCat); await store.setSetting('actCat', S.actCat);
+  await flushDiary(); await renderDiary(diaryDate);
+});
+/** Ausgeblendete/gelöschte Namen speichern; Tagebuch vorher sichern und neu zeichnen (render=false: nur speichern) */
+async function setDiaryList(setting, kind, names, render = true) {
+  S[setting] = { act: lst(S[setting], 'act'), sym: lst(S[setting], 'sym'), [kind]: [...new Set(names)] };
+  await store.setSetting(setting, S[setting]);
+  if (render) { await flushDiary(); await renderDiary(diaryDate); }
+}
 async function flushDiary() { if (diarySaveTimer) await saveDiary(); }
 async function goDay(n) { await flushDiary(); const k = shiftDay(diaryDate, n); if (k > today()) return; await renderDiary(k); }
 $('day-prev').onclick = () => goDay(-1);
