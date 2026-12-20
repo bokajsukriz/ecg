@@ -347,6 +347,7 @@ test('Tagebuch: Symptome und Aktivitäten in Stufen, Tage nachtragen per Wischen
   await sym.click(); await sym.click();
   await expect(sym).toHaveAttribute('data-level', '2');
   await page.click('[data-kind="act"][data-name="Haushalt"]');
+  await page.locator('details.add-own:has([data-new="sym"]) summary').click();
   await page.fill('[data-new="sym"]', 'Kribbeln');
   await page.click('[data-add="sym"]');
   await expect(page.locator('[data-kind="sym"][data-name="Kribbeln"]')).toHaveAttribute('data-level', '1');
@@ -972,6 +973,7 @@ test('Tagebuch: Farbampel statt Text, Art der Aktivität (Icon), eigene Aktivit�
   await expect(chip('Einkaufen').locator('.ic svg')).toHaveCount(2);
   await expect(chip('Hinlegen/Pause').locator('.ic')).toHaveCount(0);
   // eigene Aktivität nur mit Art
+  await page.locator('details.add-own:has([data-new="act"]) summary').click();
   await page.fill('[data-new="act"]', 'Gartenarbeit');
   await page.click('[data-add="act"]');
   await expect(page.locator('#banner')).toContainText('Art der Anstrengung');

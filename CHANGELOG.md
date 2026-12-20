@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Tagebuch übersichtlicher
+- Die Uhrwerte (Garmin-Nacht-HRV, Schritte, Stress) stehen jetzt ganz oben als drei Kacheln mit großer Zahl.
+- Befinden, Aktivitäten, Symptome und Notiz sind klar getrennte Abschnitte. Die Stufen-Legende steht nur noch einmal da, in den Farben der Knöpfe.
+- „Eigene Aktivität“ und „eigenes Symptom“ sind eingeklappt; auf schmalen Handys ragt die Auswahl der Art nicht mehr über den Rand. Service-Worker-Cache v78.
+
 ### Live-Bild im Stil der Ergebnisseite
 - Die Kacheln im Reiter „Live“ und im Live-Bild während der Messung sehen jetzt aus wie auf der Ergebnisseite (`liveKpis` in `kpi.js`):
   Wert groß, Pfeil mit der Abweichung vom Ø der letzten 5 min (blau günstiger, orange ungünstiger, grau etwa gleich; erst ab 1/min,

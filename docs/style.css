@@ -354,3 +354,28 @@ dialog.stop-dialog { border: none; border-radius: 16px; padding: 18px; max-width
 dialog.stop-dialog::backdrop { background: #0008; }
 dialog.stop-dialog h2 { margin-top: 0; }
 .btns.col { flex-direction: column; align-items: stretch; } .btns.col button { width: 100%; }
+/* Tagebuch: Abschnitte, Uhrwerte oben als Kacheln, eigene Einträge eingeklappt */
+#diary .dsec { border-top: 1px solid var(--line); padding: 12px 0 4px; }
+#diary .dsec:first-child { border-top: 0; padding-top: 4px; }
+#diary .dsec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+#diary .dsec-h h3 { margin: 0; }
+#diary .dsec.watch { background: #1565c00d; border: 1px solid #1565c033; border-radius: 12px; padding: 10px 10px 12px; margin-bottom: 10px; }
+.wtiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.wt { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; gap: 0; }
+.wt:focus-within { border-color: #1565c0; }
+.wt-l { font-size: .75rem; color: var(--mut); }
+.wt-v { display: flex; align-items: baseline; gap: 3px; }
+.wt-v input { width: 100%; min-width: 0; border: 0; background: transparent; padding: 2px 0; font-size: 1.45rem; font-weight: 700; color: var(--fg); -moz-appearance: textfield; appearance: textfield; }
+.wt-v input::-webkit-outer-spin-button, .wt-v input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.wt-v input:focus { outline: none; }
+.wt-u { font-size: .8rem; color: var(--mut); white-space: nowrap; }
+.add-own { margin: 8px 0 4px; }
+.add-own summary { cursor: pointer; font-size: .85rem; color: var(--acc); list-style: none; display: inline-block; padding: 6px 0; }
+.add-own summary::-webkit-details-marker { display: none; }
+.add-own .add { flex-wrap: wrap; }
+.add-own .add input { flex: 1 1 10rem; }
+.add-own .add select { flex: 1 1 7rem; max-width: none; }
+#diary textarea { width: 100%; box-sizing: border-box; }
+#diary .lv-legend2 { margin: 4px 0 0; }
+.lv-legend2 .dot.l1 { background: #65876c; } .lv-legend2 .dot.l2 { background: #b08243; } .lv-legend2 .dot.l3 { background: #a45656; }
+@media (prefers-color-scheme: dark) { #diary .dsec.watch { background: #64b5f612; border-color: #64b5f640; } .wt:focus-within { border-color: #64b5f6; } }
