@@ -2,6 +2,16 @@
 
 ## Unveröffentlicht
 
+### Schritte im Tagebuch
+- Neues Feld **„Schritte (Uhr)“** im Tagebuch neben der Garmin-Nacht-HRV (Tageswert von Hand übertragen, wird sofort gespeichert).
+- **Heatmap „Anstrengung pro Tag“**: eigene dritte Zeile **Schritte** unter kognitiv und körperlich, **stufenlos**: je mehr Schritte,
+  desto dunkler, linear in feinen Tönen je 500 Schritte, die als Verlauf wirken, auf fester Skala von 2000 (darunter ganz hell) bis 10 000 (ab da voll dunkel; `STEPS_FULL`, bei mehr Aktivität später anheben), nicht relativ zum eigenen Mittel, damit ein Anstieg
+  über die Wochen sichtbar wird. Legende als Farbverlauf.
+  Die Schritte fließen nicht in die Summe „körperlich“ ein (die bleibt die Summe der Aktivitätsstufen). Ø Schritte pro eingetragenem Tag darunter.
+- Verlauf → Tagebuch: Diagramm **Schritte** mit 7-Tage-Mittel, Spalte in „Alle Tage“. Chat-Paket: Schritte in `zusammenfassung.md`
+  (7-Tage-Mittel), Spalte `schritte` hinten in `verlauf.csv`, Spalte „Schritte“ in der Kurzfassung.
+- `summaries.csv`: neue Spalte `steps` hinten (ältere Dateien ohne die Spalte bleiben gültig). Service-Worker-Cache v73.
+
 ### Neue Ergebnisseite für Ruhe, Morgen und Stehtest
 Nur Darstellung; die Auswertung (3.6.0) und gespeicherte Ergebnisse bleiben unverändert. Service-Worker-Cache v72
 (v71 enthielt kurzzeitig eine Diagnose „USB-Gerät prüfen“; sie ist wieder entfernt).

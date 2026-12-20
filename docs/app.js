@@ -1237,7 +1237,7 @@ async function openEntry(id) {
   const f = (k, l, u = '') => (e[k] !== null && e[k] !== undefined && e[k] !== '' ? `<tr><td>${l}</td><td>${esc(String(e[k]))}${u}</td></tr>` : '');
   $('result').innerHTML = `<div class="card"><h2>${e.kind === 'day' ? 'Tageseintrag' : 'Eintrag ohne Rohdaten'} · ${esc(new Date(e.datetime).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }))}</h2>
     <table>${f('source', 'Herkunft')}${f('quality', 'Qualität')}${f('protocol', 'Protokoll')}${f('posture', 'Lage')}${f('context', 'Kontext')}${f('hr_bpm', 'Puls', ' /min')}${f('rmssd_ms', 'RMSSD', ' ms')}${f('sdnn_ms', 'SDNN', ' ms')}
-    ${f('lf_ms2', 'LF', ' ms²')}${f('hf_ms2', 'HF', ' ms²')}${f('lf_hf', 'LF/HF')}${f('stressindex', 'Stressindex')}${f('extra_beats', 'Extraschläge')}${f('stand_rise_bpm', 'Anstieg im Stehtest', ' /min')}${f('garmin_night_hrv_ms', 'Garmin-Nacht-HRV', ' ms')}${f('wellbeing_0_10', 'Befinden')}${f('note', 'Notiz')}</table>
+    ${f('lf_ms2', 'LF', ' ms²')}${f('hf_ms2', 'HF', ' ms²')}${f('lf_hf', 'LF/HF')}${f('stressindex', 'Stressindex')}${f('extra_beats', 'Extraschläge')}${f('stand_rise_bpm', 'Anstieg im Stehtest', ' /min')}${f('garmin_night_hrv_ms', 'Garmin-Nacht-HRV', ' ms')}${f('steps', 'Schritte')}${f('wellbeing_0_10', 'Befinden')}${f('note', 'Notiz')}</table>
     <p class="small muted">Einträge ohne Rohdaten werden im Verlauf hohl dargestellt und standardmäßig nicht in den persönlichen Normalbereich eingerechnet.</p>
     <div class="btns"><button data-act="delete" class="secondary">Löschen</button></div></div>`;
   $('result').onclick = async (ev) => {
@@ -1280,7 +1280,7 @@ async function saveDiary() {
   clearTimeout(diarySaveTimer); diarySaveTimer = null;
   const key = diaryDate, v = readDiary($('diary'));
   const prev = await dayEntry(key);
-  const empty = v.wellbeing_0_10 === null && v.garmin_night_hrv_ms === null && !v.note && !v.symptoms && !v.activities;
+  const empty = v.wellbeing_0_10 === null && v.garmin_night_hrv_ms === null && v.steps === null && !v.note && !v.symptoms && !v.activities;
   if (empty) { if (prev) await store.deleteEntryForever(prev.entry_id); }
   else {
     const [y, m, d] = key.split('-').map(Number);
