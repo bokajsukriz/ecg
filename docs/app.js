@@ -41,13 +41,13 @@ const breathMin = () => (S.breathMin ?? pv('breathing.duration_min'));
 const TRASH_DAYS = 30;
 
 // ---------- Navigation
-const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues'];
+const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues', 'practice'];
 let routeSeq = 0; // spätere Ansichtswechsel (auch der Import) gewinnen gegen noch laufende Aufbauten
 function show(view) { routeSeq++; showView(view); }
 function showView(view) {
   for (const v of VIEWS) document.querySelector(`[data-view="${v}"]`).hidden = v !== view;
   for (const b of document.querySelectorAll('button.nav')) b.classList.toggle('active', b.dataset.go === view);
-  document.querySelector('nav').hidden = view === 'measure' || view === 'welcome';
+  document.querySelector('nav').hidden = view === 'measure' || view === 'welcome' || view === 'practice';
   window.scrollTo(0, 0);
 }
 async function go(view, arg) {
@@ -71,6 +71,7 @@ async function routeInner(my) {
   const show = (v) => { if (my === routeSeq) showView(v); };
   const [view, arg] = location.hash.slice(1).split('/');
   if (rec) return show('measure');
+  if (view !== 'practice' && practice) stopPractice();
   switch (view) {
     case 'live': renderLive(); return show('live');
     case 'history': await renderHistory(); return show('history');
@@ -78,6 +79,7 @@ async function routeInner(my) {
     case 'trash': await renderTrash(); return show('trash');
     case 'settings': await renderSettings(); return show('settings');
     case 'dayvalues': await renderDayValues(); return show('dayvalues');
+    case 'practice': if (practice) return show('practice'); break;
     case 'diary': await renderDiary(arg ? decodeURIComponent(arg) : today()); return show('diary');
     case 'result': if (arg) { await openResult(decodeURIComponent(arg)); return show('result'); } break;
     case 'entry': if (arg) { await openEntry(decodeURIComponent(arg)); return show('result'); } break;
@@ -1074,6 +1076,7 @@ function noteVisible() {
   return dur;
 }
 document.addEventListener('visibilitychange', () => {
+  if (practice && !practice.done && document.visibilityState === 'visible' && !wakeLock) requestWakeLock();
   if (!rec) return;
   if (document.visibilityState === 'hidden') { rec.hiddenAt = Date.now(); rec.hiddenEl = strapS(); rec.hiddenSincePacket = true; }
   else {
@@ -1088,6 +1091,63 @@ async function requestWakeLock() {
   } catch { /* optional, z. B. Energiesparmodus */ }
 }
 window.addEventListener('beforeunload', (e) => { if (rec) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- Atemübung ohne Gurt: nur Taktgeber nach der Uhr des Handys, kein Bluetooth, nichts wird gespeichert
+let practice = null;
+function startPractice() {
+  unlockAudio(); requestWakeLock();
+  const key = S.breath, dur = (Number(breathMin()) || 0) * 60;
+  practice = { key, dur, t0: performance.now(), last: null, timer: null, done: false };
+  $('pr-title').textContent = `${BREATH[key].title} · ${perMin(key).toFixed(1).replace('.', ',')} Atemzüge/min · ${dur ? fmtDur(dur) + ' min' : 'offen'}`;
+  $('pr-run').hidden = false; $('pr-end').hidden = true;
+  $('pr-progress').hidden = !dur; $('pr-progress').value = 0;
+  $('pr-dot').className = 'pacer-dot'; $('pr-txt').textContent = 'gleich geht es los';
+  $('pr-sound').textContent = S.sound ? 'Klang aus' : 'Klang an';
+  practice.timer = setInterval(practiceTick, 100);
+  practiceTick();
+  return go('practice');
+}
+function practiceTick() {
+  const p = practice;
+  if (!p || p.done) return;
+  const t = (performance.now() - p.t0) / 1000;
+  if (p.dur && t >= p.dur) { finishPractice(true); return; }
+  $('pr-time').textContent = fmtDur(p.dur ? p.dur - t : t);
+  if (p.dur) $('pr-progress').value = t / p.dur;
+  const ph = breathPhase(p.key, t), id = `${ph.cycle}-${ph.i}`;
+  if (id === p.last) return;
+  p.last = id;
+  if (S.breathVibrate) navigator.vibrate?.(30);
+  const dot = $('pr-dot');
+  dot.style.transitionDuration = `${Math.max(0.3, ph.left)}s`;
+  dot.className = `pacer-dot ${ph.kind}`;
+  $('pr-txt').textContent = BREATH_WORD[ph.kind];
+  if (S.sound) bowl(audio, ph.kind);
+}
+function finishPractice(auto) {
+  const p = practice;
+  if (!p || p.done) return;
+  clearInterval(p.timer); p.done = true;
+  const t = Math.min((performance.now() - p.t0) / 1000, p.dur || Infinity), n = Math.floor(t / cycleS(p.key));
+  if (auto) endSignal();
+  if (!rec) { wakeLock?.release().catch(() => {}); wakeLock = null; }
+  $('pr-run').hidden = true; $('pr-end').hidden = false;
+  $('pr-summary').textContent = `${fmtDur(t)} min geübt, ${n} ${n === 1 ? 'Atemzug' : 'Atemzüge'}. Nichts gespeichert.`;
+}
+function stopPractice() {
+  if (!practice) return;
+  clearInterval(practice.timer);
+  if (!practice.done && !rec) { wakeLock?.release().catch(() => {}); wakeLock = null; }
+  practice = null;
+}
+$('practice-start').onclick = () => startPractice().catch(showError);
+$('pr-stop').onclick = () => finishPractice(false);
+$('pr-again').onclick = () => { stopPractice(); startPractice().catch(showError); };
+$('pr-back').onclick = () => { stopPractice(); go('home'); };
+$('pr-sound').onclick = async () => {
+  S.sound = !S.sound; $('pr-sound').textContent = S.sound ? 'Klang aus' : 'Klang an';
+  await store.setSetting('sound', S.sound);
+};
 
 // ---------- Startseite
 /** Auswahlknöpfe statt Dropdowns: data-set = Einstellung, data-val = Wert */
@@ -1129,6 +1189,7 @@ async function renderHome() {
   for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-checked', String(b.dataset.mode === S.mode));
   renderOpts();
   $('protocol-info').textContent = planText(S.mode);
+  $('practice-start').hidden = $('practice-info').hidden = S.mode !== 'atemuebung';
   if (!$('ctx-form').dataset.ready) { ctxForm($('ctx-form'), 'home', {}, { posture: false }); $('ctx-form').dataset.ready = '1'; }
   const [metas, analyses, entries] = await Promise.all([store.allMeta(), store.allAnalyses(), store.allEntries()]);
   const all = buildRows(metas, analyses, entries);
@@ -1720,5 +1781,5 @@ store.onNotice((m) => banner(m));
     .catch((e) => console.warn(e));
 })();
 
-window.__ekg = { get rec() { return rec; }, get dev() { return dev; }, stopRecording, store, recordingZipBytes, analyzer, backup, importer, estimateFs, fmt };
+window.__ekg = { get rec() { return rec; }, get practice() { return practice; }, get dev() { return dev; }, stopRecording, store, recordingZipBytes, analyzer, backup, importer, estimateFs, fmt };
 window.__ekgReady = true; // Startprüfung (boot-check.js): Programm vollständig geladen

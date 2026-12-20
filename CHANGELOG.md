@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Atemübung ohne Gurt
+- Bei „Atemübung“ neuer Knopf **„Nur üben, ohne Gurt“**: eigene Vollbild-Seite mit demselben Taktgeber (gewählte Übung und Dauer,
+  Klangschale, Vibration, Ton am Ende), Restzeit und „Beenden“. Läuft nach der Uhr des Handys, ohne Bluetooth und ohne Ausgangswert-Minute;
+  es entsteht keine Aufnahme und kein Eintrag. Am Ende „Fertig“ mit Dauer und Zahl der Atemzüge, „Noch einmal“ oder „Zurück“.
+  Der Bildschirm bleibt an. Service-Worker-Cache v75.
+
 ### Garmin-Stress und „Tageswerte eintragen“
 - **Tagebuch:** neues Feld „Stress (Garmin, 0–100)“ für den Tagesdurchschnitt; Verlauf → Tagebuch mit Diagramm „Stress (Garmin)“ und
   7-Tage-Mittel, Spalte in „Alle Tage“, Tagesliste, Chat-Paket (`zusammenfassung.md`, Kurzfassung, Spalte `garmin_stress` hinten in
