@@ -1062,3 +1062,40 @@ test('Tageswerte eintragen: Garmin-Stress für mehrere Tage, vorhandene Werte bl
   await page.click('[data-tab="tagebuch"]');
   await expect(page.locator('#history')).toContainText('Stress (Garmin)');
 });
+
+test('Atemübung ohne Gurt: nur Taktgeber, kein Bluetooth, nichts gespeichert', async ({ page }) => {
+  await emptyStart(page);
+  await expect(page.locator('#practice-start')).toBeHidden();
+  await page.click('[data-mode="atemuebung"]');
+  await expect(page.locator('#practice-start')).toBeVisible();
+  await page.click('[data-set="breathMin"][data-val="3"]');
+  await page.click('#practice-start');
+  await expect(page.locator('[data-view="practice"]')).toBeVisible();
+  await expect(page.locator('nav')).toBeHidden();
+  await expect(page.locator('#pr-title')).toContainText('Resonanzatmung 4 s ein, 6 s aus');
+  await expect(page.locator('#pr-txt')).toHaveText('einatmen');
+  await expect(page.locator('#pr-dot')).toHaveClass(/\bin\b/);
+  await expect(page.locator('#pr-txt')).toHaveText('ausatmen', { timeout: 6000 });
+  await expect(page.locator('#pr-time')).toHaveText(/^2:5\d$/);
+  expect(await page.evaluate(() => window.__ekg.dev)).toBeNull();
+  await page.click('#pr-stop');
+  await expect(page.locator('#pr-summary')).toContainText('Nichts gespeichert');
+  await expect(page.locator('#pr-summary')).toHaveText(/^0:0\d min geübt, 0 Atemzüge\. Nichts gespeichert\.$/);
+  expect(await page.evaluate(() => window.__ekg.store.allMeta())).toHaveLength(0);
+  expect(await page.evaluate(() => window.__ekg.store.allEntries())).toHaveLength(0);
+  await page.click('#pr-back');
+  await expect(page.locator('[data-view="home"]')).toBeVisible();
+  expect(await page.evaluate(() => window.__ekg.practice)).toBeNull();
+});
+
+test('Atemübung ohne Gurt: endet nach der gewählten Dauer von selbst', async ({ page }) => {
+  await page.clock.install();
+  await emptyStart(page);
+  await page.click('[data-mode="atemuebung"]');
+  await page.click('[data-set="breathMin"][data-val="3"]');
+  await page.click('#practice-start');
+  await expect(page.locator('#pr-txt')).toHaveText('einatmen');
+  await page.clock.runFor(181000);
+  await expect(page.locator('#pr-end')).toBeVisible();
+  await expect(page.locator('#pr-summary')).toHaveText('3:00 min geübt, 18 Atemzüge. Nichts gespeichert.');
+});

@@ -55,6 +55,8 @@
       <div id="opts" class="opts"></div>
       <p id="protocol-info" class="small muted"></p>
       <button id="start" class="big">Messung starten</button>
+      <button id="practice-start" class="secondary" hidden>Nur üben, ohne Gurt</button>
+      <p id="practice-info" class="small muted" hidden>Nur Taktgeber mit Klangschale: kein Gurt nötig, nichts wird gespeichert.</p>
       <p class="small status"><span id="status" role="status" aria-live="polite">Nicht verbunden</span> <span id="battery"></span> <span id="contact"></span>
         <button id="disconnect" class="link" hidden>trennen</button></p>
       <p id="nobt" class="warn" hidden>Dieser Browser kann kein Web Bluetooth (z. B. iOS, Firefox). Bitte Chrome auf Android verwenden.</p>
@@ -162,6 +164,26 @@
         <button id="bp-open" class="secondary small-btn" hidden>Blutdruck</button>
         <button id="mark" class="secondary small-btn">Markierung</button>
         <button id="stop" class="secondary">Beenden</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Atemübung ohne Gurt: nur Taktgeber, nichts wird gespeichert -->
+  <section data-view="practice" hidden>
+    <div class="card measure">
+      <p id="pr-title" class="small muted"></p>
+      <div id="pr-run">
+        <div id="pr-time" class="countdown">–</div>
+        <progress id="pr-progress" max="1" value="0"></progress>
+        <p class="small muted">Bequem atmen, nicht pressen. Bei Schwindel normal weiteratmen.</p>
+        <div class="pacer"><div class="pacer-dot" id="pr-dot"></div><span id="pr-txt">gleich geht es los</span></div>
+        <div class="btns"><button id="pr-sound" class="secondary small-btn">Klang aus</button><button id="pr-stop" class="secondary">Beenden</button></div>
+        <p class="small muted">Ohne Gurt: nichts wird gemessen oder gespeichert.</p>
+      </div>
+      <div id="pr-end" hidden>
+        <div class="phase">Fertig</div>
+        <p id="pr-summary"></p>
+        <div class="btns"><button id="pr-again" class="secondary">Noch einmal</button><button id="pr-back">Zurück</button></div>
       </div>
     </div>
   </section>

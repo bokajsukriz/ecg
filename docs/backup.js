@@ -22,7 +22,7 @@ const stamp = (d = new Date()) => {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
 };
-const SKIP_SETTINGS = new Set(['backupDir', 'lastFullBackup', 'lastAutoBackup', 'welcomed', 'prefs']);
+const SKIP_SETTINGS = new Set(['backupDir', 'lastFullBackup', 'lastAutoBackup', 'lastAutoBackupTry', 'welcomed', 'prefs']);
 
 /** Backup-Container. ids: nur diese Aufnahmen (inkrementell); sonst alle (ohne Papierkorb). */
 export async function buildBackup({ ids = null, note = '' } = {}, progress = () => {}) {
@@ -134,9 +134,10 @@ let running = null;
  * Laufendes Vollbackup: immer dieselbe Datei (hrv-backup.zip) im Backup-Ordner, enthält alles.
  * Ergebnis { ok, state, text }; ohne Ordner oder ohne Erlaubnis wird nichts heruntergeladen.
  */
+export const BACKUP_TIMEOUT_MS = 120000;
 export async function autoBackup({ dir = null, force = false } = {}) {
   if (running) return running;
-  running = (async () => {
+  const work = (async () => {
     dir ||= await store.getSetting('backupDir');
     const state = force && dir?.getFileHandle ? 'granted' : await dirState(dir);
     if (state === 'none') return { ok: false, state, text: 'Kein Backup-Ordner gewählt: unter „Mehr → Sichern“ einmal einrichten, dann sichert die App automatisch.' };
@@ -149,7 +150,15 @@ export async function autoBackup({ dir = null, force = false } = {}) {
     await store.setSetting('lastFullBackup', at);
     return { ok: true, state, text: `Vollbackup aktualisiert: ${AUTO_BACKUP_NAME} (${count} Aufnahmen, ${entries} Einträge, ${(blob.size / 1048576).toFixed(1)} MB).` };
   })();
-  try { return await running; } finally { running = null; }
+  // Hängt ein Schreibvorgang (z. B. Android, App im Hintergrund), blockierte er bisher jedes spätere Backup still. Jetzt: nach 2 min aufgeben.
+  let timer;
+  const timeout = new Promise((res) => { timer = setTimeout(() => res({ ok: false, state: 'prompt', text: 'Backup hat zu lange gedauert und wurde abgebrochen: „Jetzt sichern“ tippen.' }), BACKUP_TIMEOUT_MS); });
+  running = Promise.race([work.catch((e) => ({ ok: false, state: 'prompt', text: 'Automatisches Backup fehlgeschlagen: ' + errText(e) })), timeout]);
+  try {
+    const r = await running;
+    try { await store.setSetting('lastAutoBackupTry', { at: new Date().toISOString(), ok: r.ok, text: r.text }); } catch { /* egal */ }
+    return r;
+  } finally { clearTimeout(timer); running = null; }
 }
 
 // ------------------------------------------------------------------ Chat-Paket

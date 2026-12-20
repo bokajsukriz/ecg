@@ -52,13 +52,21 @@ export function parseEcgFrame(dv) {
 
 const toDV = (v) => (v instanceof DataView ? v : new DataView(v.buffer ?? v));
 
+/**
+ * Nur EINE Gurt-Verbindung darf Daten liefern. Lief eine frühere Verbindung noch (z. B. nach der 8-s-Zeitüberschreitung beim
+ * Verbinden kam sie doch zustande, oder ein zweiter Tipp legte eine neue an), hingen zwei Listener an denselben
+ * Merkmalen des Gurts: jedes EKG-Paket und jeder RR-Wert kam doppelt (EKG-Anzeige mit Schlägen paarweise, RMSSD zu niedrig).
+ */
+let ACTIVE = null;
+export const activePolar = () => ACTIVE;
 export class PolarH10 {
   constructor(handlers) {
     this.h = handlers; this.device = null; this.wantConnected = false; this._cpWaiters = [];
     // feste Handler, damit nach Reconnect keine doppelten Listener (→ doppelte RR-Werte) entstehen
-    this._hrEv = (e) => this.h.hr?.(parseHeartRate(toDV(e.target.value)), performance.now());
+    this._hrEv = (e) => { if (ACTIVE === this) this.h.hr?.(parseHeartRate(toDV(e.target.value)), performance.now()); };
     this._cpEv = (e) => this._onCp(toDV(e.target.value));
     this._dataEv = (e) => {
+      if (ACTIVE !== this) return;
       const arr = performance.now();
       const dv = toDV(e.target.value);
       try {
@@ -77,7 +85,15 @@ export class PolarH10 {
     });
     this.device.addEventListener('gattserverdisconnected', () => this._onDisconnect());
     this.wantConnected = true;
+    if (ACTIVE && ACTIVE !== this) ACTIVE.abandon();
+    ACTIVE = this;
     await this._setup();
+  }
+  /** Verbindungsversuch aufgeben (z. B. nach Zeitüberschreitung): liefert keine Daten mehr und verbindet nicht neu */
+  abandon() {
+    this.wantConnected = false;
+    if (ACTIVE === this) ACTIVE = null;
+    for (const [c, ev] of [[this._hrc, this._hrEv], [this.cp, this._cpEv], [this._data, this._dataEv]]) try { c?.removeEventListener('characteristicvaluechanged', ev); } catch { /* egal */ }
   }
 
   /** Bereits erlaubter Gurt (ohne Auswahldialog), falls der Browser getDevices() kann. */
@@ -95,7 +111,7 @@ export class PolarH10 {
       const bat = await (await server.getPrimaryService('battery_service')).getCharacteristic('battery_level');
       this.h.battery?.((await bat.readValue()).getUint8(0));
     } catch { /* optional */ }
-    const hrc = await (await server.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
+    const hrc = this._hrc = await (await server.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
     hrc.removeEventListener('characteristicvaluechanged', this._hrEv);
     hrc.addEventListener('characteristicvaluechanged', this._hrEv);
     await hrc.startNotifications();
@@ -104,7 +120,7 @@ export class PolarH10 {
     this.cp.removeEventListener('characteristicvaluechanged', this._cpEv);
     this.cp.addEventListener('characteristicvaluechanged', this._cpEv);
     await this.cp.startNotifications();
-    const data = await pmd.getCharacteristic(PMD_DATA);
+    const data = this._data = await pmd.getCharacteristic(PMD_DATA);
     data.removeEventListener('characteristicvaluechanged', this._dataEv);
     data.addEventListener('characteristicvaluechanged', this._dataEv);
     await data.startNotifications();
@@ -118,6 +134,7 @@ export class PolarH10 {
       if (a === 6) { await this._cmd(STOP_ACC); a = await this._cmd(START_ACC); }
       this.hasAcc = a === 0;
     } catch { this.hasAcc = false; }
+    if (ACTIVE !== this) return; // inzwischen aufgegeben: keine Meldung „verbunden“
     this.h.status?.('Verbunden – EKG läuft');
     this.h.connected?.();
   }
@@ -141,13 +158,14 @@ export class PolarH10 {
   }
 
   async _onDisconnect() {
+    if (ACTIVE !== this) return;
     this.h.disconnected?.();
     let attempt = 0;
     while (this.wantConnected && attempt < 20) {
       attempt++;
       this.h.status?.(`Verbindung verloren – neuer Versuch ${attempt} …`);
       await new Promise((r) => setTimeout(r, Math.min(1000 * attempt, 5000)));
-      if (!this.wantConnected) return;
+      if (!this.wantConnected || ACTIVE !== this) return;
       try { await this._setup(); this.h.reconnected?.(); return; } catch (e) { /* weiter versuchen */ }
     }
     if (this.wantConnected) this.h.status?.('Verbindung verloren.');
@@ -155,6 +173,7 @@ export class PolarH10 {
 
   async disconnect() {
     this.wantConnected = false;
+    if (ACTIVE === this) ACTIVE = null;
     try { if (this.device?.gatt.connected) { await this._cmd(STOP_ACC).catch(() => {}); await this._cmd(STOP_ECG).catch(() => {}); this.device.gatt.disconnect(); } } catch { /* egal */ }
     this.h.status?.('Getrennt');
   }

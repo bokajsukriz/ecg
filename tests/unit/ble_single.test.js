@@ -1,0 +1,51 @@
+// Zwei Verbindungsobjekte am selben Gurt (z. B. Zeitüberschreitung beim Verbinden, dann zweiter Tipp) dürfen Daten nicht doppelt liefern.
+import { describe, it, expect, beforeAll } from 'vitest';
+import { PolarH10, activePolar } from '../../docs/ble.js';
+
+class Char extends EventTarget {
+  constructor(onWrite) { super(); this.onWrite = onWrite; }
+  async startNotifications() {}
+  async writeValueWithResponse(bytes) { this.onWrite?.(bytes); }
+  emit(bytes) { const e = new Event('characteristicvaluechanged'); Object.defineProperty(e, 'target', { value: { value: new DataView(new Uint8Array(bytes).buffer) } }); this.dispatchEvent(e); }
+}
+function fakeDevice() {
+  const hr = new Char(), data = new Char();
+  const cp = new Char((b) => setTimeout(() => cp.emit([0xf0, b[0], b[1], 0])));
+  const services = {
+    heart_rate: { getCharacteristic: async () => hr },
+    battery_service: { getCharacteristic: async () => ({ readValue: async () => new DataView(new Uint8Array([90]).buffer) }) },
+    pmd: { getCharacteristic: async (u) => (u.startsWith('fb005c81') ? cp : data) },
+  };
+  const device = new EventTarget();
+  device.name = 'Polar H10 TEST';
+  device.gatt = { connected: true, connect: async () => ({ getPrimaryService: async (s) => services[s === 'heart_rate' || s === 'battery_service' ? s : 'pmd'] }), disconnect() {} };
+  return { device, hr, data };
+}
+// EKG-Rahmen: Typ 0, Zeitstempel (8 Byte), Frametyp 0, 3 Samples
+const ecgFrame = (ts) => { const b = new Uint8Array(19); new DataView(b.buffer).setBigUint64(1, BigInt(ts), true); return [...b]; };
+
+beforeAll(() => { globalThis.navigator ??= {}; if (!navigator.bluetooth) Object.defineProperty(navigator, 'bluetooth', { value: {}, configurable: true }); });
+
+describe('Gurt: nur eine Verbindung liefert Daten', () => {
+  it('zweites Verbindungsobjekt am selben Gurt: EKG und RR je Paket nur einmal', async () => {
+    const { device, hr, data } = fakeDevice();
+    const got = { ecg: 0, hr: 0, connected: 0 };
+    const handlers = { ecg: () => got.ecg++, hr: () => got.hr++, connected: () => got.connected++, status() {}, battery() {} };
+    const d1 = new PolarH10(handlers); await d1.connect(device);
+    const d2 = new PolarH10(handlers); await d2.connect(device);
+    expect(activePolar()).toBe(d2);
+    data.emit(ecgFrame(1000)); hr.emit([0x16, 62, 0xe8, 0x03]);
+    expect(got).toMatchObject({ ecg: 1, hr: 1 });
+  });
+  it('aufgegebener Versuch (Zeitüberschreitung) liefert nichts, auch wenn er später fertig wird', async () => {
+    const { device, data } = fakeDevice();
+    let ecg = 0;
+    const d = new PolarH10({ ecg: () => ecg++, status() {}, battery() {}, connected() {} });
+    const p = d.connect(device);
+    d.abandon();
+    await p.catch(() => {});
+    data.emit(ecgFrame(2000));
+    expect(ecg).toBe(0);
+    expect(activePolar()).toBe(null);
+  });
+});
