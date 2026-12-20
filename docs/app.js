@@ -8,6 +8,7 @@ import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, ACTIVITIES, refere
 import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary } from './views.js';
 import { BREATH, BREATH_WORD, phaseAt as breathPhase, perMin, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
 import * as prefs from './prefs.js';
+import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
 import { buildReport, reportName } from './report.js';
 import { setChartWidth } from './charts.js';
 import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
@@ -40,7 +41,7 @@ const breathMin = () => (S.breathMin ?? pv('breathing.duration_min'));
 const TRASH_DAYS = 30;
 
 // ---------- Navigation
-const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings'];
+const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues'];
 let routeSeq = 0; // spätere Ansichtswechsel (auch der Import) gewinnen gegen noch laufende Aufbauten
 function show(view) { routeSeq++; showView(view); }
 function showView(view) {
@@ -76,6 +77,7 @@ async function routeInner(my) {
     case 'more': await renderMore(); return show('more');
     case 'trash': await renderTrash(); return show('trash');
     case 'settings': await renderSettings(); return show('settings');
+    case 'dayvalues': await renderDayValues(); return show('dayvalues');
     case 'diary': await renderDiary(arg ? decodeURIComponent(arg) : today()); return show('diary');
     case 'result': if (arg) { await openResult(decodeURIComponent(arg)); return show('result'); } break;
     case 'entry': if (arg) { await openEntry(decodeURIComponent(arg)); return show('result'); } break;
@@ -1237,7 +1239,7 @@ async function openEntry(id) {
   const f = (k, l, u = '') => (e[k] !== null && e[k] !== undefined && e[k] !== '' ? `<tr><td>${l}</td><td>${esc(String(e[k]))}${u}</td></tr>` : '');
   $('result').innerHTML = `<div class="card"><h2>${e.kind === 'day' ? 'Tageseintrag' : 'Eintrag ohne Rohdaten'} · ${esc(new Date(e.datetime).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }))}</h2>
     <table>${f('source', 'Herkunft')}${f('quality', 'Qualität')}${f('protocol', 'Protokoll')}${f('posture', 'Lage')}${f('context', 'Kontext')}${f('hr_bpm', 'Puls', ' /min')}${f('rmssd_ms', 'RMSSD', ' ms')}${f('sdnn_ms', 'SDNN', ' ms')}
-    ${f('lf_ms2', 'LF', ' ms²')}${f('hf_ms2', 'HF', ' ms²')}${f('lf_hf', 'LF/HF')}${f('stressindex', 'Stressindex')}${f('extra_beats', 'Extraschläge')}${f('stand_rise_bpm', 'Anstieg im Stehtest', ' /min')}${f('garmin_night_hrv_ms', 'Garmin-Nacht-HRV', ' ms')}${f('steps', 'Schritte')}${f('wellbeing_0_10', 'Befinden')}${f('note', 'Notiz')}</table>
+    ${f('lf_ms2', 'LF', ' ms²')}${f('hf_ms2', 'HF', ' ms²')}${f('lf_hf', 'LF/HF')}${f('stressindex', 'Stressindex')}${f('extra_beats', 'Extraschläge')}${f('stand_rise_bpm', 'Anstieg im Stehtest', ' /min')}${f('garmin_night_hrv_ms', 'Garmin-Nacht-HRV', ' ms')}${f('steps', 'Schritte')}${f('garmin_stress', 'Stress (Garmin)')}${f('wellbeing_0_10', 'Befinden')}${f('note', 'Notiz')}</table>
     <p class="small muted">Einträge ohne Rohdaten werden im Verlauf hohl dargestellt und standardmäßig nicht in den persönlichen Normalbereich eingerechnet.</p>
     <div class="btns"><button data-act="delete" class="secondary">Löschen</button></div></div>`;
   $('result').onclick = async (ev) => {
@@ -1280,11 +1282,12 @@ async function saveDiary() {
   clearTimeout(diarySaveTimer); diarySaveTimer = null;
   const key = diaryDate, v = readDiary($('diary'));
   const prev = await dayEntry(key);
-  const empty = v.wellbeing_0_10 === null && v.garmin_night_hrv_ms === null && v.steps === null && !v.note && !v.symptoms && !v.activities;
+  const empty = v.wellbeing_0_10 === null && v.garmin_night_hrv_ms === null && v.steps === null && v.garmin_stress === null && !v.note && !v.symptoms && !v.activities;
   if (empty) { if (prev) await store.deleteEntryForever(prev.entry_id); }
   else {
     const [y, m, d] = key.split('-').map(Number);
     await store.putEntry({
+      ...(prev || {}),
       entry_id: prev?.entry_id || 'day-' + key, datetime: prev?.datetime || new Date(y, m - 1, d, 12).toISOString(),
       source: 'EKG-Logger (Tagebuch)', quality: 'eigene Angabe', kind: 'day',
       protocol: null, posture: null, context: null, hr_bpm: null, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null,
@@ -1507,6 +1510,57 @@ async function renderSettings() {
   await renderRefInfo();
   await renderHrRules();
 }
+// ---------- Tageswerte (z. B. Garmin-Stress) für viele Tage auf einmal ins Tagebuch
+let dvPlan = null;
+async function renderDayValues() {
+  const sel = $('dv-field');
+  if (!sel.options.length) sel.innerHTML = Object.entries(DAY_FIELDS).map(([k, f]) => `<option value="${k}">${esc(f.label)}</option>`).join('');
+  dvPlan = null; $('dv-apply').disabled = true; $('dv-preview').innerHTML = ''; $('dv-status').textContent = '';
+}
+async function dayEntriesByDate() {
+  const out = {};
+  for (const e of await store.allEntries()) if (e.kind === 'day' && !e.deleted_at) { const k = dateKey(new Date(e.datetime)); if (!out[k] || e.entry_id === 'day-' + k) out[k] = e; }
+  return out;
+}
+const DV_WORD = { neu: 'neuer Tag', ergaenzen: 'ergänzen', gleich: 'schon vorhanden', abweichend: 'abweichend' };
+async function checkDayValues() {
+  const field = $('dv-field').value, F = DAY_FIELDS[field];
+  const { items, errors } = parseDayValues($('dv-text').value, field, { today: today() });
+  dvPlan = { field, rows: planDayImport(items, await dayEntriesByDate(), field, { overwrite: $('dv-overwrite').checked }) };
+  const n = dvPlan.rows.filter((r) => r.write).length;
+  const keep = dvPlan.rows.filter((r) => r.status === 'abweichend' && !r.write).length;
+  $('dv-apply').disabled = !n;
+  $('dv-status').textContent = items.length
+    ? `${items.length} Tage erkannt: ${n} werden übernommen${keep ? `, ${keep} abweichende bleiben unverändert` : ''}${errors.length ? `, ${errors.length} Zeilen nicht lesbar` : ''}.`
+    : errors.length ? `Keine Zeile lesbar (${errors.length}).` : 'Bitte Daten einfügen.';
+  $('dv-preview').innerHTML = (dvPlan.rows.length ? `<div class="scroll"><table><tr><th>Datum</th><th>${esc(F.short)}</th><th>bisher</th><th></th></tr>${[...dvPlan.rows].reverse().map((r) =>
+    `<tr class="dv-${r.status}"><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}.${r.datum.slice(0, 4)}</td><td class=n>${fmt(r.v)}</td><td class=n>${r.old == null ? '' : fmt(r.old)}</td><td>${DV_WORD[r.status]}${r.status === 'abweichend' ? (r.write ? ' → ersetzen' : ' → bleibt') : ''}</td></tr>`).join('')}</table></div>` : '')
+    + (errors.length ? `<p class="small warn">Nicht gelesen:</p><ul class="small">${errors.map((e) => `<li>Zeile ${e.line}: ${esc(e.text)} (${esc(e.reason)})</li>`).join('')}</ul>` : '');
+}
+async function applyDayValues() {
+  if (!dvPlan) return;
+  const { field, rows } = dvPlan, byDate = await dayEntriesByDate();
+  let n = 0;
+  for (const r of rows.filter((x) => x.write)) {
+    const prev = byDate[r.datum];
+    const [y, m, d] = r.datum.split('-').map(Number);
+    await store.putEntry(prev ? { ...prev, [field]: r.v } : {
+      entry_id: 'day-' + r.datum, datetime: new Date(y, m - 1, d, 12).toISOString(), source: 'EKG-Logger (Tagebuch)', quality: 'eigene Angabe', kind: 'day',
+      protocol: null, posture: null, context: null, hr_bpm: null, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null,
+      extra_beats: null, stand_rise_bpm: null, wellbeing_0_10: null, garmin_night_hrv_ms: null, steps: null, garmin_stress: null, note: null, symptoms: null, activities: null,
+      [field]: r.v,
+    });
+    n++;
+  }
+  scheduleBackup();
+  await checkDayValues();
+  $('dv-status').textContent = `${n} ${n === 1 ? 'Tag' : 'Tage'} übernommen (${DAY_FIELDS[field].short}). ` + $('dv-status').textContent;
+}
+$('dv-check').onclick = () => checkDayValues().catch(showError);
+$('dv-apply').onclick = () => applyDayValues().catch(showError);
+for (const id of ['dv-field', 'dv-overwrite']) $(id).addEventListener('change', () => { if (dvPlan) checkDayValues().catch(showError); });
+$('dv-text').addEventListener('input', () => { dvPlan = null; $('dv-apply').disabled = true; });
+
 /** Welcher Bezug gilt gerade, je Lage (Tageszeit von jetzt) */
 async function renderRefInfo() {
   const { rows } = await loadRows();

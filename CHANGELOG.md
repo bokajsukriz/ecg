@@ -2,6 +2,17 @@
 
 ## Unveröffentlicht
 
+### Garmin-Stress und „Tageswerte eintragen“
+- **Tagebuch:** neues Feld „Stress (Garmin, 0–100)“ für den Tagesdurchschnitt; Verlauf → Tagebuch mit Diagramm „Stress (Garmin)“ und
+  7-Tage-Mittel, Spalte in „Alle Tage“, Tagesliste, Chat-Paket (`zusammenfassung.md`, Kurzfassung, Spalte `garmin_stress` hinten in
+  `verlauf.csv`), `summaries.csv` Spalte `garmin_stress` hinten.
+- **Neu unter „Mehr → Einstellungen“: „Tageswerte eintragen“.** Stress, Schritte oder Nacht-HRV für viele Tage auf einmal: eine Zeile je Tag
+  mit Datum und Wert (ISO, `20.12.2026`, `20.12.` ohne Jahr, `20. Dezember`, auch mit Wochentag davor; Tausenderpunkt bei Schritten erlaubt).
+  „Prüfen“ zeigt je Tag „neuer Tag“, „ergänzen“, „schon vorhanden“ oder „abweichend“ und listet unlesbare Zeilen; abweichende vorhandene Werte
+  bleiben, außer „ersetzen“ ist angehakt. Neues Modul `docs/dayvalues.js`.
+- **Fehlerbehebung Tagebuch:** Speichern behält jetzt Felder des Tageseintrags, die das Formular nicht kennt (vorher wurde der Eintrag ganz ersetzt).
+- Service-Worker-Cache v74.
+
 ### Schritte im Tagebuch
 - Neues Feld **„Schritte (Uhr)“** im Tagebuch neben der Garmin-Nacht-HRV (Tageswert von Hand übertragen, wird sofort gespeichert).
 - **Heatmap „Anstrengung pro Tag“**: eigene dritte Zeile **Schritte** unter kognitiv und körperlich, **stufenlos**: je mehr Schritte,

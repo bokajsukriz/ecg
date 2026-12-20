@@ -4,7 +4,7 @@ import { HIST_COLS, EXTRA_COLS, localParts, autoContext, modeOf } from './analys
 import { BREATH } from './breath.js';
 import { fmt } from './analysis/format.js';
 
-export const EXPORT_COLS = [...HIST_COLS, ...EXTRA_COLS, 'anstieg_stehtest', 'aktivitaeten', 'schritte'];
+export const EXPORT_COLS = [...HIST_COLS, ...EXTRA_COLS, 'anstieg_stehtest', 'aktivitaeten', 'schritte', 'garmin_stress'];
 export const PROTOCOLS = { ruhe: 'Ruhe', stehtest: 'Stehtest', frei: 'Frei', uebung: 'Atemübung', gehen: 'Gehen', aktivitaet: 'Aktivität' };
 export const MODES = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: 'Aktivität', atemuebung: 'Atemübung' };
 export const ACTIVITIES = { spaziergang: 'Spaziergang', arztbesuch: 'Arztbesuch', haushalt: 'Haushalt', sonstiges: 'Sonstiges' };
@@ -88,7 +88,7 @@ export function buildRows(metas, analyses, entries) {
       puls: num(e.hr_bpm), rmssd, ln_rmssd: rmssd ? Math.log(rmssd) : null, sdnn: num(e.sdnn_ms), pnn50: null,
       lf: num(e.lf_ms2), hf: num(e.hf_ms2), lf_hf: num(e.lf_hf), atmung_min: null, extraschlaege: num(e.extra_beats), messfehler: null,
       pns_index: null, sns_index: null, stressindex: num(e.stressindex), dfa_a1: null, rsa_bpm: null,
-      befinden: num(e.wellbeing_0_10), garmin_nacht_hrv: num(e.garmin_night_hrv_ms), schritte: num(e.steps), anstieg_stehtest: num(e.stand_rise_bpm),
+      befinden: num(e.wellbeing_0_10), garmin_nacht_hrv: num(e.garmin_night_hrv_ms), schritte: num(e.steps), garmin_stress: num(e.garmin_stress), anstieg_stehtest: num(e.stand_rise_bpm),
       rohdaten: 0, quelle: e.source || '', qualitaet: e.quality || '',
       strecke: e.route || '', gehen_puls_gleichmaessig: num(e.walk_hr_steady_bpm), erholung_60s: num(e.walk_hrr60_bpm),
       symptome: levelsText(e.symptoms), aktivitaeten: levelsText(e.activities),
@@ -311,13 +311,13 @@ export function shortMarkdown(rows, days = 14, now = Date.now()) {
   const all = rows.filter((r) => r.time > now - days * DAY);
   const sel = all.filter((r) => !isWalkRow(r) && rowMode(r) !== 'aktivitaet'), walks = all.filter(isWalkRow);
   const acts = all.filter((r) => rowMode(r) === 'aktivitaet' && !isWalkRow(r));
-  const head = '| Datum | Zeit | Art | Lage | Puls | RMSSD | Atmung | Extraschl. | Stressindex | PNS | Anstieg | Befinden | Garmin | Schritte | Notiz |';
+  const head = '| Datum | Zeit | Art | Lage | Puls | RMSSD | Atmung | Extraschl. | Stressindex | PNS | Anstieg | Befinden | Garmin | Stress | Schritte | Notiz |';
   const sepOf = (h) => '|' + h.split('|').slice(1, -1).map(() => '---').join('|') + '|';
   const n = (v, d = 0) => (Number.isFinite(v) ? fmt(v, d) : '');
   const cell = (v) => String(v || '').replace(/\|/g, '/').replace(/\n/g, ' ');
   const dt = (r) => `${r.datum.slice(8, 10)}.${r.datum.slice(5, 7)}.`;
   const art = (r) => (r.kind === 'summary' ? `ohne Rohdaten (${r.quelle})` : modeLabel(r));
-  const lines = sel.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${art(r)} | ${r.lage || ''} | ${n(r.puls)} | ${n(r.rmssd)} | ${n(r.atmung_min, 1)} | ${r.extraschlaege ?? ''} | ${n(r.stressindex)} | ${n(r.pns_index, 1)} | ${n(r.anstieg_stehtest)} | ${r.befinden ?? ''} | ${r.garmin_nacht_hrv ?? ''} | ${r.schritte ?? ''} | ${cell([r.notiz, r.symptome && 'Symptome: ' + r.symptome, r.aktivitaeten && 'Aktivitäten: ' + r.aktivitaeten].filter(Boolean).join(' – '))} |`);
+  const lines = sel.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${art(r)} | ${r.lage || ''} | ${n(r.puls)} | ${n(r.rmssd)} | ${n(r.atmung_min, 1)} | ${r.extraschlaege ?? ''} | ${n(r.stressindex)} | ${n(r.pns_index, 1)} | ${n(r.anstieg_stehtest)} | ${r.befinden ?? ''} | ${r.garmin_nacht_hrv ?? ''} | ${r.garmin_stress ?? ''} | ${r.schritte ?? ''} | ${cell([r.notiz, r.symptome && 'Symptome: ' + r.symptome, r.aktivitaeten && 'Aktivitäten: ' + r.aktivitaeten].filter(Boolean).join(' – '))} |`);
   let out = `HRV-Verlauf, letzte ${days} Tage (${sel.length} Einträge; EKG-Logger, kein Medizinprodukt)\n\n${head}\n${sepOf(head)}\n${lines.join('\n')}\n`;
   if (walks.length) {
     const wh = '| Datum | Zeit | Strecke | Gehdauer (min) | Puls Hauptabschnitt | Spitze | über Grenze (min) | α1 Median | Erholung 1 min | Notiz |';

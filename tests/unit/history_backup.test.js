@@ -109,13 +109,13 @@ describe('summaries.csv', () => {
     const entries = [
       { entry_id: 'kardio-1', datetime: '2027-01-02T06:00:00+01:00', source: 'KardioAS', quality: 'Zusammenfassung', protocol: 'ruhe', posture: 'liegend', context: 'morgens',
         hr_bpm: 61, rmssd_ms: 38.5, sdnn_ms: 44, lf_ms2: 500, hf_ms2: 700, lf_hf: 0.71, stressindex: 120, extra_beats: 0, stand_rise_bpm: null,
-        garmin_night_hrv_ms: null, wellbeing_0_10: null, note: 'Notiz, mit "Komma"', walk_hr_steady_bpm: null, walk_hrr60_bpm: null, route: null, symptoms: null, activities: null, steps: null, kind: 'summary' },
+        garmin_night_hrv_ms: null, wellbeing_0_10: null, note: 'Notiz, mit "Komma"', walk_hr_steady_bpm: null, walk_hrr60_bpm: null, route: null, symptoms: null, activities: null, steps: null, garmin_stress: null, kind: 'summary' },
       { entry_id: 'walk-1', datetime: '2027-01-02T16:00:00+01:00', source: 'Garmin', quality: 'Herstellerwert', protocol: 'gehen', posture: 'gehend', context: 'tagsueber',
         hr_bpm: 96, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null, extra_beats: null, stand_rise_bpm: null,
-        garmin_night_hrv_ms: null, wellbeing_0_10: null, note: null, walk_hr_steady_bpm: 98, walk_hrr60_bpm: 17, route: 'Parkrunde', symptoms: null, activities: null, steps: null, kind: 'summary' },
+        garmin_night_hrv_ms: null, wellbeing_0_10: null, note: null, walk_hr_steady_bpm: 98, walk_hrr60_bpm: 17, route: 'Parkrunde', symptoms: null, activities: null, steps: null, garmin_stress: null, kind: 'summary' },
       { entry_id: 'day-1', datetime: '2027-01-03T20:00:00+01:00', source: 'EKG-Logger (Tageseintrag)', quality: 'eigene Angabe', protocol: null, posture: null, context: null,
         hr_bpm: null, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null, extra_beats: null, stand_rise_bpm: null,
-        garmin_night_hrv_ms: 45, wellbeing_0_10: 6, note: null, walk_hr_steady_bpm: null, walk_hrr60_bpm: null, route: null, symptoms: 'Schwindel:2; Erschöpfung:1', activities: 'Haushalt:1', steps: 4512, kind: 'day' },
+        garmin_night_hrv_ms: 45, wellbeing_0_10: 6, note: null, walk_hr_steady_bpm: null, walk_hrr60_bpm: null, route: null, symptoms: 'Schwindel:2; Erschöpfung:1', activities: 'Haushalt:1', steps: 4512, garmin_stress: 23, kind: 'day' },
     ];
     const csv = summariesCsv(entries);
     expect(csv.split('\n')[0].split(',')).toEqual([...SUMMARY_COLS, 'entry_kind']);
@@ -299,7 +299,7 @@ describe('Schritte (Garmin)', () => {
   it('Verlauf für die Heatmap: linear je 500 Schritte, feste Skala von 2000 bis 10000, darunter hell, darüber voll', () => {
     expect([null, 0, 1500, 2000, 3000, 4500, 4512, 6000, 10000, 20000].map(stepsShade)).toEqual([0, 0, 0, 0, 2, 5, 5, 8, 16, 16]);
   });
-  it('verlauf.csv hat die Spalte schritte hinten', () => {
-    expect(EXPORT_COLS[EXPORT_COLS.length - 1]).toBe('schritte');
+  it('verlauf.csv hat die Spalten schritte und garmin_stress hinten', () => {
+    expect(EXPORT_COLS.slice(-2)).toEqual(['schritte', 'garmin_stress']);
   });
 });

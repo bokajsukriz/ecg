@@ -235,8 +235,9 @@
         <label>Einschwingphase (s)<input id="set-settle" type="number" min="0" max="120" step="10"></label>
         <label class="check"><input id="set-blind" type="checkbox"> Blindmodus bei Morgen, Ruhe und Atemübung (Puls, Werte, Verlauf und EKG während der Messung ausblenden)</label>
       </div>
-      <div class="btns"><button id="open-settings" class="secondary" data-go="settings">Persönliche Einstellungen</button></div>
-      <p class="small muted">Pulsgrenze, α1-Hinweis, Atemübung, Startwerte für den Vergleich, Live-Anzeigen. Als settings.json im Vollbackup.</p>
+      <div class="btns"><button id="open-settings" class="secondary" data-go="settings">Persönliche Einstellungen</button><button id="open-dayvalues" class="secondary" data-go="dayvalues">Tageswerte eintragen</button></div>
+      <p class="small muted">Pulsgrenze, α1-Hinweis, Atemübung, Startwerte für den Vergleich, Live-Anzeigen. Als settings.json im Vollbackup.
+        „Tageswerte eintragen“: Stress, Schritte oder Nacht-HRV für viele Tage auf einmal ins Tagebuch übernehmen (z. B. von der Garmin-Uhr).</p>
       <h3>App-Version</h3>
       <p class="small">Version <b id="ver-app"></b> · Stand <span id="ver-cache">–</span> · Auswertung <span id="ver-analysis"></span></p>
       <div class="btns"><button id="update-check" class="secondary">Update prüfen</button><button id="update-reload" hidden>Jetzt neu laden</button></div>
@@ -269,6 +270,23 @@
         <label class="button secondary">Einstellungen einspielen<input type="file" id="settings-file" accept=".json,application/json" hidden></label>
       </div>
       <p id="settings-status" class="small muted"></p>
+    </div>
+  </section>
+
+  <!-- Tageswerte (z. B. Garmin) für viele Tage auf einmal ins Tagebuch -->
+  <section data-view="dayvalues" hidden>
+    <div class="card">
+      <h2>Tageswerte eintragen</h2>
+      <p class="small muted">Eine Zeile je Tag: Datum und Wert, z. B. <code>20.12. 19</code>, <code>2026-12-20;19</code> oder <code>20. Dezember 19</code>.
+        Ohne Jahr gilt das jüngste passende Datum bis heute. Die Werte landen im Tagebuch des jeweiligen Tages.</p>
+      <div class="ctx">
+        <label class="wide">Wert<select id="dv-field"></select></label>
+        <label class="wide">Daten<textarea id="dv-text" rows="10" spellcheck="false" placeholder="20.12. 19&#10;19.12. 28&#10;18.12. 23"></textarea></label>
+        <label class="check wide"><input id="dv-overwrite" type="checkbox"> <span>Abweichende vorhandene Werte ersetzen (sonst bleiben sie unverändert)</span></label>
+      </div>
+      <div class="btns"><button id="dv-check" class="secondary">Prüfen</button><button id="dv-apply" disabled>Übernehmen</button></div>
+      <p id="dv-status" class="small" role="status"></p>
+      <div id="dv-preview"></div>
     </div>
   </section>
 

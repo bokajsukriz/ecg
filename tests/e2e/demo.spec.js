@@ -1021,3 +1021,44 @@ test('Menüleiste ohne Titel; Mehr zeigt Version und „Update prüfen“', asyn
   await expect(page.locator('#update-status')).toContainText(/Aktuell: Version|Kein Service Worker|Noch kein Service Worker|Neue Version/, { timeout: 30000 });
   await page.screenshot({ path: 'test-results/mehr-version.png', fullPage: true });
 });
+
+test('Tageswerte eintragen: Garmin-Stress für mehrere Tage, vorhandene Werte bleiben, Tagebuch behält sie', async ({ page }) => {
+  await emptyStart(page);
+  const k = (n) => { const d = new Date(Date.now() - n * 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const dm = (n) => { const s = k(n); return `${s.slice(8)}.${s.slice(5, 7)}.`; };
+  // gestern schon ein Tagebuch-Eintrag mit Stress 30
+  await page.evaluate(async (key) => window.__ekg.store.putEntry({ entry_id: 'day-' + key, datetime: key + 'T12:00:00', kind: 'day', wellbeing_0_10: 6, garmin_stress: 30 }), k(1));
+  await page.click('nav [data-go="more"]');
+  await page.click('#open-dayvalues');
+  await expect(page.locator('[data-view="dayvalues"]')).toBeVisible();
+  await page.selectOption('#dv-field', 'garmin_stress');
+  await page.fill('#dv-text', `${dm(0)} 19\n${dm(1)} 28\n${dm(2)} 23\nunlesbar`);
+  await page.click('#dv-check');
+  await expect(page.locator('#dv-status')).toContainText('3 Tage erkannt: 2 werden übernommen, 1 abweichende bleiben unverändert, 1 Zeilen nicht lesbar');
+  await page.click('#dv-apply');
+  await expect(page.locator('#dv-status')).toContainText('2 Tage übernommen');
+  let es = await page.evaluate(() => window.__ekg.store.allEntries());
+  const by = (n) => es.find((e) => e.entry_id === 'day-' + k(n));
+  expect(by(0).garmin_stress).toBe(19);
+  expect(by(1)).toMatchObject({ garmin_stress: 30, wellbeing_0_10: 6 });
+  expect(by(2).garmin_stress).toBe(23);
+  // mit „ersetzen“
+  await page.check('#dv-overwrite');
+  await expect(page.locator('#dv-status')).toContainText('1 werden übernommen');
+  await page.click('#dv-apply');
+  await expect(page.locator('#dv-status')).toContainText('1 Tag übernommen');
+  es = await page.evaluate(() => window.__ekg.store.allEntries());
+  expect(by(1)).toMatchObject({ garmin_stress: 28, wellbeing_0_10: 6 });
+  // Tagebuch zeigt den Wert, und Bearbeiten im Tagebuch lässt ihn stehen
+  await page.click('nav [data-go="diary"]');
+  await expect(page.locator('[data-d="stress"]')).toHaveValue('19');
+  await page.click('[data-wb="7"]');
+  await expect(page.locator('#diary-saved')).toContainText('gespeichert', { timeout: 5000 });
+  await page.waitForTimeout(800);
+  es = await page.evaluate(() => window.__ekg.store.allEntries());
+  expect(by(0)).toMatchObject({ garmin_stress: 19, wellbeing_0_10: 7 });
+  // Verlauf → Tagebuch: Diagramm Stress
+  await page.click('nav [data-go="history"]');
+  await page.click('[data-tab="tagebuch"]');
+  await expect(page.locator('#history')).toContainText('Stress (Garmin)');
+});
