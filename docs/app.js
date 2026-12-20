@@ -140,6 +140,7 @@ async function connectReal() {
         await Promise.race([d.connect(known), new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung')), 8000))]);
         dev = d; return true;
       } catch {
+        d.abandon(); // kommt die Verbindung später doch zustande, liefert sie keine (doppelten) Daten
         useChooser = true;
         handlers.status('Gurt nicht erreichbar. Gurt anfeuchten, anlegen und erneut „Messung starten“ tippen, um ihn auszuwählen.');
         return false;
@@ -172,8 +173,22 @@ function demoOptions() {
 async function connectDemo() { dev = new DemoH10(handlers, demoOptions()); await dev.connect(); }
 
 $('disconnect').onclick = async () => { await dev?.disconnect(); dev = null; liveReset(); setConnected(false); handlers.status('Getrennt'); };
+/**
+ * Backup-Ordner-Erlaubnis aus dem Start-Tipp holen: Nach einem App-Neustart braucht Chrome (Android) für den Ordner wieder
+ * eine Erlaubnis, und die gibt es nur aus einem Tipp. Ohne sie konnte das Backup am Ende der Messung nicht schreiben.
+ * Nur wenn danach kein Gurt-Auswahldialog nötig ist (der braucht den Tipp selbst). Ablehnen ändert nichts an der Messung.
+ */
+async function ensureBackupPermission() {
+  if (!S.autoBackup) return;
+  try {
+    if ((await backup.dirState()) !== 'prompt') return;
+    if (!dev && !DEMO && (useChooser || !(await PolarH10.remembered()))) return;
+    await backup.requestDir();
+  } catch { /* Messung geht trotzdem */ }
+}
 $('start').onclick = async () => {
   unlockAudio();
+  await ensureBackupPermission();
   if (!dev) {
     if (DEMO) await connectDemo();
     else if (!(await connectReal())) return;
@@ -192,7 +207,8 @@ function ensureLive() {
 function liveOpts() { return { alarm: !!S.liveAlarm, hrLimit: hrLimit(), alphaThreshold: Number(pv('walk.alpha1_threshold')) || 0.75 }; }
 function liveReset() { dash = null; cbuf = null; liveSkip = true; lastHrBpm = null; }
 function liveReconnected() { if (!dash) return; dash.gap(); cbuf.reconnected(); liveSkip = true; }
-function liveEcg(f, arrival) { ensureLive(); ecgRingLive.push(f.samples); cbuf.addEcg(f, arrival); }
+let lastLiveEcgTs = null;
+function liveEcg(f, arrival) { if (f.ts === lastLiveEcgTs) return; lastLiveEcgTs = f.ts; ensureLive(); ecgRingLive.push(f.samples); cbuf.addEcg(f, arrival); }
 function liveHr(m, arrival) {
   ensureLive();
   cbuf.addRr(m, arrival);
@@ -322,6 +338,7 @@ $('lv-disconnect').onclick = () => $('disconnect').onclick();
 $('lv-rec').onclick = async () => {
   if (rec || !dev) return;
   unlockAudio();
+  await ensureBackupPermission();
   const keep = { mode: S.mode, restMin: S.restMin, settle: S.settle, restPosture: S.restPosture };
   Object.assign(S, { mode: 'ruhe', restMin: 0, settle: 0, restPosture: S.liveLage });
   try { await renderHome(); await startRecording(); } finally { Object.assign(S, keep); }
@@ -331,6 +348,7 @@ $('lv-capture').onclick = async () => {
   if (rec || !cbuf) return;
   const snap = cbuf.snapshot();
   if (!snap || snap.seconds < DASH.captureMinS) return;
+  await ensureBackupPermission();
   const now = new Date();
   const meta = {
     id: crypto.randomUUID(), started: new Date(now.getTime() - snap.seconds * 1000).toISOString(), planned: 0, status: 'completed',
@@ -1037,6 +1055,7 @@ async function afterRecording(meta) {
   if (S.autoBackup) {
     let b;
     try { b = await backup.autoBackup(); } catch (e) { b = { ok: false, state: 'prompt', text: 'Automatisches Backup fehlgeschlagen: ' + e.message }; }
+    if (!b.ok) banner(b.text);
     if (location.hash.startsWith('#result/' + encodeURIComponent(meta.id))) await openResult(meta.id, { fresh: true, backupInfo: b });
   }
 }
@@ -1522,6 +1541,8 @@ async function renderMore() {
   const auto = await store.getSetting('lastAutoBackup');
   $('backup-status').textContent = (ds === 'none' ? 'Noch kein Backup-Ordner gewählt. ' : `Backup-Ordner: ${(await store.getSetting('backupDir'))?.name || 'gewählt'}${ds === 'granted' ? '' : ' (Erlaubnis nötig: „Jetzt sichern“)'}. `) +
     (auto?.at ? `Zuletzt gesichert: ${new Date(auto.at).toLocaleString('de-DE')}${auto.size ? `, ${(auto.size / 1048576).toFixed(1)} MB` : ''}.` : 'Noch nicht gesichert.');
+  const tryInfo = await store.getSetting('lastAutoBackupTry');
+  if (tryInfo && !tryInfo.ok && (!auto?.at || tryInfo.at > auto.at)) $('backup-status').textContent += ` Letzter Versuch ${new Date(tryInfo.at).toLocaleString('de-DE')} ohne Erfolg: ${tryInfo.text}`;
   let st = '';
   try {
     const persisted = await navigator.storage?.persisted?.();

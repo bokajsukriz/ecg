@@ -8,6 +8,21 @@
   es entsteht keine Aufnahme und kein Eintrag. Am Ende „Fertig“ mit Dauer und Zahl der Atemzüge, „Noch einmal“ oder „Zurück“.
   Der Bildschirm bleibt an. Service-Worker-Cache v75.
 
+### Fehlerbehebung: doppelte Gurt-Daten (EKG-Anzeige mit Schlägen paarweise, RMSSD zu niedrig)
+- Kam eine Verbindung zum Gurt nach der 8-s-Zeitüberschreitung doch noch zustande und wurde danach erneut verbunden, hingen zwei
+  Verbindungsobjekte am selben Gurt: jedes EKG-Paket und jeder RR-Wert kam doppelt. Live zeigte die Schläge paarweise (Abstand = ein
+  Paket, etwa 0,56 s) und eine zu niedrige RMSSD. Jetzt liefert immer nur die zuletzt verbundene Verbindung Daten; ein aufgegebener
+  Versuch wird abgemeldet (`PolarH10.abandon`). Zusätzlich überspringt die Live-Anzeige doppelte EKG-Pakete (gleicher Zeitstempel), wie
+  es die Aufnahme schon tat. Aufnahmen verwarfen doppelte EKG-Pakete bereits, RR-Werte aber nicht: Aufnahmen aus einer solchen
+  Sitzung können doppelte RR-Werte enthalten (erkennbar an zu niedriger RMSSD bei unauffälligem Puls).
+
+### Fehlerbehebung: Backup nach der Messung
+- Nach einem Neustart der App braucht Chrome (Android) für den Backup-Ordner wieder eine Erlaubnis, die es nur aus einem Tipp gibt. Das
+  Backup am Ende der Messung konnte dann nicht schreiben; der Hinweis stand nur klein in der Ergebniskarte. Jetzt holt **„Messung starten“**
+  (auch „Aufnahme starten“ und „Capture“ im Live-Bild) die Erlaubnis gleich mit, wenn sie fehlt (nur wenn kein Gurt-Auswahldialog nötig ist).
+- Schlägt das Backup fehl, steht die Meldung zusätzlich oben im Hinweisbalken; unter „Mehr → Sichern“ steht der letzte erfolglose Versuch.
+- Ein hängender Schreibvorgang blockiert spätere Backups nicht mehr (Abbruch nach 2 min). Service-Worker-Cache v76.
+
 ### Garmin-Stress und „Tageswerte eintragen“
 - **Tagebuch:** neues Feld „Stress (Garmin, 0–100)“ für den Tagesdurchschnitt; Verlauf → Tagebuch mit Diagramm „Stress (Garmin)“ und
   7-Tage-Mittel, Spalte in „Alle Tage“, Tagesliste, Chat-Paket (`zusammenfassung.md`, Kurzfassung, Spalte `garmin_stress` hinten in
