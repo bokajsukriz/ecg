@@ -9,7 +9,7 @@ NumPy 2.5, Pandas 3.1 (`tools/requirements-reference.txt`). Die JS-Portierung li
 | Prüfung | Fälle | Ergebnis |
 |---|---|---|
 | `tests/fixtures/synthetic/*.zip` gegen `expected_values.json` | 9 | alle Kennzahlen innerhalb der Toleranzen |
-| synthetische Härtefälle `tools/make_stress.py` (CI, Job `paritaet-erweitert`) | 26 Ruhe/Stehtest/Übung + 8 Gehen | alle Kennzahlen innerhalb der Toleranzen |
+| synthetische Härtefälle `tools/make_stress.py` (lokal, siehe „Härtefälle lokal prüfen“; bis Dezember 2026 als CI-Job `paritaet-erweitert`) | 26 Ruhe/Stehtest/Übung + 8 Gehen | alle Kennzahlen innerhalb der Toleranzen |
 
 Die Fixtures enthalten 6 Ruhe-/Stehtest-Aufnahmen (`synth_08`: Stehtest mit 8-s-Signallücke) und 3 Spaziergänge
 (`synth_06`, `synth_07`, `synth_09`: Startstörung, Sitzpause, Signallücke).
@@ -81,6 +81,15 @@ GitHub Pages liefert nur `docs/`. Für die optionale Referenz-Nachrechnung im Br
   `tools/make_expected.py` nutzt genau diese Datei, es gibt also nur eine Implementierung (ein Test prüft das).
 - `docs/analysis/paritaet.js`: Vergleich JS ↔ Sollwerte (`vergleiche`, Toleranzen, Ist-Werte). `tests/parity` und die Referenz-Nachrechnung
   verwenden dieselbe Funktion; `tests/parity/expected.js` re-exportiert sie nur.
+
+## Härtefälle lokal prüfen
+
+```bash
+pip install -r tools/requirements-reference.txt
+python tools/make_stress.py /tmp/stress
+python tools/make_expected.py /tmp/stress/*.zip > /tmp/stress/expected_values.json
+HRV_EXTRA_DIR=/tmp/stress npx vitest run tests/parity
+```
 
 ## Echte Daten lokal prüfen (nie committen)
 

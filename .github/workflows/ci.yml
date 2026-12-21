@@ -5,35 +5,10 @@ on:
 permissions:
   contents: read
 jobs:
+  # Das Repository ist öffentlich: verhindert, dass echte Gesundheitsdaten hineingeraten (wie .githooks/pre-commit).
+  # Tests und Parität laufen nur lokal (npm test, npm run test:e2e); bei Bedarf hier wieder ergänzen.
   keine-echten-daten:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/check_no_real_data.py --all
-
-  tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npx vitest run
-      - run: npx playwright install --with-deps chromium
-      - run: npx playwright test --trace off
-
-  paritaet-erweitert:
-    # erzeugt zusätzliche synthetische Härtefälle und Sollwerte mit dem Python-Referenzskript
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.13' }
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: pip install -r tools/requirements-reference.txt
-      - run: npm ci
-      - run: |
-          python tools/make_stress.py "$RUNNER_TEMP/stress"
-          python tools/make_expected.py "$RUNNER_TEMP"/stress/*.zip > "$RUNNER_TEMP/stress/expected_values.json"
-          HRV_EXTRA_DIR="$RUNNER_TEMP/stress" npx vitest run tests/parity

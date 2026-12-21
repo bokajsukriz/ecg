@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### CI nur noch Datenprüfung
+- Die CI auf GitHub prüft nur noch, dass keine echten Daten ins öffentliche Repository geraten (`tools/check_no_real_data.py`).
+  Unit-, Browser- und Paritätstests laufen lokal (`npm test`, `npm run test:e2e`).
+
 ### Referenz-Nachrechnung (optional)
 - Neue Seite `referenz.html` (Link unter „Mehr“): rechnet alle Aufnahmen einmalig mit dem unveränderten Python-Referenzskript (Pyodide 314.0.8 im Web Worker)
   nach und vergleicht sie mit der JS-Auswertung der App. Python und Pakete (ca. 50 MB, nur Programmcode) kommen erst auf Wunsch von cdn.jsdelivr.net,
