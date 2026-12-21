@@ -153,11 +153,20 @@ export function vergleiche(res, want, tol) {
 // ---------- Fortschritt der Referenz-Nachrechnung (reine Logik; Speicherung macht referenz.js)
 
 /** Neuer, leerer Lauf. version = Auswertungsversion der App; ein Lauf mit anderer Version wird verworfen. */
-export const neuerLauf = (version) => ({ analysis_version: version, gestartet: null, ergebnisse: {} });
+export const neuerLauf = (version) => ({ analysis_version: version, werkzeug: WERKZEUG, gestartet: null, ergebnisse: {} });
+/** Stand der Nachrechnung selbst: erhöhen, wenn sich ihre Logik ändert; dann werden Aufnahmen mit Fehler erneut geprüft */
+export const WERKZEUG = 2;
+/** Aktivitäten (Arztbesuch, Haushalt, Sonstiges) wertet nur die App aus; das Referenzskript kennt sie nicht */
+export const nurApp = (meta) => meta.protocol === 'aktivitaet';
 
 /** Gespeicherten Lauf übernehmen, wenn er zur aktuellen Auswertungsversion passt, sonst neu beginnen */
-export const laufFuer = (gespeichert, version) =>
-  gespeichert && gespeichert.analysis_version === version && gespeichert.ergebnisse && typeof gespeichert.ergebnisse === 'object' ? gespeichert : neuerLauf(version);
+export function laufFuer(gespeichert, version) {
+  if (!(gespeichert && gespeichert.analysis_version === version && gespeichert.ergebnisse && typeof gespeichert.ergebnisse === 'object')) return neuerLauf(version);
+  if (gespeichert.werkzeug === WERKZEUG) return gespeichert;
+  // neuere Nachrechnung: Fehler von früher noch einmal prüfen, übereinstimmende Ergebnisse behalten
+  const ergebnisse = Object.fromEntries(Object.entries(gespeichert.ergebnisse).filter(([, e]) => e.status !== 'fehler'));
+  return { ...gespeichert, werkzeug: WERKZEUG, ergebnisse };
+}
 
 /** Aufnahmen, die geprüft werden sollen: nicht gelöscht, nicht in Aufnahme, älteste zuerst */
 export const zuPruefen = (metas) =>
@@ -170,20 +179,23 @@ export const offene = (metas, lauf) => zuPruefen(metas).filter((m) => !lauf.erge
  * Ergebnis einer Aufnahme: jsFehler/pyFehler = Fehlertext oder null, diffs = Abweichungen (nur wenn beide ohne Fehler).
  * status: 'ok' | 'abweichung' | 'fehler'
  */
-export function ergebnisZeile(meta, { jsFehler = null, pyFehler = null, diffs = [] }) {
-  const status = jsFehler || pyFehler ? 'fehler' : diffs.length ? 'abweichung' : 'ok';
-  return { started: meta.started, modus: meta.mode || meta.protocol || '', status, jsFehler, pyFehler, diffs };
+export function ergebnisZeile(meta, { jsFehler = null, pyFehler = null, diffs = [], nurApp = false, abgelehnt = null }) {
+  // nurApp: keine Referenz vorhanden; abgelehnt: App und Python lehnen die Aufnahme beide ab (z. B. zu kurz) – das ist Übereinstimmung
+  const status = nurApp ? 'nurApp' : abgelehnt ? 'abgelehnt' : jsFehler || pyFehler ? 'fehler' : diffs.length ? 'abweichung' : 'ok';
+  return { started: meta.started, modus: meta.mode || meta.protocol || '', status, jsFehler, pyFehler, diffs, ...(abgelehnt ? { abgelehnt } : {}) };
 }
 
 /** Zähler für die Übersicht */
 export function zusammenfassung(lauf) {
-  const z = { geprueft: 0, ok: 0, abweichung: 0, pyFehler: 0, jsFehler: 0 };
+  const z = { geprueft: 0, ok: 0, abweichung: 0, pyFehler: 0, jsFehler: 0, abgelehnt: 0, nurApp: 0 };
   for (const e of Object.values(lauf.ergebnisse)) {
     z.geprueft++;
     if (e.pyFehler) z.pyFehler++;
     if (e.jsFehler) z.jsFehler++;
     if (e.status === 'ok') z.ok++;
     if (e.status === 'abweichung') z.abweichung++;
+    if (e.status === 'abgelehnt') z.abgelehnt++;
+    if (e.status === 'nurApp') z.nurApp++;
   }
   return z;
 }
@@ -210,7 +222,8 @@ export function berichtMarkdown(lauf, info) {
   L.push('- Hinweis: Pyodide bringt andere Paketversionen mit als `tools/requirements-reference.txt`; kleine Rundungsunterschiede sind möglich.');
   if (info.erzeugt) L.push(`- Erstellt: ${info.erzeugt}`);
   L.push('', '## Übersicht', '');
-  L.push(`- geprüft: ${z.geprueft}`, `- übereinstimmend: ${z.ok}`, `- abweichend: ${z.abweichung}`, `- Fehler in Python: ${z.pyFehler}`, `- Fehler in JS (App): ${z.jsFehler}`);
+  L.push(`- geprüft: ${z.geprueft}`, `- übereinstimmend: ${z.ok}`, `- abweichend: ${z.abweichung}`, `- Fehler in Python: ${z.pyFehler}`, `- Fehler in JS (App): ${z.jsFehler}`,
+    `- von beiden abgelehnt (z. B. zu kurz): ${z.abgelehnt}`, `- nicht vergleichbar (Aktivität, nur in der App): ${z.nurApp}`);
   const eintraege = Object.values(lauf.ergebnisse).sort((a, b) => String(a.started).localeCompare(String(b.started)));
   const abw = eintraege.filter((e) => e.status === 'abweichung');
   if (abw.length) {

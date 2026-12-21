@@ -4,7 +4,7 @@
 import * as store from './store.js';
 import { recordingZipBytes, APP_VERSION } from './recfiles.js';
 import { ANALYSIS_VERSION } from './analysis/auswertung.js';
-import { vergleiche, laufFuer, neuerLauf, offene, zuPruefen, ergebnisZeile, zusammenfassung, berichtMarkdown, kurz } from './analysis/paritaet.js';
+import { vergleiche, nurApp, laufFuer, neuerLauf, offene, zuPruefen, ergebnisZeile, zusammenfassung, berichtMarkdown, kurz } from './analysis/paritaet.js';
 
 export const PYODIDE_VERSION = '314.0.8';
 export const PYODIDE_BASE = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
@@ -86,13 +86,17 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------- Lauf
 async function pruefen(meta) {
+  if (nurApp(meta)) return ergebnisZeile(meta, { nurApp: true });
   const bytes = await recordingZipBytes(meta);
   const js = await jsRechnen(bytes.slice());
-  if (js.error) return ergebnisZeile(meta, { jsFehler: js.error });
-  let werte;
-  try { werte = await pyRechnen(bytes.slice()); } catch (e) { if (e.absturz) throw e; return ergebnisZeile(meta, { pyFehler: e.message }); }
-  const diffs = vergleiche(js.result, werte, toleranz).map(({ key, js: a, py, tol }) => ({ key, js: kurz(a, 80), py: kurz(py, 80), tol }));
-  return ergebnisZeile(meta, { diffs });
+  let werte, pyFehler = null;
+  try { werte = await pyRechnen(bytes.slice()); } catch (e) { if (e.absturz) throw e; pyFehler = e.message; }
+  if (js.error && pyFehler) return ergebnisZeile(meta, { abgelehnt: `App: ${js.error} · Python: ${pyFehler}` });
+  if (js.error || pyFehler) return ergebnisZeile(meta, { jsFehler: js.error || null, pyFehler });
+  try {
+    const diffs = vergleiche(js.result, werte, toleranz).map(({ key, js: a, py, tol }) => ({ key, js: kurz(a, 80), py: kurz(py, 80), tol }));
+    return ergebnisZeile(meta, { diffs });
+  } catch (e) { return ergebnisZeile(meta, { jsFehler: 'Vergleich nicht möglich: ' + e.message }); } // nie den ganzen Lauf abbrechen
 }
 
 async function start() {
@@ -147,7 +151,7 @@ function anzeigen() {
   $('result').hidden = !z.geprueft;
   if (!z.geprueft) return;
   const t = $('summary'); t.replaceChildren();
-  for (const [name, wert] of [['Geprüft', z.geprueft], ['Übereinstimmend', z.ok], ['Abweichend', z.abweichung], ['Fehler in Python', z.pyFehler], ['Fehler in JS (App)', z.jsFehler]]) {
+  for (const [name, wert] of [['Geprüft', z.geprueft], ['Übereinstimmend', z.ok], ['Abweichend', z.abweichung], ['Fehler in Python', z.pyFehler], ['Fehler in JS (App)', z.jsFehler], ['Von beiden abgelehnt', z.abgelehnt], ['Nur in der App (Aktivität)', z.nurApp]]) {
     const tr = el('tr'); tr.append(el('th', name), el('td', String(wert))); tr.firstChild.scope = 'row'; tr.firstChild.style.textAlign = 'left'; t.append(tr);
   }
   const d = $('diffs'); d.replaceChildren();

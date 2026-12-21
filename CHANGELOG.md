@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Referenz-Nachrechnung: Korrekturen nach dem ersten Lauf auf dem Handy
+- Aktivitäten (Arztbesuch, Haushalt, Sonstiges) wertet nur die App aus; sie werden als „Nur in der App“ gezählt statt den Lauf abzubrechen.
+  Ein Fehler beim Vergleich einer Aufnahme bricht den Lauf nie mehr ab.
+- Aufnahmen mit weniger als 30 Herzschlägen lehnt jetzt auch die Python-Seite ab (wie `analyse()`); lehnen beide ab, zählt das als „Von beiden abgelehnt“. Service-Worker-Cache v84.
+- Aufnahmen, die in einem früheren Lauf als Fehler endeten, werden beim nächsten „Fortsetzen“ erneut geprüft.
+
 ### CI nur noch Datenprüfung
 - Die CI auf GitHub prüft nur noch, dass keine echten Daten ins öffentliche Repository geraten (`tools/check_no_real_data.py`).
   Unit-, Browser- und Paritätstests laufen lokal (`npm test`, `npm run test:e2e`).
