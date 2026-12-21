@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### CI wieder grün
+- Browser-Tests laufen mit dem vollen Chromium (`channel: 'chromium'`) statt mit chrome-headless-shell: Die Shell schloss die Seite,
+  sobald der gespeicherte Backup-Ordner aus IndexedDB gelesen wurde, daher scheiterten die Backup-Tests nur in der CI.
+- Drei Import-Tests warten jetzt, bis die App geladen ist, bevor sie eine Datei auswählen (sonst ging die Auswahl unter Last verloren).
+
 ### Sparsameres automatisches Backup
 - Die ZIPs der Aufnahmen (samt Prüfsumme) werden im Arbeitsspeicher gemerkt und nur neu gebaut, wenn sich die Angaben der Aufnahme
   ändern (z. B. Notiz oder nachträgliche Angaben); höchstens 64 MB, damit der Tab nicht zu viel Arbeitsspeicher belegt. Ein Vollbackup ohne Änderungen an den Aufnahmen spart so Rechenzeit, Akku und Speicher.

@@ -6,6 +6,8 @@ export default defineConfig({
   // Tests laufen unabhängig voneinander (je eigener Browser-Kontext): parallel statt nacheinander
   fullyParallel: true,
   workers: 4,
-  use: { baseURL: 'http://127.0.0.1:8123/', trace: 'off', locale: 'de-DE', timezoneId: 'Europe/Berlin' },
+  // volles Chromium (neuer Headless-Modus) statt chrome-headless-shell: die Shell schließt die Seite, sobald ein gespeicherter
+  // Ordner-Handle (FileSystemDirectoryHandle) aus IndexedDB gelesen wird (tests/e2e/backup_after.spec.js)
+  use: { channel: 'chromium', baseURL: 'http://127.0.0.1:8123/', trace: 'off', locale: 'de-DE', timezoneId: 'Europe/Berlin' },
   webServer: { command: 'python3 -m http.server 8123 --bind 127.0.0.1 --directory docs', url: 'http://127.0.0.1:8123/', reuseExistingServer: true, stdout: 'ignore', stderr: 'ignore' },
 });
