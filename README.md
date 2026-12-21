@@ -109,7 +109,7 @@ Stufen-Raster, die Heatmap „Anstrengung pro Tag“ (kognitiv, körperlich und 
 ## Daten sichern
 
 - **Automatisches Vollbackup:** Unter „Mehr → Sichern“ einmal einen **Backup-Ordner** wählen (z. B. einen
-  synchronisierten Ordner). Danach schreibt die App nach jeder Messung und Tagebuch-Änderung still ein
+  synchronisierten Ordner). Danach schreibt die App nach jeder Messung sofort und nach Tagebuch-/Einstellungsänderungen höchstens alle 10 Minuten still ein
   vollständiges Backup in immer dieselbe Datei `hrv-backup.zip` – sie wächst mit. Fragt der Browser nach einem
   Neustart wieder nach der Erlaubnis, genügt ein Tipp auf „Jetzt sichern“.
 - **Vollbackup teilen** unter „Mehr“ schickt die Datei z. B. an Google Drive (Teilen braucht immer einen Tipp).
