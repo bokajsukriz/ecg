@@ -26,6 +26,8 @@ TOLERANZ = {"puls": "±0.2 /min", "mean_rr": "±1 ms", "rmssd": "±1 %", "sdnn":
 def fixture_values(k, fn):
     """Sollwerte (Format wie expected_values.json) der Aufnahme-ZIP fn; k = Modul kardio_report"""
     meta, rr_df, ecg = k.read_export(fn)
+    if len(rr_df) < 30:             # wie analyse(): zu kurze Aufnahmen lehnt das Referenzskript ab
+        raise ValueError("Zu wenige Herzschläge für eine Auswertung")
     rr = rr_df.rr_ms.to_numpy(float)
     art, rc = k.checked_rr(rr_df)
     if meta.get("protocol") == "gehen":

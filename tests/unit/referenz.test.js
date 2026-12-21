@@ -4,7 +4,7 @@ import path from 'node:path';
 import { parseRecordingZip } from '../../docs/analysis/parse.js';
 import { analyseRecording, ANALYSIS_VERSION } from '../../docs/analysis/auswertung.js';
 import {
-  vergleiche, toleranceText, parseTolerance, laufFuer, neuerLauf, zuPruefen, offene, ergebnisZeile, zusammenfassung, kurz, berichtMarkdown,
+  vergleiche, toleranceText, parseTolerance, laufFuer, neuerLauf, WERKZEUG, nurApp, zuPruefen, offene, ergebnisZeile, zusammenfassung, kurz, berichtMarkdown,
 } from '../../docs/analysis/paritaet.js';
 
 const read = (p) => fs.readFileSync(p);
@@ -79,13 +79,31 @@ describe('Fortsetzen und Bericht', () => {
     expect(laufFuer(null, '3.3.0')).toEqual(neuerLauf('3.3.0'));
     expect(laufFuer({ analysis_version: '3.3.0' }, '3.3.0')).toEqual(neuerLauf('3.3.0'));
   });
+  it('Lauf einer älteren Nachrechnung: Fehler werden erneut geprüft, Übereinstimmungen bleiben', () => {
+    const alt = { analysis_version: '3.3.0', gestartet: 'x', ergebnisse: { a: { status: 'ok' }, b: { status: 'fehler', jsFehler: 'kaputt' } } };
+    const neu = laufFuer(alt, '3.3.0');
+    expect(neu.werkzeug).toBe(WERKZEUG);
+    expect(Object.keys(neu.ergebnisse)).toEqual(['a']);
+    expect(neu.gestartet).toBe('x');
+  });
+  it('Aktivitäten nur in der App; von beiden abgelehnt zählt nicht als Fehler', () => {
+    expect(nurApp({ protocol: 'aktivitaet' })).toBe(true);
+    expect(nurApp({ protocol: 'gehen' })).toBe(false);
+    const lauf = neuerLauf('3.3.0');
+    lauf.ergebnisse.a = ergebnisZeile({ started: 's', protocol: 'aktivitaet' }, { nurApp: true });
+    lauf.ergebnisse.b = ergebnisZeile({ started: 's', mode: 'ruhe' }, { abgelehnt: 'App: zu wenige · Python: zu wenige' });
+    expect(zusammenfassung(lauf)).toEqual({ geprueft: 2, ok: 0, abweichung: 0, pyFehler: 0, jsFehler: 0, abgelehnt: 1, nurApp: 1 });
+    const md = berichtMarkdown(lauf, { appVersion: '2.5.0', analysisVersion: '3.3.0', pyodide: '314.0.8' });
+    expect(md).toContain('von beiden abgelehnt (z. B. zu kurz): 1');
+    expect(md).toContain('nur in der App): 1');
+  });
   it('Zähler und Markdown-Bericht ohne Rohdaten', () => {
     const lauf = neuerLauf(ANALYSIS_VERSION);
     lauf.ergebnisse.a = ergebnisZeile(metas[1], {});
     lauf.ergebnisse.b = ergebnisZeile(metas[0], { diffs: [{ key: 'puls', js: '60', py: '61', tol: '±0.2' }] });
     lauf.ergebnisse.x = ergebnisZeile({ started: '2026-05-05T08:00:00Z', mode: 'morgen' }, { pyFehler: 'ValueError: zu kurz' });
     lauf.ergebnisse.y = ergebnisZeile({ started: '2026-06-06T08:00:00Z' }, { jsFehler: 'kaputt' });
-    expect(zusammenfassung(lauf)).toEqual({ geprueft: 4, ok: 1, abweichung: 1, pyFehler: 1, jsFehler: 1 });
+    expect(zusammenfassung(lauf)).toEqual({ geprueft: 4, ok: 1, abweichung: 1, pyFehler: 1, jsFehler: 1, abgelehnt: 0, nurApp: 0 });
     const md = berichtMarkdown(lauf, { appVersion: '2.5.0', analysisVersion: ANALYSIS_VERSION, pyodide: '314.0.8 (Python 3.14.0)', pakete: { numpy: '2.4.6' } });
     expect(md).toContain('geprüft: 4');
     expect(md).toContain('| 2026-02-02 08:00 | ruhe | puls | 60 | 61 | ±0.2 |');
