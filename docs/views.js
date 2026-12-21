@@ -6,7 +6,7 @@ import { normalRange, weekMean, normalRangeText, mean7, refUsable, CONTEXTS, isW
 import { BREATH } from './breath.js';
 import { HUB_NOTE, POTS_HINT, repeatsTile } from './analysis/auswertung.js';
 import { WALK_SAFE_PCT, REC_STANDING_MSG } from './analysis/walk.js';
-import { restKpis } from './kpi.js';
+import { restKpis, USUAL_NOTE, MORE_NOTE } from './kpi.js';
 import { eveningHtml, readEvening, eventsHtml, weekLinkHtml, weeklyHtml } from './surveyview.js';
 import { dayOf } from './survey.js';
 import { STAND_SYMPTOMS } from './analysis/stehtest.js';
@@ -108,16 +108,18 @@ function detailsCard(a, extra = '') {
 /** Ruhe, Morgen, Stehtest, offene Messung: Kacheln mit Verlauf, Stehtest-Karte, Hinweise, Details eingeklappt */
 function restResultHtml({ a, meta, rows, head, backupInfo, cur, offen, nr }) {
   const r = a.row;
-  const K = restKpis({ a, rows, cur, nr });
+  const K = restKpis({ a, rows, cur });
   const hint = offen ? null : dayHintFor(rows.some((x) => x.id === cur.id) ? rows : [...rows, cur], cur);
   const items = [...a.msgs.filter((m) => !repeatsTile(m)), ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('');
   const rise = a.stand ? [10, 5, 3, 1].map((m) => a.stand[`anstieg_${m}min`]).find(Number.isFinite) : null;
   const standWarn = !a.lean && Number.isFinite(rise) && rise >= POTS_HINT ? `<p class="warn small">${esc(`Anstieg ab ${POTS_HINT}/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen (übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung). Keine Diagnose.`)}</p>` : '';
-  const more = `<details class="fold"><summary><b>Weitere Werte</b> <span class="small muted">SNS, Bremsfähigkeit, Signal</span></summary>
+  const more = `<details class="fold"><summary><b>Weitere Werte</b> <span class="small muted">Atmung, DFA α1, Stressindex, PNS, SNS</span></summary>
+      <div class="kpis">${K.more.join('')}</div><p class="small">${MORE_NOTE}</p>
       <p class="small">SNS-Index ${signed(a.sns, 1)} (umstritten: die HRV bildet den Sympathikus nur indirekt ab) · Bremsfähigkeit ${fmt(a.dc, 1)} ms · Erkennungsfehler korrigiert: ${r.messfehler ?? 0} · Auswertung ${esc(a.analysis_version)}</p>
       <p class="small muted">${offen ? 'Messungen ohne feste Dauer zählen nicht zum Ruhe-Verlauf und zum Normalbereich.' : esc(normalRangeText(nr))}</p></details>${TERMS}`;
   return `${head}
-    <div class="tiles kpis">${K.big.join('')}${K.small.join('')}</div>
+    <div class="tiles kpis">${K.main.join('')}</div>
+    <p class="small muted">${USUAL_NOTE}</p>
     ${a.lean ? standSymCard(meta) : ''}
     ${a.lean ? leanBlock(a.lean, { tile: K.stand, bp: a.bp ? bpBlock(a.bp, a.stand) : '' }) : `${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}${standWarn}${a.bp ? bpBlock(a.bp, a.stand) : ''}`}
     ${hint ? `<p class="day-hint"><b>Tageshinweis:</b> ${esc(hint.text)}</p>` : ''}
@@ -131,8 +133,8 @@ function restResultHtml({ a, meta, rows, head, backupInfo, cur, offen, nr }) {
 const TERMS = `<details class="terms"><summary>Was bedeuten die Werte?</summary><dl>
   <dt>RMSSD</dt><dd>Wie stark sich aufeinanderfolgende Herzschlag-Abstände unterscheiden, in ms. Höher heißt mehr Einfluss des Vagusnervs (Ruhenerv). „Bereinigt“: Extraschläge und Erkennungsfehler sind herausgerechnet.</dd>
   <dt>Atmung</dt><dd>Atemzüge pro Minute, bestimmt aus der Formänderung des EKG, nicht aus dem Puls.</dd>
-  <dt>Stressindex (Baevsky)</dt><dd>Wie schmal die Verteilung der Herzschlag-Abstände ist. Nach Baevsky gelten 80–150 in Ruhe als normal; feste Normwerte für moderne Messungen gibt es nicht.</dd>
-  <dt>PNS-Index</dt><dd>Abgeleiteter Index (Ruhenerv-Seite). Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = Werte, wie sie bei stärkerer Vagus-Beteiligung üblich sind. Rechenindex aus HRV-Werten, keine direkte Messung der Vagus-Aktivität. Zwischen −2 und +2 gilt als normal.</dd>
+  <dt>Stressindex (Baevsky)</dt><dd>Wie schmal die Verteilung der Herzschlag-Abstände ist. Misst keinen seelischen Stress. Feste Normwerte für moderne Messungen gibt es nicht.</dd>
+  <dt>PNS-Index</dt><dd>Abgeleiteter Index (Ruhenerv-Seite). Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = Werte, wie sie bei stärkerer Vagus-Beteiligung üblich sind. Rechenindex aus HRV-Werten, keine direkte Messung der Vagus-Aktivität und kein Maß für Erholung.</dd>
   <dt>SNS-Index</dt><dd>Aktivierungs-Seite. Mittelwert aus Puls, Stressindex und SD2. Umstritten: Die HRV kann den Sympathikus nur indirekt abbilden.</dd>
   <dt>DFA α1</dt><dd>Wie stark kurze Folgen von 4–16 Schlägen einander ähneln. In Ruhe meist um 1–1,5; unter 0,75 eher zufällig.</dd>
   <dt>Bremsfähigkeit (DC)</dt><dd>Wie stark das Herz von Schlag zu Schlag abbremst (Bauer et al. 2006). Referenzwerte stammen aus 24-h-EKGs; hier nur für den eigenen Verlauf.</dd>
@@ -293,14 +295,14 @@ function historyHtml(shown, allRows, { includeSummaries = true, standChart = fal
     ...standCharts,
   ];
   const more = [
-    c('Stressindex (Baevsky)', 'höher = aktivierter', 'stressindex', { minSpan: 40, ref: [{ v: 80, label: '' }, { v: 150, label: 'Ruhebereich 80–150' }] }),
-    c('PNS-Index', 'höher = mehr Vagus', 'pns_index', { minSpan: 1, decimals: 1, ref: [{ v: -2, label: '' }, { v: 2, label: 'Norm −2 bis +2' }] }),
+    c('Stressindex (Baevsky)', 'umstritten', 'stressindex', { minSpan: 40 }),
+    c('PNS-Index', 'Rechenindex', 'pns_index', { minSpan: 1, decimals: 1 }),
   ];
   const table = historyTable(meas);
   const notes = [normalRangeText(nr), oneLage ? '' : '7-Tage-Mittel nur bei einer Lage: oben „liegend“, „sitzend“ oder „stehend“ wählen.',
     standChart && mins.length <= 1 ? 'Stehtest: nur Tests gleicher Dauer vergleichen (Dauer beim Antippen).' : ''].filter(Boolean);
   return `<div class="card charts2">${LEGEND}${main.join('')}${notes.map((t) => `<p class="small">${esc(t)}</p>`).join('')}</div>
-    <div class="card"><details><summary>Weitere Kennzahlen: Stressindex, PNS-Index</summary>${more.join('')}</details></div>
+    <div class="card"><details><summary>Weitere Kennzahlen: Stressindex, PNS-Index</summary><p class="small">${MORE_NOTE}</p>${more.join('')}</details></div>
     <div class="card"><h2>Werte</h2>${table}</div>`;
 }
 function historyTable(meas) {

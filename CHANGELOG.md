@@ -2,6 +2,16 @@
 
 ## Unveröffentlicht
 
+### Keine Wertung einzelner Messungen (App 2.7.0)
+- **Kacheln** in Ergebnis, Bericht und Live-Ansicht ohne Pfeile und ohne „günstig/ungünstig“-Farben. Statt dessen „im Rahmen“, „höher“ oder
+  „niedriger“ gegen die eigene Schwankung (95-%-Prognosebereich, ab 5 früheren Werten). Die alte Regel (0,5 SD) schlug bei gleichbleibendem
+  Zustand an 64–73 % der Tage an, die neue an 5–7 % (Simulation).
+- **Oben nur Puls und RMSSD.** Atmung, DFA α1, Stressindex und PNS-Index stehen unter „Weitere Werte“, mit Hinweis, dass Stressindex und PNS
+  keine zusätzliche Bestätigung sind. Live hat der Stressindex keine Kachel mehr, nur noch einen Reiter; aus den 7-Tage-Mitteln der
+  Chat-Zusammenfassung sind beide entfernt (weiter in `verlauf.csv`).
+- Feste „Norm“-Bereiche für Stressindex und PNS-Index sind aus den Verläufen entfernt. Beim Stehtest-Anstieg ist nur noch der Bereich ab
+  30/min markiert, darunter kein Grün. Berechnung und gespeicherte Werte unverändert. Service-Worker-Cache v86.
+
 ### Woche für Woche und sicherer Stehtest (App 2.6.0, Auswertung 3.7.0)
 - **Stehtest:** Sicherheitsregeln und Beschwerden vor dem Start, „Ich muss mich hinlegen“ im Stehen, Beschwerden beim und nach dem Stehen.
   Abbruch, rascher Pulsabfall, Beschwerden, unvollständiger Blutdruck und verkürztes Stehen gelten nie mehr als unauffällig; Hinweis bei

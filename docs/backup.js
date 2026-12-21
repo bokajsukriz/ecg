@@ -239,12 +239,12 @@ export function summaryMarkdown(rows, analyses, now = Date.now(), entries = []) 
   lines.push(`- Zeitraum: ${d(t0)} bis ${d(t1)}`);
   lines.push(`- Einträge: ${Object.entries(count).map(([k, v]) => `${k} ${v}`).join(', ') || 'keine'}${failed ? `; dazu ${failed} Aufnahme${failed === 1 ? '' : 'n'} ohne Auswertung (leer oder zu kurz, nicht mitgezählt)` : ''}`);
   lines.push('', '## 7-Tage-Mittel (Ruhemessungen mit Rohdaten, je Gruppe, ein Wert je Tag)', '',
-    'Nur innerhalb einer Zeile vergleichen: Lage und Tageszeit verschieben Puls und RMSSD. RMSSD als geometrisches Mittel (auf ln gerechnet). In Klammern: Zahl der Tage.', '');
+    'Nur innerhalb einer Zeile vergleichen: Lage und Tageszeit verschieben Puls und RMSSD. RMSSD als geometrisches Mittel (auf ln gerechnet). In Klammern: Zahl der Tage. Stressindex und PNS-Index stehen nur in verlauf.csv: Sie werden fast nur aus Puls und Herzschlag-Schwankung berechnet und sind keine zusätzliche Bestätigung.', '');
   const recentGroups = [...groups.entries()].filter(([, sel]) => sel.some((r) => r.time > now - 14 * 86400000));
   if (!recentGroups.length) lines.push('- keine Ruhemessungen in den letzten 14 Tagen');
   for (const [g, sel] of recentGroups) {
     lines.push(`### ${g}`, '', '| Kennzahl | letzte 7 Tage | 7 Tage davor |', '|---|---|---|');
-    for (const [k, lab, dd] of [['puls', 'Puls (/min)', 0], ['rmssd', 'RMSSD (ms)', 0], ['stressindex', 'Stressindex', 0], ['pns_index', 'PNS-Index', 2], ['atmung_min', 'Atmung (/min)', 1]]) {
+    for (const [k, lab, dd] of [['puls', 'Puls (/min)', 0], ['rmssd', 'RMSSD (ms)', 0], ['atmung_min', 'Atmung (/min)', 1]]) {
       const a = wmean(sel, k, now), b = wmean(sel, k, now - 7 * 86400000);
       lines.push(`| ${lab} | ${withN(a.v, a.n, dd)} | ${withN(b.v, b.n, dd)} |`);
     }

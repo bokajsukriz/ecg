@@ -2,20 +2,22 @@
 
 Stand der Prüfung: Dezember 2026, App 2.5.0, Auswertung 3.6.0. Die Befunde unten beschreiben diesen Stand.
 
-> **Umgesetzt in App 2.6.0 (Auswertung 3.7.0)**
+> **Umgesetzt bis App 2.7.0 (Auswertung 3.7.0)**
 >
 > | Punkt | Stand |
 > |---|---|
-> | K1, H1, H2, M1, M2 | umgesetzt |
+> | K1, H1, H2, H4, M1, M2, M10, M21 | umgesetzt |
 > | H7 | Erfassung umgesetzt (Belastung mit Uhrzeiten, Abendabfrage); Aussage erst ab 8 auswertbaren Ereignissen |
 > | M3, M14, M20 | teilweise |
 > | neu gefunden: „7 Tage davor“ war das Mittel aller 14 Tage | behoben |
-> | H3, H4, H5, H6, M4–M13, M15–M19, M21 | offen |
+> | H3, H5, H6, M4–M9, M11–M13, M15–M19 | offen |
 >
 > **Abweichungen vom Vorschlag unten:** Statt Blöcken von 4 Wochen vergleicht die App Woche für Woche, mit einem Trend über
 > 6 Wochen. „Besser“ gilt erst, wenn die Änderung größer ist als die eigene Schwankung. *Rechnung:* Ohne echte Änderung
 > erscheint „besser“ je nach Abhängigkeit der Tage in etwa 0,4–5 % der Wochen, bei stark abhängigen Tagen in etwa 11 %. Statt
 > FUNCAP gibt es einen eigenen kurzen Wochenfragebogen. Er ist **nicht geprüft** und taugt nur zum Vergleich mit sich selbst.
+> Zu H4: Einzelne Messungen werden nicht mehr bewertet, nur mit der eigenen Schwankung verglichen. *Rechnung:* Bei gleichbleibendem
+> Zustand melden 5–7 % der Tage „höher“ oder „niedriger“, vorher 64–73 % einen Pfeil.
 
 **Geprüfter Anwendungsfall:** Selbstbeobachtung bei postviraler Erschöpfung (Erschöpfung, Muskelschmerzen,
 Dekonditionierung, Denkprobleme). Eine Person ohne medizinische Ausbildung misst allein zu Hause und möchte über Wochen

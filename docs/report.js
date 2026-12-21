@@ -9,7 +9,7 @@ import { normalRange, normalRangeText, modeLabel, isWalkRow, walkRows, isRestPro
 import { REC_STANDING_MSG } from './analysis/walk.js';
 import { APP, APP_VERSION } from './recfiles.js';
 import { recoveryVsRest, ECTO_NOTE } from './views.js';
-import { restKpis, KPI_CSS } from './kpi.js';
+import { restKpis, KPI_CSS, USUAL_NOTE, MORE_NOTE } from './kpi.js';
 
 const CSS = `:root{color-scheme:light}body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#191919;background:#fff;max-width:780px;margin:0 auto;padding:20px 16px 48px;line-height:1.5}
 h1{font-size:21px;margin:0 0 2px}h2{font-size:16px;margin:30px 0 6px;padding-top:12px;border-top:1px solid #e6e6e6}
@@ -48,12 +48,12 @@ export function buildReport(a, rows, meta = {}) {
   const normRows = [['Puls (aus RR-Abstand)', -(td.mean_rr - 926) / 90, `${fmt(td.puls)} /min`], ['RMSSD', zr, `${fmt(td.rmssd)} ms`],
     ['SDNN', (td.sdnn - 50) / 16, `${fmt(td.sdnn)} ms`], ['LF-Power', (fd.lf - 519) / 291, `${fmt(fd.lf)} ms²`],
     ['LF-Anteil (n.u.)', (fd.lfnu - 52) / 10, `${fmt(fd.lfnu)} %`], ['HF-Anteil (n.u.)', (fd.hfnu - 40) / 10, `${fmt(fd.hfnu)} %`]].filter(([, z]) => Number.isFinite(z)).map(([label, z, text]) => ({ label, z, text }));
-  const siWord = bv.si < 80 ? 'unter dem klassischen Ruhebereich, also viel Variabilität' : bv.si <= 150 ? 'im klassischen Ruhebereich' : 'über dem Ruhebereich, also eher aktiviert';
+  const siWord = bv.si < 80 ? 'unter dem klassischen Ruhebereich, also breite Verteilung' : bv.si <= 150 ? 'im klassischen Ruhebereich' : 'über dem klassischen Ruhebereich';
   const dfaWord = nan(a.dfa) ? '' : a.dfa >= 0.75 && a.dfa <= 1.5 ? 'typisch für Ruhe' : a.dfa > 1.5 ? 'sehr glatt, langsame Wellen überwiegen' : 'eher zufällig, wie bei Belastung oder vielen Störungen';
   const cur = rows.find((r) => r.id === a.id) || { ...row, id: a.id, time: Date.parse(meta.started || 0) };
   const restOk = isRestProtocol({ protocol: row.protokoll });
   const nr = restOk ? normalRange(rows, cur) : null;
-  const K = rowMode(cur) === 'atemuebung' ? null : restKpis({ a, rows, cur, nr });
+  const K = rowMode(cur) === 'atemuebung' ? null : restKpis({ a, rows, cur });
   const hints = [...a.msgs.filter((m) => !K || !repeatsTile(m)), ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`);
   if (row.extraschlaege > 0) hints.push(`<li>${esc(ECTO_NOTE)}</li>`);
 
@@ -62,7 +62,7 @@ export function buildReport(a, rows, meta = {}) {
 <h1>HRV-Bericht</h1>
 <div class="sub">${datum} · ${row.uhrzeit} Uhr · ${esc(modeLabel({ ...row, protocol: row.protokoll }))} · ${esc(row.lage)} · ${esc(String(row.kontext).replace('ue', 'ü'))}${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
 <p class="warn">Kein Medizinprodukt, keine Diagnose.</p>
-${K ? `<div class="kpis">${K.big.join('')}${K.small.join('')}</div>${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}`
+${K ? `<div class="kpis">${K.main.join('')}</div><p class="small">${USUAL_NOTE}</p>${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}`
     : `<div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>`}
 ${hints.length ? `<h2>Hinweise</h2><ul>${hints.join('')}</ul>` : ''}
 ${nr && !nr.missing ? `<p class="small">${esc(normalRangeText(nr))}</p>` : ''}${restOk ? '' : `<p class="small">${NOT_REST}</p>`}
@@ -74,7 +74,7 @@ ${!nan(breath) && breath < SLOW_BREATH ? '<div class="note">Du hast in dieser Me
 <h2>Autonomes Profil</h2>
 <p class="expl">Drei zusammengesetzte Kennzahlen, wie sie auch die Forschungssoftware Kubios ausgibt. Sie eignen sich vor allem für den Vergleich deiner eigenen Messungen untereinander und können sich, besonders in kurzen Messungen, widersprechen. Maßgeblich ist dein eigener Verlauf von Puls und RMSSD.</p>
 ${table([
-    ['PNS-Index', signed(a.pns, 2), 'Abgeleiteter Index (Ruhenerv-Seite). Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = Werte, wie sie bei stärkerer Vagus-Beteiligung üblich sind. Rechenindex aus HRV-Werten, keine direkte Messung der Vagus-Aktivität. Zwischen −2 und +2 gilt als normal.'],
+    ['PNS-Index', signed(a.pns, 2), 'Abgeleiteter Index (Ruhenerv-Seite). Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = Werte, wie sie bei stärkerer Vagus-Beteiligung üblich sind. Rechenindex aus HRV-Werten, keine direkte Messung der Vagus-Aktivität.'],
     ['SNS-Index', signed(a.sns, 2), 'Aktivierungs-Seite. Mittelwert aus Puls, Stressindex und SD2. <b>Umstritten:</b> Die HRV kann den Sympathikus nur indirekt abbilden.'],
     ['Stressindex (Baevsky)', fmt(bv.si), `Wie schmal die Verteilung der Herzschlag-Abstände ist. Nach Baevsky gelten 80–150 in Ruhe als normal; feste Normwerte für moderne Messungen gibt es nicht. Dein Wert: ${siWord}. Kubios zeigt die Wurzel davon: ${fmt(bv.si_sqrt, 1)}.`],
   ])}
@@ -141,9 +141,9 @@ ${a.bp ? `<h2>Blutdruck im Stehtest</h2><table><tr><th></th><th>mmHg</th><th>Än
     const pts = (k) => same.filter((r) => Number.isFinite(r[k])).map((r) => ({ time: r.time, v: r[k], highlight: r.id === a.id, title: `${r.datum} ${r.uhrzeit}: ${fmt(r[k], 1)}` }));
     const tc = (title, k, minSpan, band, bandLabel, normal) => trendChart({ title, points: pts(k), t0: t0 - pad, t1: t1 + pad, minSpan, band, bandLabel, normal, h: 120 });
     const last = [...same].reverse().slice(0, 10);
-    html += `<h2>Verlauf</h2><p class="expl">Puls und RMSSD sind die verlässlichsten Werte für den Alltag. Stressindex (gestrichelt: klassischer Ruhebereich 80–150) und PNS-Index (gestrichelt: −2 bis +2) reagieren gegenläufig.${nr && !nr.missing ? ' Blaue Fläche: dein üblicher Bereich (Mittel ± 1 SD).' : ''}</p>
+    html += `<h2>Verlauf</h2><p class="expl">Puls und RMSSD sind die verlässlichsten Werte für den Alltag. ${MORE_NOTE}${nr && !nr.missing ? ' Blaue Fläche: dein üblicher Bereich (Mittel ± 1 SD).' : ''}</p>
 ${tc('Puls (Schläge/min)', 'puls', 10)}${tc('RMSSD (ms) · höher = mehr Vagus', 'rmssd', 10, null, '', nr && !nr.missing ? [nr.lo, nr.hi] : null)}
-${tc('Stressindex nach Baevsky', 'stressindex', 40, [80, 150], 'Ruhebereich nach Baevsky')}${tc('PNS-Index · höher = mehr Vagus', 'pns_index', 1, [-2, 2], 'Normbereich Gesunder')}
+${tc('Stressindex nach Baevsky', 'stressindex', 40)}${tc('PNS-Index', 'pns_index', 1)}
 <div class="scroll"><table><tr><th>Messung</th><th>Lage</th><th>Puls</th><th>RMSSD</th><th>Atmung</th><th>LF/HF</th><th>PNS</th><th>Stressindex</th><th>Befinden</th></tr>
 ${last.map((r) => `<tr><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}</td><td>${esc(r.lage)}</td><td class=n>${fmt(r.puls)}</td><td class=n>${fmt(r.rmssd)}</td><td class=n>${fmt(r.atmung_min)}</td><td class=n>${fmt(r.lf_hf, 1)}</td><td class=n>${fmt(r.pns_index, 1)}</td><td class=n>${fmt(r.stressindex)}</td><td class=n>${fmt(r.befinden)}</td></tr>`).join('')}</table></div>
 <p class="small">${esc(normalRangeText(nr))}</p>`;
