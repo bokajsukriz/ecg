@@ -56,6 +56,14 @@ Die strenge CSP blieb im Spike bis auf `'wasm-unsafe-eval'` unverändert; `'unsa
 4. **Wartung.** Updates von Pyodide, neurokit2 und den Wheels müssten selbst gehostet und versioniert werden; der
    JS-Code hat keine Abhängigkeiten und keinen Build-Schritt.
 
+**Umgesetzt als optionale Referenz-Nachrechnung (CDN, nur auf Wunsch).** Die Auswertung bleibt bei der JS-Portierung. Zusätzlich gibt es die
+eigene Seite `docs/referenz.html` (Link unter „Mehr“): Sie lädt Pyodide 314.0.8 und die Pakete erst nach Tipp auf „Starten“ von
+`cdn.jsdelivr.net` (nicht in den Service-Worker-Cache), neurokit2 0.3.0 von `files.pythonhosted.org` (CORS `access-control-allow-origin: *`,
+SHA-256 wird vor der Ausführung geprüft), rechnet jede Aufnahme im Web Worker mit dem unveränderten `kardio_report.py` nach und vergleicht
+mit der frischen JS-Auswertung (`docs/analysis/paritaet.js`, dieselbe Logik wie `tests/parity`). Die Seite hat eine eigene CSP mit
+`'wasm-unsafe-eval'` und den drei Hosts; die CSP von `index.html` blieb unverändert. Der E2E-Test `tests/e2e/referenz.spec.js` leitet
+CDN und PyPI auf `tools/pyodide_local/` um (`tools/pyodide_local.sh`) und läuft sonst nicht. Details und Messwerte: `README.md`, `CHANGELOG.md`.
+
 **Wann neu bewerten:** wenn das Referenzskript größere neue Verfahren bekommt, deren Portierung aufwendig wäre
 (z. B. umfangreiche neurokit2-Funktionen). Dann wäre eine optionale „Referenz-Nachrechnung“ denkbar, die
 Pyodide nur auf ausdrücklichen Wunsch lädt – nicht im Messablauf.

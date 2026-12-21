@@ -2,6 +2,17 @@
 
 ## Unveröffentlicht
 
+### Referenz-Nachrechnung (optional)
+- Neue Seite `referenz.html` (Link unter „Mehr“): rechnet alle Aufnahmen einmalig mit dem unveränderten Python-Referenzskript (Pyodide 314.0.8 im Web Worker)
+  nach und vergleicht sie mit der JS-Auswertung der App. Python und Pakete (ca. 50 MB, nur Programmcode) kommen erst auf Wunsch von cdn.jsdelivr.net,
+  neurokit2 von files.pythonhosted.org (SHA-256-geprüft); es werden keine Messdaten gesendet. Eigene CSP nur für diese Seite, die der App bleibt unverändert.
+- Fortschritt je Aufnahme wird gespeichert (Fortsetzen nach Abbruch, „Neu beginnen“, „Abbrechen“), Bildschirm bleibt wach, Ergebnis mit Abweichungstabelle
+  und teilbarem Bericht (Markdown, ohne Rohdaten, mit App-, Auswertungs- und Pyodide-/Paketversionen).
+- Vergleichslogik und Toleranzen der Paritätstests liegen jetzt in `docs/analysis/paritaet.js` (eine Implementierung für Tests und App); die Sollwert-Berechnung
+  in `docs/reference/expected_values.py` (von `tools/make_expected.py` genutzt, Ausgabe unverändert). `docs/reference/kardio_report.py` ist eine per Test abgeglichene Kopie des Referenzskripts.
+- E2E-Test mit echtem Pyodide (`tools/pyodide_local.sh` lädt es lokal; ohne das Verzeichnis wird der Test übersprungen).
+- Service-Worker-Cache v83.
+
 ### CI wieder grün
 - Browser-Tests laufen mit dem vollen Chromium (`channel: 'chromium'`) statt mit chrome-headless-shell: Die Shell schloss die Seite,
   sobald der gespeicherte Backup-Ordner aus IndexedDB gelesen wurde, daher scheiterten die Backup-Tests nur in der CI.

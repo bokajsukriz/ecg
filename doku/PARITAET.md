@@ -71,6 +71,17 @@ eine R-Zacke fallen (±30 ms). Übernommen wird die Schätzung nur, wenn sie kla
 Auf den synthetischen Sollwerten ändert sich dadurch nichts (Versatz dort 0).
 - Der Pulstrend rechnet mit den unkorrigierten RR-Abständen (der Stehtest ab 3.3 mit den bereinigten).
 
+## Ausgelieferte Kopien und gemeinsamer Code
+
+GitHub Pages liefert nur `docs/`. Für die optionale Referenz-Nachrechnung im Browser (`docs/referenz.html`, Pyodide) liegen dort:
+
+- `docs/reference/kardio_report.py`: **byteweise Kopie** von `reference/kardio_report.py` (Original bleibt `reference/`); `tests/unit/referenz.test.js`
+  schlägt an, sobald beide auseinanderlaufen. Nach jeder Änderung am Referenzskript die Kopie mit `cp` aktualisieren.
+- `docs/reference/expected_values.py`: bildet die Sollwerte einer Aufnahme (`fixture_values`) und enthält die Toleranztabelle (`TOLERANZ`).
+  `tools/make_expected.py` nutzt genau diese Datei, es gibt also nur eine Implementierung (ein Test prüft das).
+- `docs/analysis/paritaet.js`: Vergleich JS ↔ Sollwerte (`vergleiche`, Toleranzen, Ist-Werte). `tests/parity` und die Referenz-Nachrechnung
+  verwenden dieselbe Funktion; `tests/parity/expected.js` re-exportiert sie nur.
+
 ## Echte Daten lokal prüfen (nie committen)
 
 ```bash
