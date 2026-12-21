@@ -201,6 +201,9 @@ function logTicks(lo, hi) {
  * ref: [{v, label}] Bezugslinien (gestrichelt), log: logarithmische Achse (RMSSD), unit, decimals.
  * Gibt <figure> mit Überschrift (Titel, letzter Wert, 7-Tage-Mittel) und SVG zurück; data-tc enthält die Punkte für Touch.
  */
+let START_MARK = null;
+/** „Neuer Start ab“ (JJJJ-MM-TT) als senkrechte Linie in allen Verlaufsgrafiken; null = keine */
+export function setStartMark(d) { START_MARK = d ? Date.parse(d + 'T00:00:00') : null; }
 export function trendChart({ title, unit = '', points, mean7 = [], band = null, bandLabel = '', normal = null, ref = null, t0, t1, w = 360, h = 150, minSpan = 1, log = false, decimals = 0, gapDays = 3 }) {
   const refs = ref || (band ? [{ v: band[0], label: '' }, { v: band[1], label: bandLabel }] : []);
   const vals = points.map((p) => p.v);
@@ -225,6 +228,7 @@ export function trendChart({ title, unit = '', points, mean7 = [], band = null, 
     s += `<line class="tc-ref" x1="${m.l}" x2="${w - m.r}" y1="${f1(Y(r.v))}" y2="${f1(Y(r.v))}"/>`;
     if (r.label) refLabs += `<text class="tc-lab tc-reflab" x="${w - m.r - 3}" y="${f1(Y(r.v) - 4)}" text-anchor="end">${esc(r.label)}</text>`;
   }
+  if (START_MARK > t0 && START_MARK < t1) { const x = X(START_MARK), r = x > w - 90; s += `<line class="tc-ref" x1="${f1(x)}" x2="${f1(x)}" y1="${m.t}" y2="${h - m.b}"/>`; refLabs += `<text class="tc-lab tc-reflab" x="${f1(x + (r ? -4 : 4))}" y="${m.t + 9}" text-anchor="${r ? 'end' : 'start'}">neuer Start</text>`; }
   const tip = [];
   const vis = points.filter((p) => p.time >= t0 && p.time <= t1);
   const lastSolid = [...vis].reverse().find((p) => !p.hollow);
@@ -333,12 +337,18 @@ export function walkCharts(W, w = DEF_W, { alpha = true, alarms = [] } = {}) {
 }
 
 /** Eigener Verlauf je Strecke: Puls im Hauptabschnitt, Erholung 1 min, α1-Median */
+export const WALK_TREND_NOTE = 'Ein niedrigerer Puls kann auf bessere Kondition hinweisen, wenn Strecke, Tempo, Dauer, Wetter und Medikamente gleich sind. Langsameres Gehen senkt den Puls ebenfalls: Auf derselben Strecke heißt eine längere Gehdauer langsamer. Vertragen hast du die Runde nur, wenn es dir in den 3 Tagen danach nicht schlechter geht.';
+/** Haltung nach dem Stehenbleiben; ältere Aufnahmen ohne Angabe: stehend */
+export const recPosture = (r) => r.erholung_haltung || 'stehend';
+/** Verlauf einer Strecke. Die Erholung nur aus Runden mit derselben Haltung wie die hervorgehobene (sonst letzte) Runde */
 export function walkTrendCharts(ws, { highlight = null, h = 140, w = 360 } = {}) {
+  const hp = recPosture(ws.find((r) => r.id === highlight) || ws[ws.length - 1]);
   const t0 = ws[0].time, t1 = ws[ws.length - 1].time, pad = Math.max((t1 - t0) * 0.04, 6 * 3600000);
-  const pts = (k, d) => ws.filter((r) => Number.isFinite(r[k])).map((r) => ({ time: r.time, v: r[k], hollow: r.rohdaten !== 1, highlight: r.id === highlight, title: `${r.datum} ${r.uhrzeit}: ${fmtTick(Math.round(r[k] * 10 ** d) / 10 ** d)}` }));
+  const pts = (k, d, only = () => true, f = 1) => ws.filter((r) => Number.isFinite(r[k]) && only(r)).map((r) => ({ time: r.time, v: r[k] * f, hollow: r.rohdaten !== 1, highlight: r.id === highlight, title: `${r.datum} ${r.uhrzeit}: ${fmtTick(Math.round(r[k] * f * 10 ** d) / 10 ** d)}` }));
   return [
     trendChart({ title: 'Puls im Hauptabschnitt', unit: '/min', points: pts('gehen_puls_gleichmaessig', 0), t0: t0 - pad, t1: t1 + pad, minSpan: 10, h, w }),
-    trendChart({ title: 'Erholung in 1 min (Abfall)', unit: '/min', points: pts('erholung_60s', 0), t0: t0 - pad, t1: t1 + pad, minSpan: 10, h, w }),
+    trendChart({ title: 'Gehdauer', unit: 'min', points: pts('gehen_dauer_s', 1, undefined, 1 / 60), t0: t0 - pad, t1: t1 + pad, minSpan: 4, h, w, decimals: 1 }),
+    trendChart({ title: `Erholung in 1 min, ${hp}`, unit: '/min Abfall', points: pts('erholung_60s', 0, (r) => recPosture(r) === hp), t0: t0 - pad, t1: t1 + pad, minSpan: 10, h, w }),
     trendChart({ title: 'DFA α1, Median', points: pts('gehen_dfa_a1_median', 2), t0: t0 - pad, t1: t1 + pad, minSpan: 0.4, h, w, decimals: 2, ref: [{ v: 0.75, label: '0,75' }] }),
   ].join('');
 }

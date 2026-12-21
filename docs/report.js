@@ -4,12 +4,12 @@ import { fmt, signed, zword, esc, fmtDur } from './analysis/format.js';
 import { NUNAN } from './analysis/hrv.js';
 import { COH_MIN_SEG } from './analysis/ecg.js';
 import { SLOW_BREATH, POTS_HINT, HUB_NOTE, repeatsTile } from './analysis/auswertung.js';
-import { setChartWidth, hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts } from './charts.js';
+import { setChartWidth, hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts, WALK_TREND_NOTE } from './charts.js';
 import { normalRange, normalRangeText, modeLabel, isWalkRow, walkRows, isRestProtocol, rowMode, withStandRef } from './history.js';
 import { REC_STANDING_MSG } from './analysis/walk.js';
 import { APP, APP_VERSION } from './recfiles.js';
 import { recoveryVsRest, ECTO_NOTE } from './views.js';
-import { restKpis, KPI_CSS } from './kpi.js';
+import { restKpis, KPI_CSS, USUAL_NOTE, MORE_NOTE } from './kpi.js';
 
 const CSS = `:root{color-scheme:light}body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#191919;background:#fff;max-width:780px;margin:0 auto;padding:20px 16px 48px;line-height:1.5}
 h1{font-size:21px;margin:0 0 2px}h2{font-size:16px;margin:30px 0 6px;padding-top:12px;border-top:1px solid #e6e6e6}
@@ -48,24 +48,24 @@ export function buildReport(a, rows, meta = {}) {
   const normRows = [['Puls (aus RR-Abstand)', -(td.mean_rr - 926) / 90, `${fmt(td.puls)} /min`], ['RMSSD', zr, `${fmt(td.rmssd)} ms`],
     ['SDNN', (td.sdnn - 50) / 16, `${fmt(td.sdnn)} ms`], ['LF-Power', (fd.lf - 519) / 291, `${fmt(fd.lf)} ms²`],
     ['LF-Anteil (n.u.)', (fd.lfnu - 52) / 10, `${fmt(fd.lfnu)} %`], ['HF-Anteil (n.u.)', (fd.hfnu - 40) / 10, `${fmt(fd.hfnu)} %`]].filter(([, z]) => Number.isFinite(z)).map(([label, z, text]) => ({ label, z, text }));
-  const siWord = bv.si < 80 ? 'unter dem klassischen Ruhebereich, also viel Variabilität' : bv.si <= 150 ? 'im klassischen Ruhebereich' : 'über dem Ruhebereich, also eher aktiviert';
+  const siWord = bv.si < 80 ? 'unter dem klassischen Ruhebereich, also breite Verteilung' : bv.si <= 150 ? 'im klassischen Ruhebereich' : 'über dem klassischen Ruhebereich';
   const dfaWord = nan(a.dfa) ? '' : a.dfa >= 0.75 && a.dfa <= 1.5 ? 'typisch für Ruhe' : a.dfa > 1.5 ? 'sehr glatt, langsame Wellen überwiegen' : 'eher zufällig, wie bei Belastung oder vielen Störungen';
   const cur = rows.find((r) => r.id === a.id) || { ...row, id: a.id, time: Date.parse(meta.started || 0) };
   const restOk = isRestProtocol({ protocol: row.protokoll });
   const nr = restOk ? normalRange(rows, cur) : null;
-  const K = rowMode(cur) === 'atemuebung' ? null : restKpis({ a, rows, cur, nr });
+  const K = rowMode(cur) === 'atemuebung' ? null : restKpis({ a, rows, cur });
   const hints = [...a.msgs.filter((m) => !K || !repeatsTile(m)), ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`);
-  if (row.extraschlaege > 0) hints.push(`<li>${esc(ECTO_NOTE)}</li>`);
+  if (row.extraschlaege > 0 && !a.rhythm?.irregular) hints.push(`<li>${esc(ECTO_NOTE)}</li>`);
 
   let html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HRV-Bericht ${datum} ${row.uhrzeit}</title><style>${CSS}</style></head><body>
 <h1>HRV-Bericht</h1>
 <div class="sub">${datum} · ${row.uhrzeit} Uhr · ${esc(modeLabel({ ...row, protocol: row.protokoll }))} · ${esc(row.lage)} · ${esc(String(row.kontext).replace('ue', 'ü'))}${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
 <p class="warn">Kein Medizinprodukt, keine Diagnose.</p>
-${K ? `<div class="kpis">${K.big.join('')}${K.small.join('')}</div>${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}`
+${K ? `<div class="kpis">${K.main.join('')}</div>${a.rhythm?.irregular ? '' : `<p class="small">${USUAL_NOTE}</p>`}${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}`
     : `<div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>`}
 ${hints.length ? `<h2>Hinweise</h2><ul>${hints.join('')}</ul>` : ''}
-${nr && !nr.missing ? `<p class="small">${esc(normalRangeText(nr))}</p>` : ''}${restOk ? '' : `<p class="small">${NOT_REST}</p>`}
+${nr && !nr.missing && !a.rhythm?.irregular ? `<p class="small">${esc(normalRangeText(nr))}</p>` : ''}${restOk ? '' : `<p class="small">${NOT_REST}</p>`}
 <h2>Puls während der Messung</h2>${hrChart({ t: a.plot.hr.t, hr: a.plot.hr.hr, marks: flaggedIdx, standAt: a.stand_at, settle: a.window[0] })}
 <h2>Einordnung gegenüber Gesunden</h2>
 <p class="expl">RMSSD misst, wie stark sich aufeinanderfolgende Herzschlag-Abstände unterscheiden; sie spiegelt vor allem den Einfluss des Vagusnervs. „Bereinigt“ heißt: Extraschläge und Erkennungsfehler sind herausgerechnet. Jeder Punkt zeigt, wo dein Wert im Vergleich zu gesunden Erwachsenen liegt (Nunan et al. 2010, 44 Studien, über 21 000 Teilnehmende; nicht nach Alter getrennt, mit dem Alter sinkt die HRV). Deine RMSSD liegt ${zword(zr)}. Dunkles Band: ±1 Standardabweichung, helles Band: ±2.</p>
@@ -74,7 +74,7 @@ ${!nan(breath) && breath < SLOW_BREATH ? '<div class="note">Du hast in dieser Me
 <h2>Autonomes Profil</h2>
 <p class="expl">Drei zusammengesetzte Kennzahlen, wie sie auch die Forschungssoftware Kubios ausgibt. Sie eignen sich vor allem für den Vergleich deiner eigenen Messungen untereinander und können sich, besonders in kurzen Messungen, widersprechen. Maßgeblich ist dein eigener Verlauf von Puls und RMSSD.</p>
 ${table([
-    ['PNS-Index', signed(a.pns, 2), 'Abgeleiteter Index (Ruhenerv-Seite). Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = Werte, wie sie bei stärkerer Vagus-Beteiligung üblich sind. Rechenindex aus HRV-Werten, keine direkte Messung der Vagus-Aktivität. Zwischen −2 und +2 gilt als normal.'],
+    ['PNS-Index', signed(a.pns, 2), 'Abgeleiteter Index (Ruhenerv-Seite). Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = Werte, wie sie bei stärkerer Vagus-Beteiligung üblich sind. Rechenindex aus HRV-Werten, keine direkte Messung der Vagus-Aktivität.'],
     ['SNS-Index', signed(a.sns, 2), 'Aktivierungs-Seite. Mittelwert aus Puls, Stressindex und SD2. <b>Umstritten:</b> Die HRV kann den Sympathikus nur indirekt abbilden.'],
     ['Stressindex (Baevsky)', fmt(bv.si), `Wie schmal die Verteilung der Herzschlag-Abstände ist. Nach Baevsky gelten 80–150 in Ruhe als normal; feste Normwerte für moderne Messungen gibt es nicht. Dein Wert: ${siWord}. Kubios zeigt die Wurzel davon: ${fmt(bv.si_sqrt, 1)}.`],
   ])}
@@ -115,10 +115,10 @@ ${table([['SD1', fmt(td.sd1) + ' ms', 'schnelle Schwankung'], ['SD2', fmt(td.sd2
   if (ecg) {
     const rhythm = ecg.p_visible ? 'im Mittelschlag erkennbar' : 'nicht sicher erkennbar';
     html += `<h2>EKG: durchschnittlicher Herzschlag</h2>
-<p class="expl">Median aus allen ${ecg.n_beats} Schlägen, gefiltert wie ein diagnostisches EKG (0,05–35 Hz).</p>
+<p class="expl">Median aus allen ${ecg.n_beats} Schlägen, geglättet (0,05–35 Hz), nicht mit einem ärztlichen EKG gleichzusetzen.</p>
 ${medianChart({ t: ecg.median_t, v: ecg.median, qrsOn: ecg.qrs_on, qrsOff: ecg.qrs_off, pVisible: ecg.p_visible, pMs: ecg.p_ms, pAmp: ecg.p_amp })}
 ${table([['P-Welle (Vorhoferregung)', rhythm, ecg.p_visible ? `P-Welle vor dem QRS erkennbar (etwa ${fmt(ecg.p_amp)} µV, ${fmt(ecg.p_snr)}-fach über dem Grundrauschen)` : 'P-Welle nicht sicher erkennbar: Sie ist je nach Gurtlage und Haltung, im Liegen oft, zu klein für eine sichere Erkennung.'],
-      ['QRS-Dauer', `≈ ${fmt(Math.round(ecg.qrs_ms / 5) * 5)} ms`, 'Orientierung, ±10 ms; normal unter 120 ms'], ['Extraschläge', String(row.extraschlaege), 'nach Muster: zu früh, danach Pause']], ['', '', ''])}
+      ['QRS-Dauer', `≈ ${fmt(Math.round(ecg.qrs_ms / 5) * 5)} ms`, 'grobe Schätzung, kann eine Verbreiterung übersehen'], ['Extraschläge', String(row.extraschlaege), 'nach Muster: zu früh, danach Pause']], ['', '', ''])}
 ${a.ecto_rows.length ? `<table><tr><th>Zeitpunkt</th><th>Form im EKG</th></tr>${a.ecto_rows.map((r) => `<tr><td>${Math.floor(r.t / 60)}:${String(Math.floor(r.t % 60)).padStart(2, '0')}</td><td>${esc(r.form)}</td></tr>`).join('')}</table>` : ''}
 <div class="note">QT-Zeit und ST-Strecke werden bewusst nicht ausgewertet. Ein einzelner Brustgurt-Kanal mit 130 Hz und unbekannter Gerätefilterung kann sie nicht verlässlich messen.</div>`;
   }
@@ -126,9 +126,9 @@ ${a.ecto_rows.length ? `<table><tr><th>Zeitpunkt</th><th>Form im EKG</th></tr>${
     const st = a.stand;
     html += `<h2>Stehtest</h2><table><tr><th></th><th>Puls</th><th>Anstieg</th></tr><tr><td>liegend</td><td class=n>${fmt(st.puls_liegend)}</td><td></td></tr>
 ${[1, 3, 5, 10].map((m) => `<tr><td>nach ${m} min</td><td class=n>${fmt(st[`puls_${m}min`])}</td><td class=n>${fmt(st[`anstieg_${m}min`])}</td></tr>`).join('')}</table>
-${[10, 5, 3, 1].map((m) => st[`anstieg_${m}min`]).find(Number.isFinite) >= POTS_HINT
-  ? `<p class="small warn">Anstieg ab ${POTS_HINT} Schlägen/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen. Das ist keine Diagnose; übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung.</p>`
-  : `<p class="small">Orientierung: Übliche Kriterien für eine ärztliche Abklärung beginnen bei einem dauerhaften Anstieg ab ${POTS_HINT} Schlägen/min innerhalb von 10 Minuten Stehen. Keine Diagnose.</p>`}
+${[10, 5, 3, 1].map((m) => st[`anstieg_${m}min`]).find(Number.isFinite) >= (a.lean?.limit ?? POTS_HINT)
+  ? `<p class="small warn">Anstieg ab ${a.lean?.limit ?? POTS_HINT} Schlägen/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen. Das ist keine Diagnose; übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung.</p>`
+  : `<p class="small">Orientierung: Übliche Kriterien für eine ärztliche Abklärung beginnen bei einem dauerhaften Anstieg ab ${a.lean?.limit ?? POTS_HINT} Schlägen/min innerhalb von 10 Minuten Stehen. Keine Diagnose.</p>`}
 ${Number.isFinite(st.puls_letzte3) ? `<p class="small">Puls im Mittel der letzten 3 Minuten Stehen: ${fmt(st.puls_letzte3)}/min (${fmt(st.anstieg_letzte3)} gegenüber liegend).</p>` : ''}
 ${a.bp ? `<h2>Blutdruck im Stehtest</h2><table><tr><th></th><th>mmHg</th><th>Änderung</th></tr>${a.bp.rows.map((r) => `<tr><td>${esc(r.label)}</td><td class=n>${r.sys}/${r.dia}</td><td class=n>${r.dsys == null ? '' : `${r.dsys}/${r.ddia}`}</td></tr>`).join('')}</table>${a.bp.msgs.map((m) => `<p class="small">${esc(m)}</p>`).join('')}` : ''}`;
   }
@@ -141,9 +141,9 @@ ${a.bp ? `<h2>Blutdruck im Stehtest</h2><table><tr><th></th><th>mmHg</th><th>Än
     const pts = (k) => same.filter((r) => Number.isFinite(r[k])).map((r) => ({ time: r.time, v: r[k], highlight: r.id === a.id, title: `${r.datum} ${r.uhrzeit}: ${fmt(r[k], 1)}` }));
     const tc = (title, k, minSpan, band, bandLabel, normal) => trendChart({ title, points: pts(k), t0: t0 - pad, t1: t1 + pad, minSpan, band, bandLabel, normal, h: 120 });
     const last = [...same].reverse().slice(0, 10);
-    html += `<h2>Verlauf</h2><p class="expl">Puls und RMSSD sind die verlässlichsten Werte für den Alltag. Stressindex (gestrichelt: klassischer Ruhebereich 80–150) und PNS-Index (gestrichelt: −2 bis +2) reagieren gegenläufig.${nr && !nr.missing ? ' Blaue Fläche: dein üblicher Bereich (Mittel ± 1 SD).' : ''}</p>
+    html += `<h2>Verlauf</h2><p class="expl">Puls und RMSSD sind die verlässlichsten Werte für den Alltag. ${MORE_NOTE}${nr && !nr.missing ? ' Blaue Fläche: dein üblicher Bereich (Mittel ± 1 SD).' : ''}</p>
 ${tc('Puls (Schläge/min)', 'puls', 10)}${tc('RMSSD (ms) · höher = mehr Vagus', 'rmssd', 10, null, '', nr && !nr.missing ? [nr.lo, nr.hi] : null)}
-${tc('Stressindex nach Baevsky', 'stressindex', 40, [80, 150], 'Ruhebereich nach Baevsky')}${tc('PNS-Index · höher = mehr Vagus', 'pns_index', 1, [-2, 2], 'Normbereich Gesunder')}
+${tc('Stressindex nach Baevsky', 'stressindex', 40)}${tc('PNS-Index', 'pns_index', 1)}
 <div class="scroll"><table><tr><th>Messung</th><th>Lage</th><th>Puls</th><th>RMSSD</th><th>Atmung</th><th>LF/HF</th><th>PNS</th><th>Stressindex</th><th>Befinden</th></tr>
 ${last.map((r) => `<tr><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}</td><td>${esc(r.lage)}</td><td class=n>${fmt(r.puls)}</td><td class=n>${fmt(r.rmssd)}</td><td class=n>${fmt(r.atmung_min)}</td><td class=n>${fmt(r.lf_hf, 1)}</td><td class=n>${fmt(r.pns_index, 1)}</td><td class=n>${fmt(r.stressindex)}</td><td class=n>${fmt(r.befinden)}</td></tr>`).join('')}</table></div>
 <p class="small">${esc(normalRangeText(nr))}</p>`;
@@ -156,6 +156,7 @@ ${last.map((r) => `<tr><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrze
     ['Hautkontakt', q.contact_lost ? `${q.contact_lost} Schläge ohne Kontakt` : 'durchgehend', ''],
     ...(Number.isFinite(q.korrigiert_anteil_pct) ? [['Korrigiert im Fenster', `${fmt(q.korrigiert_anteil_pct, 1)} %`, 'Anteil der Schläge, die als Extraschlag oder Erkennungsfehler ersetzt wurden; ab 5 % gilt die Messung als unsicher']] : []),
     ...(Number.isFinite(q.rr_luecken) && q.rr_luecken > 0 ? [['Lücken im RR-Strom', String(q.rr_luecken), 'ohne Verbindungsabbruch, z. B. kurz kein Hautkontakt']] : []),
+    ...(a.rhythm?.irregular ? [['Herzschlagfolge', 'unregelmäßig', 'HRV nicht deutbar; zählt nicht für deinen üblichen Bereich und den Tageshinweis']] : []),
     ...(q.qualitaet_unsicher ? [['Bewertung', 'unsicher', 'zählt nicht für deinen üblichen Bereich und den Tageshinweis; am besten wiederholen']] : []),
     ['Auswertefenster', `${fmt(a.window[0])} s bis ${a.window[1] == null ? 'Ende' : fmt(a.window[1]) + ' s'}`, 'nach der Einschwingphase; beim Stehtest bis 5 s vor dem Aufstehen'],
   ], ['', '', ''])}
@@ -179,7 +180,7 @@ export function buildWalkReport(a, rows, meta = {}) {
     ['DFA α1', fmt(W.alpha_median, 2), 'Median, gleichmäßiger Abschnitt'], ['Erholung 1 min', fmt(W.hrr60), '/min Pulsabfall']];
   const route = row.strecke || '';
   const same = walkRows(rows, route);
-  const trend = same.length >= 2 ? `<h2>Verlauf${route ? ' – ' + esc(route) : ''}</h2><p class="expl">Sinkt der Puls im Hauptabschnitt auf derselben Strecke und bei ähnlichem Tempo über mehrere Wochen, spricht das für eine bessere Belastungsverträglichkeit; Tempo misst die App nicht, und Wärme, Tageszeit oder Infekte verändern den Puls ebenfalls. Ein größerer Pulsabfall in der ersten Minute nach dem Stehenbleiben gilt als Zeichen einer schnelleren Rückkehr des Vagus.</p>${walkTrendCharts(same, { highlight: a.id, h: 120 })}` : '';
+  const trend = same.length >= 2 ? `<h2>Verlauf${route ? ' – ' + esc(route) : ''}</h2><p class="expl">${WALK_TREND_NOTE}</p>${walkTrendCharts(same, { highlight: a.id, h: 120 })}` : '';
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Geh-Bericht ${datum} ${row.uhrzeit}</title><style>${CSS}</style></head><body>
 <h1>Geh-Bericht</h1>
@@ -192,7 +193,7 @@ ${recoveryVsRest(W, row, rows, Date.parse(meta.started || row.datum))}
 <p class="small">${NOT_REST}</p>
 <p class="note">α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung, als Gruppenbefund (die Streuung zwischen Personen ist groß, keine persönliche Schwellenbestimmung) und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.</p>
 <h2>Puls und DFA α1</h2>
-<p class="expl">Oben der Puls, unten DFA α1. Der Wert sinkt mit steigender Anstrengung; bei etwa 0,75 liegt in Studien mit Gesunden die erste ventilatorische Schwelle (VT1), also grob die Grenze zwischen locker und anstrengend. Hohle Punkte: Fenster mit mehr als 3 % korrigierten Schlägen, unsicher. Grau: Erholung nach dem Stehenbleiben${row.erholung_haltung ? ' (' + esc(row.erholung_haltung) + ')' : ''}.${a.alarms?.length ? ' Dreiecke: Hinweis „α1 unter der Schwelle“ während des Gehens, Rauten: Hinweis Pulsgrenze.' : ''}</p>
+<p class="expl">Oben der Puls, unten DFA α1. Der Wert sinkt mit steigender Anstrengung; bei etwa 0,75 liegt in Studien mit Gesunden die erste ventilatorische Schwelle (VT1), also grob der Übergang zu anstrengender Belastung. Werte darüber sind keine Entwarnung: Ob du die Belastung verträgst, zeigen erst die nächsten 3 Tage. Hohle Punkte: Fenster mit mehr als 3 % korrigierten Schlägen, unsicher. Grau: Erholung nach dem Stehenbleiben${row.erholung_haltung ? ' (' + esc(row.erholung_haltung) + ')' : ''}.${a.alarms?.length ? ' Dreiecke: Hinweis „α1 unter der Schwelle“ während des Gehens, Rauten: Hinweis Pulsgrenze.' : ''}</p>
 ${walkCharts(W, undefined, { alarms: a.alarms })}
 <h2>Puls je Minute</h2><table><tr><th></th><th>Puls</th></tr>${W.minutes.map((m) => `<tr><td>Minute ${m.minute}</td><td class=n>${fmt(m.hr)}</td></tr>`).join('')}</table>
 ${trend}

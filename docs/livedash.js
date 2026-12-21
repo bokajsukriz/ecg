@@ -2,7 +2,7 @@
 // Reine Funktionen und Klassen ohne Browser-Bezug, damit sie getestet werden können. Nur Anzeige: Der Bericht nach einer
 // Aufnahme rechnet weiter mit der vollständigen Fehlerkorrektur (kardio_report.py bzw. analysis/auswertung.js).
 import { LiveFilter, rmssdOf, alphaAlertStep, LIVE } from './live.js';
-import { dfaAlpha1, baevsky } from './analysis/hrv.js';
+import { dfaAlpha1, detrendRr, baevsky } from './analysis/hrv.js';
 
 export const DASH = {
   hrWin: 10, hrStep: 2, hrFirst: 6,
@@ -18,7 +18,7 @@ export const DASH = {
 /**
  * Welche Werte und Verläufe die Live-Anzeige je Messart zeigt (protocol wie in app.js: ruhe, frei, stehtest, uebung, gehen,
  * aktivitaet). kpis: Kacheln (hr immer zuerst), tabs: Verlaufsreiter, hrLine: Pulsgrenze als Linie im Pulsverlauf.
- * Stressindex nur in Ruhe: Baevsky gilt für ruhende Kurzzeitmessungen in gleichbleibender Lage; beim Gehen, in der
+ * Stressindex ohne Kachel, nur als Reiter und nur in Ruhe: Er enthält kaum mehr als Puls und RMSSD, und Baevsky gilt für ruhende Kurzzeitmessungen in gleichbleibender Lage; beim Gehen, in der
  * Erholung, beim Wechsel Liegen→Stehen und bei getaktetem Atmen ist das 5-min-Fenster nicht vergleichbar.
  * RMSSD und EKG beim Gehen weggelassen: Bewegung stört beides, und es wird dort nicht gedeutet.
  */
@@ -26,7 +26,7 @@ export function dashConfig(protocol) {
   switch (protocol) {
     case 'gehen': case 'aktivitaet': return { kpis: [], tabs: ['hr', 'alpha'], hrLine: true };
     case 'uebung': case 'stehtest': return { kpis: ['hr', 'rmssd'], tabs: ['hr', 'rmssd', 'ecg'], hrLine: false };
-    default: return { kpis: ['hr', 'rmssd', 'alpha', 'si'], tabs: ['hr', 'rmssd', 'alpha', 'si', 'ecg'], hrLine: false };
+    default: return { kpis: ['hr', 'rmssd', 'alpha'], tabs: ['hr', 'rmssd', 'alpha', 'si', 'ecg'], hrLine: false };
   }
 }
 
@@ -90,7 +90,7 @@ export class LiveDash {
   }
   _alpha(T) {
     const w = this._win(T - DASH.alphaWin, T);
-    let v = w.n >= DASH.alphaMin ? dfaAlpha1(Float64Array.from(w.sel, (x) => x.rr)) : null;
+    let v = w.n >= DASH.alphaMin ? dfaAlpha1(detrendRr(Float64Array.from(w.sel, (x) => x.rr))) : null;
     const valid = v != null && Number.isFinite(v) && w.pct <= DASH.maxReplacedPct;
     if (!valid) v = null;
     this.s.alpha.push([T, v]);

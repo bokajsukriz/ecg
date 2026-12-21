@@ -1,7 +1,8 @@
 // Gesamtauswertung einer Aufnahme, entspricht analyse() in reference/kardio_report.py (ohne Grafiken/Verlauf).
 import { F, isNum, max, min, cumsum } from './num.js';
-import { orthoBp } from './orthostase.js';
+import { hrRiseFor, orthoBp, cleanBp } from './orthostase.js';
 import { leanTest } from './stehtest.js';
+import { rhythmCheck, RHYTHM_MSG, findRuns, findPauses, heartPauseMsg, runMsg } from './rhythm.js';
 import { checkedRr, detrendRr, timeDomain, spectrum, freqGate, freqMsg, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest, standTime, quality, qualityMsg, gapMask, GAP_RR_MS } from './hrv.js';
 import { ecgAnalysis, classifyEctopic, estimateRrEcgMap, ecgSlots, ecgWindow, ECG_GAP_MAX_FRAC } from './ecg.js';
 import { fmt, signed, zword, f0, fmtDur } from './format.js';
@@ -9,7 +10,7 @@ import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctop
 import { hubSummary } from '../live.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
-export const ANALYSIS_VERSION = '3.6.0';
+export const ANALYSIS_VERSION = '3.9.0';
 export const REFERENCE = 'kardio_report.py Version 3.3';
 export const SLOW_BREATH = 9.0;
 /** Mayer-Hinweis nur bei einem echten LF-Gipfel: ab 4,5/min (darunter eher langsame Drift) und mindestens 3-mal über dem Median des LF-Bands */
@@ -58,6 +59,20 @@ export function localParts(iso, timeZone) {
 export const autoContext = (hour) => (hour < 11 ? 'morgens' : hour >= 18 ? 'abends' : 'tagsueber');
 
 const sub = (a, idx) => idx.map((i) => a[i]);
+/** Beschwerden, Abbruchgrund und Blutdruck des Stehtests als Text für verlauf.csv */
+const standExport = (meta) => ({
+  stehtest_beschwerden_vorher: (meta.stand_symptoms_before || []).join('; '), stehtest_beschwerden: (meta.stand_symptoms_during || []).join('; '),
+  stehtest_beschwerden_danach: (meta.stand_symptoms_after || []).join('; '), stehtest_abbruch: meta.stand_abort || '',
+  blutdruck: cleanBp(meta.orthostatic_bp).map((b) => `${b.min === -1 ? 'liegend Anfang' : b.min === 0 ? 'liegend Ende' : `${b.min} min`} ${b.sys}/${b.dia}`).join('; '),
+});
+/** Auffälliger Ruhepuls im Liegen oder Sitzen (Grenzen vorsichtig gewählt, keine Diagnose) */
+export const REST_HIGH = 100, REST_LOW = 45;
+export function restPulseMsg(hr, lage, protocol) {
+  if (protocol === 'uebung' || !['liegend', 'sitzend'].includes(lage) || !(hr > REST_HIGH || hr < REST_LOW)) return null;
+  return hr > REST_HIGH
+    ? `Ruhepuls ${f0(hr)}/min ist ungewöhnlich hoch. Nach 10 Minuten Ruhe wiederholen. Bleibt er über ${REST_HIGH}, ärztlich abklären lassen. Mit Brustschmerz, starker Atemnot oder Ohnmacht: 112.`
+    : `Ruhepuls ${f0(hr)}/min ist niedrig. Bei Trainierten oder mit Betablockern kann das normal sein. Mit Schwindel, Schwarzwerden oder ungewohnter Schwäche ärztlich abklären lassen. Bei Ohnmacht: 112.`;
+}
 const nzv = (v) => (isNum(v) ? v : null);
 /** Qualitätsfelder der Ergebniszeile; kontaktverlust = Schläge ohne Hautkontakt im Fenster */
 const qualRow = (q) => ({ korrigiert_anteil_pct: nzv(q.korrigiert_anteil_pct), rr_luecken: nzv(q.rr_luecken), kontaktverlust: q.kontaktverlust, qualitaet_unsicher: q.qualitaet_unsicher });
@@ -77,9 +92,9 @@ export function hrPlot(rr, fromS = 0) {
 
 /**
  * rec: { meta, rr: {t_ms, rr_ms, contact_*}, ecg: {ecg_uV}|null }
- * opts: { timeZone }
+ * opts: { timeZone, age } (Alter nur für die Pulsschwelle im Stehtest)
  */
-export function analyseRecording(rec, { timeZone } = {}) {
+export function analyseRecording(rec, { timeZone, age = null } = {}) {
   const { meta, rr } = rec;
   const tz = timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin';
   const when = localParts(meta.study_datetime, tz);
@@ -113,9 +128,10 @@ export function analyseRecording(rec, { timeZone } = {}) {
   const trend = hrTrend(cumsum(win.seg), win.seg);
 
   const fs = Number(meta.ecg_sampling_rate_estimated_hz || meta.ecg_sampling_rate_hz || 130);
-  let ecgres = null, ecgError = null;
+  let ecgres = null, ecgError = null, ecgPos = null;
   if (rec.ecg && rec.ecg.ecg_uV.length) {
     const slots = ecgSlots(rec.ecg, Number(meta.ecg_sampling_rate_hz || 130));
+    ecgPos = Float64Array.from(slots, (k) => k / fs);
     const w = ecgWindow(rec.ecg, slots, win.settle, win.end, fs);
     if (w.x.length > fs * 60) {
       try { ecgres = ecgAnalysis(w.x, fs, w.pos); ecgres.offset_s = w.offset; }
@@ -125,7 +141,12 @@ export function analyseRecording(rec, { timeZone } = {}) {
   const rrMap = estimateRrEcgMap(rr, ecgres, fs);
   const ectoRows = classifyEctopic(rr, art.ectopic, ecgres, fs, rrMap);
   const breath = ecgres ? ecgres.breath_min : NaN;
-  const nEcto = art.ectopic.length, nErr = art.missed.length + art.extra.length;
+  // Bei getaktetem Atmen schwankt der Puls absichtlich stark: dort keine Rhythmusprüfung
+  const rhythm = meta.protocol === 'uebung' ? null : rhythmCheck(win.raw.rr_ms), irregular = !!rhythm?.irregular;
+  // Pausen: lange Abstände der ganzen Aufnahme im EKG nachsehen. Bestätigte zählen nicht als Erkennungsfehler oder Signallücke
+  const pauses = findPauses(rr, ecgres ? rec.ecg.ecg_uV : [], ecgPos || [], fs, rrMap), isPause = new Set(pauses.filter((p) => p.state === 'pause').map((p) => p.i));
+  const runs = rhythm && !irregular ? findRuns(Array.from(rr.rr_ms)) : [];
+  const nEcto = art.ectopic.length, nErr = art.missed.filter((i) => !isPause.has(i)).length + art.extra.length;
   // Signallücken in der Stehphase zählen in rr_luecken mit (das Auswertefenster endet vor dem Aufstehen)
   const standIdx = stand ? allIdx(rr).filter((i) => rr.t_ms[i] / 1000 > standAt && rr.t_ms[i] / 1000 - rr.rr_ms[i] / 1000 < standAt + 600) : null;
   const qual = quality(rr, meta, art, win.rawIdx, standIdx);
@@ -137,15 +158,21 @@ export function analyseRecording(rec, { timeZone } = {}) {
 
   // ---------------- Klartext (wie „Auf einen Blick“)
   const msgs = [];
-  msgs.push((!nEcto ? 'Keine Extraschläge.' :
+  if (irregular) msgs.push(RHYTHM_MSG);
+  for (const m of [heartPauseMsg(pauses), runMsg(runs, rr.t_ms), restPulseMsg(td.puls, lage, meta.protocol)]) if (m) msgs.push(m);
+  msgs.push((irregular ? `${nEcto} Abstände mit Extraschlag-Muster; bei so unregelmäßiger Folge nicht sicher als Extraschläge zu werten.` : !nEcto ? 'Kein typisches Extraschlag-Muster gefunden.' :
     ((nEcto === 1 ? '1 Extraschlag' : `${nEcto} Extraschläge`) +
       ` erkannt und herausgerechnet (ohne Korrektur: RMSSD ${f0(tdRaw.rmssd)} statt ${f0(td.rmssd)} ms).`)) +
     (ecgres && ecgres.p_visible ? ' P-Welle im Mittelschlag sichtbar (Vorhoferregung erkennbar; keine Rhythmusdiagnose).'
       : ecgres ? ' Die P-Welle ist je nach Gurtlage und Haltung, im Liegen oft, zu klein für eine sichere Erkennung.' : ''));
-  if (qualityMsg(qual)) msgs.push(qualityMsg(qual));
+  // bestätigte Pausen über GAP_RR_MS sind keine Lücke im Pulssignal
+  const longPause = pauses.filter((p) => isPause.has(p.i) && p.s * 1000 > GAP_RR_MS && win.rawIdx.includes(p.i)).length;
+  const qm = qualityMsg({ ...qual, rr_luecken: qual.rr_luecken - longPause, luecken_fenster: qual.luecken_fenster - longPause });
+  if (qm && !/eingeschränkt: \./.test(qm)) msgs.push(qm);
   const rmssdTxt = `RMSSD ${f0(td.rmssd)} ms (Schlag-zu-Schlag-Schwankung, vor allem vom Vagus gesteuert)`;
   // langsames Atmen (Atemübung): kein Vergleich mit Ruhewerten Gesunder
-  msgs.push(meta.protocol === 'uebung' ? `${rmssdTxt}; PNS-Index ${signed(pns, 1)}, Stressindex ${f0(bv.si)}.`
+  if (irregular) msgs.push(`${rmssdTxt}: wegen der unregelmäßigen Folge nicht deutbar.`);
+  else msgs.push(meta.protocol === 'uebung' ? `${rmssdTxt}; PNS-Index ${signed(pns, 1)}, Stressindex ${f0(bv.si)}.`
     : `${rmssdTxt} liegt ${zword((td.rmssd - 42) / 15)} gesunder Erwachsener (Bezug nicht nach Alter getrennt); PNS-Index ${signed(pns, 1)}, Stressindex ${f0(bv.si)}.`);
   if (!rec.ecg || !rec.ecg.ecg_uV.length) msgs.push('Keine EKG-Aufnahme: Atmung nicht bestimmbar; LF/HF daher nur eingeschränkt deutbar.');
   else if (Number.isNaN(breath)) msgs.push('Atmung aus dem EKG nicht sicher bestimmbar; LF/HF daher nur eingeschränkt deutbar.');
@@ -190,8 +217,10 @@ export function analyseRecording(rec, { timeZone } = {}) {
     notes.push(`EKG-Lücken im Auswertefenster: ${ecgres.gap_n}, zusammen ${fmt(ecgres.gap_s, 1)} s. Atmung, Puls-Hub und Form der Extraschläge stammen nur aus lückenlosen Abschnitten` +
       (ecgres.gap_frac > ECG_GAP_MAX_FRAC ? `; es fehlen ${fmt(100 * ecgres.gap_frac)} % des EKG, Atmung und Puls-Hub sind deshalb nicht bestimmbar.` : '.'));
   }
+  const open = pauses.filter((p) => p.state === 'offen' && p.s * 1000 <= GAP_RR_MS);
+  if (open.length) notes.push(`${open.length === 1 ? 'Ein langer Abstand' : `${open.length} lange Abstände`} zwischen zwei Herzschlägen (bis ${fmt(Math.max(...open.map((p) => p.s)), 1)} s): Ob das eine Pause oder eine Störung war, lässt sich ohne brauchbares EKG nicht sagen.`);
   if (standIdx) {
-    const lg = standIdx.filter((i) => rr.rr_ms[i] > GAP_RR_MS);
+    const lg = standIdx.filter((i) => rr.rr_ms[i] > GAP_RR_MS && !isPause.has(i));
     if (lg.length) notes.push(`Signallücke im Stehen: ${lg.length === 1 ? `${fmt(rr.rr_ms[lg[0]] / 1000, 1)} s` : `${lg.length}-mal, zusammen ${fmt(lg.reduce((p, i) => p + rr.rr_ms[i], 0) / 1000, 1)} s`} ohne Pulssignal (Gurt hat keine Schläge gemeldet). Diese Zeit zählt nicht in die Stehtest-Werte.`);
   }
   if (stand && meta.protocol === 'stehtest') {
@@ -226,7 +255,9 @@ export function analyseRecording(rec, { timeZone } = {}) {
     erholung_haltung: null, pulsgrenze: null, analysis_version: ANALYSIS_VERSION,
     puls_hub_takt: hub ? nz(hub.during) : null, puls_hub_vorher: hub ? nz(hub.before) : null,
     ekg_luecken: ecgres ? ecgres.gap_n : null, ekg_luecken_s: ecgres ? ecgres.gap_s : null,
-    ...qualRow(qual), frequenz_unsicher: fd.unsicher,
+    ...qualRow(qual), frequenz_unsicher: fd.unsicher, rhythmus_unregelmaessig: rhythm ? (irregular ? 1 : 0) : null,
+    pausen: isPause.size, laengste_pause_s: isPause.size ? Math.max(...pauses.filter((p) => isPause.has(p.i)).map((p) => p.s)) : null, schnelle_serien: rhythm ? runs.length : null,
+    ...(stand ? standExport(meta) : {}),
   };
 
   // Daten für Grafiken (kompakt)
@@ -250,8 +281,9 @@ export function analyseRecording(rec, { timeZone } = {}) {
   return {
     analysis_version: ANALYSIS_VERSION, reference: REFERENCE, computed: new Date().toISOString(), timeZone: tz,
     kind: 'rest', study_id: meta.study_id, row, td, td_raw: tdRaw, fd, bv, pns, sns, dfa: nz(dfa), dc: nz(dc), trend, trend_txt: trendTxt,
-    stand, stand_at: standAt, lean: stand ? leanTest({ rrClean, standAt, stand, bpList: meta.orthostatic_bp, rmssdLie: td.rmssd, raw: rawFor(rr, art), mask: gmask }) : null, bp: stand ? orthoBp(meta.orthostatic_bp, stand) : null, window: [win.settle, Number.isFinite(win.end) ? win.end : null], fs,
-    art, ecto_rows: ectoRows, rr_ecg_map: rrMap, n_rr: rr.rr_ms.length, msgs, notes, mayer, border, ecg: ecgSummary, ecg_error: ecgError, hub,
+    stand, stand_at: standAt, lean: stand ? leanTest({ rrClean, standAt, stand, bpList: meta.orthostatic_bp, rmssdLie: td.rmssd, raw: rawFor(rr, art), mask: gmask, limit: hrRiseFor(age),
+      sym: { before: meta.stand_symptoms_before, during: meta.stand_symptoms_during, after: meta.stand_symptoms_after }, abort: meta.stand_abort || null }) : null, bp: stand ? orthoBp(meta.orthostatic_bp, stand, hrRiseFor(age)) : null, window: [win.settle, Number.isFinite(win.end) ? win.end : null], fs,
+    art, ecto_rows: ectoRows, rr_ecg_map: rrMap, n_rr: rr.rr_ms.length, rhythm, pauses, runs, msgs, notes, mayer, border, ecg: ecgSummary, ecg_error: ecgError, hub,
     quality: { n: rr.rr_ms.length, gaps, err: nErr, trend, drift: ecgres ? ecgres.start_drift : false, contact_lost: contactLost, ...qualRow(qual) },
     plot: {
       hr: hp.hr,

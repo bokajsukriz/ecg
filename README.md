@@ -22,7 +22,7 @@ ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt dir
 
 | Modus | Ablauf |
 |---|---|
-| Morgen | liegend, Einschwingen (Standard 60 s) + 5 min; optional mit Stehtest: danach Signal „Jetzt aufstehen“ (Vibration, Ton, Vollbild), 3/5/10 min stehen. Übliche Kriterien beziehen sich auf 10 min |
+| Morgen | liegend, Einschwingen (Standard 60 s) + 5 min; optional mit Stehtest zur Abklärung (nicht regelmäßig): vor dem Start Sicherheitsregeln und Beschwerden, danach Signal „Jetzt aufstehen“ (Vibration, Ton, Vollbild), 10 min stehen. „Ich muss mich hinlegen“ beendet sofort; ein Abbruch wegen Beschwerden gilt immer als auffällig |
 | Ruhe | Lage liegend/sitzend/stehend, Dauer 3/5/10/15 min oder offen |
 | Aktivität · Spaziergang | Start mit einem Tipp, sofort losgehen. Dauer offen/5/10/15/20 min; bei fester Dauer vibriert das Handy zum Stehenbleiben, sonst großer Knopf „Stehen bleiben“. Danach 2 min Erholung (stehend oder sitzend), automatisches Ende 125 s nach dem Marker |
 | Aktivität · Arztbesuch, Haushalt, Sonstiges | läuft einfach mit: Live-Puls, Pulsgrenze, Taschenmodus, Ende mit „Fertig“; ausgewertet werden Pulsverlauf, Mittel, Spitze (10-s-Mittel) und Zeit über der Grenze |
@@ -46,13 +46,13 @@ ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt dir
 - Ältere Aufnahmen der früheren Messarten „Stehtest“, „Frei“ und „Gehen“ bleiben erhalten und erscheinen unter
   Morgen, Ruhe bzw. Aktivität.
 
-**Live-α1 bei Aktivität (Spaziergang, Arztbesuch, Haushalt, Sonstiges), groß angezeigt:** ab Minute 2 alle 20 s „locker“ oder „unter der Schwelle“ (DFA α1 über 2 min,
+**Live-α1 bei Aktivität (Spaziergang, Arztbesuch, Haushalt, Sonstiges), groß angezeigt:** ab Minute 2 alle 20 s „über der Schwelle – keine Entwarnung“ oder „unter der Schwelle“ (DFA α1 über 2 min, trendbereinigt wie im Bericht,
 Schwelle 0,75 einstellbar). Nach zwei gültigen Fenstern unter der Schwelle drei kurze Vibrationen, danach 120 s
 Pause; abschaltbar. Jeder Hinweis wird als Marker gespeichert und in der Pulsgrafik des Geh-Berichts gezeigt.
 
 **Pulsgrenze und Taschenmodus (Aktivität):** Live-Puls groß sichtbar. Optionale Pulsgrenze unter „Mehr → Persönliche Einstellungen“
-(Standard aus); als Hilfe zeigt die App zwei Faustregeln, ohne eine vorzuwählen: Ruhepuls + 15 (Mittel der
-letzten liegenden Ruhemessungen) und 55 % von (220 − Alter). Liegt das 10-s-Mittel über der Grenze, vibriert das
+(Standard aus); als Hilfe zeigt die App die Faustregel Ruhepuls + 15 (Mittel der
+letzten liegenden Ruhemessungen), außer der Puls liegt schon beim ruhigen Stehen darüber. Liegt das 10-s-Mittel über der Grenze, vibriert das
 Handy kurz, höchstens einmal pro Minute; einstellbar sind „Hinweis erst nach … s über der Grenze“ (Standard 0, Vorschlag 20 s)
 und „frühestens alle … min wieder“ (1–5, Standard 1). **Pause / Weiter:** Knopf in der Geh-Anzeige (Marker `pause_start`,
 `pause_end`); die Pause fällt aus dem Hauptabschnitt und aus α1. Ohne Knopf erkennt die Auswertung längere Pausen selbst
@@ -62,9 +62,15 @@ Vollbild-Overlay mit Touch-Sperre, der Bildschirm bleibt an; Entsperren, Pause u
 Spaziergang optional, als Chips. Keine Ziele, keine Belohnung für längeres oder schnelleres Gehen.
 
 **Tagebuch:** ein Tag pro Seite, mit Wischen (oder ‹ ›) durch die Tage, um auch vergangene Tage nachzutragen.
-Befinden 0–10, Aktivitäten und Symptome als Chips mit Stufen (Tippen: leicht → mittel → stark → aus). Der Stift
+**Abendabfrage** (am besten immer zur gleichen Zeit): Erschöpfung, Denkprobleme, Schwindel, Kopfschmerz, Muskelschmerz und
+Muskelschwäche je 0–10, dazu Einbruch, Infekt und Belastung; „Schlechter Tag“ fragt nur die Erschöpfung. Unbeantwortet bleibt leer
+und zählt nie als 0. **Fordernde Belastung** mit Beginn, Dauer, Art und Stärke, ab wann es schlechter wurde und ab wann es wieder
+war wie vorher; nur was ohnehin anstand. **Wochenfragebogen** (ab Sonntag): acht Zeilen von „Gespräch unter 5 min“ bis „voller
+Arbeitstag“, selbst gebaut und nicht geprüft, nur zum Vergleich mit sich selbst.
+
+Befinden 0–10, Aktivitäten und weitere Symptome als Chips mit Stufen (Tippen: leicht → mittel → stark → aus). Der Stift
 öffnet die Liste zum Bearbeiten: Art je Aktivität, ausblenden, löschen, neue anlegen. Garmin-Nacht-HRV, Schritte und Garmin-Stress (Tageswerte von der Uhr, von Hand übertragen) und Notiz. Wird sofort gespeichert; darunter die Messungen des Tages. Auf
-einem noch leeren Tag übernimmt „Vom Vortag übernehmen“ Befinden, Aktivitäten und Symptome von gestern.
+einem Tag ohne Aktivitäten übernimmt „Aktivitäten vom Vortag übernehmen“ nur diese; Befinden und Beschwerden werden nie kopiert.
 
 **Tageswerte eintragen** (unter „Mehr → Einstellungen“): Stress, Schritte oder Nacht-HRV für viele Tage auf einmal ins
 Tagebuch übernehmen, z. B. aus der Garmin-App abgetippt. Eine Zeile je Tag mit Datum und Wert (`20.12. 19`, `2026-12-20;19`,
@@ -77,7 +83,9 @@ Live-Anzeigen. Jedes Feld mit Hilfetext und „Voreinstellung“; die Voreinstel
 Pulsgrenze aus, Bezugswerte leer). Die Seite zeigt, welcher Bezug gerade gilt. Export als `settings.json`,
 Import mit Vergleich alt → neu. Persönliche Werte stehen nur im Browser-Speicher und in Backups.
 
-**Ergebnis:** direkt nach der Messung eine Karte mit Kennzahlen, Klartext, aufklappbarer Erklärung der Werte und
+**Ergebnis:** direkt nach der Messung oben nur Puls und RMSSD mit eigenem Durchschnitt und eigener Schwankung (Bereich, in dem etwa 19 von 20
+Messungen liegen, wenn sich nichts geändert hat). Dazu nur „im Rahmen“, „höher“ oder „niedriger“, ohne Pfeile und Wertungsfarben, weil eine
+einzelne Messung nicht zeigt, ob es bergauf geht. Atmung, DFA α1, Stressindex, PNS- und SNS-Index stehen eingeklappt unter „Weitere Werte“. Dazu Klartext, aufklappbarer Erklärung der Werte und
 deinem **üblichen Bereich** (ln RMSSD Mittel ± 1 SD; etwa jede dritte Messung liegt außerhalb).
 Bezug: je Tag die erste Messung aus den letzten 60 Tagen (bei seltenen Messungen die letzten 30 Tage mit Messung),
 in dieser Rangfolge: mindestens 5 Tage der eigenen Gruppe (Morgen gegen Morgen gleicher Lage, Ruhe gegen Ruhe gleicher
@@ -98,13 +106,24 @@ Erholung 1 min), Pulsverlauf mit Grenzlinie und markierter Erholung, darunter α
 al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten
 vergleichen.
 
+**Unregelmäßige Herzschlagfolge:** Ist die Folge auffällig unregelmäßig, erklärt die App RMSSD und die übrigen HRV-Werte für nicht deutbar
+und lässt die Messung aus allen Vergleichen. Außerdem nennt sie Pausen ab 2 s, wenn im EKG kein Schlag zu sehen ist, plötzliche Serien schneller
+Schläge und einen auffälligen Ruhepuls (über 100 oder unter 45/min). Keine Rhythmusdiagnose; geprüft an frei zugänglichen Aufnahmen, siehe [doku/RHYTHMUS.md](doku/RHYTHMUS.md).
+
+**Vergleich mit dem Start:** Zusätzlich zum mitlaufenden Bezug (60 Tage) gibt es einen festen Ausgangswert: für Puls und RMSSD die ersten 4
+Wochen mit mindestens 10 Messtagen, für die Beschwerden die ersten 4 ausgefüllten Wochen. Verglichen werden die letzten 4 Wochen. Nach einem
+neuen Medikament o. Ä. lässt sich unter „Mehr → Einstellungen“ ein neuer Start setzen.
+
 **Verlauf:** oben Tabs je Modus und Zeitraum (4 Wochen, 3 Monate, 1 Jahr, Alles). Morgen und Ruhe: RMSSD
 (logarithmische Achse), Puls und Stehtest-Anstieg als Punkte mit 7-Tage-Mittel (ein Wert je Tag, RMSSD auf ln
 gerechnet, nur innerhalb einer Lage) und üblichem Bereich als Fläche; Ausreißer am Rand mit Zahl; Antippen zeigt
 Datum und Wert; Stehtests verschiedener Dauer je Zeitpunkt in eigenen Diagrammen; Stressindex und PNS-Index eingeklappt; Tabelle mit fixierter Datumsspalte (Ruhe mit Lage-Filter).
-Aktivität: je Strecke (Puls im Hauptabschnitt, Erholung 1 min, α1-Median) und je Art. Atemübung: eigener Verlauf je Übung (RMSSD, Puls-Hub,
-Puls). Tagebuch: Befinden, Nacht-HRV, Schritte und Garmin-Stress im Zeitverlauf, Symptome und Aktivitäten der letzten 4 Wochen als
-Stufen-Raster, die Heatmap „Anstrengung pro Tag“ (kognitiv, körperlich und als eigene Zeile Schritte, stufenlos dunkler je mehr Schritte von 2000 bis 10 000) und eine Liste aller Tage. Aktivitäten und Atemübungen zählen nie zu Ruhe-Trends, üblichem Bereich oder Ruhe-Mitteln.
+Aktivität: je Strecke (Puls im Hauptabschnitt, Gehdauer, Erholung 1 min bei gleicher Haltung, α1-Median) und je Art. Atemübung: eigener Verlauf je Übung (RMSSD, Puls-Hub,
+Puls). Tagebuch: **Woche für Woche** (Mittel Montag bis Sonntag mit Zahl der Tage, gültig ab 5 Tagen). „Besser“ oder „schlechter“
+erscheint nur, wenn Erschöpfung oder Denkprobleme sich stärker ändern als die eigene Schwankung (anfangs 2 Punkte, nach 4 gültigen
+Wochen eigene Grenze, nie unter 1 Punkt); dazu ein Trend über 6 Wochen, die Änderungen im Wochenfragebogen (erst nach zwei Wochen
+hintereinander) und die Belastungen (Aussage erst ab 8 auswertbaren). Außerdem Befinden, Nacht-HRV, Schritte und Garmin-Stress im Zeitverlauf, Symptome und Aktivitäten der letzten 4 Wochen als
+Stufen-Raster, die Heatmap „Empfundene Anstrengung (grob)“ (kognitiv, körperlich und als eigene Zeile Schritte, von 0 bis zum eigenen höchsten Tag); nicht ausgefüllte Tage sind schraffiert und eine Liste aller Tage. Aktivitäten und Atemübungen zählen nie zu Ruhe-Trends, üblichem Bereich oder Ruhe-Mitteln.
 
 ## Daten sichern
 
@@ -119,7 +138,7 @@ Stufen-Raster, die Heatmap „Anstrengung pro Tag“ (kognitiv, körperlich und 
 ## Für Rückfragen im Chat
 
 - **Chat-Paket** (ZIP, < 5 MB): `verlauf.csv` (Spalten wie im Referenzskript, neue hinten), `zusammenfassung.md`
-  (Zeitraum, 7-Tage-Mittel, Auffälligkeiten, Notizen, Methoden) und die Rohdaten der letzten N Messungen (Standard 3).
+  (Zeitraum, 7-Tage-Mittel mit Zahl der Tage, Woche für Woche, Wochenfragebogen, Belastungen, Auffälligkeiten, Notizen, Methoden), `belastungsereignisse.csv`, `wochenfragebogen.csv` und die Rohdaten der letzten N Messungen (Standard 3).
 - **Kurzfassung kopieren:** Markdown-Tabelle der letzten 14 Tage in die Zwischenablage; Spaziergänge in einer eigenen kleinen Tabelle.
 
 ## Auswertung

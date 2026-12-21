@@ -7,7 +7,7 @@ export const SETTINGS_FORMAT = 'hrv-settings', SETTINGS_VERSION = 1, SETTINGS_FI
 
 /** Felder: Pfad, Voreinstellung, Typ, Bereich, Beschriftung, Erklärung */
 export const FIELDS = [
-  { path: 'person.age_years', def: null, type: 'int', min: 10, max: 110, label: 'Alter (Jahre)', help: 'Nur für die Faustregel 55 % von (220 − Alter) bei der Pulsgrenze.' },
+  { path: 'person.age_years', def: null, type: 'int', min: 10, max: 110, label: 'Alter (Jahre)', help: 'Nur für die Pulsschwelle im Stehtest: 12–19 Jahre 40/min, sonst 30/min. Leer = 30/min.' },
   { path: 'walk.hr_limit_bpm', def: null, type: 'int', min: 60, max: 200, label: 'Pulsgrenze bei Aktivität (/min)', help: 'Liegt das 10-s-Mittel darüber, vibriert das Handy kurz (wie oft: die beiden Einstellungen darunter). Leer = aus. Eine persönliche Vorgabe, keine Empfehlung der App.' },
   { path: 'walk.hr_limit_delay_s', def: 0, type: 'int', min: 0, max: 120, label: 'Pulsgrenze: Hinweis erst nach … s über der Grenze', help: '0 = sofort (wie bisher). Liegt die Grenze knapp am normalen Gehpuls, vibriert es sonst oft; Vorschlag: 20 s.' },
   { path: 'walk.hr_limit_gap_min', def: 1, type: 'int', min: 1, max: 5, label: 'Pulsgrenze: frühestens alle … min wieder', help: '1–5 Minuten zwischen zwei Hinweisen.' },
@@ -26,6 +26,8 @@ export const FIELDS = [
   { path: 'rest_reference.source', def: null, type: 'text', label: 'Startwert Ruhe: Quelle', help: 'Woher die Werte stammen.' },
   { path: 'night_hrv_reference.typical_ms', def: null, type: 'num', min: 5, max: 250, step: 1, label: 'Nacht-HRV üblich (ms)', help: 'z. B. Garmin-Nachtwert.' },
   { path: 'night_hrv_reference.low_ms', def: null, type: 'num', min: 5, max: 250, step: 1, label: 'Nacht-HRV Untergrenze (ms)', help: 'Darunter zählt der Tageswert im Tageshinweis als außerhalb deines üblichen Bereichs.' },
+  { path: 'compare.start_date', def: null, type: 'date', label: 'Neuer Start ab (Vergleich mit deinem Start)', help: 'Leer = die ersten 4 Wochen mit genug Einträgen. Setze ein Datum, wenn sich etwas Grundlegendes geändert hat, z. B. ein neues Medikament oder eine neue Dosis. Frühere Daten bleiben erhalten, zählen aber nicht für den Start.' },
+  { path: 'compare.start_reason', def: null, type: 'text', label: 'Grund für den neuen Start', help: 'z. B. „neues Medikament“. Erscheint beim Vergleich; in den Verlaufsgrafiken markiert eine Linie das Datum.' },
   { path: 'display.live_rmssd_free', def: true, type: 'bool', label: 'Live-RMSSD bei Ruhe ohne feste Dauer', help: 'Bei Ruhe mit fester Dauer und bei Morgen bleibt der Blindmodus, damit Zuschauen die Messung nicht beeinflusst.' },
   { path: 'display.live_rmssd_exercise', def: true, type: 'bool', label: 'Live-RMSSD bei der Atemübung', help: '' },
   { path: 'display.live_alpha1_walk', def: true, type: 'bool', label: 'Live-α1 bei Aktivität', help: 'Gilt für Spaziergang, Arztbesuch, Haushalt und Sonstiges.' },
@@ -58,6 +60,7 @@ export function normalize(field, v) {
   if (v === '' || v === null || v === undefined) return null;
   if (field.type === 'bool') return v === true || v === 'true' || v === 1 || v === '1';
   if (field.type === 'enum') return field.options.includes(v) ? v : null;
+  if (field.type === 'date') return /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) ? v : null;
   if (field.type === 'text') return String(v).slice(0, 200);
   const n = Number(String(v).replace(',', '.'));
   if (!Number.isFinite(n) || n < field.min || n > field.max) return null;

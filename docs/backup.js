@@ -4,9 +4,13 @@ import * as prefs from './prefs.js';
 import { recordingZipBytes, exportName, APP, APP_VERSION } from './recfiles.js';
 import { makeZipAsync, sha256Hex } from './zip.js';
 import { SUMMARY_COLS } from './importer.js';
-import { buildRows, verlaufCsv, meanLastDays, modeLabel, restRows, walkRows, walkRoutes, refUsable, firstPerDay, rowMode } from './history.js';
-import { ANALYSIS_VERSION, POTS_HINT } from './analysis/auswertung.js';
+import { buildRows, verlaufCsv, meanDays, modeLabel, restRows, walkRows, walkRoutes, refUsable, firstPerDay, rowMode } from './history.js';
+import { ANALYSIS_VERSION } from './analysis/auswertung.js';
+import { standLimit } from './analyzer.js';
 import { fmt } from './analysis/format.js';
+import { Q_ITEMS, W_ITEMS, EV_FIELDS, W_FIELDS, W_NOTE, W_QUESTION, EV_STRENGTH, EV_TYPES, dayOf, addDays, weekLabel, wText, eventsOf, weeksOf } from './survey.js';
+import { compareFrom } from './start.js';
+import { compareStart, weekSeries, compareWeeks, trendWeeks, lastWeek, evalEvents, eventSummary, ONSET } from './weekly.js';
 
 const csvCell = (v) => {
   if (v === null || v === undefined) return '';
@@ -190,49 +194,78 @@ export async function autoBackup({ dir = null, force = false } = {}) {
 // ------------------------------------------------------------------ Chat-Paket
 const r1 = (v, d = 0) => (Number.isFinite(v) ? fmt(v, d) : '–');
 
-export function summaryMarkdown(rows, analyses, now = Date.now()) {
+/** „46 (4)“: Mittel und Zahl der Tage */
+const withN = (v, n, d = 0) => (Number.isFinite(v) ? `${r1(v, d)} (${n})` : '–');
+/** Woche für Woche, Wochenfragebogen und Belastungsereignisse für die Zusammenfassung */
+function weeklyMarkdown(rows, entries, today) {
+  const series = weekSeries(rows, today, 60), lw = lastWeek(rows, today), out = [];
+  if (series.length) {
+    out.push('', '## Woche für Woche (Montag bis Sonntag)', '', 'In Klammern: Zahl der Tage mit Wert. Fragen 0 = gar nicht, 10 = so stark wie vorstellbar.', '',
+      `| Woche | ${Q_ITEMS.map((q) => q.label).join(' | ')} | Einbruchstage | Schritte | Morgenpuls | RMSSD morgens |`, `|---|${Q_ITEMS.map(() => '---|').join('')}---|---|---|---|`);
+    for (const w of series.slice(-12)) out.push(`| ${weekLabel(w.monday)}${w.monday > lw ? ' (läuft)' : ''} | ${Q_ITEMS.map((q) => withN(w.q[q.col].mean, w.q[q.col].n, 1)).join(' | ')} | ${w.crash} | ${withN(w.steps.mean, w.steps.n)} | ${withN(w.pulse.mean, w.pulse.n)} | ${withN(w.rmssd.mean, w.rmssd.n)} |`);
+    const c = compareWeeks(series, lw), t = trendWeeks(series, lw);
+    out.push('', `- Woche ${weekLabel(lw)} gegen die Woche davor: ${[c.text, ...c.notes].join(' ')}`, `- Trend: ${[t.text, ...t.notes].join(' ')}`, `- Seit dem Start: ${compareStart(weekSeries(rows, today, Infinity), lw, compareFrom()).text}`);
+  }
+  const weeks = weeksOf(entries).slice(-8);
+  if (weeks.length) {
+    out.push('', '## Wochenfragebogen', '', `„${W_QUESTION}“ ${W_NOTE}`, '', `| Bereich | ${weeks.map((w) => weekLabel(w.week_start)).join(' | ')} |`, `|---|${weeks.map(() => '---|').join('')}`,
+      ...W_ITEMS.map((it) => `| ${it.label} | ${weeks.map((w) => wText(it, w[it.f]) || '–').join(' | ')} |`));
+  }
+  const ev = evalEvents(eventsOf(entries), rows);
+  if (ev.length) {
+    out.push('', '## Belastungsereignisse', '', eventSummary(ev).text, '', '| Beginn | Dauer | Art | Stärke | Verschlechterung | bis wieder wie vorher | auswertbar | Notiz |', '|---|---|---|---|---|---|---|---|',
+      ...ev.slice(-30).map((x) => `| ${new Date(x.e.datetime).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} | ${x.e.ev_duration_min ?? '–'} min | ${x.types.map((k) => EV_TYPES[k]).join(', ')} | ${EV_STRENGTH[x.e.ev_strength] || ''} | ${ONSET[x.onset] || 'offen'} | ${Number.isFinite(x.recovery_h) ? `${r1(x.recovery_h, 1)} h` : '–'} | ${x.usable ? 'ja' : `nein: ${x.why}`} | ${String(x.e.note || '').replace(/[|\n]/g, ' ')} |`));
+  }
+  return out;
+}
+
+export function summaryMarkdown(rows, analyses, now = Date.now(), entries = []) {
   const amap = new Map(analyses.map((a) => [a.id, a]));
-  const recs = rows.filter((r) => r.kind === 'rec' && !r.error);
+  const recs = rows.filter((r) => r.kind === 'rec' && !r.error), failed = rows.filter((r) => r.kind === 'rec' && r.error).length;
   const t0 = rows.length ? rows[0].time : now, t1 = rows.length ? rows[rows.length - 1].time : now;
   const d = (t) => new Date(t).toLocaleDateString('de-DE');
   const count = {};
-  for (const r of rows) { const k = r.kind === 'rec' ? modeLabel(r) : r.kind === 'day' ? 'Tagebuch' : 'ohne Rohdaten'; count[k] = (count[k] || 0) + 1; }
+  for (const r of rows) { if (r.kind === 'rec' && r.error) continue; const k = r.kind === 'rec' ? modeLabel(r) : r.kind === 'day' ? 'Tagebuch' : 'ohne Rohdaten'; count[k] = (count[k] || 0) + 1; }
   // 7-Tage-Mittel je Gruppe (Modus und Lage), ein Wert je Tag, nur Messungen, die auch im Bezug zählen; RMSSD auf ln gerechnet
   const rest = restRows(rows).filter((r) => r.rohdaten === 1 && refUsable(r));
   const groups = new Map();
   for (const r of rest) { const g = `${rowMode(r) === 'morgen' ? 'Morgen' : 'Ruhe'}, ${r.lage || 'Lage unbekannt'}`; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); }
   const wmean = (sel, k, end) => {
     const v = firstPerDay(sel.filter((r) => r.time > end - 7 * 86400000 && r.time <= end && Number.isFinite(r[k]) && (k !== 'rmssd' || r[k] > 0))).map((r) => r[k]);
-    if (!v.length) return null;
-    return k === 'rmssd' ? Math.exp(v.reduce((a, b) => a + Math.log(b), 0) / v.length) : v.reduce((a, b) => a + b, 0) / v.length;
+    if (!v.length) return { v: null, n: 0 };
+    return { v: k === 'rmssd' ? Math.exp(v.reduce((a, b) => a + Math.log(b), 0) / v.length) : v.reduce((a, b) => a + b, 0) / v.length, n: v.length };
   };
   const lines = [];
   lines.push('# HRV-Verlauf – Zusammenfassung', '');
   lines.push(`Erstellt ${new Date(now).toLocaleString('de-DE')} mit ${APP} ${APP_VERSION}, Auswertung ${ANALYSIS_VERSION}. **Kein Medizinprodukt, keine Diagnose.**`, '');
   lines.push(`- Zeitraum: ${d(t0)} bis ${d(t1)}`);
-  lines.push(`- Einträge: ${Object.entries(count).map(([k, v]) => `${k} ${v}`).join(', ') || 'keine'}`);
+  lines.push(`- Einträge: ${Object.entries(count).map(([k, v]) => `${k} ${v}`).join(', ') || 'keine'}${failed ? `; dazu ${failed} Aufnahme${failed === 1 ? '' : 'n'} ohne Auswertung (leer oder zu kurz, nicht mitgezählt)` : ''}`);
   lines.push('', '## 7-Tage-Mittel (Ruhemessungen mit Rohdaten, je Gruppe, ein Wert je Tag)', '',
-    'Nur innerhalb einer Zeile vergleichen: Lage und Tageszeit verschieben Puls und RMSSD. RMSSD als geometrisches Mittel (auf ln gerechnet).', '');
+    'Nur innerhalb einer Zeile vergleichen: Lage und Tageszeit verschieben Puls und RMSSD. RMSSD als geometrisches Mittel (auf ln gerechnet). In Klammern: Zahl der Tage. Stressindex und PNS-Index stehen nur in verlauf.csv: Sie werden fast nur aus Puls und Herzschlag-Schwankung berechnet und sind keine zusätzliche Bestätigung.', '');
   const recentGroups = [...groups.entries()].filter(([, sel]) => sel.some((r) => r.time > now - 14 * 86400000));
   if (!recentGroups.length) lines.push('- keine Ruhemessungen in den letzten 14 Tagen');
   for (const [g, sel] of recentGroups) {
     lines.push(`### ${g}`, '', '| Kennzahl | letzte 7 Tage | 7 Tage davor |', '|---|---|---|');
-    for (const [k, lab, dd] of [['puls', 'Puls (/min)', 0], ['rmssd', 'RMSSD (ms)', 0], ['stressindex', 'Stressindex', 0], ['pns_index', 'PNS-Index', 2], ['atmung_min', 'Atmung (/min)', 1]]) {
-      lines.push(`| ${lab} | ${r1(wmean(sel, k, now), dd)} | ${r1(wmean(sel, k, now - 7 * 86400000), dd)} |`);
+    for (const [k, lab, dd] of [['puls', 'Puls (/min)', 0], ['rmssd', 'RMSSD (ms)', 0], ['atmung_min', 'Atmung (/min)', 1]]) {
+      const a = wmean(sel, k, now), b = wmean(sel, k, now - 7 * 86400000);
+      lines.push(`| ${lab} | ${withN(a.v, a.n, dd)} | ${withN(b.v, b.n, dd)} |`);
     }
     lines.push('');
   }
+  const today = dayOf(now);
   lines.push('### Tagebuch', '', '| Kennzahl | letzte 7 Tage | 7 Tage davor |', '|---|---|---|');
   for (const [k, lab, dd] of [['befinden', 'Befinden (0–10)', 1], ['garmin_nacht_hrv', 'Garmin-Nacht-HRV (ms)', 0], ['schritte', 'Schritte (Garmin)', 0], ['garmin_stress', 'Stress (Garmin, 0–100)', 0]]) {
-    lines.push(`| ${lab} | ${r1(meanLastDays(rows, k, 7, now), dd)} | ${r1(meanLastDays(rows, k, 7, now - 7 * 86400000), dd)} |`);
+    const a = meanDays(rows, k, today), b = meanDays(rows, k, addDays(today, -7));
+    lines.push(`| ${lab} | ${withN(a.v, a.n, dd)} | ${withN(b.v, b.n, dd)} |`);
   }
+  lines.push(...weeklyMarkdown(rows, entries, today));
   const walks = walkRows(rows);
   if (walks.length) {
     lines.push('', '## Gehen (je Strecke, nur innerhalb derselben Strecke vergleichen)', '');
     for (const route of walkRoutes(rows)) {
       const w = walkRows(rows, route);
       lines.push(`### ${route || 'ohne Strecke'}`, '', '| Datum | Gehdauer (min) | Puls Hauptabschnitt | Erholung 1 min | α1 Median |', '|---|---|---|---|---|');
-      for (const r of w.slice(-10)) lines.push(`| ${r.datum} ${r.uhrzeit || ''} | ${r1(r.gehen_dauer_s / 60, 1)} | ${r1(r.gehen_puls_gleichmaessig)} | ${r1(r.erholung_60s)} | ${r1(r.gehen_dfa_a1_median, 2)} |`);
+      for (const r of w.slice(-10)) lines.push(`| ${r.datum} ${r.uhrzeit || ''}${[true, 1, '1'].includes(r.qualitaet_unsicher) ? ' (unsicher, zählt nicht)' : ''} | ${r1(r.gehen_dauer_s / 60, 1)} | ${r1(r.gehen_puls_gleichmaessig)} | ${r1(r.erholung_60s)} | ${r1(r.gehen_dfa_a1_median, 2)} |`);
       lines.push('');
     }
     lines.push('α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung, als Gruppenbefund (die Streuung zwischen Personen ist groß, keine persönliche Schwellenbestimmung) und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.');
@@ -257,7 +290,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
     if (r.luecken) bits.push(`${r.luecken} Lücken im EKG`);
     if (Math.abs(r.pulstrend) >= 1) bits.push(`Pulstrend ${r1(r.pulstrend, 1)}/min je Minute`);
     if (Number.isFinite(r.gehen_zeit_ueber_grenze_s) && r.gehen_zeit_ueber_grenze_s > 0) bits.push(`${r1(r.gehen_zeit_ueber_grenze_s)} s über der Pulsgrenze`);
-    if (Number.isFinite(r.anstieg_stehtest) && r.anstieg_stehtest >= POTS_HINT) bits.push(`Stehtest-Anstieg ${r1(r.anstieg_stehtest)}/min (ab ${POTS_HINT}/min)`);
+    if (Number.isFinite(r.anstieg_stehtest) && r.anstieg_stehtest >= standLimit()) bits.push(`Stehtest-Anstieg ${r1(r.anstieg_stehtest)}/min (ab ${standLimit()}/min)`);
     if (bits.length) auff.push(`- ${r.datum} ${r.uhrzeit} (${modeLabel(r)}): ${bits.join('; ')}`);
   }
   lines.push(...(auff.length ? auff : ['- keine']));
@@ -276,6 +309,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
     '- Gehen: Puls im Hauptabschnitt (Mittel ab 5:00, bei 3–7 min Gehen ab 2:00, darunter ganze Gehzeit; nicht auf Gleichmäßigkeit geprüft), Spitze (10-s-Mittel), Erholung 1 und 2 min nach dem Marker, DFA α1 in 2-min-Fenstern; keine Ruhewerte.',
     '- Nicht ausgewertet: QT-Zeit, ST-Strecke, „Emotionen“.',
     '', '## Dateien', '', '- `verlauf.csv`: alle Messungen und Einträge; Spalten wie `HIST_COLS` in kardio_report.py, neue Felder hinten angehängt (`rohdaten` = 0 bei Einträgen ohne Rohdaten).',
+    '- `belastungsereignisse.csv`, `wochenfragebogen.csv` (nur wenn ausgefüllt): Rohwerte; im Fragebogen Stufen ab 0 (wenig) aufwärts, `na` = diese Woche nicht vorgekommen.',
     '- `rohdaten/*.zip`: die letzten Messungen im Einzelexport-Format (KardioAS-kompatibel).', '',
     '### Leicht verwechselbare Spalten in `verlauf.csv`', '',
     '- `puls` /min, `rmssd` ms, `ln_rmssd` natürlicher Logarithmus von RMSSD in ms, `atmung_min` Atemzüge/min, `dauer_s` s.',
@@ -286,12 +320,18 @@ export function summaryMarkdown(rows, analyses, now = Date.now()) {
   return lines.join('\n');
 }
 
+const listCsv = (cols, list) => [cols.join(','), ...list.map((e) => cols.map((c) => csvCell(e[c])).join(','))].join('\n') + '\n';
+export const eventsCsv = (entries) => listCsv(['datetime', ...EV_FIELDS, 'note'], eventsOf(entries));
+export const weeksCsv = (entries) => listCsv(['week_start', 'answered_at', ...W_FIELDS], weeksOf(entries));
+
 export async function buildChatPackage(n = 3) {
   const [metas, analyses, entries] = await Promise.all([store.allMeta(), store.allAnalyses(), store.allEntries()]);
   const rows = buildRows(metas, analyses, entries);
   const files = [
     { name: 'verlauf.csv', data: verlaufCsv(rows) },
-    { name: 'zusammenfassung.md', data: summaryMarkdown(rows, analyses) },
+    { name: 'zusammenfassung.md', data: summaryMarkdown(rows, analyses, Date.now(), entries) },
+    ...(eventsOf(entries).length ? [{ name: 'belastungsereignisse.csv', data: eventsCsv(entries) }] : []),
+    ...(weeksOf(entries).length ? [{ name: 'wochenfragebogen.csv', data: weeksCsv(entries) }] : []),
   ];
   const recent = metas.filter((m) => !m.deleted_at && m.status !== 'recording').sort((a, b) => String(b.started).localeCompare(String(a.started))).slice(0, n);
   for (const m of recent) files.push({ name: `rohdaten/${exportName(m)}`, data: await recordingZipBytes(m), store: true });

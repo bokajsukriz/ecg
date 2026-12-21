@@ -57,6 +57,8 @@ const wheel = async (page, id, v) => {
   await expect(page.locator('#' + id)).toHaveAttribute('data-value', String(v));
 };
 const opt = (page, key, val) => page.click(`[data-set="${key}"][data-val="${val}"]`);
+/** Stehtest starten: die Sicherheitsregeln stehen immer davor */
+const startStand = async (page) => { await page.click('#start'); await expect(page.locator('#stand-dialog')).toContainText('Sofort abbrechen und hinlegen'); await page.click('#stand-go'); };
 
 test('Ruhemessung mit Demo-Gurt (PAC/PVC): Ergebniskarte, Einordnung, Abtastrate', async ({ page }) => {
   await emptyStart(page, '?speed=40&demo=pac,pvc');
@@ -99,7 +101,7 @@ test('Morgen mit Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ 
   await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
   await expect(page.locator('#opts')).toContainText('immer 10 min Stehen');
-  await page.click('#start');
+  await startStand(page);
   // Liste aller Empfehlungen ist von Anfang an da, die aktuelle hervorgehoben
   await expect(page.locator('#bp-list li')).toHaveCount(7);
   await expect(page.locator('#bp-next')).toContainText('Nächste Empfehlung');
@@ -140,7 +142,9 @@ test('Morgen mit Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ 
   await expect(page.locator('#result .bp-table')).toContainText('122/78');
   await expect(page.locator('#result .bp-table')).toContainText('118/76');
   await expect(page.locator('#result .bp-table')).toContainText('96/68');
-  await expect(page.locator('#result')).toContainText('orthostatische Hypotonie');
+  // nur ein Wert knapp über der Schwelle (118 → 96): möglich, nicht „auffällig“
+  await expect(page.locator('#result')).toContainText('Möglicher Blutdruckabfall');
+  await expect(page.locator('#result .lean-badge')).toHaveText('bitte wiederholen');
   const [m] = await metas(page);
   expect(m.bp.map((b) => b.min)).toEqual([-1, 0, 1, 5]);
   expect(m.markers).toBeGreaterThanOrEqual(5); // Aufstehen + je ein Marker „Blutdruck …“ für die 4 gemessenen Werte
@@ -195,7 +199,7 @@ test('Atemübung 4/8: 1 min Ausgangswert ohne Takt, dann Taktgeber, Puls-Hub, ei
   await expect(page.locator('#pacer')).toBeVisible();
   // erst Ausgangswert: Taktgeber aus
   await expect(page.locator('#pacer-txt')).toHaveText('normal atmen');
-  await expect(page.locator('#breath-hint')).toContainText('Bequem atmen, nicht pressen. Bei Schwindel normal weiteratmen.');
+  await expect(page.locator('#breath-hint')).toContainText('Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.');
   await expect(page.locator('#lv-rmssd-box')).toBeVisible();
   await expect(page.locator('#pacer-txt')).toHaveText(/einatmen|ausatmen/, { timeout: 15000 });
   await expect(page.locator('#lv-hub-box')).toBeVisible();
@@ -241,6 +245,12 @@ test('Einstellungen: Voreinstellung, Ändern, Export, Import mit Vergleich, Back
     await expect(page.locator('#pf-' + id)).toHaveValue(v);
   }
   await expect(page.locator('#ref-info')).toContainText('Startwert aus den Einstellungen');
+  // Tippen im nächsten Feld, während das vorige noch gespeichert wird: die Eingabe bleibt stehen
+  await page.evaluate(() => { const a = document.getElementById('pf-rest_reference-hr_sd'), b = document.getElementById('pf-rest_reference-n'); a.value = '3'; a.dispatchEvent(new Event('change', { bubbles: true })); b.focus(); b.value = '7'; });
+  await page.waitForFunction(async () => (await window.__ekg.store.getSetting('prefs'))?.rest_reference?.hr_sd === 3);
+  await expect(page.locator('#pf-rest_reference-n')).toHaveValue('7'); await expect(page.locator('#pf-rest_reference-n')).toBeFocused();
+  await page.fill('#pf-rest_reference-n', ''); await page.fill('#pf-rest_reference-hr_sd', '2'); await page.locator('#pf-rest_reference-hr_sd').dispatchEvent('change');
+  await page.waitForFunction(async () => (await window.__ekg.store.getSetting('prefs'))?.rest_reference?.hr_sd === 2);
   // zurück auf Voreinstellung
   await page.fill('#pf-walk-alpha1_threshold', '0.8');
   await page.locator('#pf-walk-alpha1_threshold').dispatchEvent('change');
@@ -344,7 +354,7 @@ test('Tagebuch: Symptome und Aktivitäten in Stufen, Tage nachtragen per Wischen
   await page.locator('#diary-card').dispatchEvent('touchend', { touches: [], changedTouches: [{ identifier: 1, clientX: box.x + 240, clientY: box.y + 70 }] });
   await expect(page.locator('#day-sub')).toContainText('gestern');
   await page.click('[data-wb="6"]');
-  const sym = page.locator('[data-kind="sym"][data-name="Schwindel"]');
+  const sym = page.locator('[data-kind="sym"][data-name="Herzrasen"]');
   await sym.click(); await sym.click();
   await expect(sym).toHaveAttribute('data-level', '2');
   await page.click('[data-kind="act"][data-name="Haushalt"]');
@@ -367,15 +377,15 @@ test('Tagebuch: Symptome und Aktivitäten in Stufen, Tage nachtragen per Wischen
   expect(es[0].wellbeing_0_10).toBe(6);
   expect(es[0].garmin_night_hrv_ms).toBe(41);
   expect(es[0].steps).toBe(4512);
-  expect(es[0].symptoms).toContain('Schwindel:2');
+  expect(es[0].symptoms).toContain('Herzrasen:2');
   expect(es[0].symptoms).toContain('Kribbeln:1');
   expect(es[0].activities).toBe('Haushalt:1');
   // Pfeile: zurück zu heute, dann wieder gestern – Werte sind noch da
   await page.click('#day-next');
   await expect(page.locator('#day-sub')).toContainText('heute');
-  await expect(page.locator('[data-kind="sym"][data-name="Schwindel"]')).toHaveAttribute('data-level', '0');
+  await expect(page.locator('[data-kind="sym"][data-name="Herzrasen"]')).toHaveAttribute('data-level', '0');
   await page.click('#day-prev');
-  await expect(page.locator('[data-kind="sym"][data-name="Schwindel"]')).toHaveAttribute('data-level', '2');
+  await expect(page.locator('[data-kind="sym"][data-name="Herzrasen"]')).toHaveAttribute('data-level', '2');
 });
 
 test('Migration: Aufnahme aus Datenbank-Version 1 bleibt erhalten und wird ausgewertet', async ({ page }) => {
@@ -696,15 +706,15 @@ test('Zeitbasis: performance.now() steht 40 s still, Daten kommen gesammelt – 
   expect(mk.uncertain).toBe(0);
 });
 
-test('Tagebuch: Vom Vortag übernehmen und eigener Verlaufsreiter', async ({ page }) => {
+test('Tagebuch: nur Aktivitäten vom Vortag übernehmen; eigener Verlaufsreiter', async ({ page }) => {
   await emptyStart(page);
   await page.click('nav [data-go="diary"]');
   await expect(page.locator('#diary-copy-prev')).toHaveCount(0); // gestern leer → kein Knopf
   await page.click('#day-prev');
   await expect(page.locator('#day-sub')).toContainText('gestern');
   await page.click('[data-wb="5"]');
-  await page.click('[data-kind="sym"][data-name="Schwindel"]');
-  await page.click('[data-kind="sym"][data-name="Schwindel"]');
+  await page.click('[data-kind="sym"][data-name="Herzrasen"]');
+  await page.click('[data-kind="sym"][data-name="Herzrasen"]');
   await page.click('[data-kind="act"][data-name="Haushalt"]');
   await page.fill('[data-d="garmin"]', '44');
   await page.fill('[data-d="note"]', 'nur gestern');
@@ -713,20 +723,22 @@ test('Tagebuch: Vom Vortag übernehmen und eigener Verlaufsreiter', async ({ pag
   await expect(page.locator('#day-sub')).toContainText('heute');
   await page.click('#diary-copy-prev');
   await expect(page.locator('#diary-copy-prev')).toHaveCount(0);
-  await expect(page.locator('[data-wb="5"]')).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('[data-kind="sym"][data-name="Schwindel"]')).toHaveAttribute('data-level', '2');
+  // Befinden, Beschwerden und Abendabfrage werden nie kopiert
+  await expect(page.locator('[data-wb="5"]')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('[data-kind="sym"][data-name="Herzrasen"]')).toHaveAttribute('data-level', '0');
+  await expect(page.locator('[data-q][aria-checked="true"]')).toHaveCount(0);
   await expect(page.locator('[data-kind="act"][data-name="Haushalt"]')).toHaveAttribute('data-level', '1');
   await expect(page.locator('[data-d="garmin"]')).toHaveValue(''); // Nacht-HRV und Notiz gelten nur für den Tag
   await expect(page.locator('[data-d="note"]')).toHaveValue('');
   const es = await page.evaluate(() => window.__ekg.store.allEntries());
   expect(es).toHaveLength(2);
-  expect(es.every((e) => e.symptoms === 'Schwindel:2' && e.wellbeing_0_10 === 5)).toBe(true);
+  expect(es.map((e) => [e.symptoms, e.wellbeing_0_10, e.activities]).sort()).toEqual([[null, null, 'Haushalt:1'], ['Herzrasen:2', 5, 'Haushalt:1']].sort());
   // Verlauf → Tagebuch
   await page.click('nav [data-go="history"]');
   await page.click('[data-tab="tagebuch"]');
   await expect(page.locator('#history')).toContainText('Befinden');
-  await expect(page.locator('#history table.grid').first()).toContainText('Schwindel');
-  await expect(page.locator('#history td.lv2')).toHaveCount(2);
+  await expect(page.locator('#history table.grid').first()).toContainText('Herzrasen');
+  await expect(page.locator('#history td.lv2')).toHaveCount(1);
   await expect(page.locator('#history')).toContainText('Haushalt');
   await page.click('#history tr[data-kind="day"] >> nth=1');
   await expect(page.locator('#day-sub')).toContainText('gestern');
@@ -803,16 +815,16 @@ test('Live-Dashboard: Werte, Verlaufsumschaltung, Alarm-Haken, Capture als Aufna
   await expect(page.locator('#lv-connect')).toBeVisible();
   await page.click('#lv-connect');
   await expect(page.locator('#lv-main')).toBeVisible();
-  // Puls, RMSSD, α1 und Stressindex erscheinen (Demo läuft 40-fach)
+  // Puls, RMSSD und α1 erscheinen (Demo läuft 40-fach); Stressindex nur als Reiter
   await expect(page.locator('#lv-hr')).toHaveText(/^\d+$/, { timeout: 20000 });
   await expect(page.locator('#lv-rm')).toHaveText(/^\d+$/, { timeout: 30000 });
   await expect(page.locator('#lv-al')).toHaveText(/^\d,\d\d$/, { timeout: 40000 });
-  await expect(page.locator('#lv-si')).toHaveText(/^\d+$/, { timeout: 40000 });
+  await expect(page.locator('#lv-si')).toHaveCount(0);
   // Verlauf umschalten: jeder Tab zeichnet ein Diagramm
   for (const c of ['hr', 'rmssd', 'alpha', 'si', 'ecg']) {
     await page.click(`#lv-tabs [data-c="${c}"]`);
     await expect(page.locator('#lv-chart svg')).toBeVisible();
-    await expect(page.locator('#lv-chart svg path').first()).toBeAttached();
+    await expect(page.locator('#lv-chart svg path').first()).toBeAttached({ timeout: 40000 }); // Stressindex erst nach 5 min
   }
   await page.click('#lv-tabs [data-c="hr"]');
   await page.click('#lv-range [data-r="1800"]');
@@ -847,7 +859,7 @@ test('Live-Bild in der Messung: Ruhe mit Stressindex, Reiter und Zeitraum', asyn
   await expect(page.locator('#ms-dash')).toBeVisible();
   await expect(page.locator('#ms-hr')).toHaveText(/^\d+$/, { timeout: 20000 });
   await expect(page.locator('#ms-rm')).toHaveText(/^\d+$/, { timeout: 30000 });
-  await expect(page.locator('#ms-si')).toBeVisible();
+  await expect(page.locator('#ms-si')).toHaveCount(0); // Stressindex nur als Reiter
   for (const c of ['hr', 'rmssd', 'alpha', 'si', 'ecg']) {
     await page.click(`#ms-tabs [data-c="${c}"]`);
     await expect(page.locator('#ms-chart svg')).toBeVisible();
@@ -878,7 +890,7 @@ test('Stehtest: Start beim Aufstehen (Bewegungssensor), Liegezeit wird verlänge
   await emptyStart(page, '?demo&speed=40&standAfter=430');
   await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
-  await page.click('#start');
+  await startStand(page);
   // Blutdruck liegend: auslassen
   await expect(page.locator('#bp-panel')).toBeVisible({ timeout: 30000 });
   await page.click('#bp-skip');
@@ -906,7 +918,7 @@ test('Stehtest: Messung läuft für die letzte Blutdruck-Eingabe weiter und schn
   await emptyStart(page, '?demo&speed=40');
   await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
-  await page.click('#start');
+  await startStand(page);
   await expect(page.locator('#bp-label')).toHaveText('nach 10 min Stehen', { timeout: 120000 });
   await expect(page.locator('#phase')).toHaveText('Test fertig – Blutdruck noch eintragen', { timeout: 30000 });
   await expect(page.locator('#bp-panel')).toBeVisible();
@@ -925,7 +937,7 @@ test('Stehtest: Einschwingen überspringen verschiebt die Blutdruckhinweise mit'
   await emptyStart(page, '?demo&speed=40');
   await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
-  await page.click('#start');
+  await startStand(page);
   await expect(page.locator('#skip-settle')).toBeVisible();
   await page.click('#skip-settle');
   await expect(page.locator('#phase')).not.toContainText('Einschwingen', { timeout: 5000 });
@@ -942,7 +954,7 @@ test('Stehtest: Knopf „Jetzt aufgestanden“, wenn der Gurt keine Bewegung mel
   await emptyStart(page, '?demo&speed=40&standAfter=99999');
   await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
-  await page.click('#start');
+  await startStand(page);
   await expect(page.locator('#stand-wait')).toBeVisible({ timeout: 40000 });
   await page.click('#stand-now');
   await expect(page.locator('#stand-wait')).toBeHidden();
@@ -1003,22 +1015,22 @@ test('Tagebuch: Farbampel statt Text, Art der Aktivität (Icon), eigene Aktivit�
   await page.waitForTimeout(800);
   await page.click('nav [data-go="history"]');
   await page.click('[data-tab="tagebuch"]');
-  const card = page.locator('#history .card', { hasText: 'Anstrengung pro Tag' });
+  const card = page.locator('#history .card', { hasText: 'Empfundene Anstrengung' });
   await expect(card).toBeVisible();
   // heute: kognitiv = Arbeit 3 + Einkaufen 2 = 5, körperlich = Gartenarbeit 1 + Arbeit 3 + Einkaufen 2 = 6
   await expect(card.locator('td.hm.k.b3')).toHaveCount(1);
   await expect(card.locator('td.hm.p.b3')).toHaveCount(1);
   await expect(card.locator('td.hm.k.b3')).toHaveAttribute('title', /kognitiv: 5/);
   await expect(card.locator('td.hm.p.b3')).toHaveAttribute('title', /körperlich: 6/);
-  // eigene Zeile Schritte als Verlauf: 4512 → Ton 5 von 16 (Skala 2000–10000)
+  // eigene Zeile Schritte als Verlauf: 4512 → Ton 14 von 16 (Skala 0 bis höchster Tag, gerundet 5000)
   const stepCell = card.locator('td.hm.s:not(.na)');
   await expect(stepCell).toHaveCount(1);
   await expect(stepCell).toHaveAttribute('title', /Schritte: 4512/);
-  await expect(stepCell).toHaveClass(/\bt5\b/);
+  await expect(stepCell).toHaveClass(/\bt14\b/);
   // Farbe kommt wirklich an (CSP sperrt Inline-Styles; hier über Klassen)
   const bg = await stepCell.evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(bg).toMatch(/^rgba\(110, 74, 34, 0\.\d+\)$/);
-  expect(Number(bg.match(/, (0\.\d+)\)$/)[1])).toBeCloseTo(0.368, 2);
+  expect(Number(bg.match(/, (0\.\d+)\)$/)[1])).toBeCloseTo(0.885, 2);
   await expect(card).toContainText('Schritte 4512 (1 Tage)');
   await page.screenshot({ path: 'test-results/tagebuch-heatmap.png', fullPage: true });
 });
@@ -1143,27 +1155,27 @@ test('Tagebuch bearbeiten: ausblenden, löschen, zurückholen; Stufen des Tages 
   await page.click('nav [data-go="diary"]');
   const chip = (k, n) => page.locator(`[data-kind="${k}"][data-name="${n}"]`);
   await chip('act', 'Arbeit').click(); await chip('act', 'Arbeit').click();
-  await chip('sym', 'Schwindel').click();
+  await chip('sym', 'Herzrasen').click();
   page.on('dialog', (d) => d.accept());
   await page.locator('[data-edit]').first().click();
   await expect(page.locator('.dsec.editing')).toHaveCount(2);
-  // Autofahren ausblenden, Übelkeit löschen, Schwindel (heute eingetragen) ausblenden
+  // Autofahren ausblenden, Übelkeit löschen, Herzrasen (heute eingetragen) ausblenden
   await page.click('[data-hide-kind="act"][data-name="Autofahren"]');
   await expect(page.locator('[data-hide-kind="act"][data-name="Autofahren"]')).toHaveAttribute('aria-pressed', 'true');
   await page.click('[data-del-kind="sym"][data-name="Übelkeit"]');
   await expect(page.locator('.ed-name', { hasText: 'Übelkeit' })).toHaveCount(0);
   await expect(page.locator('[data-restore="sym"]')).toBeVisible();
-  await page.click('[data-hide-kind="sym"][data-name="Schwindel"]');
+  await page.click('[data-hide-kind="sym"][data-name="Herzrasen"]');
   await page.locator('[data-edit]').first().click();
   await expect(page.locator('.dsec.editing')).toHaveCount(0);
   await expect(chip('act', 'Autofahren')).toHaveCount(0);
   await expect(chip('sym', 'Übelkeit')).toHaveCount(0);
   // heute eingetragen: bleibt trotz Ausblenden sichtbar, Stufen unverändert
-  await expect(chip('sym', 'Schwindel')).toHaveAttribute('data-level', '1');
+  await expect(chip('sym', 'Herzrasen')).toHaveAttribute('data-level', '1');
   await expect(chip('act', 'Arbeit')).toHaveAttribute('data-level', '2');
   const es = await page.evaluate(() => window.__ekg.store.allEntries());
   expect(es[0].activities).toBe('Arbeit:2');
-  expect(es[0].symptoms).toBe('Schwindel:1');
+  expect(es[0].symptoms).toBe('Herzrasen:1');
   // Einstellungen überleben ein Neuladen; Zurückholen bringt Übelkeit wieder
   await page.reload(); await page.click('nav [data-go="diary"]');
   await expect(chip('act', 'Autofahren')).toHaveCount(0);

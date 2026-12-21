@@ -2,6 +2,52 @@
 
 ## Unveröffentlicht
 
+### Mittlere Befunde der medizinischen Prüfung (App 2.9.0, Auswertung 3.9.0)
+- **Pausen und Serien:** Pausen ab 2 s werden im EKG nachgesehen und mit Zeitpunkt genannt, statt als Erkennungsfehler zu gelten; plötzliche Serien
+  schneller Schläge ebenso (`doku/RHYTHMUS.md`). Neue Spalten `pausen`, `laengste_pause_s`, `schnelle_serien` hinten in `verlauf.csv`
+- **Ruhepuls** über 100 oder unter 45/min im Liegen oder Sitzen bekommt einen Hinweis
+- **α1 live** wird wie im Bericht trendbereinigt. Die Werte sind im Mittel rund 0,1 niedriger, der Hinweis kommt dadurch etwas öfter
+- **Stehtest:** Ein einzelner knapper Blutdruckwert heißt „möglicher Abfall, bitte wiederholen“. Manschette vor dem Hinlegen anlegen. Pulsschwelle
+  40/min bei 12–19 Jahren (Alter in den Einstellungen). Eine kurze Spitze gleich nach dem Aufstehen gilt nicht mehr als grenzwertig
+- **Spaziergänge:** Gehdauer als Verlauf, Erholung nur bei gleicher Haltung, neuer Erklärtext
+- **Tagebuch:** Schrittskala von 0 bis zum eigenen höchsten Tag; nicht ausgefüllte Tage schraffiert und nicht als 0 gemittelt
+- **Pulsgrenze:** 55-%-Regel entfernt; „Ruhepuls + 15“ wird nicht angeboten, wenn der Puls schon beim Stehen darüber liegt
+- „Grund für den neuen Start“ einstellbar, senkrechte Linie in den Verlaufsgrafiken. Symptomliste bei Messungen wie im Tagebuch
+- Medianschlag und QRS-Dauer sind als grobe Schätzung beschrieben, nicht als diagnostisches EKG
+- Einstellungsseite: auf schmalen Handys nicht mehr zu breit; schnelles Tippen im nächsten Feld geht nicht mehr verloren
+- Service-Worker-Cache v88
+
+### Fester Start, Rhythmusprüfung, keine Entwarnung (App 2.8.0, Auswertung 3.8.0)
+- **Unregelmäßige Herzschlagfolge** wird erkannt: Hinweis statt Vergleich, die Messung zählt nirgends mit (`doku/RHYTHMUS.md`). Neue Spalte
+  `rhythmus_unregelmaessig` hinten in `verlauf.csv`. „Keine Extraschläge.“ heißt jetzt „Kein typisches Extraschlag-Muster gefunden.“
+- **Fester Start:** letzte 4 Wochen gegen die ersten 4 Wochen, für Puls und RMSSD (Verlauf) und für die Beschwerden (Woche für Woche,
+  Chat-Zusammenfassung). Neue Einstellung „Neuer Start ab“.
+- **„locker“ ist weg:** α1 über 0,75 heißt „keine Entwarnung“, im Geh-Bericht zählt der Verlauf der nächsten 3 Tage.
+- **Tageshinweis** behauptet nicht mehr „in deinem üblichen Bereich“ und meldet auch ungewöhnlich hohen RMSSD oder niedrigen Puls.
+- Service-Worker-Cache v87.
+
+### Keine Wertung einzelner Messungen (App 2.7.0)
+- **Kacheln** in Ergebnis, Bericht und Live-Ansicht ohne Pfeile und ohne „günstig/ungünstig“-Farben. Statt dessen „im Rahmen“, „höher“ oder
+  „niedriger“ gegen die eigene Schwankung (95-%-Prognosebereich, ab 5 früheren Werten). Die alte Regel (0,5 SD) schlug bei gleichbleibendem
+  Zustand an 64–73 % der Tage an, die neue an 5–7 % (Simulation).
+- **Oben nur Puls und RMSSD.** Atmung, DFA α1, Stressindex und PNS-Index stehen unter „Weitere Werte“, mit Hinweis, dass Stressindex und PNS
+  keine zusätzliche Bestätigung sind. Live hat der Stressindex keine Kachel mehr, nur noch einen Reiter; aus den 7-Tage-Mitteln der
+  Chat-Zusammenfassung sind beide entfernt (weiter in `verlauf.csv`).
+- Feste „Norm“-Bereiche für Stressindex und PNS-Index sind aus den Verläufen entfernt. Beim Stehtest-Anstieg ist nur noch der Bereich ab
+  30/min markiert, darunter kein Grün. Berechnung und gespeicherte Werte unverändert. Service-Worker-Cache v86.
+
+### Woche für Woche und sicherer Stehtest (App 2.6.0, Auswertung 3.7.0)
+- **Stehtest:** Sicherheitsregeln und Beschwerden vor dem Start, „Ich muss mich hinlegen“ im Stehen, Beschwerden beim und nach dem Stehen.
+  Abbruch, rascher Pulsabfall, Beschwerden, unvollständiger Blutdruck und verkürztes Stehen gelten nie mehr als unauffällig; Hinweis bei
+  sehr hohem oder niedrigem Blutdruck. Nach jedem Test steht der Schalter wieder auf „nur liegend“. Abbruchzeichen auch bei Aktivitäten
+  und Atemübung. Der 112-Hinweis steht nur an diesen Stellen, nicht wieder in Fußzeile und Berichten.
+- **Fehler behoben:** „7 Tage davor“ in der Chat-Zusammenfassung war das Mittel aller 14 Tage. Jetzt getrennte Zeiträume, mit Zahl der Tage.
+  Fehlgeschlagene Aufnahmen zählen dort nicht mehr mit, unsichere Spaziergänge sind markiert.
+- **Tagebuch:** Abendabfrage 0–10, fordernde Belastungen mit Uhrzeiten, Wochenfragebogen. Vom Vortag lassen sich nur noch Aktivitäten übernehmen.
+- **Verlauf:** Wochenvergleich mit eigener Schwankung, Trend über 6 Wochen, Fragebogen- und Belastungsübersicht.
+- **Export:** neue Spalten hinten in `verlauf.csv` und `summaries.csv`; `belastungsereignisse.csv` und `wochenfragebogen.csv` im Chat-Paket.
+- Ein Neuzeichnen der Startseite löscht eine gerade getippte Strecke nicht mehr. Service-Worker-Cache v85.
+
 ### Referenz-Nachrechnung: Korrekturen nach dem ersten Lauf auf dem Handy
 - Aktivitäten (Arztbesuch, Haushalt, Sonstiges) wertet nur die App aus; sie werden als „Nur in der App“ gezählt statt den Lauf abzubrechen.
   Ein Fehler beim Vergleich einer Aufnahme bricht den Lauf nie mehr ab.

@@ -2,6 +2,7 @@
 import * as store from './store.js';
 import { recordingFileMap } from './recfiles.js';
 import { ANALYSIS_VERSION } from './analysis/auswertung.js';
+import { hrRiseFor } from './analysis/orthostase.js';
 
 let worker = null, seq = 0;
 const pending = new Map();
@@ -13,6 +14,10 @@ function getWorker() {
   }
   return worker;
 }
+let AGE = null;
+/** Alter aus den Einstellungen; ändert sich dadurch die Pulsschwelle, werden Stehtests neu ausgewertet (needs) */
+export function setAge(age) { AGE = Number(age) > 0 ? Number(age) : null; }
+export const standLimit = () => hrRiseFor(AGE);
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** Eine Aufnahme auswerten und das Ergebnis speichern. Rohdaten bleiben unverändert. */
@@ -21,7 +26,7 @@ export async function analyse(meta) {
   const id = ++seq;
   const res = await new Promise((resolve) => {
     pending.set(id, resolve);
-    getWorker().postMessage({ id, files, timeZone: timeZone() }, [...new Set(Object.values(files).map((u) => u.buffer))]);
+    getWorker().postMessage({ id, files, timeZone: timeZone(), age: AGE }, [...new Set(Object.values(files).map((u) => u.buffer))]);
   });
   const rec = res.error
     ? { id: meta.id, analysis_version: ANALYSIS_VERSION, error: res.error, computed: new Date().toISOString() }
@@ -30,7 +35,9 @@ export async function analyse(meta) {
   return rec;
 }
 
-const needs = (meta, a) => meta.status !== 'recording' && !meta.deleted_at && (!a || a.analysis_version !== ANALYSIS_VERSION);
+/** fehlt, ist veraltet oder mit anderer Pulsschwelle gerechnet */
+export const stale = (a) => !a || a.analysis_version !== ANALYSIS_VERSION || (!!a.lean && a.lean.limit !== standLimit());
+const needs = (meta, a) => meta.status !== 'recording' && !meta.deleted_at && stale(a);
 
 /** Alle fehlenden oder veralteten Auswertungen berechnen. progress(done, total) */
 export async function ensureAll(progress = () => {}) {

@@ -284,7 +284,7 @@ export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null, nO
       : `Etwa ${fmt(W.time_above_s / 60, 1)} Minuten über deiner Grenze von ${f0(hrLimit)}.`);
   }
   if (!Number.isNaN(W.alpha_median)) {
-    if (W.alpha_min >= WALK_ALPHA_THR) msgs.push(`DFA α1 blieb über 0,75 (Median ${fmt(W.alpha_median, 2)}): Die Belastung lag vermutlich unter VT1, also im lockeren Bereich.`);
+    if (W.alpha_min >= WALK_ALPHA_THR) msgs.push(`DFA α1 blieb über 0,75 (Median ${fmt(W.alpha_median, 2)}): Das zeigt nicht, dass du die Belastung verträgst. Entscheidend ist, wie es dir in den nächsten 3 Tagen geht.`);
     else if (W.alpha_below_indep >= 2 || W.alpha_median < WALK_ALPHA_THR) msgs.push(`DFA α1 fiel zeitweise unter 0,75 (Minimum ${fmt(W.alpha_min, 2)}, ${fmt(W.alpha_below_share)} % der Fenster): Die Belastung erreichte vermutlich zeitweise VT1 oder lag darüber.`);
     else msgs.push(`DFA α1 lag nur in einem 2-min-Abschnitt unter 0,75 (Minimum ${fmt(W.alpha_min, 2)}, Median ${fmt(W.alpha_median, 2)}). Ein einzelner Abschnitt ist zu unsicher für eine Aussage über VT1.`);
     if (W.alpha_n_ok < W.alpha_n_all) msgs.push(`α1 aus ${W.alpha_n_ok} von ${W.alpha_n_all} 2-min-Fenstern; die übrigen hatten mehr als ${WALK_SAFE_PCT} % korrigierte Schläge.`);
@@ -312,7 +312,7 @@ export function ectoMsgs(nEcto, nOdd, nErr, noise = null) {
   const out = [];
   if (noise?.noisy) { const m = noisyEctoMsg(nEcto + nOdd); if (m) out.push(m); }
   else {
-    out.push(!nEcto ? 'Keine Extraschläge.' : `${nEcto === 1 ? '1 Extraschlag' : `${nEcto} Extraschläge`} erkannt und herausgerechnet.`);
+    out.push(!nEcto ? 'Kein typisches Extraschlag-Muster gefunden.' : `${nEcto === 1 ? '1 Extraschlag' : `${nEcto} Extraschläge`} erkannt und herausgerechnet.`);
     if (nOdd) out.push(oddMsg(nOdd));
   }
   if (nErr) out.push(`${nErr} Erkennungsfehler korrigiert.`);

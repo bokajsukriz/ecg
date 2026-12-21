@@ -1,11 +1,15 @@
 import { PolarH10, DemoH10, ECG_FS } from './ble.js';
 import * as store from './store.js';
-import { recordingZipBytes, exportName, APP_VERSION, PATCH_KEYS, effectiveContext } from './recfiles.js';
+import { recordingZipBytes, exportName, APP_VERSION, PATCH_KEYS, STAND_PATCH_KEYS, effectiveContext } from './recfiles.js';
 import * as analyzer from './analyzer.js';
 import * as importer from './importer.js';
 import * as backup from './backup.js';
 import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, ACTIVITIES, referenceFor, dayHintFor, setReferenceSettings, isRestProtocol, setActCats, actCat } from './history.js';
-import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES } from './views.js';
+import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips } from './views.js';
+import { setCompareFrom } from './start.js';
+import { setStartMark } from './charts.js';
+import { eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
+import { Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel } from './survey.js';
 import { BREATH, BREATH_WORD, phaseAt as breathPhase, perMin, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
 import * as prefs from './prefs.js';
 import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
@@ -42,7 +46,7 @@ const breathMin = () => (S.breathMin ?? pv('breathing.duration_min'));
 const TRASH_DAYS = 30;
 
 // ---------- Navigation
-const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues', 'practice'];
+const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues', 'practice', 'week'];
 let routeSeq = 0; // spätere Ansichtswechsel (auch der Import) gewinnen gegen noch laufende Aufbauten
 function show(view) { routeSeq++; showView(view); }
 function showView(view) {
@@ -79,6 +83,7 @@ async function routeInner(my) {
     case 'more': await renderMore(); return show('more');
     case 'trash': await renderTrash(); return show('trash');
     case 'settings': await renderSettings(); return show('settings');
+    case 'week': if (/^\d{4}-\d\d-\d\d$/.test(arg || '')) { await renderWeek(mondayOf(arg)); return show('week'); } break;
     case 'dayvalues': await renderDayValues(); return show('dayvalues');
     case 'practice': if (practice) return show('practice'); break;
     case 'diary': diaryEdit = false; await renderDiary(arg ? decodeURIComponent(arg) : today()); return show('diary');
@@ -187,7 +192,33 @@ async function ensureBackupPermission() {
     await backup.requestDir();
   } catch { /* Messung geht trotzdem */ }
 }
+/** Tippen auf Beschwerden: „keine“ schließt die anderen aus */
+function toggleStandSym(e) {
+  const b = e.target.closest('[data-stand-sym]'); if (!b) return;
+  const on = b.getAttribute('aria-pressed') !== 'true', all = [...b.parentElement.querySelectorAll('[data-stand-sym]')];
+  if (on) for (const x of all) if ((b.dataset.standSym === 'keine') !== (x.dataset.standSym === 'keine')) x.setAttribute('aria-pressed', 'false');
+  b.setAttribute('aria-pressed', String(on));
+}
+const readStandSym = (el, when) => [...el.querySelectorAll(`[data-stand-when="${when}"] [aria-pressed="true"]`)].map((b) => b.dataset.standSym);
+document.addEventListener('click', toggleStandSym);
+/** Vor jedem Stehtest: Regeln zeigen und Beschwerden vorher erfragen. → 'stand' | 'lie' | null (abgebrochen) */
+function askStand() {
+  const d = $('stand-dialog');
+  $('stand-before').innerHTML = standSymChips('before');
+  return new Promise((res) => {
+    let r = null;
+    $('stand-go').onclick = () => { r = 'stand'; d.close(); }; $('stand-lie').onclick = () => { r = 'lie'; d.close(); }; $('stand-cancel').onclick = () => d.close();
+    d.onclose = () => res(r);
+    d.showModal();
+  });
+}
+let standBefore = null;
 $('start').onclick = async () => {
+  standBefore = null;
+  if (S.mode === 'morgen' && S.morningStand) {
+    const r = await askStand(); if (!r) return;
+    if (r === 'lie') { S.morningStand = false; await store.setSetting('morningStand', false); } else standBefore = readStandSym($('stand-before'), 'before');
+  }
   unlockAudio();
   await ensureBackupPermission();
   if (!dev) {
@@ -442,6 +473,9 @@ async function startRecording() {
     S.routes = [route, ...S.routes.filter((r) => r !== route)].filter(Boolean).slice(0, 6);
     await store.setSetting('routes', S.routes); await store.setSetting('route', S.route);
   }
+  // Der Stehtest ist kein Dauerprogramm: nach jedem Test wieder „nur liegend“
+  if (protocol === 'stehtest') { if (standBefore?.length) ctx.stand_symptoms_before = standBefore; S.morningStand = false; await store.setSetting('morningStand', false); }
+  standBefore = null;
   rec = {
     t0: performance.now(), wall0: Date.now(), fs: null, lastEcgWall: null, lastRrWall: null, hiddenSincePacket: false, speed: dev.speed || 1, seq: 0, lastTs: null, chunkN: 0, frames: [], rr: [], markers: [],
     rrIndex: 0, tCum: 0, lastRrArr: null, skipFirstRr: true, lastFlush: performance.now(), phases, phaseIdx: -1,
@@ -482,7 +516,7 @@ async function startRecording() {
   $('pocket-stop-txt').textContent = `${activity ? 'Fertig' : 'Stehen bleiben'}: 2 s halten`;
   $('walk-limit').textContent = live ? (rec.meta.hrLimit ? `Pulsgrenze ${rec.meta.hrLimit}/min` : 'Keine Pulsgrenze eingestellt') + (ctx.route ? ` · ${ctx.route}` : '') : '';
   if (walk || activity) dev.notify?.('walk-start');
-  alertMsg(''); $('stand-signal').hidden = true; $('stand-wait').hidden = true; $('bp-panel').hidden = !rec.bp; $('bp-entry').hidden = true; $('bp-list').innerHTML = ''; $('bp-open').hidden = !rec.bp;
+  alertMsg(''); $('stand-safe').hidden = true; $('stand-signal').hidden = true; $('stand-wait').hidden = true; $('bp-panel').hidden = !rec.bp; $('bp-entry').hidden = true; $('bp-list').innerHTML = ''; $('bp-open').hidden = !rec.bp;
   await go('measure');
   rec.timer = setInterval(tickRecording, 200);
 }
@@ -667,7 +701,7 @@ async function tickRecording() {
   if (ph.i !== rec.phaseIdx) {
     rec.phaseIdx = ph.i;
     $('phase').textContent = ph.p.label;
-    if (ph.p.stand) standSignal();
+    if (ph.p.stand) { $('stand-safe').hidden = false; standSignal(); }
     if (ph.i > 0) navigator.vibrate?.(120);
   }
   $('countdown').textContent = ph.left != null ? fmtDur(Math.ceil(ph.left)) : fmtDur(el);
@@ -734,7 +768,7 @@ function standWait(el) {
     sw.det.arm();
     if (!sw.det.armed) return true; // erst Daten abwarten
     sw.waiting = true; sw.waitSince = el; rec.meta.planned = 0;
-    $('stand-wait').hidden = false; $('stand-wait-warn').hidden = true; $('progress').hidden = true;
+    $('stand-safe').hidden = false; $('stand-wait').hidden = false; $('stand-wait-warn').hidden = true; $('progress').hidden = true;
     $('phase').textContent = 'Liegen – warte auf das Aufstehen';
     navigator.vibrate?.([120, 80, 120]);
   }
@@ -890,7 +924,7 @@ function onLive(d) {
     } else if (e.type === 'alpha') {
       const el = $('lv-alpha');
       $('lv-alpha-val').textContent = f2(e.value);
-      $('lv-alpha-state').textContent = !e.valid ? 'ungültig (Störungen)' : e.below ? 'unter der Schwelle' : 'locker';
+      $('lv-alpha-state').textContent = !e.valid ? 'ungültig (Störungen)' : e.below ? 'unter der Schwelle' : 'über der Schwelle – keine Entwarnung';
       el.classList.toggle('stale', !e.valid); el.classList.toggle('below', !!e.below);
       if (e.alert) { navigator.vibrate?.([90, 110, 90, 110, 90]); addMarker('alarm_alpha1'); }
     } else if (e.type === 'strap') {
@@ -1062,6 +1096,15 @@ const closeStop = () => { if ($('stop-dialog').open) $('stop-dialog').close(); }
 $('stop-save').onclick = () => { closeStop(); if (rec) stopRecording('stopped'); };
 $('stop-discard').onclick = () => { closeStop(); if (rec) stopRecording('stopped', { discard: true }); };
 $('stop-cancel').onclick = closeStop;
+/** Abbruch wegen Beschwerden: ohne Rückfrage beenden, Grund speichern, danach sagen, was zu tun ist */
+$('stand-abort').onclick = async () => {
+  if (!rec || rec.stopping) return;
+  rec.stopping = true;
+  rec.meta.standAbort = 'beschwerden'; addMarker('Abbruch wegen Beschwerden');
+  $('lie-advice').hidden = false; // eigenes Feld: Meldungen zum Backup oder zur Auswertung dürfen es nicht verdrängen
+  await stopRecording('stopped');
+};
+$('lie-ok').onclick = () => { $('lie-advice').hidden = true; };
 $('mark').onclick = () => {
   if (!rec) return;
   addMarker('Markierung');
@@ -1180,7 +1223,7 @@ function renderOpts() {
   let h = '';
   if (m === 'morgen') {
     h += optRow('Aufstehen', segBtns('morningStand', [[false, 'nur liegend'], [true, 'mit Stehtest']], S.morningStand));
-    if (S.morningStand) h += `<p class="small muted">Stehtest: 5 min liegend, dann immer 10 min Stehen (Schulterblätter an die Wand lehnen). Nach den 5 min startet das Stehen, sobald der Gurt Bewegung meldet; du kannst also erst die Manschette fertig machen. Blutdruck wird empfohlen: liegend zu Beginn und am Ende, im Stehen nach 1, 3, 5, 7 und 10 min. Nach dem Messen „Gemessen“ tippen (setzt einen Marker), dann den Wert eintragen; alles kann ausgelassen werden.</p>`;
+    if (S.morningStand) h += `<p class="small muted">Stehtest: nur zur Abklärung, nicht regelmäßig. 5 min liegend, dann immer 10 min Stehen (Schulterblätter an die Wand lehnen). Nach den 5 min startet das Stehen, sobald der Gurt Bewegung meldet; leg die Blutdruckmanschette schon vor dem Hinlegen an und lass sie dran, sonst steigt der Liegepuls durchs Hantieren. Blutdruck wird empfohlen: liegend zu Beginn und am Ende, im Stehen nach 1, 3, 5, 7 und 10 min. Nach dem Messen „Gemessen“ tippen (setzt einen Marker), dann den Wert eintragen; alles kann ausgelassen werden.</p>`;
   } else if (m === 'ruhe') {
     h += optRow('Lage', segBtns('restPosture', [['liegend', 'liegend'], ['sitzend', 'sitzend'], ['stehend', 'stehend']], S.restPosture));
     h += optRow('Dauer', segBtns('restMin', [[3, '3'], [5, '5'], [10, '10'], [15, '15'], [0, 'offen']], S.restMin));
@@ -1192,7 +1235,8 @@ function renderOpts() {
       h += `<div class="opt"><span class="small muted">Strecke (optional)</span><input id="route" type="text" maxlength="40" placeholder="z. B. Runde A" autocomplete="off" value="${esc(S.route || '')}">
         <div id="route-chips" class="chips">${S.routes.map((r) => `<button type="button" data-route="${esc(r)}" aria-pressed="${r === S.route}">${esc(r)}</button>`).join('')}</div></div>`;
     }
-    h += `<p class="small muted">${hrLimit() ? `Pulsgrenze ${hrLimit()}/min` : 'Keine Pulsgrenze'} (unter „Mehr → Einstellungen“). Puls ist sichtbar; Taschenmodus während der Messung.</p>`;
+    h += `<p class="small muted">${hrLimit() ? `Pulsgrenze ${hrLimit()}/min` : 'Keine Pulsgrenze'} (unter „Mehr → Einstellungen“). Puls ist sichtbar; Taschenmodus während der Messung.</p>
+      <p class="small muted">Mach nur, was du ohnehin vorhattest. Aufhören bei Brustschmerz, starker Atemnot, Schwindel oder Schwarzwerden. Brustschmerz, Ohnmacht, starke Atemnot: 112.</p>`;
   } else {
     h += optRow('Übung', segBtns('breath', Object.entries(BREATH).map(([k, b]) => [k, k === 'eigen' ? 'Eigen ' + b.label : b.label]), S.breath));
     h += optRow('Minuten', segBtns('breathMin', [[3, '3'], [5, '5'], [10, '10'], [15, '15'], [20, '20'], [0, 'offen']], breathMin()));
@@ -1224,6 +1268,11 @@ async function renderHome() {
     $('day-hint').innerHTML = `<h2>Tageshinweis vom ${d}.${mo}.${y}</h2><p>${esc(hint.text)}</p><p class="small">Kein Medizinprodukt, keine Diagnose.</p>`;
   }
   $('recent').innerHTML = rows.map((r) => listItem(r, metas.find((m) => m.id === r.id))).join('');
+  // abends an die Abendabfrage, von Sonntag bis Dienstag an den Wochenfragebogen erinnern (nur auf der Startseite, ohne Benachrichtigung)
+  const now = new Date(), td = today(), asks = [], wk = surveyWeek(td);
+  if (now.getHours() >= 17 && !qAnswered(entries.find((e) => e.kind === 'day' && !e.deleted_at && dateKey(new Date(e.datetime)) === td))) asks.push(`<button type="button" class="link" data-go="diary">Abendabfrage ausfüllen</button>`);
+  if ([0, 1, 2].includes(now.getDay()) && entries.some((e) => e.kind === 'day' && !e.deleted_at && qAnswered(e)) && !weeksOf(entries).some((w) => w.week_start === wk)) asks.push(`<button type="button" class="link" data-week="${wk}">Wochenfragebogen ausfüllen</button>`);
+  $('ask-hint').hidden = !asks.length || !(metas.length + entries.length); $('ask-hint').innerHTML = `Noch offen: ${asks.join(' · ')}`;
   const st = S.autoBackup ? await backup.dirState() : 'off';
   const hasData = metas.length + entries.length > 0;
   $('backup-hint').hidden = !hasData || st === 'granted';
@@ -1243,6 +1292,8 @@ $('opts').onclick = async (e) => {
   await store.setSetting(k, S[k]);
   renderHome();
 };
+// Getipptes sofort merken: ein Neuzeichnen der Startseite darf es nicht löschen
+$('opts').addEventListener('input', (e) => { if (e.target.id === 'route') S.route = e.target.value.trim(); });
 $('opts').onchange = async (e) => {
   if (e.target.id !== 'route') return;
   S.route = e.target.value.trim(); await store.setSetting('route', S.route); renderHome();
@@ -1265,12 +1316,12 @@ async function openResult(id, { fresh = false, backupInfo = '' } = {}) {
   if (!meta) { $('result').innerHTML = '<div class="card"><p>Aufnahme nicht gefunden.</p></div>'; return; }
   let a = await store.getAnalysis(id);
   // noch nicht (oder mit alter Version) ausgewertet: jetzt auswerten
-  if ((!a || a.analysis_version !== ANALYSIS_VERSION) && meta.status !== 'recording') a = await analyzer.analyse(meta).catch((e) => a || { error: e.message });
+  if (analyzer.stale(a) && meta.status !== 'recording') a = await analyzer.analyse(meta).catch((e) => a || { error: e.message });
   const { rows } = await loadRows();
   setChartWidth(cardW());
-  $('result').innerHTML = resultHtml({ a, meta, rows, fresh, backupInfo });
-  const ctxEl = $('result-ctx');
   const eff = await effectiveContext(meta).catch(() => ({}));
+  $('result').innerHTML = resultHtml({ a, meta: { ...meta, standSym: eff }, rows, fresh, backupInfo });
+  const ctxEl = $('result-ctx');
   ctxForm(ctxEl, 'res', eff);
   $('result').onclick = async (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return;
@@ -1290,11 +1341,17 @@ async function openResult(id, { fresh = false, backupInfo = '' } = {}) {
       } else if (act === 'delete') {
         if (!confirm('Aufnahme in den Papierkorb verschieben? Sie bleibt dort 30 Tage.')) return;
         meta.deleted_at = new Date().toISOString(); await store.putMeta(meta); await go('home');
+      } else if (act === 'save-stand') {
+        const next = { ...(meta.patch || {}) };
+        for (const w of ['during', 'after']) next[`stand_symptoms_${w}`] = readStandSym($('result'), w);
+        meta.patch = next; await store.putMeta(meta); await analyzer.analyse(meta); scheduleBackup();
+        await openResult(id, { fresh, backupInfo: 'Beschwerden gespeichert, Einordnung aktualisiert.' });
       } else if (act === 'save-ctx') {
         const form = readCtx(ctxEl, 'res');
         // Formularwert übernehmen; ein geleertes Feld hebt eine frühere Angabe auf (null)
         const next = { ...(meta.patch || {}) };
         for (const k of PATCH_KEYS) {
+          if (STAND_PATCH_KEYS.includes(k)) continue; // eigene Karte, hier nicht im Formular
           if (form[k] !== undefined) next[k] = form[k];
           else if (eff[k] !== undefined && eff[k] !== null && eff[k] !== '') next[k] = null;
         }
@@ -1335,7 +1392,9 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const dateKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const today = () => dateKey(new Date());
 const shiftDay = (key, n) => { const [y, m, d] = key.split('-').map(Number); return dateKey(new Date(y, m - 1, d + n)); };
-let diaryDate = null, diarySaveTimer = null, backupTimer = null, diaryEdit = false;
+let diaryDate = null, diarySaveTimer = null, backupTimer = null, diaryEdit = false, evEdit = null;
+/** Woche, nach der gefragt wird: bis zu ihrem Sonntag, sonst die davor abgeschlossene */
+const surveyWeek = (day) => { const m = mondayOf(day), t = today(); return addDays(m, 6) <= t ? m : addDays(m, -7); };
 const lst = (o, k) => (Array.isArray(o?.[k]) ? o[k] : []);
 async function dayEntry(key) {
   const all = (await store.allEntries()).filter((e) => e.kind === 'day' && !e.deleted_at && dateKey(new Date(e.datetime)) === key);
@@ -1343,6 +1402,7 @@ async function dayEntry(key) {
 }
 async function renderDiary(key, { copyFrom = null } = {}) {
   if (key > today()) key = today();
+  if (key !== diaryDate) evEdit = null;
   diaryDate = key;
   const [y, m, d] = key.split('-').map(Number), dt = new Date(y, m - 1, d);
   $('day-title').textContent = dt.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -1350,24 +1410,28 @@ async function renderDiary(key, { copyFrom = null } = {}) {
   $('day-sub').textContent = diff === 0 ? 'heute' : diff === 1 ? 'gestern' : `vor ${diff} Tagen`;
   $('day-next').disabled = key >= today();
   const e = await dayEntry(key);
-  // Neuer Tag: Befinden, Aktivitäten und Symptome vom Vortag übernehmen (Knopf, nur wenn der Vortag etwas hat)
-  const prev = e ? null : await dayEntry(shiftDay(key, -1));
-  const canCopyPrev = !copyFrom && !!prev && (prev.wellbeing_0_10 != null || !!prev.symptoms || !!prev.activities);
-  const shown = copyFrom ? { wellbeing_0_10: copyFrom.wellbeing_0_10 ?? null, symptoms: copyFrom.symptoms || null, activities: copyFrom.activities || null } : e;
-  const { rows, metas } = await loadRows();
+  // Nur Aktivitäten lassen sich vom Vortag übernehmen. Befinden und Beschwerden nie: kopierte Werte täuschen Gleichstand vor
+  const prev = e?.activities ? null : await dayEntry(shiftDay(key, -1));
+  const canCopyPrev = !copyFrom && !!prev?.activities;
+  const shown = copyFrom ? { ...(e || {}), activities: copyFrom.activities || null } : e;
+  const { rows, metas, entries } = await loadRows(), monday = surveyWeek(key);
   const recs = rows.filter((r) => r.kind === 'rec' && r.datum === key);
   $('diary').innerHTML = diaryHtml(shown, {
     custom: { symptoms: S.customSymptoms, activities: S.customActivities },
     hidden: { act: lst(S.diaryHidden, 'act'), sym: lst(S.diaryHidden, 'sym') },
     removed: { act: lst(S.diaryRemoved, 'act'), sym: lst(S.diaryRemoved, 'sym') },
-  }, recs.map((r) => listItem(r, metas.find((x) => x.id === r.id))).join(''), { canCopyPrev, edit: diaryEdit });
+  }, recs.map((r) => listItem(r, metas.find((x) => x.id === r.id))).join(''), {
+    canCopyPrev, edit: diaryEdit, day: key, events: eventsOf(entries), evEdit, week: { monday, entry: weeksOf(entries).find((w) => w.week_start === monday) || null } });
   history.replaceState(null, '', `#diary/${key}`);
 }
 async function saveDiary() {
   clearTimeout(diarySaveTimer); diarySaveTimer = null;
   const key = diaryDate, v = readDiary($('diary'));
   const prev = await dayEntry(key);
-  const empty = v.wellbeing_0_10 === null && v.garmin_night_hrv_ms === null && v.steps === null && v.garmin_stress === null && !v.note && !v.symptoms && !v.activities;
+  // Uhrzeit der Abendabfrage: letzte Änderung an ihren Antworten, unberührt von anderen Feldern
+  const changed = Q_FIELDS.some((f) => f !== 'q_time' && (prev?.[f] ?? null) !== (v[f] ?? null));
+  v.q_time = !qAnswered(v) ? null : changed || !prev?.q_time ? new Date().toISOString() : prev.q_time;
+  const empty = !qAnswered(v) && !v.q_short && v.wellbeing_0_10 === null && v.garmin_night_hrv_ms === null && v.steps === null && v.garmin_stress === null && !v.note && !v.symptoms && !v.activities;
   if (empty) { if (prev) await store.deleteEntryForever(prev.entry_id); }
   else {
     const [y, m, d] = key.split('-').map(Number);
@@ -1386,9 +1450,13 @@ const queueDiarySave = () => { $('diary-saved').textContent = '…'; clearTimeou
 $('diary').addEventListener('click', async (e) => {
   if (e.target.closest('#diary-copy-prev')) {
     const prev = await dayEntry(shiftDay(diaryDate, -1));
-    if (prev) { await renderDiary(diaryDate, { copyFrom: prev }); await saveDiary(); }
+    if (prev) { await flushDiary(); await renderDiary(diaryDate, { copyFrom: prev }); await saveDiary(); }
     return;
   }
+  const q = e.target.closest('[data-q]');
+  if (q) { const was = q.getAttribute('aria-checked') === 'true'; for (const b of q.parentElement.children) b.setAttribute('aria-checked', String(b === q && !was)); queueDiarySave(); return; }
+  if (e.target.closest('#q-short')) { const b = $('q-short'), on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); $('q-block').classList.toggle('short', on); queueDiarySave(); return; }
+  if (await eventClick(e)) return;
   const lv = e.target.closest('[data-level]');
   if (lv) {
     const n = (Number(lv.dataset.level) + 1) % 4, t = ['nicht dabei', 'leicht', 'mittel', 'schwer'][n];
@@ -1434,7 +1502,7 @@ $('diary').addEventListener('click', async (e) => {
   const li = e.target.closest('li[data-id]');
   if (li) { await flushDiary(); go('result', li.dataset.id); }
 });
-$('diary').addEventListener('input', (e) => { const d = e.target.dataset; if (!d.new && d.newCat === undefined && d.catSel === undefined) queueDiarySave(); });
+$('diary').addEventListener('input', (e) => { const d = e.target.dataset; if (!e.target.closest('#ev-form') && !d.new && d.newCat === undefined && d.catSel === undefined) queueDiarySave(); });
 $('diary').addEventListener('change', async (e) => {
   const name = e.target.dataset.catSel;
   if (name === undefined || !e.target.value) return;
@@ -1446,6 +1514,49 @@ async function setDiaryList(setting, kind, names, render = true) {
   S[setting] = { act: lst(S[setting], 'act'), sym: lst(S[setting], 'sym'), [kind]: [...new Set(names)] };
   await store.setSetting(setting, S[setting]);
   if (render) { await flushDiary(); await renderDiary(diaryDate); }
+}
+/** Belastungsereignisse im Tagebuch: anlegen, bearbeiten, „wieder wie vorher“ */
+async function drawEvents() { $('ev-box').innerHTML = eventsHtml(eventsOf(await store.allEntries()), diaryDate, evEdit); }
+async function eventClick(e) {
+  const t = e.target, box = $('ev-box'); if (!box.contains(t)) return false;
+  const ty = t.closest('[data-ev-type]'), pick = t.closest('[data-evs]'), open = t.closest('[data-ev]'), ok = t.closest('[data-ev-ok]');
+  if (ty) ty.setAttribute('aria-pressed', String(ty.getAttribute('aria-pressed') !== 'true'));
+  else if (pick) {
+    for (const b of pick.parentElement.children) b.setAttribute('aria-checked', String(b === pick));
+    if (pick.dataset.evs === 'ev_worse') $('ev-after').hidden = pick.dataset.v !== 'ja';
+  } else if (t.closest('#ev-new')) { evEdit = {}; await drawEvents(); }
+  else if (t.closest('#ev-cancel')) { evEdit = null; await drawEvents(); }
+  else if (open) { evEdit = await store.getEntry(open.dataset.ev); await drawEvents(); }
+  else if (ok) {
+    const x = await store.getEntry(ok.dataset.evOk);
+    if (x) { await store.putEntry({ ...x, ev_recovered_at: new Date().toISOString() }); scheduleBackup(); }
+    await drawEvents();
+  } else if (t.closest('#ev-del')) {
+    if (evEdit?.entry_id && confirm('Diese Belastung endgültig löschen?')) { await store.deleteEntryForever(evEdit.entry_id); evEdit = null; scheduleBackup(); await drawEvents(); }
+  } else if (t.closest('#ev-save')) {
+    const r = readEvent($('ev-form'));
+    if (r.error) { $('ev-err').textContent = r.error; $('ev-err').hidden = false; return true; }
+    await store.putEntry({ ...(evEdit || {}), entry_id: evEdit?.entry_id || 'event-' + crypto.randomUUID(), kind: 'event', source: 'EKG-Logger (Tagebuch)', quality: 'eigene Angabe', ...r.fields });
+    evEdit = null; scheduleBackup(); await drawEvents();
+  } else return false;
+  return true;
+}
+
+// ---------- Wochenfragebogen
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-week]'); if (b) flushDiary().then(() => go('week', b.dataset.week)).catch(showError); });
+async function renderWeek(monday) {
+  if (monday > surveyWeek(today())) monday = surveyWeek(today()); // laufende Woche erst ab Sonntag
+  const id = weekEntryId(monday), entry = await store.getEntry(id), el = $('week-form'), back = () => go('diary', addDays(monday, 6) > today() ? today() : addDays(monday, 6));
+  el.innerHTML = weekFormHtml(monday, entry && !entry.deleted_at ? entry : null);
+  $('week-back').onclick = back;
+  $('week-save').onclick = async () => {
+    const v = readWeek(el), n = W_FIELDS.filter((f) => v[f] !== null).length;
+    if (!n) { $('week-status').textContent = 'Noch keine Antwort gewählt.'; return; }
+    if (n < W_FIELDS.length && !el.dataset.partial) { el.dataset.partial = '1'; $('week-status').textContent = `${W_FIELDS.length - n} von ${W_FIELDS.length} Zeilen sind noch offen. Nochmal „Speichern“ tippen, um sie leer zu lassen.`; return; }
+    await store.putEntry({ entry_id: id, kind: 'week', datetime: new Date(monday + 'T12:00:00').toISOString(), source: 'EKG-Logger (Wochenfragebogen)', quality: 'eigene Angabe', week_start: monday, answered_at: new Date().toISOString(), ...v });
+    scheduleBackup(); await back(); banner(''); $('diary-saved').textContent = `Wochenfragebogen ${weekLabel(monday)} gespeichert`;
+  };
+  delete el.dataset.partial;
 }
 async function flushDiary() { if (diarySaveTimer) await saveDiary(); }
 async function goDay(n) { await flushDiary(); const k = shiftDay(diaryDate, n); if (k > today()) return; await renderDiary(k); }
@@ -1489,10 +1600,10 @@ addEventListener('pagehide', runPendingBackup);
 
 // ---------- Verlauf
 async function renderHistory() {
-  const { rows } = await loadRows();
+  const { rows, entries } = await loadRows();
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === S.histTab));
   const width = cardW();
-  const out = historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range: S.histRange ?? '91', width });
+  const out = historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range: S.histRange ?? '91', width, weeks: weeksOf(entries), events: eventsOf(entries) });
   $('hist-filter').innerHTML = out.filter;
   $('history').innerHTML = out.body;
 }
@@ -1605,21 +1716,23 @@ async function renderMore() {
 }
 $('set-settle').onchange = async () => { S.settle = Math.max(0, Math.min(120, Math.round(+$('set-settle').value || 0))); $('set-settle').value = S.settle; await store.setSetting('settle', S.settle); };
 $('set-blind').onchange = async () => { S.blind = $('set-blind').checked; await store.setSetting('blind', S.blind); };
-/** Zwei Faustregeln als Hilfe, keine davon vorgewählt */
+/** Eine Faustregel als Hilfe, nicht vorgewählt. Die 55-%-Regel entfiel: Sie traf die gemessene Schwelle bei ME/CFS nicht (doku/AUDIT_MEDIZIN.md, M9) */
 async function renderHrRules() {
   const { rows } = await loadRows();
   const rest = rows.filter((r) => r.kind === 'rec' && ['morgen', 'ruhe'].includes(rowMode(r)) && isRestProtocol(r) && r.lage === 'liegend' && Number.isFinite(r.puls)).slice(-5);
   const rhr = rest.length ? rest.reduce((a, r) => a + r.puls, 0) / rest.length : null;
-  const age = Number(pv('person.age_years')) > 0 ? Number(pv('person.age_years')) : null;
-  const a = rhr ? Math.round(rhr + 15) : null, b = age ? Math.round(0.55 * (220 - age)) : null;
-  $('hrlimit-rules').innerHTML = 'Grobe Faustregeln für die Pulsgrenze, zur Orientierung (keine gesicherte Grundlage für Menschen nach Virusinfekten; 220 − Alter liegt im Einzelfall oft mehr als 10/min daneben): ' +
-    (a ? `Ruhepuls + 15 = <b>${a}</b> (Ruhepuls ${fmt(rhr)} aus ${rest.length} liegenden Ruhemessungen) <button type="button" class="secondary small-btn" data-hr="${a}">übernehmen</button>` : 'Ruhepuls + 15 (noch keine liegende Ruhemessung)') +
-    ' · ' + (b ? `55 % von (220 − Alter) = <b>${b}</b> <button type="button" class="secondary small-btn" data-hr="${b}">übernehmen</button>` : '55 % von (220 − Alter) (Alter eintragen)');
+  const a = rhr ? Math.round(rhr + 15) : null;
+  // Puls beim ruhigen Stehen: liegt er schon darüber, taugt die Grenze nicht
+  const st = rows.filter((r) => r.kind === 'rec' && Number.isFinite(r.puls_stehen_letzte3 ?? (r.lage === 'stehend' && isRestProtocol(r) ? r.puls : null))).slice(-3).map((r) => r.puls_stehen_letzte3 ?? r.puls);
+  const standHr = st.length ? st.reduce((x, y) => x + y, 0) / st.length : null, useless = a && standHr && standHr >= a;
+  $('hrlimit-rules').innerHTML = 'Grobe Faustregel für die Pulsgrenze (für Menschen nach Virusinfekten nicht gesichert): ' +
+    (a ? `Ruhepuls + 15 = <b>${a}</b> (Ruhepuls ${fmt(rhr)} aus ${rest.length} liegenden Ruhemessungen)${useless ? `. <b>Bei dir unbrauchbar:</b> Schon beim ruhigen Stehen liegt dein Puls bei etwa ${fmt(standHr)}/min.` : ` <button type="button" class="secondary small-btn" data-hr="${a}">übernehmen</button>.`}` : 'Ruhepuls + 15 (noch keine liegende Ruhemessung).') +
+    ' Nicht geeignet bei Betablockern. Liegt dein Puls schon beim ruhigen Stehen darüber, ist die Grenze unbrauchbar.';
 }
 $('hrlimit-rules').onclick = async (e) => { const b = e.target.closest('[data-hr]'); if (b) { P = await prefs.setField('walk.hr_limit_bpm', b.dataset.hr); renderSettings(); } };
 
 // ---------- Persönliche Einstellungen (settings.json)
-const GROUPS = { person: 'Person', walk: 'Aktivität und Gehen', breathing: 'Atemübung', rest_reference: 'Startwert für den Vergleich (Ruhe)', night_hrv_reference: 'Nacht-HRV', display: 'Live-Anzeigen' };
+const GROUPS = { person: 'Person', walk: 'Aktivität und Gehen', breathing: 'Atemübung', rest_reference: 'Startwert für den Vergleich (Ruhe)', night_hrv_reference: 'Nacht-HRV', compare: 'Vergleich mit deinem Start', display: 'Live-Anzeigen' };
 const showVal = (f, v) => (v == null ? 'leer' : f.type === 'bool' ? (v ? 'an' : 'aus') : String(v).replace('.', ','));
 async function renderSettings() {
   P = await prefs.load();
@@ -1631,12 +1744,17 @@ async function renderSettings() {
     let input;
     if (f.type === 'bool') input = `<select id="${id}" data-path="${f.path}"><option value=""${v == null ? ' selected' : ''}>Voreinstellung (${showVal(f, f.def)})</option><option value="true"${v === true ? ' selected' : ''}>an</option><option value="false"${v === false ? ' selected' : ''}>aus</option></select>`;
     else if (f.type === 'enum') input = `<select id="${id}" data-path="${f.path}"><option value="">–</option>${f.options.map((o) => `<option${v === o ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
+    else if (f.type === 'date') input = `<input id="${id}" data-path="${f.path}" type="date" value="${esc(v ?? '')}">`;
     else if (f.type === 'text') input = `<input id="${id}" data-path="${f.path}" type="text" maxlength="200" value="${esc(v ?? '')}">`;
     else input = `<input id="${id}" data-path="${f.path}" type="number" inputmode="decimal" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${v ?? ''}" placeholder="${f.def ?? ''}">`;
     h += `<div class="setting"><label for="${id}">${esc(f.label)}</label><div class="line">${input}<button type="button" class="secondary small-btn" data-reset="${f.path}" title="Zurück auf Voreinstellung"${v == null ? ' disabled' : ''}>Voreinstellung</button></div>
       <span class="def">${f.help ? esc(f.help) + ' ' : ''}Voreinstellung: ${showVal(f, f.def)}</span></div>`;
   }
   $('settings-form').innerHTML = h;
+  await renderSettingsInfo();
+}
+/** Alles außer den Eingabefeldern */
+async function renderSettingsInfo() {
   $('settings-status').textContent = P.updated ? `Zuletzt geändert: ${new Date(P.updated).toLocaleString('de-DE')}` : 'Noch nichts geändert.';
   await renderRefInfo();
   await renderHrRules();
@@ -1706,11 +1824,15 @@ async function renderRefInfo() {
 }
 $('settings-form').onchange = async (e) => {
   const el = e.target.closest('[data-path]'); if (!el) return;
-  P = await prefs.setField(el.dataset.path, el.value);
+  const typed = el.value;
+  P = await prefs.setField(el.dataset.path, typed);
   applyPrefs();
   const f = prefs.FIELDS.find((x) => x.path === el.dataset.path);
-  if (el.value !== '' && prefs.raw(P, f.path) == null) banner(`${f.label}: Wert außerhalb des erlaubten Bereichs, Voreinstellung gilt.`);
-  await renderSettings();
+  if (typed !== '' && prefs.raw(P, f.path) == null) banner(`${f.label}: Wert außerhalb des erlaubten Bereichs, Voreinstellung gilt.`);
+  // nur dieses Feld aktualisieren: Neuzeichnen würde löschen, was inzwischen im nächsten Feld getippt wird
+  const v = prefs.raw(P, f.path); if (el.value === typed) el.value = v ?? '';
+  el.closest('.setting').querySelector('[data-reset]').disabled = v == null;
+  await renderSettingsInfo();
   scheduleBackup();
 };
 $('settings-form').onclick = async (e) => {
@@ -1831,6 +1953,9 @@ async function loadPrefs() {
 }
 function applyPrefs() {
   setCustomBreath(Number(pv('breathing.inhale_s')), Number(pv('breathing.exhale_s')));
+  setCompareFrom(P.compare?.start_date || null, P.compare?.start_reason || '');
+  setStartMark(P.compare?.start_date || null);
+  analyzer.setAge(P.person?.age_years ?? null);
   setReferenceSettings({ rest: P.rest_reference || null, nightLow: Number.isFinite(P.night_hrv_reference?.low_ms) ? P.night_hrv_reference.low_ms : null });
 }
 store.onNotice((m) => banner(m));

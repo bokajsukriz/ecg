@@ -28,6 +28,10 @@
 </header>
 <main>
   <p id="banner" class="banner" hidden></p>
+  <div id="lie-advice" class="stand-safe" role="alert" hidden>
+    <p>Leg dich hin und lagere die Beine hoch. Bei Brustschmerz, Ohnmacht oder starker Atemnot: 112. Geht es nach einigen Minuten nicht besser, hol dir Hilfe.</p>
+    <button id="lie-ok" class="secondary">Mir geht es besser</button>
+  </div>
 
   <!-- Erster Start -->
   <section data-view="welcome" hidden>
@@ -65,6 +69,7 @@
         <div id="ctx-form" class="ctx"></div>
       </details>
     </div>
+    <p id="ask-hint" class="hint" hidden></p>
     <p id="backup-hint" class="hint" hidden></p>
     <div class="card day-hint" id="day-hint" hidden></div>
     <div class="card" id="recent-card" hidden>
@@ -108,9 +113,13 @@
       <div id="countdown" class="countdown">–</div>
       <progress id="progress" max="1" value="0"></progress>
       <button id="skip-settle" class="secondary" hidden>Einschwingen überspringen</button>
+      <div id="stand-safe" class="stand-safe" hidden>
+        <p>Sofort hinlegen bei Schwindel, Schwarzwerden, Übelkeit, Schweißausbruch oder Sehstörung. Nicht durchhalten.</p>
+        <button id="stand-abort" class="big">Ich muss mich hinlegen</button>
+      </div>
       <div id="stand-signal" class="stand-signal" hidden>Jetzt aufstehen</div>
       <div id="stand-wait" class="stand-wait" hidden>
-        <b>Die 5 Minuten Liegen sind um.</b> Der Stehtest startet von selbst, sobald du aufstehst (Bewegungssensor im Gurt). Erst die Blutdruckmanschette in Ruhe fertig machen.
+        <b>Die 5 Minuten Liegen sind um.</b> Der Stehtest startet von selbst, sobald du aufstehst (Bewegungssensor im Gurt). Die Blutdruckmanschette bleibt am Arm.
         <p class="small warn" id="stand-wait-warn" hidden>Der Gurt meldet keine Bewegung. Bitte „Jetzt aufgestanden“ tippen.</p>
         <button id="stand-now" class="secondary">Jetzt aufgestanden</button>
       </div>
@@ -144,6 +153,7 @@
         </div>
         <p id="walk-strap" class="warn" hidden>Gurt prüfen (anfeuchten, Sitz)</p>
         <p id="walk-limit" class="small muted"></p>
+        <p class="small muted">Aufhören bei Brustschmerz, starker Atemnot, Schwindel oder Schwarzwerden. Brustschmerz, Ohnmacht, starke Atemnot: 112.</p>
         <button id="walk-stop" class="big">Stehen bleiben</button>
         <button id="walk-pause" class="secondary">Pause</button>
         <button id="pocket-on" class="secondary">Taschenmodus</button>
@@ -153,7 +163,7 @@
           <div class="small muted"><span id="lv-first"></span> <span id="lv-note"></span></div></div>
         <div id="lv-hub-box"><div class="small muted">Puls-Hub je Atemzug (/min, Mittel der letzten 3)</div><div><span id="lv-hub" class="big">–</span> <span id="lv-hub-base" class="small muted"></span></div></div>
       </div>
-      <p id="breath-hint" class="small muted" hidden>Bequem atmen, nicht pressen. Bei Schwindel normal weiteratmen.</p>
+      <p id="breath-hint" class="small muted" hidden>Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.</p>
       <div id="pacer" class="pacer" hidden><div class="pacer-dot" id="pacer-dot"></div><span id="pacer-txt">ein</span></div>
       <button id="sound-toggle" class="secondary small-btn" hidden>Klang aus</button>
       <div id="alert" role="alert" class="alert" hidden></div>
@@ -175,7 +185,7 @@
       <div id="pr-run">
         <div id="pr-time" class="countdown">–</div>
         <progress id="pr-progress" max="1" value="0"></progress>
-        <p class="small muted">Bequem atmen, nicht pressen. Bei Schwindel normal weiteratmen.</p>
+        <p class="small muted">Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.</p>
         <div class="pacer"><div class="pacer-dot" id="pr-dot"></div><span id="pr-txt">gleich geht es los</span></div>
         <div class="btns"><button id="pr-sound" class="secondary small-btn">Klang aus</button><button id="pr-stop" class="secondary">Beenden</button></div>
         <p class="small muted">Ohne Gurt: nichts wird gemessen oder gespeichert.</p>
@@ -216,6 +226,11 @@
       </div>
       <div id="diary"></div>
     </div>
+  </section>
+
+  <!-- Wochenfragebogen -->
+  <section data-view="week" hidden>
+    <div class="card" id="week-form"></div>
   </section>
 
   <!-- Import-Vorschau -->
@@ -332,6 +347,25 @@
   <div class="pocket-zone small-zone" id="pocket-pause"><span id="pocket-pause-txt">Pause: 2 s halten</span><i></i></div>
   <div class="pocket-zone" id="pocket-stop"><span id="pocket-stop-txt">Stehen bleiben: 2 s halten</span><i></i></div>
 </div>
+<!-- Stehtest: Sicherheitsregeln und Beschwerden vorher -->
+<dialog id="stand-dialog" class="stop-dialog" aria-labelledby="stand-title">
+  <h2 id="stand-title">Vor dem Stehtest</h2>
+  <ul class="msgs">
+    <li>Misst du Blutdruck: Manschette <b>vor dem Hinlegen</b> anlegen und bis zum Ende dranlassen.</li>
+    <li>Stell dich direkt neben Bett oder Sofa, am besten mit einer zweiten Person im Raum.</li>
+    <li><b>Sofort abbrechen und hinlegen</b> bei Schwindel, Schwarzwerden, Übelkeit, Schweißausbruch oder Sehstörung. Ein Abbruch ist auch ein gültiges Ergebnis.</li>
+    <li><b>Heute nicht</b> bei Infekt oder Fieber, nach Ohnmachten im Stehen oder an einem schlechten Tag. Bei Herzkrankheit vorher ärztlich fragen.</li>
+    <li>Der Test kann selbst eine Verschlechterung auslösen. Er gehört zur Abklärung und muss nicht regelmäßig sein.</li>
+    <li><b>Brustschmerz, Ohnmacht, starke Atemnot: 112.</b></li>
+  </ul>
+  <p class="small"><b>Beschwerden jetzt, vor dem Test?</b></p>
+  <div id="stand-before"></div>
+  <div class="btns col">
+    <button id="stand-go">Stehtest starten</button>
+    <button id="stand-lie" class="secondary">Nur liegend messen</button>
+    <button id="stand-cancel" class="secondary">Abbrechen</button>
+  </div>
+</dialog>
 <!-- Beenden: speichern oder verwerfen -->
 <dialog id="stop-dialog" class="stop-dialog" aria-labelledby="stop-title">
   <h2 id="stop-title">Messung beenden?</h2>

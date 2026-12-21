@@ -13,7 +13,7 @@ describe('Auswertung: Klartext und Struktur', () => {
     expect(r.window[0]).toBe(60);
     for (const c of HIST_COLS) expect(r.row).toHaveProperty(c);
     expect(r.row.kontext).toBe('morgens');
-    expect(r.msgs[0]).toMatch(/^Keine Extraschläge\. P-Welle im Mittelschlag sichtbar \(Vorhoferregung erkennbar; keine Rhythmusdiagnose\)\.$/);
+    expect(r.msgs[0]).toMatch(/^Kein typisches Extraschlag-Muster gefunden\. P-Welle im Mittelschlag sichtbar \(Vorhoferregung erkennbar; keine Rhythmusdiagnose\)\.$/);
     expect(JSON.parse(JSON.stringify(r)).study_id).toBe('synth-01-ruhe-normal'); // speicherbar
   });
   it('Langsame Atmung und unruhiger Start werden gemeldet', async () => {
