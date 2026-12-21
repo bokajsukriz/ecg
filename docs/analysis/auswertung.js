@@ -1,6 +1,6 @@
 // Gesamtauswertung einer Aufnahme, entspricht analyse() in reference/kardio_report.py (ohne Grafiken/Verlauf).
 import { F, isNum, max, min, cumsum } from './num.js';
-import { orthoBp } from './orthostase.js';
+import { orthoBp, cleanBp } from './orthostase.js';
 import { leanTest } from './stehtest.js';
 import { checkedRr, detrendRr, timeDomain, spectrum, freqGate, freqMsg, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest, standTime, quality, qualityMsg, gapMask, GAP_RR_MS } from './hrv.js';
 import { ecgAnalysis, classifyEctopic, estimateRrEcgMap, ecgSlots, ecgWindow, ECG_GAP_MAX_FRAC } from './ecg.js';
@@ -9,7 +9,7 @@ import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctop
 import { hubSummary } from '../live.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
-export const ANALYSIS_VERSION = '3.6.0';
+export const ANALYSIS_VERSION = '3.7.0';
 export const REFERENCE = 'kardio_report.py Version 3.3';
 export const SLOW_BREATH = 9.0;
 /** Mayer-Hinweis nur bei einem echten LF-Gipfel: ab 4,5/min (darunter eher langsame Drift) und mindestens 3-mal über dem Median des LF-Bands */
@@ -58,6 +58,12 @@ export function localParts(iso, timeZone) {
 export const autoContext = (hour) => (hour < 11 ? 'morgens' : hour >= 18 ? 'abends' : 'tagsueber');
 
 const sub = (a, idx) => idx.map((i) => a[i]);
+/** Beschwerden, Abbruchgrund und Blutdruck des Stehtests als Text für verlauf.csv */
+const standExport = (meta) => ({
+  stehtest_beschwerden_vorher: (meta.stand_symptoms_before || []).join('; '), stehtest_beschwerden: (meta.stand_symptoms_during || []).join('; '),
+  stehtest_beschwerden_danach: (meta.stand_symptoms_after || []).join('; '), stehtest_abbruch: meta.stand_abort || '',
+  blutdruck: cleanBp(meta.orthostatic_bp).map((b) => `${b.min === -1 ? 'liegend Anfang' : b.min === 0 ? 'liegend Ende' : `${b.min} min`} ${b.sys}/${b.dia}`).join('; '),
+});
 const nzv = (v) => (isNum(v) ? v : null);
 /** Qualitätsfelder der Ergebniszeile; kontaktverlust = Schläge ohne Hautkontakt im Fenster */
 const qualRow = (q) => ({ korrigiert_anteil_pct: nzv(q.korrigiert_anteil_pct), rr_luecken: nzv(q.rr_luecken), kontaktverlust: q.kontaktverlust, qualitaet_unsicher: q.qualitaet_unsicher });
@@ -227,6 +233,7 @@ export function analyseRecording(rec, { timeZone } = {}) {
     puls_hub_takt: hub ? nz(hub.during) : null, puls_hub_vorher: hub ? nz(hub.before) : null,
     ekg_luecken: ecgres ? ecgres.gap_n : null, ekg_luecken_s: ecgres ? ecgres.gap_s : null,
     ...qualRow(qual), frequenz_unsicher: fd.unsicher,
+    ...(stand ? standExport(meta) : {}),
   };
 
   // Daten für Grafiken (kompakt)
@@ -250,7 +257,8 @@ export function analyseRecording(rec, { timeZone } = {}) {
   return {
     analysis_version: ANALYSIS_VERSION, reference: REFERENCE, computed: new Date().toISOString(), timeZone: tz,
     kind: 'rest', study_id: meta.study_id, row, td, td_raw: tdRaw, fd, bv, pns, sns, dfa: nz(dfa), dc: nz(dc), trend, trend_txt: trendTxt,
-    stand, stand_at: standAt, lean: stand ? leanTest({ rrClean, standAt, stand, bpList: meta.orthostatic_bp, rmssdLie: td.rmssd, raw: rawFor(rr, art), mask: gmask }) : null, bp: stand ? orthoBp(meta.orthostatic_bp, stand) : null, window: [win.settle, Number.isFinite(win.end) ? win.end : null], fs,
+    stand, stand_at: standAt, lean: stand ? leanTest({ rrClean, standAt, stand, bpList: meta.orthostatic_bp, rmssdLie: td.rmssd, raw: rawFor(rr, art), mask: gmask,
+      sym: { before: meta.stand_symptoms_before, during: meta.stand_symptoms_during, after: meta.stand_symptoms_after }, abort: meta.stand_abort || null }) : null, bp: stand ? orthoBp(meta.orthostatic_bp, stand) : null, window: [win.settle, Number.isFinite(win.end) ? win.end : null], fs,
     art, ecto_rows: ectoRows, rr_ecg_map: rrMap, n_rr: rr.rr_ms.length, msgs, notes, mayer, border, ecg: ecgSummary, ecg_error: ecgError, hub,
     quality: { n: rr.rr_ms.length, gaps, err: nErr, trend, drift: ecgres ? ecgres.start_drift : false, contact_lost: contactLost, ...qualRow(qual) },
     plot: {

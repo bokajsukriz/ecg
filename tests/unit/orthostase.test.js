@@ -66,7 +66,8 @@ describe('Stehtest-Einordnung (leanTest)', () => {
   it('unauffällig: Puls +20, kein Blutdruckabfall', () => {
     const l = run(20, [[1, 125, 80, 360], [3, 118, 78, 480], [10, 119, 79, 870]]);
     expect(l.status).toBe('ok');
-    expect(l.headline).toContain('nicht „gerissen“');
+    expect(l.headline).toContain('unter den üblichen Schwellen');
+    expect(l.headline).toContain('schließt eine Kreislaufstörung im Stehen nicht aus');
   });
   it('Puls +35 ohne Blutdruckabfall: auffällig (Pulskriterium)', () => {
     const l = run(35, [[1, 125, 80, 360], [3, 118, 78, 480], [10, 119, 79, 870]]);
@@ -93,6 +94,45 @@ describe('Stehtest-Einordnung (leanTest)', () => {
     expect(Math.round(sm.hr[sm.hr.length - 1])).toBe(80);
     const l = run(20, [[1, 125, 80, 360]]);
     expect(l.plot.bp.find((b) => b.min === 1).t).toBe(60);
+  });
+  const good = [[1, 125, 80, 360], [3, 118, 78, 480], [10, 119, 79, 870]];
+  const at = (rr, stand, more = {}) => leanTest({ rrClean: rr, standAt: 300, stand: standTestFor(rr), bpList: bpl(...lie, ...stand), rmssdLie: 40, ...more });
+  it('vorzeitig beendet (90 s, 3 min, 8:40): nie „ok“, auch mit Blutdruck', () => {
+    for (const s of [85, 175, 515]) {
+      const l = at(series(15, 300, s), good);
+      expect(l.status).toBe('offen');
+      expect(l.headline).toMatch(/keine Entwarnung|Zu kurz gestanden/);
+    }
+  });
+  it('rascher Pulsabfall im Stehen wird gemeldet und ist nie „ok“', () => {
+    const rr = []; let t = 0;
+    while (t < 905) { const v = 60000 / (t < 300 ? 60 : t < 780 ? 80 : 42); rr.push(v); t += v / 1000; }
+    const l = at(rr, good);
+    expect(l.status).toBe('grenz'); expect(l.badge).toBe('Pulsabfall'); expect(l.headline).toMatch(/rasch ab \(bei [78]:\d\d auf \d\d\/min\)/);
+    // langsames Schwanken und die normale Spitze gleich nach dem Aufstehen lösen nichts aus
+    const wav = []; t = 0;
+    while (t < 905) { const v = 60000 / (t < 300 ? 60 : t < 325 ? 100 : 80 + 6 * Math.sin(t / 25)); wav.push(v); t += v / 1000; }
+    expect(at(wav, good).badge).toBeNull();
+  });
+  it('Abbruch wegen Beschwerden ist auffällig, unabhängig von Puls und Blutdruck', () => {
+    const l = at(series(15, 300, 200), good, { abort: 'beschwerden' });
+    expect(l.status).toBe('auff'); expect(l.headline).toContain('wegen Beschwerden beendet');
+  });
+  it('Beschwerden beim Stehen oder danach: nie „ok“; „keine“ zählt nicht als Beschwerde', () => {
+    const rr = series(20);
+    expect(at(rr, good, { sym: { during: ['Schwindel'], after: [] } })).toMatchObject({ status: 'grenz', badge: 'Beschwerden' });
+    expect(at(rr, good, { sym: { during: ['keine'], after: ['Schwäche'] } }).headline).toContain('Schwäche');
+    expect(at(rr, good, { sym: { during: ['keine'], after: ['keine'] } }).status).toBe('ok');
+  });
+  it('ein einzelner Blutdruckwert genügt nicht für „kein Abfall“', () => {
+    const l = run(20, [[10, 119, 79, 870]]);
+    expect(l.status).toBe('offen'); expect(l.headline).toContain('nur einem Teil');
+  });
+  it('sehr hohe und niedrige Werte bekommen einen Hinweis, auch ohne Abfall', () => {
+    const rr = series(20), list = (a, b) => ({ bpList: bpl([0, ...a, 250], [1, ...b, 360], [5, ...b, 600]) });
+    const hi = at(rr, [], list([205, 115], [200, 112])); expect(hi.status).toBe('auff'); expect(hi.alerts[0]).toContain('112');
+    const lo = at(rr, [], list([92, 58], [84, 52])); expect(lo.status).toBe('grenz'); expect(lo.alerts[0]).toMatch(/Niedriger Blutdruck/);
+    expect(at(rr, good).alerts).toEqual([]);
   });
   it('30:15-Quotient ist ohne Schlagfolge NaN', () => {
     expect(ratio3015(series(0), 300)).toBeCloseTo(1, 1);

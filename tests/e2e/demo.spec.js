@@ -57,6 +57,8 @@ const wheel = async (page, id, v) => {
   await expect(page.locator('#' + id)).toHaveAttribute('data-value', String(v));
 };
 const opt = (page, key, val) => page.click(`[data-set="${key}"][data-val="${val}"]`);
+/** Stehtest starten: die Sicherheitsregeln stehen immer davor */
+const startStand = async (page) => { await page.click('#start'); await expect(page.locator('#stand-dialog')).toContainText('Sofort abbrechen und hinlegen'); await page.click('#stand-go'); };
 
 test('Ruhemessung mit Demo-Gurt (PAC/PVC): Ergebniskarte, Einordnung, Abtastrate', async ({ page }) => {
   await emptyStart(page, '?speed=40&demo=pac,pvc');
@@ -99,7 +101,7 @@ test('Morgen mit Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ 
   await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
   await expect(page.locator('#opts')).toContainText('immer 10 min Stehen');
-  await page.click('#start');
+  await startStand(page);
   // Liste aller Empfehlungen ist von Anfang an da, die aktuelle hervorgehoben
   await expect(page.locator('#bp-list li')).toHaveCount(7);
   await expect(page.locator('#bp-next')).toContainText('Nächste Empfehlung');
@@ -195,7 +197,7 @@ test('Atemübung 4/8: 1 min Ausgangswert ohne Takt, dann Taktgeber, Puls-Hub, ei
   await expect(page.locator('#pacer')).toBeVisible();
   // erst Ausgangswert: Taktgeber aus
   await expect(page.locator('#pacer-txt')).toHaveText('normal atmen');
-  await expect(page.locator('#breath-hint')).toContainText('Bequem atmen, nicht pressen. Bei Schwindel normal weiteratmen.');
+  await expect(page.locator('#breath-hint')).toContainText('Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.');
   await expect(page.locator('#lv-rmssd-box')).toBeVisible();
   await expect(page.locator('#pacer-txt')).toHaveText(/einatmen|ausatmen/, { timeout: 15000 });
   await expect(page.locator('#lv-hub-box')).toBeVisible();
@@ -344,7 +346,7 @@ test('Tagebuch: Symptome und Aktivitäten in Stufen, Tage nachtragen per Wischen
   await page.locator('#diary-card').dispatchEvent('touchend', { touches: [], changedTouches: [{ identifier: 1, clientX: box.x + 240, clientY: box.y + 70 }] });
   await expect(page.locator('#day-sub')).toContainText('gestern');
   await page.click('[data-wb="6"]');
-  const sym = page.locator('[data-kind="sym"][data-name="Schwindel"]');
+  const sym = page.locator('[data-kind="sym"][data-name="Herzrasen"]');
   await sym.click(); await sym.click();
   await expect(sym).toHaveAttribute('data-level', '2');
   await page.click('[data-kind="act"][data-name="Haushalt"]');
@@ -367,15 +369,15 @@ test('Tagebuch: Symptome und Aktivitäten in Stufen, Tage nachtragen per Wischen
   expect(es[0].wellbeing_0_10).toBe(6);
   expect(es[0].garmin_night_hrv_ms).toBe(41);
   expect(es[0].steps).toBe(4512);
-  expect(es[0].symptoms).toContain('Schwindel:2');
+  expect(es[0].symptoms).toContain('Herzrasen:2');
   expect(es[0].symptoms).toContain('Kribbeln:1');
   expect(es[0].activities).toBe('Haushalt:1');
   // Pfeile: zurück zu heute, dann wieder gestern – Werte sind noch da
   await page.click('#day-next');
   await expect(page.locator('#day-sub')).toContainText('heute');
-  await expect(page.locator('[data-kind="sym"][data-name="Schwindel"]')).toHaveAttribute('data-level', '0');
+  await expect(page.locator('[data-kind="sym"][data-name="Herzrasen"]')).toHaveAttribute('data-level', '0');
   await page.click('#day-prev');
-  await expect(page.locator('[data-kind="sym"][data-name="Schwindel"]')).toHaveAttribute('data-level', '2');
+  await expect(page.locator('[data-kind="sym"][data-name="Herzrasen"]')).toHaveAttribute('data-level', '2');
 });
 
 test('Migration: Aufnahme aus Datenbank-Version 1 bleibt erhalten und wird ausgewertet', async ({ page }) => {
@@ -696,15 +698,15 @@ test('Zeitbasis: performance.now() steht 40 s still, Daten kommen gesammelt – 
   expect(mk.uncertain).toBe(0);
 });
 
-test('Tagebuch: Vom Vortag übernehmen und eigener Verlaufsreiter', async ({ page }) => {
+test('Tagebuch: nur Aktivitäten vom Vortag übernehmen; eigener Verlaufsreiter', async ({ page }) => {
   await emptyStart(page);
   await page.click('nav [data-go="diary"]');
   await expect(page.locator('#diary-copy-prev')).toHaveCount(0); // gestern leer → kein Knopf
   await page.click('#day-prev');
   await expect(page.locator('#day-sub')).toContainText('gestern');
   await page.click('[data-wb="5"]');
-  await page.click('[data-kind="sym"][data-name="Schwindel"]');
-  await page.click('[data-kind="sym"][data-name="Schwindel"]');
+  await page.click('[data-kind="sym"][data-name="Herzrasen"]');
+  await page.click('[data-kind="sym"][data-name="Herzrasen"]');
   await page.click('[data-kind="act"][data-name="Haushalt"]');
   await page.fill('[data-d="garmin"]', '44');
   await page.fill('[data-d="note"]', 'nur gestern');
@@ -713,20 +715,22 @@ test('Tagebuch: Vom Vortag übernehmen und eigener Verlaufsreiter', async ({ pag
   await expect(page.locator('#day-sub')).toContainText('heute');
   await page.click('#diary-copy-prev');
   await expect(page.locator('#diary-copy-prev')).toHaveCount(0);
-  await expect(page.locator('[data-wb="5"]')).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('[data-kind="sym"][data-name="Schwindel"]')).toHaveAttribute('data-level', '2');
+  // Befinden, Beschwerden und Abendabfrage werden nie kopiert
+  await expect(page.locator('[data-wb="5"]')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('[data-kind="sym"][data-name="Herzrasen"]')).toHaveAttribute('data-level', '0');
+  await expect(page.locator('[data-q][aria-checked="true"]')).toHaveCount(0);
   await expect(page.locator('[data-kind="act"][data-name="Haushalt"]')).toHaveAttribute('data-level', '1');
   await expect(page.locator('[data-d="garmin"]')).toHaveValue(''); // Nacht-HRV und Notiz gelten nur für den Tag
   await expect(page.locator('[data-d="note"]')).toHaveValue('');
   const es = await page.evaluate(() => window.__ekg.store.allEntries());
   expect(es).toHaveLength(2);
-  expect(es.every((e) => e.symptoms === 'Schwindel:2' && e.wellbeing_0_10 === 5)).toBe(true);
+  expect(es.map((e) => [e.symptoms, e.wellbeing_0_10, e.activities]).sort()).toEqual([[null, null, 'Haushalt:1'], ['Herzrasen:2', 5, 'Haushalt:1']].sort());
   // Verlauf → Tagebuch
   await page.click('nav [data-go="history"]');
   await page.click('[data-tab="tagebuch"]');
   await expect(page.locator('#history')).toContainText('Befinden');
-  await expect(page.locator('#history table.grid').first()).toContainText('Schwindel');
-  await expect(page.locator('#history td.lv2')).toHaveCount(2);
+  await expect(page.locator('#history table.grid').first()).toContainText('Herzrasen');
+  await expect(page.locator('#history td.lv2')).toHaveCount(1);
   await expect(page.locator('#history')).toContainText('Haushalt');
   await page.click('#history tr[data-kind="day"] >> nth=1');
   await expect(page.locator('#day-sub')).toContainText('gestern');
@@ -878,7 +882,7 @@ test('Stehtest: Start beim Aufstehen (Bewegungssensor), Liegezeit wird verlänge
   await emptyStart(page, '?demo&speed=40&standAfter=430');
   await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
-  await page.click('#start');
+  await startStand(page);
   // Blutdruck liegend: auslassen
   await expect(page.locator('#bp-panel')).toBeVisible({ timeout: 30000 });
   await page.click('#bp-skip');
@@ -906,7 +910,7 @@ test('Stehtest: Messung läuft für die letzte Blutdruck-Eingabe weiter und schn
   await emptyStart(page, '?demo&speed=40');
   await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
-  await page.click('#start');
+  await startStand(page);
   await expect(page.locator('#bp-label')).toHaveText('nach 10 min Stehen', { timeout: 120000 });
   await expect(page.locator('#phase')).toHaveText('Test fertig – Blutdruck noch eintragen', { timeout: 30000 });
   await expect(page.locator('#bp-panel')).toBeVisible();
@@ -925,7 +929,7 @@ test('Stehtest: Einschwingen überspringen verschiebt die Blutdruckhinweise mit'
   await emptyStart(page, '?demo&speed=40');
   await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
-  await page.click('#start');
+  await startStand(page);
   await expect(page.locator('#skip-settle')).toBeVisible();
   await page.click('#skip-settle');
   await expect(page.locator('#phase')).not.toContainText('Einschwingen', { timeout: 5000 });
@@ -942,7 +946,7 @@ test('Stehtest: Knopf „Jetzt aufgestanden“, wenn der Gurt keine Bewegung mel
   await emptyStart(page, '?demo&speed=40&standAfter=99999');
   await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
-  await page.click('#start');
+  await startStand(page);
   await expect(page.locator('#stand-wait')).toBeVisible({ timeout: 40000 });
   await page.click('#stand-now');
   await expect(page.locator('#stand-wait')).toBeHidden();
@@ -1143,27 +1147,27 @@ test('Tagebuch bearbeiten: ausblenden, löschen, zurückholen; Stufen des Tages 
   await page.click('nav [data-go="diary"]');
   const chip = (k, n) => page.locator(`[data-kind="${k}"][data-name="${n}"]`);
   await chip('act', 'Arbeit').click(); await chip('act', 'Arbeit').click();
-  await chip('sym', 'Schwindel').click();
+  await chip('sym', 'Herzrasen').click();
   page.on('dialog', (d) => d.accept());
   await page.locator('[data-edit]').first().click();
   await expect(page.locator('.dsec.editing')).toHaveCount(2);
-  // Autofahren ausblenden, Übelkeit löschen, Schwindel (heute eingetragen) ausblenden
+  // Autofahren ausblenden, Übelkeit löschen, Herzrasen (heute eingetragen) ausblenden
   await page.click('[data-hide-kind="act"][data-name="Autofahren"]');
   await expect(page.locator('[data-hide-kind="act"][data-name="Autofahren"]')).toHaveAttribute('aria-pressed', 'true');
   await page.click('[data-del-kind="sym"][data-name="Übelkeit"]');
   await expect(page.locator('.ed-name', { hasText: 'Übelkeit' })).toHaveCount(0);
   await expect(page.locator('[data-restore="sym"]')).toBeVisible();
-  await page.click('[data-hide-kind="sym"][data-name="Schwindel"]');
+  await page.click('[data-hide-kind="sym"][data-name="Herzrasen"]');
   await page.locator('[data-edit]').first().click();
   await expect(page.locator('.dsec.editing')).toHaveCount(0);
   await expect(chip('act', 'Autofahren')).toHaveCount(0);
   await expect(chip('sym', 'Übelkeit')).toHaveCount(0);
   // heute eingetragen: bleibt trotz Ausblenden sichtbar, Stufen unverändert
-  await expect(chip('sym', 'Schwindel')).toHaveAttribute('data-level', '1');
+  await expect(chip('sym', 'Herzrasen')).toHaveAttribute('data-level', '1');
   await expect(chip('act', 'Arbeit')).toHaveAttribute('data-level', '2');
   const es = await page.evaluate(() => window.__ekg.store.allEntries());
   expect(es[0].activities).toBe('Arbeit:2');
-  expect(es[0].symptoms).toBe('Schwindel:1');
+  expect(es[0].symptoms).toBe('Herzrasen:1');
   // Einstellungen überleben ein Neuladen; Zurückholen bringt Übelkeit wieder
   await page.reload(); await page.click('nav [data-go="diary"]');
   await expect(chip('act', 'Autofahren')).toHaveCount(0);

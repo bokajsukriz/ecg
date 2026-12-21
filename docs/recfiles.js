@@ -5,9 +5,12 @@ import * as store from './store.js';
 import { ECG_FS } from './ble.js';
 import { makeZipAsync, readZip } from './zip.js';
 
-export const APP = 'EKG-Logger', APP_VERSION = '2.5.0';
+export const APP = 'EKG-Logger', APP_VERSION = '2.6.0';
 /** Felder, die nachträglich änderbar sind (Schlüssel wie in study_meta.json) */
-export const PATCH_KEYS = ['posture', 'context', 'note', 'wellbeing_0_10', 'garmin_night_hrv_ms', 'symptoms', 'meal_last_2h', 'caffeine', 'route'];
+export const PATCH_KEYS = ['posture', 'context', 'note', 'wellbeing_0_10', 'garmin_night_hrv_ms', 'symptoms', 'meal_last_2h', 'caffeine', 'route',
+  'stand_symptoms_before', 'stand_symptoms_during', 'stand_symptoms_after'];
+/** eigene Karte beim Stehtest, nicht im allgemeinen Formular */
+export const STAND_PATCH_KEYS = PATCH_KEYS.filter((k) => k.startsWith('stand_symptoms_'));
 
 const csvq = (s) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -62,6 +65,7 @@ function ownFiles(meta, chunks) {
     ...(meta.activity ? { activity: meta.activity } : {}),
     ...(meta.breathing ? { breathing_pattern: meta.breathing } : {}),
     ...(meta.settleSkipped ? { settle_skipped: true } : {}),
+    ...(meta.standAbort ? { stand_abort: meta.standAbort } : {}),
     ...(meta.standMethod ? { stand_detection: meta.standMethod } : {}),
     ...(meta.bp?.length ? { orthostatic_bp: meta.bp.map((b) => ({ min: b.min, sys: b.sys, dia: b.dia, label: b.label, t_s: b.t })) } : {}),
     // ab App 2.2: Wanduhr-Dauer (actual_duration_seconds ist Gurtzeit: EKG-Samples / geschätzte Rate)

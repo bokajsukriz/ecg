@@ -2,6 +2,18 @@
 
 ## Unveröffentlicht
 
+### Woche für Woche und sicherer Stehtest (App 2.6.0, Auswertung 3.7.0)
+- **Stehtest:** Sicherheitsregeln und Beschwerden vor dem Start, „Ich muss mich hinlegen“ im Stehen, Beschwerden beim und nach dem Stehen.
+  Abbruch, rascher Pulsabfall, Beschwerden, unvollständiger Blutdruck und verkürztes Stehen gelten nie mehr als unauffällig; Hinweis bei
+  sehr hohem oder niedrigem Blutdruck. Nach jedem Test steht der Schalter wieder auf „nur liegend“. Abbruchzeichen auch bei Aktivitäten
+  und Atemübung. Der 112-Hinweis steht nur an diesen Stellen, nicht wieder in Fußzeile und Berichten.
+- **Fehler behoben:** „7 Tage davor“ in der Chat-Zusammenfassung war das Mittel aller 14 Tage. Jetzt getrennte Zeiträume, mit Zahl der Tage.
+  Fehlgeschlagene Aufnahmen zählen dort nicht mehr mit, unsichere Spaziergänge sind markiert.
+- **Tagebuch:** Abendabfrage 0–10, fordernde Belastungen mit Uhrzeiten, Wochenfragebogen. Vom Vortag lassen sich nur noch Aktivitäten übernehmen.
+- **Verlauf:** Wochenvergleich mit eigener Schwankung, Trend über 6 Wochen, Fragebogen- und Belastungsübersicht.
+- **Export:** neue Spalten hinten in `verlauf.csv` und `summaries.csv`; `belastungsereignisse.csv` und `wochenfragebogen.csv` im Chat-Paket.
+- Ein Neuzeichnen der Startseite löscht eine gerade getippte Strecke nicht mehr. Service-Worker-Cache v85.
+
 ### Referenz-Nachrechnung: Korrekturen nach dem ersten Lauf auf dem Handy
 - Aktivitäten (Arztbesuch, Haushalt, Sonstiges) wertet nur die App aus; sie werden als „Nur in der App“ gezählt statt den Lauf abzubrechen.
   Ein Fehler beim Vergleich einer Aufnahme bricht den Lauf nie mehr ab.

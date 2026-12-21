@@ -20,6 +20,17 @@ export const BP_PLAN = [
 export const BP_MIN = { sys: 60, sysMax: 240, dia: 30, diaMax: 150 };
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
 
+/** Einzelwerte, die unabhängig von der Änderung im Stehen einen Hinweis brauchen (Grenzen vorsichtig gewählt, keine Diagnose) */
+export const BP_HIGH_SYS = 180, BP_HIGH_DIA = 110, BP_LOW_SYS = 90;
+export const BP_HIGH_TXT = 'Sehr hoher Blutdruck. Nach einigen Minuten Ruhe im Sitzen wiederholen. Bleibt er so hoch, noch heute ärztlich melden. Mit Brustschmerz, Atemnot, Lähmung, Seh- oder Sprachstörung: 112.';
+export const BP_LOW_TXT = 'Niedriger Blutdruck im Stehen. Bei Schwindel, Schwarzwerden oder Schwäche hinlegen und ärztlich abklären lassen.';
+/** → { high, low, msgs }: high/low = betroffene Zeilen */
+export function bpExtremes(rows) {
+  const high = rows.filter((r) => r.sys >= BP_HIGH_SYS || r.dia >= BP_HIGH_DIA), low = rows.filter((r) => r.min > 0 && r.sys < BP_LOW_SYS);
+  const list = (x) => x.map((r) => `${r.sys}/${r.dia} ${r.label}`).join(', ');
+  return { high, low, msgs: [...(high.length ? [`${BP_HIGH_TXT} (Gemessen: ${list(high)}.)`] : []), ...(low.length ? [`${BP_LOW_TXT} (Gemessen: ${list(low)}.)`] : [])] };
+}
+
 export function cleanBp(list) {
   if (!Array.isArray(list)) return [];
   return list.map((x) => ({ min: num(x.min), sys: num(x.sys), dia: num(x.dia), label: x.label || '', t: num(x.t_s ?? x.t) }))
@@ -44,7 +55,7 @@ export function orthoBp(list, stand = null) {
   else if (!rows.some((r) => r.min > 0)) msgs.push('Kein Blutdruck im Stehen eingetragen.');
   if (early) msgs.push(`Blutdruck fiel im Stehen innerhalb von 3 Minuten um mindestens ${OH_SYS} (systolisch) oder ${OH_DIA} mmHg (diastolisch): erfüllt die übliche Schwelle für eine orthostatische Hypotonie. Ärztlich abklären lassen, besonders mit Schwindel oder Schwarzwerden vor Augen. Keine Diagnose.`);
   else if (late) msgs.push(`Blutdruck fiel erst nach mehr als 3 Minuten Stehen um mindestens ${OH_SYS}/${OH_DIA} mmHg (verzögerte orthostatische Hypotonie). Ärztlich abklären lassen. Keine Diagnose.`);
-  else if (base && rows.some((r) => r.min > 0)) msgs.push('Kein Blutdruckabfall über der üblichen Schwelle (systolisch 20, diastolisch 10 mmHg).');
+  else if (base && rows.some((r) => r.min > 0)) msgs.push('In den eingetragenen Werten kein Blutdruckabfall über der üblichen Schwelle (systolisch 20, diastolisch 10 mmHg).');
   const rise = stand && [stand.anstieg_letzte3, stand.anstieg_10min].find(Number.isFinite);
   const potsHr = Number.isFinite(rise) && rise >= HR_RISE;
   if (potsHr && base && !early && !late) msgs.push(`Pulsanstieg von mindestens ${HR_RISE}/min ohne Blutdruckabfall: das ist das Pulskriterium, das bei POTS verwendet wird. Dafür braucht es außerdem Beschwerden über mehrere Monate und eine ärztliche Abklärung. Keine Diagnose.`);

@@ -1,8 +1,9 @@
 // Verlauf, Normalbereich, Exporte und summaries.csv – reine Funktionen, synthetische Werte.
 import { describe, it, expect } from 'vitest';
-import { buildRows, filterRows, comparable, normalRange, normalRangeText, mean7, meanLastDays, verlaufCsv, shortMarkdown, EXPORT_COLS, stepsShade, restRows, walkRows, walkRoutes, isWalkRow } from '../../docs/history.js';
+import { buildRows, filterRows, comparable, normalRange, normalRangeText, mean7, meanDays, verlaufCsv, shortMarkdown, EXPORT_COLS, stepsShade, restRows, walkRows, walkRoutes, isWalkRow } from '../../docs/history.js';
 import { parseSummaries, SUMMARY_COLS } from '../../docs/importer.js';
 import { summariesCsv, summaryMarkdown } from '../../docs/backup.js';
+import { SURVEY_COLS } from '../../docs/survey.js';
 import { HIST_COLS } from '../../docs/analysis/auswertung.js';
 
 const DAY = 86400000;
@@ -67,7 +68,7 @@ describe('Verlauf', () => {
     const g = mean7([row(0, { rmssd: 20 }), row(1, { rmssd: 80 }), row(1.2, { id: 'zz', rmssd: 500 })], 'rmssd', { log: true });
     expect(g).toHaveLength(2);
     expect(g[1].v).toBeCloseTo(40, 10);
-    expect(meanLastDays(rows, 'rmssd', 3, t0 + 10.5 * DAY)).toBe(40);
+    expect(meanDays(rows, 'rmssd', '2027-01-11', 3)).toEqual({ v: 40, n: 1 });
   });
   it('Filter nach Art, Lage, Kontext und ohne Rohdaten', () => {
     const rows = [row(0), row(1, { protocol: 'stehtest' }), row(2, { rohdaten: 0 }), row(3, { kontext: 'abends' })];
@@ -120,7 +121,9 @@ describe('summaries.csv', () => {
     const csv = summariesCsv(entries);
     expect(csv.split('\n')[0].split(',')).toEqual([...SUMMARY_COLS, 'entry_kind']);
     const back = parseSummaries(new TextEncoder().encode(csv));
-    expect(back).toEqual(entries);
+    // Spalten der Fragen (ab App 2.6) fehlen in diesen Einträgen und kommen als leer (null) zurück
+    const blank = Object.fromEntries(SURVEY_COLS.map((c) => [c, null]));
+    expect(back).toEqual(entries.map((e) => ({ ...blank, ...e })));
   });
   it('Format aus IMPORT_FORMAT.md ohne entry_kind wird gelesen', () => {
     const csv = SUMMARY_COLS.join(',') + '\nx1,2027-01-01T07:00:00+01:00,KardioAS,,ruhe,liegend,morgens,60,40,,,,,,,,,,\n';
@@ -274,9 +277,9 @@ describe('Chat-Zusammenfassung', () => {
     expect(md).toContain('### Morgen, liegend');
     expect(md).toContain('### Ruhe, sitzend');
     const morgen = md.split('### Morgen, liegend')[1].split('###')[0];
-    expect(morgen).toMatch(/\| RMSSD \(ms\) \| 40 \|/); // (20·80·40)^(1/3) = 40
+    expect(morgen).toMatch(/\| RMSSD \(ms\) \| 40 \(3\) \|/); // (20·80·40)^(1/3) = 40
     const sitz = md.split('### Ruhe, sitzend')[1].split('###')[0];
-    expect(sitz).toMatch(/\| RMSSD \(ms\) \| 25 \|/);
+    expect(sitz).toMatch(/\| RMSSD \(ms\) \| 25 \(2\) \|/);
   });
 });
 
@@ -299,7 +302,9 @@ describe('Schritte (Garmin)', () => {
   it('Verlauf für die Heatmap: linear je 500 Schritte, feste Skala von 2000 bis 10000, darunter hell, darüber voll', () => {
     expect([null, 0, 1500, 2000, 3000, 4500, 4512, 6000, 10000, 20000].map(stepsShade)).toEqual([0, 0, 0, 0, 2, 5, 5, 8, 16, 16]);
   });
-  it('verlauf.csv hat die Spalten schritte und garmin_stress hinten', () => {
-    expect(EXPORT_COLS.slice(-2)).toEqual(['schritte', 'garmin_stress']);
+  it('verlauf.csv: schritte und garmin_stress behalten ihren Platz, neue Spalten stehen dahinter', () => {
+    const i = EXPORT_COLS.indexOf('schritte');
+    expect(EXPORT_COLS.slice(i, i + 3)).toEqual(['schritte', 'garmin_stress', 'stehtest_beschwerden_vorher']);
+    expect(new Set(EXPORT_COLS).size).toBe(EXPORT_COLS.length);
   });
 });

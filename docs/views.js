@@ -7,6 +7,9 @@ import { BREATH } from './breath.js';
 import { HUB_NOTE, POTS_HINT, repeatsTile } from './analysis/auswertung.js';
 import { WALK_SAFE_PCT, REC_STANDING_MSG } from './analysis/walk.js';
 import { restKpis } from './kpi.js';
+import { eveningHtml, readEvening, eventsHtml, weekLinkHtml, weeklyHtml } from './surveyview.js';
+import { dayOf } from './survey.js';
+import { STAND_SYMPTOMS } from './analysis/stehtest.js';
 
 export const SYMPTOMS = ['Erschöpfung', 'Schwindel', 'Herzstolpern', 'Kurzatmigkeit', 'Kopfschmerz', 'Konzentration', 'Sonstiges'];
 
@@ -115,6 +118,7 @@ function restResultHtml({ a, meta, rows, head, backupInfo, cur, offen, nr }) {
       <p class="small muted">${offen ? 'Messungen ohne feste Dauer zählen nicht zum Ruhe-Verlauf und zum Normalbereich.' : esc(normalRangeText(nr))}</p></details>${TERMS}`;
   return `${head}
     <div class="tiles kpis">${K.big.join('')}${K.small.join('')}</div>
+    ${a.lean ? standSymCard(meta) : ''}
     ${a.lean ? leanBlock(a.lean, { tile: K.stand, bp: a.bp ? bpBlock(a.bp, a.stand) : '' }) : `${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}${standWarn}${a.bp ? bpBlock(a.bp, a.stand) : ''}`}
     ${hint ? `<p class="day-hint"><b>Tageshinweis:</b> ${esc(hint.text)}</p>` : ''}
     ${items ? `<ul class="msgs hints">${items}</ul>` : ''}
@@ -228,13 +232,13 @@ export function listItem(row, meta) {
 // ------------------------------------------------------------------ Verlauf
 /** Verlauf je Tab: { filter, body } */
 export const HIST_RANGES = [['28', '4 Wochen'], ['91', '3 Monate'], ['365', '1 Jahr'], ['', 'Alles']];
-export function historyTabHtml(tab, rows, { lage = '', includeSummaries = true, range = '91', width = 360, now = Date.now() } = {}) {
+export function historyTabHtml(tab, rows, { lage = '', includeSummaries = true, range = '91', width = 360, now = Date.now(), weeks = [], events = [] } = {}) {
   if (tab === 'aktivitaet') {
     const body = walkHistoryHtml(rows, width) + activityHistoryHtml(rows, width);
     return { filter: '', body: body || '<div class="card"><p class="muted">Noch keine Aktivitäten. Unter „Messen → Aktivität“ starten.</p></div>' };
   }
   if (tab === 'atemuebung') return { filter: '', body: breathingHistoryHtml(rows, width) };
-  if (tab === 'tagebuch') return { filter: '', body: diaryHistoryHtml(rows, width) };
+  if (tab === 'tagebuch') return { filter: '', body: diaryHistoryHtml(rows, width, { weeks, events }) };
   const lagen = tab === 'ruhe' ? [['', 'alle'], ['liegend', 'liegend'], ['sitzend', 'sitzend'], ['stehend', 'stehend']] : [];
   const filter = `<div class="card filter">
     <div class="seg" role="radiogroup" aria-label="Zeitraum">${HIST_RANGES.map(([v, l]) => `<button type="button" role="radio" data-hrange="${v}" aria-checked="${range === v}">${l}</button>`).join('')}</div>
@@ -409,7 +413,7 @@ function exertionHeatmap(days, keys) {
     ${unklar.length ? `<p class="small warn">Ohne Art, nicht gezählt: ${unklar.map(esc).join(', ')}. Unter Tagebuch → „Art der Aktivitäten ändern“ zuordnen.</p>` : ''}</div>`;
 }
 /** Verlauf des Tagebuchs: Befinden, Nacht-HRV, Symptome und Aktivitäten mit Stufen, Liste der Tage */
-function diaryHistoryHtml(rows, width = 360) {
+function diaryHistoryHtml(rows, width = 360, { weeks = [], events = [] } = {}) {
   const days = rows.filter((r) => r.kind === 'day');
   if (!days.length) return '<div class="card"><p class="muted">Noch keine Tagebuch-Einträge. Unter „Tagebuch“ eintragen.</p></div>';
   const last = new Date(); last.setHours(12, 0, 0, 0);
@@ -418,19 +422,22 @@ function diaryHistoryHtml(rows, width = 360) {
   const t0 = days[0].time, t1 = Math.max(days[days.length - 1].time, Date.now()), pad = Math.max((t1 - t0) * 0.04, 12 * 3600000);
   const pts = (k) => days.filter((r) => Number.isFinite(r[k])).map((r) => ({ time: r.time, v: r[k], title: `${dmy(r.datum)}: ${fmt(r[k])}` }));
   const wb = pts('befinden'), gn = pts('garmin_nacht_hrv'), sp = pts('schritte'), gs = pts('garmin_stress');
-  const charts = trendChart({ title: 'Befinden', unit: '0 = sehr schlecht, 10 = sehr gut', points: wb, mean7: mean7(days, 'befinden'), t0: t0 - pad, t1: t1 + pad, minSpan: 4, w: width })
+  const ask = (k, title) => { const p = pts(k); return p.length ? trendChart({ title, unit: '0 = gar nicht, 10 = so stark wie vorstellbar', points: p, mean7: mean7(days, k), t0: t0 - pad, t1: t1 + pad, minSpan: 4, w: width }) : ''; };
+  const charts = ask('erschoepfung', 'Erschöpfung') + ask('denkprobleme', 'Denkprobleme')
+    + trendChart({ title: 'Befinden', unit: '0 = sehr schlecht, 10 = sehr gut', points: wb, mean7: mean7(days, 'befinden'), t0: t0 - pad, t1: t1 + pad, minSpan: 4, w: width })
     + (gn.length ? trendChart({ title: 'Garmin-Nacht-HRV', unit: 'ms', points: gn, mean7: mean7(days, 'garmin_nacht_hrv'), t0: t0 - pad, t1: t1 + pad, minSpan: 10, log: true, w: width }) : '')
     + (sp.length ? trendChart({ title: 'Schritte', unit: 'pro Tag (Uhr)', points: sp, mean7: mean7(days, 'schritte'), t0: t0 - pad, t1: t1 + pad, minSpan: 2000, w: width }) : '')
     + (gs.length ? trendChart({ title: 'Stress (Garmin)', unit: 'Tagesdurchschnitt 0–100', points: gs, mean7: mean7(days, 'garmin_stress'), t0: t0 - pad, t1: t1 + pad, minSpan: 10, w: width }) : '');
   const lv = (o, act = false) => Object.entries(o || {}).filter(([, v]) => v > 0).map(([n, v]) => `${act ? catIcon(n) : ''}${esc(n)} <span class="muted">${LEVELS[v]}</span>`).join(', ');
-  return `<div class="card charts2"><h2>Verlauf</h2>${LEGEND_DIARY}${charts}</div>
+  return `${weeklyHtml(rows, weeks, events, dayOf(Date.now()))}<div class="card charts2"><h2>Verlauf</h2>${LEGEND_DIARY}${charts}</div>
     <div class="card"><h2>Letzte 4 Wochen</h2><p class="small muted">Links heute, nach rechts zurück. Je dunkler, desto stärker (leicht, mittel, schwer). Zahl hinter dem Namen: an wie vielen Tagen.</p>
       ${levelGrid('Symptome', recent, 'sym_levels', keys)}${levelGrid('Aktivitäten', recent, 'act_levels', keys)}</div>
     ${exertionHeatmap(days, keys)}
-    <div class="card"><h2>Alle Tage</h2><div class="scroll"><table><tr><th>Datum</th><th>Befinden</th><th>Schritte</th><th>Stress</th><th>Symptome</th><th>Aktivitäten</th><th>Notiz</th></tr>
-      ${[...days].reverse().map((d) => `<tr data-id="${esc(d.id)}" data-kind="day" data-date="${d.datum}"><td>${dmy(d.datum)}</td><td class=n>${fmt(d.befinden)}</td><td class=n>${fmt(d.schritte)}</td><td class=n>${fmt(d.garmin_stress)}</td><td>${lv(d.sym_levels)}</td><td>${lv(d.act_levels, true)}</td><td>${esc(d.notiz || '')}</td></tr>`).join('')}</table></div></div>`;
+    <div class="card"><h2>Alle Tage</h2><div class="scroll"><table><tr><th>Datum</th><th>Erschöpfung</th><th>Denkprobleme</th><th>Befinden</th><th>Schritte</th><th>Stress</th><th>Symptome</th><th>Aktivitäten</th><th>Notiz</th></tr>
+      ${[...days].reverse().map((d) => `<tr data-id="${esc(d.id)}" data-kind="day" data-date="${d.datum}"><td>${dmy(d.datum)}</td><td class=n>${fmt(d.erschoepfung)}</td><td class=n>${fmt(d.denkprobleme)}</td><td class=n>${fmt(d.befinden)}</td><td class=n>${fmt(d.schritte)}</td><td class=n>${fmt(d.garmin_stress)}</td><td>${lv(d.sym_levels)}</td><td>${lv(d.act_levels, true)}</td><td>${esc(d.notiz || '')}</td></tr>`).join('')}</table></div></div>`;
 }
-export const DIARY_SYMPTOMS = ['Erschöpfung', 'Crash/PEM', 'Schwindel', 'Herzstolpern', 'Herzrasen', 'Kurzatmigkeit', 'Kopfschmerz', 'Konzentration', 'Schlafprobleme', 'Muskelschmerz', 'Übelkeit'];
+/** Erschöpfung, Denkprobleme, Schwindel, Kopf- und Muskelschmerz stehen in der Abendabfrage (0–10), nicht mehr hier; alte Einträge bleiben sichtbar */
+export const DIARY_SYMPTOMS = ['Herzstolpern', 'Herzrasen', 'Kurzatmigkeit', 'Schlafprobleme', 'Übelkeit'];
 export const DIARY_ACTIVITIES = ['Spaziergang', 'Haushalt', 'Einkaufen', 'Arbeit', 'Arzttermin', 'Besuch/Treffen', 'Bildschirm', 'Autofahren', 'Sport', 'Hinlegen/Pause'];
 const catIcon = (n) => { const c = actCat(n); return c == null ? '<span class="ic unk" title="Art fehlt">?</span>' : CAT_ICON[c] ? `<span class="ic" title="${CAT_LABEL[c]}">${CAT_ICON[c]}</span>` : ''; };
 /** Stufe nur über die Farbe (grau nicht dabei, grün leicht, orange mittel, rot schwer): der Text bleibt gleich, nichts springt */
@@ -471,7 +478,7 @@ const restoreBtn = (kind, removed) => removed.length ? `<button type="button" cl
  * Ausgeblendete und gelöschte Einträge erscheinen nicht zur Auswahl, außer sie sind an diesem Tag eingetragen.
  * Im Bearbeiten-Modus stehen die Auswahlknöpfe versteckt im Dokument, damit Speichern die Stufen des Tages behält.
  */
-export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = false } = {}) {
+export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = false, day = dayOf(Date.now()), events = [], evEdit = null, week = null } = {}) {
   const { custom, hidden = { act: [], sym: [] }, removed = { act: [], sym: [] } } = lists;
   const sym = parseLevels(e?.symptoms), act = parseLevels(e?.activities);
   const allSym = [...new Set([...DIARY_SYMPTOMS.filter((n) => !removed.sym.includes(n)), ...custom.symptoms])];
@@ -481,18 +488,21 @@ export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = fals
   const wb = e?.wellbeing_0_10;
   const chipsAct = levelChips('act', actNames, act), chipsSym = levelChips('sym', symNames, sym);
   return `
+    ${sec('Abendabfrage', '', eveningHtml(e))}
+    ${sec('Fordernde Belastung', '', `<div id="ev-box">${eventsHtml(events, day, evEdit)}</div>`)}
+    ${week ? sec('Wochenfragebogen', '', weekLinkHtml(week.monday, week.entry)) : ''}
     ${sec('', '', `<div class="wtiles">
       ${watchTile('garmin', 'Nacht-HRV', 'ms', e?.garmin_night_hrv_ms, { min: 5, max: 250 })}
       ${watchTile('steps', 'Schritte', '', e?.steps, { min: 0, max: 100000 })}
       ${watchTile('stress', 'Stress', '/100', e?.garmin_stress, { min: 0, max: 100 })}</div>`, 'watch')}
-    ${canCopyPrev && !edit ? `<div class="copy-prev"><button type="button" id="diary-copy-prev" class="secondary">Vom Vortag übernehmen</button>
-      <span class="small muted">Befinden, Aktivitäten und Symptome von gestern; danach anpassen.</span></div>` : ''}
+    ${canCopyPrev && !edit ? `<div class="copy-prev"><button type="button" id="diary-copy-prev" class="secondary">Aktivitäten vom Vortag übernehmen</button>
+      <span class="small muted">Nur die Aktivitäten; danach anpassen. Befinden und Beschwerden bitte immer frisch eintragen.</span></div>` : ''}
     ${sec('Befinden', '0 sehr schlecht · 10 sehr gut', `<div class="seg wb">${Array.from({ length: 11 }, (_, i) => `<button type="button" data-wb="${i}" aria-checked="${wb === i}">${i}</button>`).join('')}</div>`)}
     ${edit
       ? `${sec('Aktivitäten bearbeiten', '', `${editList('act', allAct, hidden.act)}${addRow('act')}${restoreBtn('act', removed.act)}<div hidden>${chipsAct}</div>`, 'editing', editBtn(true))}
-         ${sec('Symptome bearbeiten', '', `${editList('sym', allSym, hidden.sym)}${addRow('sym')}${restoreBtn('sym', removed.sym)}<div hidden>${chipsSym}</div>`, 'editing', editBtn(true))}`
+         ${sec('Symptome bearbeiten', '', `${editList('sym', allSym, hidden.sym)}${addRow('sym')}${restoreBtn('sym', removed.sym.filter((n) => DIARY_SYMPTOMS.includes(n)))}<div hidden>${chipsSym}</div>`, 'editing', editBtn(true))}`
       : `${sec('Aktivitäten', `<span class="ic">${CAT_ICON.k}</span> kognitiv · <span class="ic">${CAT_ICON.p}</span> körperlich`, chipsAct, '', editBtn(false))}
-         ${sec('Symptome', '', chipsSym, '', editBtn(false))}`}
+         ${sec('Weitere Symptome', '', chipsSym, '', editBtn(false))}`}
     ${sec('Notiz', '', `<textarea data-d="note" rows="3" maxlength="1000" aria-label="Notiz" placeholder="Was war heute besonders?">${esc(e?.note ?? '')}</textarea>`)}
     <p class="small muted right" id="diary-saved">${e ? 'gespeichert' : ''}</p>
     ${recsHtml ? sec('Messungen an diesem Tag', '', `<ul class="list">${recsHtml}</ul>`) : ''}`;
@@ -507,15 +517,27 @@ export function readDiary(el) {
     steps: st === '' || !(Number(st) >= 0) ? null : Math.round(Number(st)),
     garmin_stress: gs === '' || !(Number(gs) >= 0 && Number(gs) <= 100) ? null : Math.round(Number(gs)),
     note: el.querySelector('[data-d="note"]').value.trim() || null,
-    symptoms: lv('sym'), activities: lv('act'),
+    symptoms: lv('sym'), activities: lv('act'), ...readEvening(el),
   };
 }
 
+export const STAND_WHEN = { before: 'vorher', during: 'beim Stehen', after: 'danach' };
+/** Auswahl der Beschwerden zu einem Zeitpunkt; „keine“ schließt die anderen aus */
+export const standSymChips = (when, cur = []) => `<div class="chips" data-stand-when="${when}" role="group" aria-label="Beschwerden ${STAND_WHEN[when]}">${STAND_SYMPTOMS.map((s) => `<button type="button" data-stand-sym="${s}" aria-pressed="${(cur || []).includes(s)}">${s}</button>`).join('')}</div>`;
+/** Nachfrage auf der Ergebnisseite: beim Stehen und danach */
+function standSymCard(meta) {
+  const p = meta.standSym || meta.patch || {}, asked = (p.stand_symptoms_during || []).length > 0;
+  return `<div class="note stand-sym"><b>Beschwerden beim Stehtest</b>${asked ? '' : '<p class="small">Bitte noch eintragen, sie gehören zum Ergebnis.</p>'}
+    ${(p.stand_symptoms_before || []).length ? `<p class="small muted">Vorher: ${p.stand_symptoms_before.map(esc).join(', ')}</p>` : ''}
+    <span class="small muted">Beim Stehen</span>${standSymChips('during', p.stand_symptoms_during)}<span class="small muted">In den Minuten danach</span>${standSymChips('after', p.stand_symptoms_after)}
+    <div class="btns"><button data-act="save-stand" class="secondary small-btn">Beschwerden speichern</button></div></div>`;
+}
 /** Stehtest-Einordnung: Gesamturteil, Schwellen, gemeinsame Grafik Puls und Blutdruck, Zusatzwerte */
 export function leanBlock(l, { tile = '', bp = '' } = {}) {
   const ST = { ok: 'ok', grenz: 'grenz', auff: 'auff', offen: 'offen', warn: 'auff', na: 'offen' };
-  const WORD = { ok: 'unauffällig', grenz: 'grenzwertig', auff: 'auffällig', offen: 'offen' };
-  return `<div class="card lean ${ST[l.status]}"><div class="lean-top"><h2>Stehtest-Einordnung</h2><span class="lean-badge">${WORD[ST[l.status]]}</span></div>
+  const WORD = { ok: 'unter den Schwellen', grenz: 'grenzwertig', auff: 'auffällig', offen: 'offen' };
+  return `<div class="card lean ${ST[l.status]}"><div class="lean-top"><h2>Stehtest-Einordnung</h2><span class="lean-badge">${esc(l.badge || WORD[ST[l.status]])}</span></div>
+    ${(l.alerts || []).map((m) => `<p class="alert" role="alert">${esc(m)}</p>`).join('')}
     <p class="lean-head">${esc(l.headline)}</p>
     ${tile ? `<div class="kpis one">${tile}</div>` : ''}
     ${l.plot.t.length ? `${standChart(l.plot)}
@@ -523,7 +545,7 @@ export function leanBlock(l, { tile = '', bp = '' } = {}) {
     <div class="lean-chips">${l.checks.map((c) => `<span class="lean-chip ${c.state}" title="${esc(c.limit)}">${esc(c.label)} <b>${esc(c.value)}</b></span>`).join('')}</div>
     ${bp}
     ${l.extras.length ? `<details class="fold"><summary><b>Mehr zum Stehtest</b></summary><ul class="msgs">${l.extras.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></details>` : ''}
-    <p class="small muted">Maßstab: Konsensus-Schwellen (Freeman et al. 2011) und NASA-Lean-Test-Prinzip. Beschwerden im Stehen (Schwindel, Schwarzwerden, Herzrasen) zählen zusätzlich und stehen nicht in dieser Auswertung. Keine Diagnose.</p></div>`;
+    <p class="small muted">Maßstab: Konsensus-Schwellen (Freeman et al. 2011) und NASA-Lean-Test-Prinzip. Beschwerden im Stehen zählen zusätzlich. Keine Diagnose.</p></div>`;
 }
 
 /** Blutdruck im Stehtest: Tabelle mit Änderung gegenüber liegend, Einordnung, Puls im Lean-Test-Mittel */

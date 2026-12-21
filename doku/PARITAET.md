@@ -188,6 +188,7 @@ Referenz und App gemeinsam geändert, Sollwerte neu erzeugt; auf `synth_01`–`s
   Markierungen und Qualität erst ab dort), Pausen (`find_pauses`, `pauses_of`), Spitze nur aus 10-s-Fenstern ohne
   korrigierten Schlag (±1 s), Störungen (`walk_noise`: über 1 % korrigiert oder über 30 % unbrauchbare α1-Fenster; dann
   keine Extraschläge), `rec_disturbed` für den Erholungstext.
-- **Nur in der App:** 30:15-Quotient (Stehtest-Einordnung), Live-Hinweis „Gurt prüfen“, Pulsgrenze mit Verzögerung,
+- **3.7:** keine geänderte Kennzahl; neu ist nur die Einordnung des Stehtests in der App (Abbruch, Pulsabfall, Beschwerden, Blutdruckwerte).
+- **Nur in der App:** 30:15-Quotient und Stehtest-Einordnung, Live-Hinweis „Gurt prüfen“, Pulsgrenze mit Verzögerung,
   Vergleich der Erholung mit dem letzten Stehtest.
 

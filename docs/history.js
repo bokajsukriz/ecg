@@ -3,8 +3,11 @@
 import { HIST_COLS, EXTRA_COLS, localParts, autoContext, modeOf } from './analysis/auswertung.js';
 import { BREATH } from './breath.js';
 import { fmt } from './analysis/format.js';
+import { Q_COLS, qRow, SURVEY_KINDS, addDays } from './survey.js';
 
-export const EXPORT_COLS = [...HIST_COLS, ...EXTRA_COLS, 'anstieg_stehtest', 'aktivitaeten', 'schritte', 'garmin_stress'];
+export const EXPORT_COLS = [...HIST_COLS, ...EXTRA_COLS, 'anstieg_stehtest', 'aktivitaeten', 'schritte', 'garmin_stress',
+  // ab App 2.6: Stehtest (Beschwerden, Abbruch, Blutdruck) und Abendabfrage
+  'stehtest_beschwerden_vorher', 'stehtest_beschwerden', 'stehtest_beschwerden_danach', 'stehtest_abbruch', 'blutdruck', ...Q_COLS];
 export const PROTOCOLS = { ruhe: 'Ruhe', stehtest: 'Stehtest', frei: 'Frei', uebung: 'Atemübung', gehen: 'Gehen', aktivitaet: 'Aktivität' };
 export const MODES = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: 'Aktivität', atemuebung: 'Atemübung' };
 export const ACTIVITIES = { spaziergang: 'Spaziergang', arztbesuch: 'Arztbesuch', haushalt: 'Haushalt', sonstiges: 'Sonstiges' };
@@ -76,7 +79,7 @@ export function buildRows(metas, analyses, entries) {
     else rows.push({ ...base, study_id: m.id, lage: m.patch?.posture || 'liegend', kontext: m.patch?.context || autoContext(lp.hour), notiz: m.patch?.note ?? m.note ?? '' });
   }
   for (const e of entries) {
-    if (e.deleted_at) continue;
+    if (e.deleted_at || SURVEY_KINDS.includes(e.kind)) continue; // Ereignisse und Wochenfragebogen sind keine Verlaufszeilen
     const t = Date.parse(e.datetime);
     if (Number.isNaN(t)) continue;
     const lp = localParts(new Date(t).toISOString(), tz());
@@ -93,6 +96,7 @@ export function buildRows(metas, analyses, entries) {
       strecke: e.route || '', gehen_puls_gleichmaessig: num(e.walk_hr_steady_bpm), erholung_60s: num(e.walk_hrr60_bpm),
       symptome: levelsText(e.symptoms), aktivitaeten: levelsText(e.activities),
       sym_levels: parseLevels(e.symptoms), act_levels: parseLevels(e.activities),
+      ...(e.kind === 'day' ? qRow(e) : {}),
     });
   }
   return rows.sort((a, b) => a.time - b.time);
@@ -278,9 +282,15 @@ export function recentValues(rows, cur, key, { n = 14, days = 30 } = {}) {
     && (m === 'atemuebung' ? r.atemuebung === cur.atemuebung : m === 'ruhe' ? r.kontext === cur.kontext : true)
     && Number.isFinite(r[key])).sort((x, y) => x.time - y.time).slice(-n).map((r) => r[key]);
 }
-export function meanLastDays(rows, key, days, now = Date.now()) {
-  const v = rows.filter((r) => r.time > now - days * DAY && Number.isFinite(r[key])).map((r) => r[key]);
-  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+/**
+ * Mittel der `days` Kalendertage bis einschließlich `end` (JJJJ-MM-TT), ein Wert je Tag (Tagebuch vor Angaben zu einer Messung).
+ * Beide Grenzen gelten, damit sich „letzte 7 Tage“ und „7 Tage davor“ nie überlappen. → { v, n }
+ */
+export function meanDays(rows, key, end, days = 7) {
+  const from = addDays(end, 1 - days), by = new Map();
+  for (const r of rows) if (r.datum >= from && r.datum <= end && Number.isFinite(r[key]) && (!by.has(r.datum) || r.kind === 'day')) by.set(r.datum, r[key]);
+  const v = [...by.values()];
+  return { v: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null, n: v.length };
 }
 
 // ------------------------------------------------------------------ Export

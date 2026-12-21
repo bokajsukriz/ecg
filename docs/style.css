@@ -391,3 +391,20 @@ dialog.stop-dialog h2 { margin-top: 0; }
 #diary .dsec.editing .add input { flex: 1 1 10rem; }
 #diary .dsec.editing .add select { flex: 1 1 7rem; max-width: none; }
 .linkish { background: transparent; color: var(--acc); padding: 8px 0; border: 0; text-decoration: underline; }
+
+/* 2.6: Abendabfrage, Belastung, Wochenfragebogen, Woche für Woche, Sicherheit beim Stehtest */
+.q-row { margin: 10px 0; } .q-l { display: block; font-size: .95rem; margin-bottom: 4px; } .q-l .muted { font-size: .8rem; }
+.q-block.short .q-more { display: none; }
+#q-short[aria-pressed="true"] { background: var(--fg); color: var(--card); border-color: var(--fg); }
+.ev-form { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin: 8px 0; }
+.ev-form .chips button { min-height: 44px; }
+#ev-box .ev-list .open { color: var(--fg); overflow-wrap: anywhere; }
+.week-link { display: flex; justify-content: space-between; align-items: center; gap: 12px; } .week-link button { min-height: 44px; }
+.w-item { border: 0; border-top: 1px solid var(--line); margin: 12px 0 0; padding: 10px 0 0; } .w-item legend { font-weight: 600; padding: 0; float: left; width: 100%; margin-bottom: 4px; }
+.w-item label { clear: both; flex-direction: row; align-items: center; gap: 10px; min-height: 44px; color: var(--fg); font-size: 1rem; padding: 2px 0; } .w-item label.na { color: var(--mut); }
+.w-item input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--acc); }
+.wk-verdict { margin: 6px 0; } table.wk { margin: 10px 0 6px; } table.wk th { white-space: normal; } table.wk th[scope="row"] { white-space: nowrap; }
+table.wk td { font-variant-numeric: tabular-nums; } table.wk.txt td { white-space: normal; min-width: 6.5rem; vertical-align: top; } table.wk.txt th[scope="row"] { white-space: normal; min-width: 7rem; }
+.stand-safe { border: 2px solid var(--acc); border-radius: 12px; padding: 10px; margin: 10px 0; } .stand-safe p { margin: 0 0 6px; font-weight: 600; } .stand-safe button { margin: 0; }
+.chips button[data-stand-sym][aria-pressed="true"], .ev-form .chips button[aria-pressed="true"] { background: var(--fg); color: var(--card); border-color: var(--fg); }
+#stand-dialog { max-height: 92vh; overflow-y: auto; }

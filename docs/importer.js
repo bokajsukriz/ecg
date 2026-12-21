@@ -4,13 +4,16 @@ import * as store from './store.js';
 import { readZip, findByBase, sha256Hex } from './zip.js';
 import { parseCsv } from './analysis/parse.js';
 import { SETTINGS_FORMAT, parseSettings } from './prefs.js';
+import { SURVEY_COLS, SURVEY_NUM_COLS, SURVEY_KINDS, W_FIELDS, parseW } from './survey.js';
 
 const dec = new TextDecoder();
 const text = (u8) => dec.decode(u8).replace(/^﻿/, '');
 export const SUMMARY_COLS = ['entry_id', 'datetime', 'source', 'quality', 'protocol', 'posture', 'context', 'hr_bpm',
   'rmssd_ms', 'sdnn_ms', 'lf_ms2', 'hf_ms2', 'lf_hf', 'stressindex', 'extra_beats', 'stand_rise_bpm', 'garmin_night_hrv_ms',
-  'wellbeing_0_10', 'note', 'walk_hr_steady_bpm', 'walk_hrr60_bpm', 'route', 'symptoms', 'activities', 'steps', 'garmin_stress'];
-const NUM_COLS = new Set(['hr_bpm', 'rmssd_ms', 'sdnn_ms', 'lf_ms2', 'hf_ms2', 'lf_hf', 'stressindex', 'extra_beats', 'stand_rise_bpm', 'garmin_night_hrv_ms', 'wellbeing_0_10', 'walk_hr_steady_bpm', 'walk_hrr60_bpm', 'steps', 'garmin_stress']);
+  'wellbeing_0_10', 'note', 'walk_hr_steady_bpm', 'walk_hrr60_bpm', 'route', 'symptoms', 'activities', 'steps', 'garmin_stress',
+  ...SURVEY_COLS];
+const NUM_COLS = new Set(['hr_bpm', 'rmssd_ms', 'sdnn_ms', 'lf_ms2', 'hf_ms2', 'lf_hf', 'stressindex', 'extra_beats', 'stand_rise_bpm', 'garmin_night_hrv_ms', 'wellbeing_0_10', 'walk_hr_steady_bpm', 'walk_hrr60_bpm', 'steps', 'garmin_stress', ...SURVEY_NUM_COLS]);
+const W_SET = new Set(W_FIELDS);
 
 /** summaries.csv → Einträge */
 export function parseSummaries(u8) {
@@ -19,9 +22,9 @@ export function parseSummaries(u8) {
     const e = {};
     t.header.forEach((h, j) => {
       const v = (r[j] ?? '').trim();
-      e[h] = v === '' ? null : NUM_COLS.has(h) ? Number(v) : v;
+      e[h] = v === '' ? null : W_SET.has(h) ? parseW(v) : NUM_COLS.has(h) ? Number(v) : v;
     });
-    e.kind = e.entry_kind === 'day' ? 'day' : 'summary';
+    e.kind = e.entry_kind === 'day' || SURVEY_KINDS.includes(e.entry_kind) ? e.entry_kind : 'summary';
     delete e.entry_kind;
     return e;
   }).filter((e) => e.entry_id);

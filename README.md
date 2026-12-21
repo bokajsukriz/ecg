@@ -22,7 +22,7 @@ ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt dir
 
 | Modus | Ablauf |
 |---|---|
-| Morgen | liegend, Einschwingen (Standard 60 s) + 5 min; optional mit Stehtest: danach Signal „Jetzt aufstehen“ (Vibration, Ton, Vollbild), 3/5/10 min stehen. Übliche Kriterien beziehen sich auf 10 min |
+| Morgen | liegend, Einschwingen (Standard 60 s) + 5 min; optional mit Stehtest zur Abklärung (nicht regelmäßig): vor dem Start Sicherheitsregeln und Beschwerden, danach Signal „Jetzt aufstehen“ (Vibration, Ton, Vollbild), 10 min stehen. „Ich muss mich hinlegen“ beendet sofort; ein Abbruch wegen Beschwerden gilt immer als auffällig |
 | Ruhe | Lage liegend/sitzend/stehend, Dauer 3/5/10/15 min oder offen |
 | Aktivität · Spaziergang | Start mit einem Tipp, sofort losgehen. Dauer offen/5/10/15/20 min; bei fester Dauer vibriert das Handy zum Stehenbleiben, sonst großer Knopf „Stehen bleiben“. Danach 2 min Erholung (stehend oder sitzend), automatisches Ende 125 s nach dem Marker |
 | Aktivität · Arztbesuch, Haushalt, Sonstiges | läuft einfach mit: Live-Puls, Pulsgrenze, Taschenmodus, Ende mit „Fertig“; ausgewertet werden Pulsverlauf, Mittel, Spitze (10-s-Mittel) und Zeit über der Grenze |
@@ -62,9 +62,15 @@ Vollbild-Overlay mit Touch-Sperre, der Bildschirm bleibt an; Entsperren, Pause u
 Spaziergang optional, als Chips. Keine Ziele, keine Belohnung für längeres oder schnelleres Gehen.
 
 **Tagebuch:** ein Tag pro Seite, mit Wischen (oder ‹ ›) durch die Tage, um auch vergangene Tage nachzutragen.
-Befinden 0–10, Aktivitäten und Symptome als Chips mit Stufen (Tippen: leicht → mittel → stark → aus). Der Stift
+**Abendabfrage** (am besten immer zur gleichen Zeit): Erschöpfung, Denkprobleme, Schwindel, Kopfschmerz, Muskelschmerz und
+Muskelschwäche je 0–10, dazu Einbruch, Infekt und Belastung; „Schlechter Tag“ fragt nur die Erschöpfung. Unbeantwortet bleibt leer
+und zählt nie als 0. **Fordernde Belastung** mit Beginn, Dauer, Art und Stärke, ab wann es schlechter wurde und ab wann es wieder
+war wie vorher; nur was ohnehin anstand. **Wochenfragebogen** (ab Sonntag): acht Zeilen von „Gespräch unter 5 min“ bis „voller
+Arbeitstag“, selbst gebaut und nicht geprüft, nur zum Vergleich mit sich selbst.
+
+Befinden 0–10, Aktivitäten und weitere Symptome als Chips mit Stufen (Tippen: leicht → mittel → stark → aus). Der Stift
 öffnet die Liste zum Bearbeiten: Art je Aktivität, ausblenden, löschen, neue anlegen. Garmin-Nacht-HRV, Schritte und Garmin-Stress (Tageswerte von der Uhr, von Hand übertragen) und Notiz. Wird sofort gespeichert; darunter die Messungen des Tages. Auf
-einem noch leeren Tag übernimmt „Vom Vortag übernehmen“ Befinden, Aktivitäten und Symptome von gestern.
+einem Tag ohne Aktivitäten übernimmt „Aktivitäten vom Vortag übernehmen“ nur diese; Befinden und Beschwerden werden nie kopiert.
 
 **Tageswerte eintragen** (unter „Mehr → Einstellungen“): Stress, Schritte oder Nacht-HRV für viele Tage auf einmal ins
 Tagebuch übernehmen, z. B. aus der Garmin-App abgetippt. Eine Zeile je Tag mit Datum und Wert (`20.12. 19`, `2026-12-20;19`,
@@ -103,7 +109,10 @@ vergleichen.
 gerechnet, nur innerhalb einer Lage) und üblichem Bereich als Fläche; Ausreißer am Rand mit Zahl; Antippen zeigt
 Datum und Wert; Stehtests verschiedener Dauer je Zeitpunkt in eigenen Diagrammen; Stressindex und PNS-Index eingeklappt; Tabelle mit fixierter Datumsspalte (Ruhe mit Lage-Filter).
 Aktivität: je Strecke (Puls im Hauptabschnitt, Erholung 1 min, α1-Median) und je Art. Atemübung: eigener Verlauf je Übung (RMSSD, Puls-Hub,
-Puls). Tagebuch: Befinden, Nacht-HRV, Schritte und Garmin-Stress im Zeitverlauf, Symptome und Aktivitäten der letzten 4 Wochen als
+Puls). Tagebuch: **Woche für Woche** (Mittel Montag bis Sonntag mit Zahl der Tage, gültig ab 5 Tagen). „Besser“ oder „schlechter“
+erscheint nur, wenn Erschöpfung oder Denkprobleme sich stärker ändern als die eigene Schwankung (anfangs 2 Punkte, nach 4 gültigen
+Wochen eigene Grenze, nie unter 1 Punkt); dazu ein Trend über 6 Wochen, die Änderungen im Wochenfragebogen (erst nach zwei Wochen
+hintereinander) und die Belastungen (Aussage erst ab 8 auswertbaren). Außerdem Befinden, Nacht-HRV, Schritte und Garmin-Stress im Zeitverlauf, Symptome und Aktivitäten der letzten 4 Wochen als
 Stufen-Raster, die Heatmap „Anstrengung pro Tag“ (kognitiv, körperlich und als eigene Zeile Schritte, stufenlos dunkler je mehr Schritte von 2000 bis 10 000) und eine Liste aller Tage. Aktivitäten und Atemübungen zählen nie zu Ruhe-Trends, üblichem Bereich oder Ruhe-Mitteln.
 
 ## Daten sichern
@@ -119,7 +128,7 @@ Stufen-Raster, die Heatmap „Anstrengung pro Tag“ (kognitiv, körperlich und 
 ## Für Rückfragen im Chat
 
 - **Chat-Paket** (ZIP, < 5 MB): `verlauf.csv` (Spalten wie im Referenzskript, neue hinten), `zusammenfassung.md`
-  (Zeitraum, 7-Tage-Mittel, Auffälligkeiten, Notizen, Methoden) und die Rohdaten der letzten N Messungen (Standard 3).
+  (Zeitraum, 7-Tage-Mittel mit Zahl der Tage, Woche für Woche, Wochenfragebogen, Belastungen, Auffälligkeiten, Notizen, Methoden), `belastungsereignisse.csv`, `wochenfragebogen.csv` und die Rohdaten der letzten N Messungen (Standard 3).
 - **Kurzfassung kopieren:** Markdown-Tabelle der letzten 14 Tage in die Zwischenablage; Spaziergänge in einer eigenen kleinen Tabelle.
 
 ## Auswertung
