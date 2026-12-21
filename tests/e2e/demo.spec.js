@@ -310,6 +310,7 @@ test('Import: Einstellungen getrennt bestätigen; reiner Einstellungs-Container;
   const old = makeZip(files);
   const p2 = await page.context().browser().newContext().then((c) => c.newPage());
   await p2.goto('./');
+  await expect(p2.locator('[data-view="welcome"]')).toBeVisible(); // erst wenn die App geladen ist, hängt der Datei-Handler
   await p2.setInputFiles('#welcome-file', { name: 'alt.zip', mimeType: 'application/zip', buffer: Buffer.from(await old.arrayBuffer()) });
   await expect(p2.locator('#import-prefs')).toBeEmpty();
   await p2.click('#import-go');
@@ -423,6 +424,7 @@ test('Migration: Aufnahme aus Datenbank-Version 1 bleibt erhalten und wird ausge
 
 test('Vollbackup → leeres Profil → wiederherstellen: verlustfrei', async ({ page, browser }) => {
   await page.goto('./');
+  await expect(page.locator('[data-view="welcome"]')).toBeVisible(); // erst wenn die App geladen ist, hängt der Datei-Handler
   await page.setInputFiles('#welcome-file', path.join(FIX, 'synth_backup_beispiel.zip'));
   await page.click('#import-go');
   await expect(page.locator('#import-body')).toContainText('Zum Verlauf', { timeout: 60000 });
@@ -458,6 +460,7 @@ test('Chat-Paket, Kurzfassung und Bericht', async ({ page, context }) => {
   const { readZip } = await import('../../docs/zip.js');
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('./');
+  await expect(page.locator('[data-view="welcome"]')).toBeVisible(); // erst wenn die App geladen ist, hängt der Datei-Handler
   await page.setInputFiles('#welcome-file', path.join(FIX, 'synth_backup_beispiel.zip'));
   await page.click('#import-go');
   await expect(page.locator('#import-body')).toContainText('Zum Verlauf', { timeout: 60000 });

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#b3261e">
+<!-- Wie index.html, nur für diese optionale Seite gelockert: WebAssembly (Pyodide) und das CDN für den Programmcode
+     (Python, Pakete) in cdn.jsdelivr.net, das neurokit2-Wheel von PyPI (files.pythonhosted.org). Es werden keine Daten gesendet. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://files.pythonhosted.org https://pypi.org; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Referenz-Nachrechnung – EKG-Logger</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="referenz.js"></script>
+</head>
+<body>
+<header>
+  <div class="top"><a href="./" class="button secondary small-btn" id="back">← Zurück zur App</a></div>
+</header>
+<main>
+  <p id="banner" class="banner" hidden></p>
+  <div class="card">
+    <h2>Referenz-Nachrechnung</h2>
+    <p>Rechnet alle deine Aufnahmen <b>einmalig</b> mit dem unveränderten Python-Referenzskript (<code>kardio_report.py</code>, über Pyodide direkt auf dem Handy)
+      nach und vergleicht sie mit den Werten der App.</p>
+    <p class="small">Der Start lädt einmalig ca. 50 MB Programmcode (Python und Pakete) von cdn.jsdelivr.net; neurokit2 kommt von files.pythonhosted.org und wird per Prüfsumme kontrolliert.
+      <b>Es werden keine Daten gesendet</b>, deine Messungen bleiben auf dem Gerät. Das Nachrechnen dauert lange (je nach Handy und Zahl der Aufnahmen Minuten bis über eine Stunde):
+      Handy ans Ladegerät, Seite im Vordergrund und der Bildschirm an lassen. Wird die Seite beendet, macht „Starten“ bei der nächsten offenen Aufnahme weiter.</p>
+    <p id="info" class="small muted" role="status"></p>
+    <div class="btns">
+      <button id="start">Starten</button>
+      <button id="cancel" class="secondary" hidden>Abbrechen</button>
+      <button id="reset" class="secondary" hidden>Neu beginnen</button>
+    </div>
+    <progress id="progress" max="1" value="0" hidden></progress>
+    <p id="status" class="small" role="status" aria-live="polite"></p>
+  </div>
+  <div class="card" id="result" hidden>
+    <h2>Ergebnis</h2>
+    <table id="summary"></table>
+    <div id="diffs"></div>
+    <div class="btns"><button id="share" class="secondary">Bericht teilen/kopieren</button></div>
+    <p id="share-status" class="small muted" role="status"></p>
+    <p class="small muted">Der Bericht enthält nur Datum, Modus, Kennzahlen und Abweichungen, keine Rohdaten. Pyodide nutzt andere Paketversionen (numpy, scipy, pandas) als
+      <code>tools/requirements-reference.txt</code>; das steht auch im Bericht.</p>
+  </div>
+</main>
+<footer>Kein Medizinprodukt, keine Diagnose.</footer>
+</body>
+</html>

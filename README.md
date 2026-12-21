@@ -130,7 +130,18 @@ Python-Referenzskript ist durch Tests gesichert (`doku/PARITAET.md`). Jede Auswe
 Ab Auswertung 3.3 wird die RR-Reihe für das Spektrum mit kubischem Spline interpoliert (HF höher, LF/HF niedriger als
 mit 3.2) und vor allen HRV-Werten wie bei Kubios trendbereinigt (Smoothness Priors, λ = 500; RR-Mittel und Puls
 ungefiltert); Frequenzwerte erst ab Mindestdauer, Messqualität (`korrigiert_anteil_pct`, `qualitaet_unsicher`) wird gespeichert.
-Ein Spike mit Pyodide (Python im Browser) wurde verworfen (`doku/SPIKE_PYODIDE.md`).
+Ein Spike mit Pyodide (Python im Browser) wurde als Ersatz der Auswertung verworfen (`doku/SPIKE_PYODIDE.md`).
+
+### Referenz-Nachrechnung (optional)
+
+Unter „Mehr → Referenz-Nachrechnung“ (`docs/referenz.html`) lassen sich alle Aufnahmen **einmalig** mit dem unveränderten
+Python-Referenzskript nachrechnen und mit der JS-Auswertung der App vergleichen. Python läuft über Pyodide (WebAssembly) in einem Web Worker
+auf dem Handy; geladen werden einmalig ca. 50 MB Programmcode von `cdn.jsdelivr.net` (Pyodide 314.0.8 mit numpy, scipy, pandas, …)
+und das neurokit2-Wheel von `files.pythonhosted.org` (mit Prüfsumme). Messdaten werden nie gesendet. Die Seite hat eine eigene, nur
+dort gelockerte CSP (`'wasm-unsafe-eval'`, CDN); die der App bleibt unverändert. Ergebnisse je Aufnahme werden laufend gespeichert,
+ein abgebrochener Lauf macht bei der nächsten offenen Aufnahme weiter. Am Ende gibt es eine Übersicht, die Abweichungen (mit Toleranz)
+und einen teilbaren Bericht ohne Rohdaten. Der Vergleich nutzt dieselbe Logik und Toleranzen wie die Paritätstests (`docs/analysis/paritaet.js`).
+Pyodide bringt andere Paketversionen mit als `tools/requirements-reference.txt`; kleine Unterschiede sind möglich und stehen im Bericht.
 
 Nicht ausgewertet: QT-Zeit, ST-Strecke, „Emotionen“ und ähnliche Profile.
 
@@ -151,6 +162,7 @@ npm install            # Testwerkzeuge; aktiviert den Pre-Commit-Hook gegen echt
 npm test               # Unit- und Paritätstests
 npm run test:e2e       # Browsertests mit dem Demo-Gurt
 npm run serve          # App lokal unter http://localhost:8000
+tools/pyodide_local.sh # optional: Pyodide lokal laden, damit der E2E-Test der Referenz-Nachrechnung läuft (sonst übersprungen)
 ```
 
 Kein Build-Schritt: statische ES-Module in `docs/`. Bei jeder Änderung an ausgelieferten Dateien
