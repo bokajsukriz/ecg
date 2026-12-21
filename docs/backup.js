@@ -24,6 +24,25 @@ const stamp = (d = new Date()) => {
 };
 const SKIP_SETTINGS = new Set(['backupDir', 'lastFullBackup', 'lastAutoBackup', 'lastAutoBackupTry', 'welcomed', 'prefs']);
 
+// Cache der Aufnahme-ZIPs fürs Vollbackup: id → { sig, bytes, sha256 }. Der ZIP-Inhalt hängt nur von meta (inkl. patch, Notiz,
+// appVersion) und den unveränderlichen Datenblöcken bzw. dem Import-ZIP ab; Uhrzeit/Analysen/Einstellungen fließen nicht ein
+// (die Zeit steckt nur im Zip-Header und ist egal, solange die Bytes wiederverwendet werden). Gilt nur bis zum Neuladen der Seite.
+// Höchstens ZIP_CACHE_MAX Bytes, damit der Tab auf Handys mit wenig RAM nicht beendet wird; darüber wird wie früher neu gebaut.
+const zipCache = new Map();
+export const _zipCache = zipCache;
+export const ZIP_CACHE_MAX = 64 * 1048576;
+const cacheBytes = () => { let n = 0; for (const e of zipCache.values()) n += e.bytes.length; return n; };
+async function cachedZip(m) {
+  const sig = JSON.stringify(m);
+  const hit = zipCache.get(m.id);
+  if (hit && hit.sig === sig) return hit;
+  const bytes = await recordingZipBytes(m);
+  const e = { sig, bytes, sha256: await sha256Hex(bytes) };
+  zipCache.delete(m.id);
+  if (cacheBytes() + bytes.length <= ZIP_CACHE_MAX) zipCache.set(m.id, e);
+  return e;
+}
+
 /** Backup-Container. ids: nur diese Aufnahmen (inkrementell); sonst alle (ohne Papierkorb). */
 export async function buildBackup({ ids = null, note = '' } = {}, progress = () => {}) {
   const metas = (await store.allMeta()).filter((m) => !m.deleted_at && m.status !== 'recording' && (!ids || ids.includes(m.id)));
@@ -32,11 +51,13 @@ export async function buildBackup({ ids = null, note = '' } = {}, progress = () 
   let i = 0;
   for (const m of metas.sort((a, b) => String(a.started).localeCompare(String(b.started)))) {
     progress(++i, metas.length);
-    const bytes = await recordingZipBytes(m);
+    const { bytes, sha256 } = await cachedZip(m);
     const file = `recordings/${m.id}.zip`;
     files.push({ name: file, data: bytes, store: true });
-    recs.push({ study_id: m.id, file, study_datetime: m.started, source: m.kind === 'import' ? (m.source || 'KardioAS') : APP, sha256: await sha256Hex(bytes) });
+    recs.push({ study_id: m.id, file, study_datetime: m.started, source: m.kind === 'import' ? (m.source || 'KardioAS') : APP, sha256 });
   }
+  // Einträge gelöschter/verschobener Aufnahmen freigeben (nur bei Vollbackup, sonst ist metas absichtlich ein Ausschnitt)
+  if (!ids) { const keep = new Set(metas.map((m) => m.id)); for (const k of zipCache.keys()) if (!keep.has(k)) zipCache.delete(k); }
   files.push({ name: 'summaries.csv', data: summariesCsv(entries) });
   const ana = (await store.allAnalyses()).filter((a) => recs.some((r) => r.study_id === a.id));
   files.push({ name: 'analyses.json', data: JSON.stringify({ analysis_version: ANALYSIS_VERSION, analyses: ana }) });
@@ -72,6 +93,11 @@ export async function shareOrDownload(blob, name, title = name) {
   download(blob, name);
   return 'heruntergeladen';
 }
+
+/** Mindestabstand für geplante Backups nach Tagebuch-/Einstellungsänderungen */
+export const BACKUP_MIN_GAP_MS = 10 * 60000, BACKUP_DEBOUNCE_MS = 20000;
+/** Wartezeit bis zum nächsten geplanten Backup: Entprellung, aber höchstens alle 10 min (lastAt: ms seit Epoche oder null) */
+export const backupDelay = (lastAt, now = Date.now()) => Math.max(BACKUP_DEBOUNCE_MS, lastAt ? lastAt + BACKUP_MIN_GAP_MS - now : 0);
 
 export const AUTO_BACKUP_NAME = 'hrv-backup.zip';
 

@@ -1041,6 +1041,7 @@ async function afterRecording(meta) {
   try { await analyzer.analyse(meta); } catch (e) { log('Auswertung fehlgeschlagen: ' + e.message); }
   await openResult(meta.id, { fresh: true, backupInfo: S.autoBackup ? { text: 'Vollbackup wird aktualisiert …' } : null });
   if (S.autoBackup) {
+    backupPending = false; clearTimeout(backupTimer); // das Backup nach der Messung erledigt ein ausstehendes mit
     let b;
     try { b = await backup.autoBackup(); } catch (e) { b = { ok: false, state: 'prompt', text: 'Automatisches Backup fehlgeschlagen: ' + e.message }; }
     if (!b.ok) banner(b.text);
@@ -1461,12 +1462,30 @@ $('day-next').onclick = () => goDay(1);
     if (Math.abs(dx) > 70 && Math.abs(dx) > 1.5 * Math.abs(dy)) goDay(dx > 0 ? -1 : 1);
   }, { passive: true });
 }
-/** Laufendes Vollbackup nach Änderungen gebündelt (still, nur mit erlaubtem Backup-Ordner) */
-function scheduleBackup() {
+/** Laufendes Vollbackup nach Änderungen gebündelt: entprellt, aber höchstens alle 10 min (still, nur mit erlaubtem Backup-Ordner) */
+let backupPending = false;
+const measuring = () => !!rec || !!(practice && !practice.done);
+async function scheduleBackup() {
   if (!S.autoBackup) return;
+  backupPending = true;
   clearTimeout(backupTimer);
-  backupTimer = setTimeout(() => backup.autoBackup().catch(() => {}), 20000);
+  let last = null;
+  try { const t = Date.parse((await store.getSetting('lastAutoBackup'))?.at); last = Number.isFinite(t) ? t : null; } catch { /* egal */ }
+  if (!backupPending) return; // inzwischen erledigt (z. B. Backup nach einer Messung)
+  clearTimeout(backupTimer);
+  backupTimer = setTimeout(runPendingBackup, backup.backupDelay(last));
 }
+/** Ausstehendes Backup starten; nie während einer Messung (dann in 1 min erneut versuchen, nach der Messung sichert ohnehin afterRecording) */
+function runPendingBackup() {
+  clearTimeout(backupTimer);
+  if (!backupPending || !S.autoBackup) return;
+  if (measuring()) { backupTimer = setTimeout(runPendingBackup, 60000); return; }
+  backupPending = false;
+  backup.autoBackup().catch(() => {});
+}
+// Seite geht in den Hintergrund oder wird geschlossen: ausstehendes Backup sofort starten (best effort)
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') runPendingBackup(); });
+addEventListener('pagehide', runPendingBackup);
 
 // ---------- Verlauf
 async function renderHistory() {

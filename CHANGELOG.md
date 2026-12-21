@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht
 
+### Sparsameres automatisches Backup
+- Die ZIPs der Aufnahmen (samt Prüfsumme) werden im Arbeitsspeicher gemerkt und nur neu gebaut, wenn sich die Angaben der Aufnahme
+  ändern (z. B. Notiz oder nachträgliche Angaben); höchstens 64 MB, damit der Tab nicht zu viel Arbeitsspeicher belegt. Ein Vollbackup ohne Änderungen an den Aufnahmen spart so Rechenzeit, Akku und Speicher.
+- Nach Tagebuch- und Einstellungsänderungen sichert die App höchstens alle 10 Minuten (Entprellung 20 s bleibt). Geht die Seite in den
+  Hintergrund oder wird geschlossen, startet ein ausstehendes Backup sofort. Das Backup nach einer Messung bleibt sofort.
+- Während einer Messung (auch einer Atemübung ohne Gurt) startet kein geplantes Backup; das Backup nach der Messung erledigt es mit.
+  Service-Worker-Cache v82.
+
 ### Weniger Hinweise
 - Die 112-Hinweise sind aus der App und den Berichten entfernt (Fußzeile, Tagebuch, Extraschlag-Hinweis, Ruhe-, Geh- und Stehtest-Bericht);
   „Kein Medizinprodukt“ bleibt.
