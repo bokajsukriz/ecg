@@ -2,6 +2,21 @@
 
 ## Unveröffentlicht
 
+### Mittlere Befunde der medizinischen Prüfung (App 2.9.0, Auswertung 3.9.0)
+- **Pausen und Serien:** Pausen ab 2 s werden im EKG nachgesehen und mit Zeitpunkt genannt, statt als Erkennungsfehler zu gelten; plötzliche Serien
+  schneller Schläge ebenso (`doku/RHYTHMUS.md`). Neue Spalten `pausen`, `laengste_pause_s`, `schnelle_serien` hinten in `verlauf.csv`
+- **Ruhepuls** über 100 oder unter 45/min im Liegen oder Sitzen bekommt einen Hinweis
+- **α1 live** wird wie im Bericht trendbereinigt. Die Werte sind im Mittel rund 0,1 niedriger, der Hinweis kommt dadurch etwas öfter
+- **Stehtest:** Ein einzelner knapper Blutdruckwert heißt „möglicher Abfall, bitte wiederholen“. Manschette vor dem Hinlegen anlegen. Pulsschwelle
+  40/min bei 12–19 Jahren (Alter in den Einstellungen). Eine kurze Spitze gleich nach dem Aufstehen gilt nicht mehr als grenzwertig
+- **Spaziergänge:** Gehdauer als Verlauf, Erholung nur bei gleicher Haltung, neuer Erklärtext
+- **Tagebuch:** Schrittskala von 0 bis zum eigenen höchsten Tag; nicht ausgefüllte Tage schraffiert und nicht als 0 gemittelt
+- **Pulsgrenze:** 55-%-Regel entfernt; „Ruhepuls + 15“ wird nicht angeboten, wenn der Puls schon beim Stehen darüber liegt
+- „Grund für den neuen Start“ einstellbar, senkrechte Linie in den Verlaufsgrafiken. Symptomliste bei Messungen wie im Tagebuch
+- Medianschlag und QRS-Dauer sind als grobe Schätzung beschrieben, nicht als diagnostisches EKG
+- Einstellungsseite: auf schmalen Handys nicht mehr zu breit; schnelles Tippen im nächsten Feld geht nicht mehr verloren
+- Service-Worker-Cache v88
+
 ### Fester Start, Rhythmusprüfung, keine Entwarnung (App 2.8.0, Auswertung 3.8.0)
 - **Unregelmäßige Herzschlagfolge** wird erkannt: Hinweis statt Vergleich, die Messung zählt nirgends mit (`doku/RHYTHMUS.md`). Neue Spalte
   `rhythmus_unregelmaessig` hinten in `verlauf.csv`. „Keine Extraschläge.“ heißt jetzt „Kein typisches Extraschlag-Muster gefunden.“

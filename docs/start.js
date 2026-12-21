@@ -7,9 +7,11 @@ import { fmt } from './analysis/format.js';
 export const START_DAYS = 28, START_MIN = 10;
 /** Mindestunterschied (doku/AUDIT_MEDIZIN.md, Abschnitt 2): RMSSD 20 %, Puls 3/min; sonst die eigene Schwankung */
 export const MIN_RMSSD = Math.log(1.2), MIN_PULSE = 3, NEIGHBOUR = 1.4;
-let FROM = null;
+let FROM = null, REASON = '';
 /** „Neuer Start ab“ aus den Einstellungen (JJJJ-MM-TT) oder null */
-export function setCompareFrom(d) { FROM = d || null; }
+export function setCompareFrom(d, reason = '') { FROM = d || null; REASON = FROM ? String(reason || '').trim() : ''; }
+/** Zusatz für die Anzeige, z. B. „Neuer Start ab 03.02. (neues Medikament).“ */
+export const startNote = () => (FROM ? `Neuer Start ab ${dm(FROM)}${REASON ? ` (${REASON})` : ''}.` : '');
 export const compareFrom = () => FROM;
 
 const stats = (v) => { const n = v.length, m = v.reduce((a, b) => a + b, 0) / n; return { n, m, ss: v.reduce((a, b) => a + (b - m) ** 2, 0) }; };

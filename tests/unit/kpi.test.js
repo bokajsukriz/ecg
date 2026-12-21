@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { compare, usualRange, sparkline, kpiTile, standRise, restKpis, RISE_ZONES } from '../../docs/kpi.js';
+import { compare, usualRange, sparkline, kpiTile, standRise, restKpis, riseZones } from '../../docs/kpi.js';
 import { recentValues } from '../../docs/history.js';
 
 const DAY = 86400000;
@@ -34,7 +34,7 @@ describe('Ergebnis-Kacheln (kpi.js)', () => {
   });
 
   it('sparkline und Kachel: neutral, ohne Pfeile und Wertungsfarben', () => {
-    const svg = sparkline({ prior: [10, 12, 9], v: 34, m: 10, zones: RISE_ZONES, ext: [0, 40], label: 'x' });
+    const svg = sparkline({ prior: [10, 12, 9], v: 34, m: 10, zones: riseZones(), ext: [0, 40], label: 'x' });
     expect(svg).toContain('kpi-zone z-hi'); expect(svg).not.toContain('z-ok'); expect(svg).not.toContain('kpi-band');
     expect(svg).not.toMatch(/style=/); // CSP: keine Inline-Styles
     expect(sparkline({ prior: [], v: 5, m: 5 })).toBe('');

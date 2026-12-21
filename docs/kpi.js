@@ -12,7 +12,7 @@ const sdOf = (v) => {
   return Math.sqrt(v.reduce((s, x) => s + (x - mu) ** 2, 0) / (v.length - 1));
 };
 /** Pulsanstieg im Stehen: nur der Bereich ab der Schwelle ist markiert; darunter keine Entwarnung in Grün */
-export const RISE_ZONES = [{ from: POTS_HINT, to: Infinity, cls: 'z-hi' }];
+export const riseZones = (limit = POTS_HINT) => [{ from: limit, to: Infinity, cls: 'z-hi' }];
 
 /** 97,5-%-Punkte der t-Verteilung für n − 1 Freiheitsgrade, Index = n (n = 5 … 14) */
 const T975 = [, , , , , 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160];
@@ -136,7 +136,7 @@ export function restKpis({ a, rows, cur }) {
   ];
   const rise = standRise(a.stand);
   const stand = rise ? kpiTile({ label: 'Anstieg im Stehtest', v: rise[1], text: signed(rise[1], 0), unit: `/min nach ${rise[0]} min Stehen`,
-    prior: prior(`anstieg_${rise[0]}min`), zones: RISE_ZONES, ext: [0, 40], signedMean: true, wide: true }) : '';
+    prior: prior(`anstieg_${rise[0]}min`), zones: riseZones(a.lean?.limit ?? POTS_HINT), ext: [0, 40], signedMean: true, wide: true }) : '';
   return { main, more, stand };
 }
 export const USUAL_NOTE = '„Schwankung“: Darin liegen etwa 19 von 20 einzelnen Messungen, wenn sich nichts geändert hat (ab 5 früheren Werten). „Höher“ und „niedriger“ sind keine Wertung: Ob es bergauf geht, zeigt nur der Verlauf über Wochen.';

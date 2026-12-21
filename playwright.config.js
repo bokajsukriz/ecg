@@ -1,4 +1,7 @@
 import { defineConfig } from '@playwright/test';
+// Tests rechnen Kalendertage in derselben Zeitzone wie der Browser (sonst Fehler zwischen Mitternacht und 2 Uhr)
+process.env.TZ = 'Europe/Berlin';
+
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 120000,

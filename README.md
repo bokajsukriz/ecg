@@ -46,13 +46,13 @@ ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt dir
 - Ältere Aufnahmen der früheren Messarten „Stehtest“, „Frei“ und „Gehen“ bleiben erhalten und erscheinen unter
   Morgen, Ruhe bzw. Aktivität.
 
-**Live-α1 bei Aktivität (Spaziergang, Arztbesuch, Haushalt, Sonstiges), groß angezeigt:** ab Minute 2 alle 20 s „über der Schwelle – keine Entwarnung“ oder „unter der Schwelle“ (DFA α1 über 2 min,
+**Live-α1 bei Aktivität (Spaziergang, Arztbesuch, Haushalt, Sonstiges), groß angezeigt:** ab Minute 2 alle 20 s „über der Schwelle – keine Entwarnung“ oder „unter der Schwelle“ (DFA α1 über 2 min, trendbereinigt wie im Bericht,
 Schwelle 0,75 einstellbar). Nach zwei gültigen Fenstern unter der Schwelle drei kurze Vibrationen, danach 120 s
 Pause; abschaltbar. Jeder Hinweis wird als Marker gespeichert und in der Pulsgrafik des Geh-Berichts gezeigt.
 
 **Pulsgrenze und Taschenmodus (Aktivität):** Live-Puls groß sichtbar. Optionale Pulsgrenze unter „Mehr → Persönliche Einstellungen“
-(Standard aus); als Hilfe zeigt die App zwei Faustregeln, ohne eine vorzuwählen: Ruhepuls + 15 (Mittel der
-letzten liegenden Ruhemessungen) und 55 % von (220 − Alter). Liegt das 10-s-Mittel über der Grenze, vibriert das
+(Standard aus); als Hilfe zeigt die App die Faustregel Ruhepuls + 15 (Mittel der
+letzten liegenden Ruhemessungen), außer der Puls liegt schon beim ruhigen Stehen darüber. Liegt das 10-s-Mittel über der Grenze, vibriert das
 Handy kurz, höchstens einmal pro Minute; einstellbar sind „Hinweis erst nach … s über der Grenze“ (Standard 0, Vorschlag 20 s)
 und „frühestens alle … min wieder“ (1–5, Standard 1). **Pause / Weiter:** Knopf in der Geh-Anzeige (Marker `pause_start`,
 `pause_end`); die Pause fällt aus dem Hauptabschnitt und aus α1. Ohne Knopf erkennt die Auswertung längere Pausen selbst
@@ -107,7 +107,8 @@ al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Er
 vergleichen.
 
 **Unregelmäßige Herzschlagfolge:** Ist die Folge auffällig unregelmäßig, erklärt die App RMSSD und die übrigen HRV-Werte für nicht deutbar
-und lässt die Messung aus allen Vergleichen. Keine Rhythmusdiagnose; geprüft an frei zugänglichen Aufnahmen, siehe [doku/RHYTHMUS.md](doku/RHYTHMUS.md).
+und lässt die Messung aus allen Vergleichen. Außerdem nennt sie Pausen ab 2 s, wenn im EKG kein Schlag zu sehen ist, plötzliche Serien schneller
+Schläge und einen auffälligen Ruhepuls (über 100 oder unter 45/min). Keine Rhythmusdiagnose; geprüft an frei zugänglichen Aufnahmen, siehe [doku/RHYTHMUS.md](doku/RHYTHMUS.md).
 
 **Vergleich mit dem Start:** Zusätzlich zum mitlaufenden Bezug (60 Tage) gibt es einen festen Ausgangswert: für Puls und RMSSD die ersten 4
 Wochen mit mindestens 10 Messtagen, für die Beschwerden die ersten 4 ausgefüllten Wochen. Verglichen werden die letzten 4 Wochen. Nach einem
@@ -117,12 +118,12 @@ neuen Medikament o. Ä. lässt sich unter „Mehr → Einstellungen“ ein neuer
 (logarithmische Achse), Puls und Stehtest-Anstieg als Punkte mit 7-Tage-Mittel (ein Wert je Tag, RMSSD auf ln
 gerechnet, nur innerhalb einer Lage) und üblichem Bereich als Fläche; Ausreißer am Rand mit Zahl; Antippen zeigt
 Datum und Wert; Stehtests verschiedener Dauer je Zeitpunkt in eigenen Diagrammen; Stressindex und PNS-Index eingeklappt; Tabelle mit fixierter Datumsspalte (Ruhe mit Lage-Filter).
-Aktivität: je Strecke (Puls im Hauptabschnitt, Erholung 1 min, α1-Median) und je Art. Atemübung: eigener Verlauf je Übung (RMSSD, Puls-Hub,
+Aktivität: je Strecke (Puls im Hauptabschnitt, Gehdauer, Erholung 1 min bei gleicher Haltung, α1-Median) und je Art. Atemübung: eigener Verlauf je Übung (RMSSD, Puls-Hub,
 Puls). Tagebuch: **Woche für Woche** (Mittel Montag bis Sonntag mit Zahl der Tage, gültig ab 5 Tagen). „Besser“ oder „schlechter“
 erscheint nur, wenn Erschöpfung oder Denkprobleme sich stärker ändern als die eigene Schwankung (anfangs 2 Punkte, nach 4 gültigen
 Wochen eigene Grenze, nie unter 1 Punkt); dazu ein Trend über 6 Wochen, die Änderungen im Wochenfragebogen (erst nach zwei Wochen
 hintereinander) und die Belastungen (Aussage erst ab 8 auswertbaren). Außerdem Befinden, Nacht-HRV, Schritte und Garmin-Stress im Zeitverlauf, Symptome und Aktivitäten der letzten 4 Wochen als
-Stufen-Raster, die Heatmap „Anstrengung pro Tag“ (kognitiv, körperlich und als eigene Zeile Schritte, stufenlos dunkler je mehr Schritte von 2000 bis 10 000) und eine Liste aller Tage. Aktivitäten und Atemübungen zählen nie zu Ruhe-Trends, üblichem Bereich oder Ruhe-Mitteln.
+Stufen-Raster, die Heatmap „Empfundene Anstrengung (grob)“ (kognitiv, körperlich und als eigene Zeile Schritte, von 0 bis zum eigenen höchsten Tag); nicht ausgefüllte Tage sind schraffiert und eine Liste aller Tage. Aktivitäten und Atemübungen zählen nie zu Ruhe-Trends, üblichem Bereich oder Ruhe-Mitteln.
 
 ## Daten sichern
 

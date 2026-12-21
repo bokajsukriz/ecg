@@ -5,7 +5,8 @@ import { recordingZipBytes, exportName, APP, APP_VERSION } from './recfiles.js';
 import { makeZipAsync, sha256Hex } from './zip.js';
 import { SUMMARY_COLS } from './importer.js';
 import { buildRows, verlaufCsv, meanDays, modeLabel, restRows, walkRows, walkRoutes, refUsable, firstPerDay, rowMode } from './history.js';
-import { ANALYSIS_VERSION, POTS_HINT } from './analysis/auswertung.js';
+import { ANALYSIS_VERSION } from './analysis/auswertung.js';
+import { standLimit } from './analyzer.js';
 import { fmt } from './analysis/format.js';
 import { Q_ITEMS, W_ITEMS, EV_FIELDS, W_FIELDS, W_NOTE, W_QUESTION, EV_STRENGTH, EV_TYPES, dayOf, addDays, weekLabel, wText, eventsOf, weeksOf } from './survey.js';
 import { compareFrom } from './start.js';
@@ -289,7 +290,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now(), entries = []) 
     if (r.luecken) bits.push(`${r.luecken} Lücken im EKG`);
     if (Math.abs(r.pulstrend) >= 1) bits.push(`Pulstrend ${r1(r.pulstrend, 1)}/min je Minute`);
     if (Number.isFinite(r.gehen_zeit_ueber_grenze_s) && r.gehen_zeit_ueber_grenze_s > 0) bits.push(`${r1(r.gehen_zeit_ueber_grenze_s)} s über der Pulsgrenze`);
-    if (Number.isFinite(r.anstieg_stehtest) && r.anstieg_stehtest >= POTS_HINT) bits.push(`Stehtest-Anstieg ${r1(r.anstieg_stehtest)}/min (ab ${POTS_HINT}/min)`);
+    if (Number.isFinite(r.anstieg_stehtest) && r.anstieg_stehtest >= standLimit()) bits.push(`Stehtest-Anstieg ${r1(r.anstieg_stehtest)}/min (ab ${standLimit()}/min)`);
     if (bits.length) auff.push(`- ${r.datum} ${r.uhrzeit} (${modeLabel(r)}): ${bits.join('; ')}`);
   }
   lines.push(...(auff.length ? auff : ['- keine']));

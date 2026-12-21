@@ -142,7 +142,9 @@ test('Morgen mit Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ 
   await expect(page.locator('#result .bp-table')).toContainText('122/78');
   await expect(page.locator('#result .bp-table')).toContainText('118/76');
   await expect(page.locator('#result .bp-table')).toContainText('96/68');
-  await expect(page.locator('#result')).toContainText('orthostatische Hypotonie');
+  // nur ein Wert knapp über der Schwelle (118 → 96): möglich, nicht „auffällig“
+  await expect(page.locator('#result')).toContainText('Möglicher Blutdruckabfall');
+  await expect(page.locator('#result .lean-badge')).toHaveText('bitte wiederholen');
   const [m] = await metas(page);
   expect(m.bp.map((b) => b.min)).toEqual([-1, 0, 1, 5]);
   expect(m.markers).toBeGreaterThanOrEqual(5); // Aufstehen + je ein Marker „Blutdruck …“ für die 4 gemessenen Werte
@@ -243,6 +245,12 @@ test('Einstellungen: Voreinstellung, Ändern, Export, Import mit Vergleich, Back
     await expect(page.locator('#pf-' + id)).toHaveValue(v);
   }
   await expect(page.locator('#ref-info')).toContainText('Startwert aus den Einstellungen');
+  // Tippen im nächsten Feld, während das vorige noch gespeichert wird: die Eingabe bleibt stehen
+  await page.evaluate(() => { const a = document.getElementById('pf-rest_reference-hr_sd'), b = document.getElementById('pf-rest_reference-n'); a.value = '3'; a.dispatchEvent(new Event('change', { bubbles: true })); b.focus(); b.value = '7'; });
+  await page.waitForFunction(async () => (await window.__ekg.store.getSetting('prefs'))?.rest_reference?.hr_sd === 3);
+  await expect(page.locator('#pf-rest_reference-n')).toHaveValue('7'); await expect(page.locator('#pf-rest_reference-n')).toBeFocused();
+  await page.fill('#pf-rest_reference-n', ''); await page.fill('#pf-rest_reference-hr_sd', '2'); await page.locator('#pf-rest_reference-hr_sd').dispatchEvent('change');
+  await page.waitForFunction(async () => (await window.__ekg.store.getSetting('prefs'))?.rest_reference?.hr_sd === 2);
   // zurück auf Voreinstellung
   await page.fill('#pf-walk-alpha1_threshold', '0.8');
   await page.locator('#pf-walk-alpha1_threshold').dispatchEvent('change');
@@ -1007,22 +1015,22 @@ test('Tagebuch: Farbampel statt Text, Art der Aktivität (Icon), eigene Aktivit�
   await page.waitForTimeout(800);
   await page.click('nav [data-go="history"]');
   await page.click('[data-tab="tagebuch"]');
-  const card = page.locator('#history .card', { hasText: 'Anstrengung pro Tag' });
+  const card = page.locator('#history .card', { hasText: 'Empfundene Anstrengung' });
   await expect(card).toBeVisible();
   // heute: kognitiv = Arbeit 3 + Einkaufen 2 = 5, körperlich = Gartenarbeit 1 + Arbeit 3 + Einkaufen 2 = 6
   await expect(card.locator('td.hm.k.b3')).toHaveCount(1);
   await expect(card.locator('td.hm.p.b3')).toHaveCount(1);
   await expect(card.locator('td.hm.k.b3')).toHaveAttribute('title', /kognitiv: 5/);
   await expect(card.locator('td.hm.p.b3')).toHaveAttribute('title', /körperlich: 6/);
-  // eigene Zeile Schritte als Verlauf: 4512 → Ton 5 von 16 (Skala 2000–10000)
+  // eigene Zeile Schritte als Verlauf: 4512 → Ton 14 von 16 (Skala 0 bis höchster Tag, gerundet 5000)
   const stepCell = card.locator('td.hm.s:not(.na)');
   await expect(stepCell).toHaveCount(1);
   await expect(stepCell).toHaveAttribute('title', /Schritte: 4512/);
-  await expect(stepCell).toHaveClass(/\bt5\b/);
+  await expect(stepCell).toHaveClass(/\bt14\b/);
   // Farbe kommt wirklich an (CSP sperrt Inline-Styles; hier über Klassen)
   const bg = await stepCell.evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(bg).toMatch(/^rgba\(110, 74, 34, 0\.\d+\)$/);
-  expect(Number(bg.match(/, (0\.\d+)\)$/)[1])).toBeCloseTo(0.368, 2);
+  expect(Number(bg.match(/, (0\.\d+)\)$/)[1])).toBeCloseTo(0.885, 2);
   await expect(card).toContainText('Schritte 4512 (1 Tage)');
   await page.screenshot({ path: 'test-results/tagebuch-heatmap.png', fullPage: true });
 });

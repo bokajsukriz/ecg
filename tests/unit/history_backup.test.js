@@ -1,6 +1,6 @@
 // Verlauf, Normalbereich, Exporte und summaries.csv – reine Funktionen, synthetische Werte.
 import { describe, it, expect } from 'vitest';
-import { buildRows, filterRows, comparable, normalRange, normalRangeText, mean7, meanDays, verlaufCsv, shortMarkdown, EXPORT_COLS, stepsShade, restRows, walkRows, walkRoutes, isWalkRow } from '../../docs/history.js';
+import { buildRows, filterRows, comparable, normalRange, normalRangeText, mean7, meanDays, verlaufCsv, shortMarkdown, EXPORT_COLS, stepsShade, stepsMax, restRows, walkRows, walkRoutes, isWalkRow } from '../../docs/history.js';
 import { parseSummaries, SUMMARY_COLS } from '../../docs/importer.js';
 import { summariesCsv, summaryMarkdown } from '../../docs/backup.js';
 import { SURVEY_COLS } from '../../docs/survey.js';
@@ -303,8 +303,9 @@ describe('Aktivitäten: Art der Anstrengung und Tagessumme', () => {
 });
 
 describe('Schritte (Garmin)', () => {
-  it('Verlauf für die Heatmap: linear je 500 Schritte, feste Skala von 2000 bis 10000, darunter hell, darüber voll', () => {
-    expect([null, 0, 1500, 2000, 3000, 4500, 4512, 6000, 10000, 20000].map(stepsShade)).toEqual([0, 0, 0, 0, 2, 5, 5, 8, 16, 16]);
+  it('Verlauf für die Heatmap: linear von 0 bis zum eigenen höchsten Tag, kein fester Zielwert', () => {
+    expect(stepsMax([800, null, 3900])).toBe(4000); expect(stepsMax([])).toBe(500);
+    expect([null, 0, 500, 1000, 2000, 4000, 9000].map((v) => stepsShade(v, 4000))).toEqual([0, 0, 2, 4, 8, 16, 16]);
   });
   it('verlauf.csv: schritte und garmin_stress behalten ihren Platz, neue Spalten stehen dahinter', () => {
     const i = EXPORT_COLS.indexOf('schritte');

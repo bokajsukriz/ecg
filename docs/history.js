@@ -7,7 +7,7 @@ import { Q_COLS, qRow, SURVEY_KINDS, addDays } from './survey.js';
 
 export const EXPORT_COLS = [...HIST_COLS, ...EXTRA_COLS, 'anstieg_stehtest', 'aktivitaeten', 'schritte', 'garmin_stress',
   // ab App 2.6: Stehtest (Beschwerden, Abbruch, Blutdruck) und Abendabfrage
-  'stehtest_beschwerden_vorher', 'stehtest_beschwerden', 'stehtest_beschwerden_danach', 'stehtest_abbruch', 'blutdruck', ...Q_COLS, 'rhythmus_unregelmaessig'];
+  'stehtest_beschwerden_vorher', 'stehtest_beschwerden', 'stehtest_beschwerden_danach', 'stehtest_abbruch', 'blutdruck', ...Q_COLS, 'rhythmus_unregelmaessig', 'pausen', 'laengste_pause_s', 'schnelle_serien'];
 export const PROTOCOLS = { ruhe: 'Ruhe', stehtest: 'Stehtest', frei: 'Frei', uebung: 'Atemübung', gehen: 'Gehen', aktivitaet: 'Aktivität' };
 export const MODES = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: 'Aktivität', atemuebung: 'Atemübung' };
 export const ACTIVITIES = { spaziergang: 'Spaziergang', arztbesuch: 'Arztbesuch', haushalt: 'Haushalt', sonstiges: 'Sonstiges' };
@@ -338,8 +338,8 @@ export function shortMarkdown(rows, days = 14, now = Date.now()) {
   const lines = sel.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${art(r)} | ${r.lage || ''} | ${n(r.puls)} | ${n(r.rmssd)} | ${n(r.atmung_min, 1)} | ${r.extraschlaege ?? ''} | ${n(r.stressindex)} | ${n(r.pns_index, 1)} | ${n(r.anstieg_stehtest)} | ${r.befinden ?? ''} | ${r.garmin_nacht_hrv ?? ''} | ${r.garmin_stress ?? ''} | ${r.schritte ?? ''} | ${cell([r.notiz, r.symptome && 'Symptome: ' + r.symptome, r.aktivitaeten && 'Aktivitäten: ' + r.aktivitaeten].filter(Boolean).join(' – '))} |`);
   let out = `HRV-Verlauf, letzte ${days} Tage (${sel.length} Einträge; EKG-Logger, kein Medizinprodukt)\n\n${head}\n${sepOf(head)}\n${lines.join('\n')}\n`;
   if (walks.length) {
-    const wh = '| Datum | Zeit | Strecke | Gehdauer (min) | Puls Hauptabschnitt | Spitze | über Grenze (min) | α1 Median | Erholung 1 min | Notiz |';
-    const wl = walks.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${cell(r.strecke)} | ${n(r.gehen_dauer_s / 60, 1)} | ${n(r.gehen_puls_gleichmaessig)} | ${n(r.gehen_puls_spitze)} | ${n(r.gehen_zeit_ueber_grenze_s / 60, 1)} | ${n(r.gehen_dfa_a1_median, 2)} | ${n(r.erholung_60s)} | ${cell(r.notiz)} |`);
+    const wh = '| Datum | Zeit | Strecke | Gehdauer (min) | Puls Hauptabschnitt | Spitze | über Grenze (min) | α1 Median | Erholung 1 min | Haltung danach | Notiz |';
+    const wl = walks.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${cell(r.strecke)} | ${n(r.gehen_dauer_s / 60, 1)} | ${n(r.gehen_puls_gleichmaessig)} | ${n(r.gehen_puls_spitze)} | ${n(r.gehen_zeit_ueber_grenze_s / 60, 1)} | ${n(r.gehen_dfa_a1_median, 2)} | ${n(r.erholung_60s)} | ${Number.isFinite(r.erholung_60s) ? r.erholung_haltung || 'stehend' : ''} | ${cell(r.notiz)} |`);
     out += `\nSpaziergänge (${walks.length}; nur innerhalb derselben Strecke vergleichen)\n\n${wh}\n${sepOf(wh)}\n${wl.join('\n')}\n`;
   }
   if (acts.length) {
@@ -378,15 +378,16 @@ export function exertionOf(actLevels) {
   return out;
 }
 /**
- * Schritte (Garmin) als eigene Zeile der Heatmap: je mehr Schritte, desto dunkler, linear in feinen Tönen je 500 Schritte,
- * die wie ein Verlauf wirken. Feste Skala von STEPS_START bis STEPS_FULL (nicht relativ zum eigenen Mittel), damit ein
- * Anstieg über Wochen sichtbar wird; bei mehr Aktivität STEPS_FULL anheben (CSS-Töne mitziehen). Darunter ganz hell, darüber voll dunkel. Klassen statt
+ * Schritte (Garmin) als eigene Zeile der Heatmap: je mehr Schritte, desto dunkler, linear in feinen Tönen,
+ * die wie ein Verlauf wirken. Skala von 0 bis zum eigenen höchsten Tag im gezeigten Zeitraum (stepsMax): kein fester
+ * Zielwert, weil mehr Schritte nicht heißt, dass es besser geht. Klassen statt
  * style-Attribut, weil die CSP (style-src 'self') Inline-Styles sperrt.
- * Ergebnis: Ton 0 (bis STEPS_START) bis STEPS_TONES (ab STEPS_FULL); Deckkraft in style.css 0,08 + 0,92 × Ton / STEPS_TONES.
+ * Ergebnis: Ton 0 (keine Schritte) bis STEPS_TONES (höchster Tag); Deckkraft in style.css 0,08 + 0,92 × Ton / STEPS_TONES.
  */
-export const STEPS_START = 2000, STEPS_FULL = 10000, STEPS_PER_TONE = 500;
-export const STEPS_TONES = (STEPS_FULL - STEPS_START) / STEPS_PER_TONE;
-export const stepsShade = (v) => (Number.isFinite(v) ? Math.round(Math.min(1, Math.max(0, (v - STEPS_START) / (STEPS_FULL - STEPS_START))) * STEPS_TONES) : 0);
+export const STEPS_TONES = 16;
+/** oberes Ende der Skala: höchster Tag, auf volle 500 aufgerundet */
+export const stepsMax = (list) => Math.max(500, Math.ceil(Math.max(0, ...list.filter(Number.isFinite)) / 500) * 500);
+export const stepsShade = (v, max) => (Number.isFinite(v) ? Math.round(Math.min(1, Math.max(0, v / max)) * STEPS_TONES) : 0);
 export function parseLevels(t) {
   const out = {};
   if (!t) return out;

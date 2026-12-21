@@ -7,6 +7,7 @@ import * as backup from './backup.js';
 import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, ACTIVITIES, referenceFor, dayHintFor, setReferenceSettings, isRestProtocol, setActCats, actCat } from './history.js';
 import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips } from './views.js';
 import { setCompareFrom } from './start.js';
+import { setStartMark } from './charts.js';
 import { eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
 import { Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel } from './survey.js';
 import { BREATH, BREATH_WORD, phaseAt as breathPhase, perMin, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
@@ -1222,7 +1223,7 @@ function renderOpts() {
   let h = '';
   if (m === 'morgen') {
     h += optRow('Aufstehen', segBtns('morningStand', [[false, 'nur liegend'], [true, 'mit Stehtest']], S.morningStand));
-    if (S.morningStand) h += `<p class="small muted">Stehtest: nur zur Abklärung, nicht regelmäßig. 5 min liegend, dann immer 10 min Stehen (Schulterblätter an die Wand lehnen). Nach den 5 min startet das Stehen, sobald der Gurt Bewegung meldet; du kannst also erst die Manschette fertig machen. Blutdruck wird empfohlen: liegend zu Beginn und am Ende, im Stehen nach 1, 3, 5, 7 und 10 min. Nach dem Messen „Gemessen“ tippen (setzt einen Marker), dann den Wert eintragen; alles kann ausgelassen werden.</p>`;
+    if (S.morningStand) h += `<p class="small muted">Stehtest: nur zur Abklärung, nicht regelmäßig. 5 min liegend, dann immer 10 min Stehen (Schulterblätter an die Wand lehnen). Nach den 5 min startet das Stehen, sobald der Gurt Bewegung meldet; leg die Blutdruckmanschette schon vor dem Hinlegen an und lass sie dran, sonst steigt der Liegepuls durchs Hantieren. Blutdruck wird empfohlen: liegend zu Beginn und am Ende, im Stehen nach 1, 3, 5, 7 und 10 min. Nach dem Messen „Gemessen“ tippen (setzt einen Marker), dann den Wert eintragen; alles kann ausgelassen werden.</p>`;
   } else if (m === 'ruhe') {
     h += optRow('Lage', segBtns('restPosture', [['liegend', 'liegend'], ['sitzend', 'sitzend'], ['stehend', 'stehend']], S.restPosture));
     h += optRow('Dauer', segBtns('restMin', [[3, '3'], [5, '5'], [10, '10'], [15, '15'], [0, 'offen']], S.restMin));
@@ -1315,7 +1316,7 @@ async function openResult(id, { fresh = false, backupInfo = '' } = {}) {
   if (!meta) { $('result').innerHTML = '<div class="card"><p>Aufnahme nicht gefunden.</p></div>'; return; }
   let a = await store.getAnalysis(id);
   // noch nicht (oder mit alter Version) ausgewertet: jetzt auswerten
-  if ((!a || a.analysis_version !== ANALYSIS_VERSION) && meta.status !== 'recording') a = await analyzer.analyse(meta).catch((e) => a || { error: e.message });
+  if (analyzer.stale(a) && meta.status !== 'recording') a = await analyzer.analyse(meta).catch((e) => a || { error: e.message });
   const { rows } = await loadRows();
   setChartWidth(cardW());
   const eff = await effectiveContext(meta).catch(() => ({}));
@@ -1715,16 +1716,18 @@ async function renderMore() {
 }
 $('set-settle').onchange = async () => { S.settle = Math.max(0, Math.min(120, Math.round(+$('set-settle').value || 0))); $('set-settle').value = S.settle; await store.setSetting('settle', S.settle); };
 $('set-blind').onchange = async () => { S.blind = $('set-blind').checked; await store.setSetting('blind', S.blind); };
-/** Zwei Faustregeln als Hilfe, keine davon vorgewählt */
+/** Eine Faustregel als Hilfe, nicht vorgewählt. Die 55-%-Regel entfiel: Sie traf die gemessene Schwelle bei ME/CFS nicht (doku/AUDIT_MEDIZIN.md, M9) */
 async function renderHrRules() {
   const { rows } = await loadRows();
   const rest = rows.filter((r) => r.kind === 'rec' && ['morgen', 'ruhe'].includes(rowMode(r)) && isRestProtocol(r) && r.lage === 'liegend' && Number.isFinite(r.puls)).slice(-5);
   const rhr = rest.length ? rest.reduce((a, r) => a + r.puls, 0) / rest.length : null;
-  const age = Number(pv('person.age_years')) > 0 ? Number(pv('person.age_years')) : null;
-  const a = rhr ? Math.round(rhr + 15) : null, b = age ? Math.round(0.55 * (220 - age)) : null;
-  $('hrlimit-rules').innerHTML = 'Grobe Faustregeln für die Pulsgrenze, zur Orientierung (keine gesicherte Grundlage für Menschen nach Virusinfekten; 220 − Alter liegt im Einzelfall oft mehr als 10/min daneben): ' +
-    (a ? `Ruhepuls + 15 = <b>${a}</b> (Ruhepuls ${fmt(rhr)} aus ${rest.length} liegenden Ruhemessungen) <button type="button" class="secondary small-btn" data-hr="${a}">übernehmen</button>` : 'Ruhepuls + 15 (noch keine liegende Ruhemessung)') +
-    ' · ' + (b ? `55 % von (220 − Alter) = <b>${b}</b> <button type="button" class="secondary small-btn" data-hr="${b}">übernehmen</button>` : '55 % von (220 − Alter) (Alter eintragen)');
+  const a = rhr ? Math.round(rhr + 15) : null;
+  // Puls beim ruhigen Stehen: liegt er schon darüber, taugt die Grenze nicht
+  const st = rows.filter((r) => r.kind === 'rec' && Number.isFinite(r.puls_stehen_letzte3 ?? (r.lage === 'stehend' && isRestProtocol(r) ? r.puls : null))).slice(-3).map((r) => r.puls_stehen_letzte3 ?? r.puls);
+  const standHr = st.length ? st.reduce((x, y) => x + y, 0) / st.length : null, useless = a && standHr && standHr >= a;
+  $('hrlimit-rules').innerHTML = 'Grobe Faustregel für die Pulsgrenze (für Menschen nach Virusinfekten nicht gesichert): ' +
+    (a ? `Ruhepuls + 15 = <b>${a}</b> (Ruhepuls ${fmt(rhr)} aus ${rest.length} liegenden Ruhemessungen)${useless ? `. <b>Bei dir unbrauchbar:</b> Schon beim ruhigen Stehen liegt dein Puls bei etwa ${fmt(standHr)}/min.` : ` <button type="button" class="secondary small-btn" data-hr="${a}">übernehmen</button>.`}` : 'Ruhepuls + 15 (noch keine liegende Ruhemessung).') +
+    ' Nicht geeignet bei Betablockern. Liegt dein Puls schon beim ruhigen Stehen darüber, ist die Grenze unbrauchbar.';
 }
 $('hrlimit-rules').onclick = async (e) => { const b = e.target.closest('[data-hr]'); if (b) { P = await prefs.setField('walk.hr_limit_bpm', b.dataset.hr); renderSettings(); } };
 
@@ -1748,6 +1751,10 @@ async function renderSettings() {
       <span class="def">${f.help ? esc(f.help) + ' ' : ''}Voreinstellung: ${showVal(f, f.def)}</span></div>`;
   }
   $('settings-form').innerHTML = h;
+  await renderSettingsInfo();
+}
+/** Alles außer den Eingabefeldern */
+async function renderSettingsInfo() {
   $('settings-status').textContent = P.updated ? `Zuletzt geändert: ${new Date(P.updated).toLocaleString('de-DE')}` : 'Noch nichts geändert.';
   await renderRefInfo();
   await renderHrRules();
@@ -1817,11 +1824,15 @@ async function renderRefInfo() {
 }
 $('settings-form').onchange = async (e) => {
   const el = e.target.closest('[data-path]'); if (!el) return;
-  P = await prefs.setField(el.dataset.path, el.value);
+  const typed = el.value;
+  P = await prefs.setField(el.dataset.path, typed);
   applyPrefs();
   const f = prefs.FIELDS.find((x) => x.path === el.dataset.path);
-  if (el.value !== '' && prefs.raw(P, f.path) == null) banner(`${f.label}: Wert außerhalb des erlaubten Bereichs, Voreinstellung gilt.`);
-  await renderSettings();
+  if (typed !== '' && prefs.raw(P, f.path) == null) banner(`${f.label}: Wert außerhalb des erlaubten Bereichs, Voreinstellung gilt.`);
+  // nur dieses Feld aktualisieren: Neuzeichnen würde löschen, was inzwischen im nächsten Feld getippt wird
+  const v = prefs.raw(P, f.path); if (el.value === typed) el.value = v ?? '';
+  el.closest('.setting').querySelector('[data-reset]').disabled = v == null;
+  await renderSettingsInfo();
   scheduleBackup();
 };
 $('settings-form').onclick = async (e) => {
@@ -1942,7 +1953,9 @@ async function loadPrefs() {
 }
 function applyPrefs() {
   setCustomBreath(Number(pv('breathing.inhale_s')), Number(pv('breathing.exhale_s')));
-  setCompareFrom(P.compare?.start_date || null);
+  setCompareFrom(P.compare?.start_date || null, P.compare?.start_reason || '');
+  setStartMark(P.compare?.start_date || null);
+  analyzer.setAge(P.person?.age_years ?? null);
   setReferenceSettings({ rest: P.rest_reference || null, nightLow: Number.isFinite(P.night_hrv_reference?.low_ms) ? P.night_hrv_reference.low_ms : null });
 }
 store.onNotice((m) => banner(m));

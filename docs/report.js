@@ -4,7 +4,7 @@ import { fmt, signed, zword, esc, fmtDur } from './analysis/format.js';
 import { NUNAN } from './analysis/hrv.js';
 import { COH_MIN_SEG } from './analysis/ecg.js';
 import { SLOW_BREATH, POTS_HINT, HUB_NOTE, repeatsTile } from './analysis/auswertung.js';
-import { setChartWidth, hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts } from './charts.js';
+import { setChartWidth, hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts, WALK_TREND_NOTE } from './charts.js';
 import { normalRange, normalRangeText, modeLabel, isWalkRow, walkRows, isRestProtocol, rowMode, withStandRef } from './history.js';
 import { REC_STANDING_MSG } from './analysis/walk.js';
 import { APP, APP_VERSION } from './recfiles.js';
@@ -115,10 +115,10 @@ ${table([['SD1', fmt(td.sd1) + ' ms', 'schnelle Schwankung'], ['SD2', fmt(td.sd2
   if (ecg) {
     const rhythm = ecg.p_visible ? 'im Mittelschlag erkennbar' : 'nicht sicher erkennbar';
     html += `<h2>EKG: durchschnittlicher Herzschlag</h2>
-<p class="expl">Median aus allen ${ecg.n_beats} Schlägen, gefiltert wie ein diagnostisches EKG (0,05–35 Hz).</p>
+<p class="expl">Median aus allen ${ecg.n_beats} Schlägen, geglättet (0,05–35 Hz), nicht mit einem ärztlichen EKG gleichzusetzen.</p>
 ${medianChart({ t: ecg.median_t, v: ecg.median, qrsOn: ecg.qrs_on, qrsOff: ecg.qrs_off, pVisible: ecg.p_visible, pMs: ecg.p_ms, pAmp: ecg.p_amp })}
 ${table([['P-Welle (Vorhoferregung)', rhythm, ecg.p_visible ? `P-Welle vor dem QRS erkennbar (etwa ${fmt(ecg.p_amp)} µV, ${fmt(ecg.p_snr)}-fach über dem Grundrauschen)` : 'P-Welle nicht sicher erkennbar: Sie ist je nach Gurtlage und Haltung, im Liegen oft, zu klein für eine sichere Erkennung.'],
-      ['QRS-Dauer', `≈ ${fmt(Math.round(ecg.qrs_ms / 5) * 5)} ms`, 'Orientierung, ±10 ms; normal unter 120 ms'], ['Extraschläge', String(row.extraschlaege), 'nach Muster: zu früh, danach Pause']], ['', '', ''])}
+      ['QRS-Dauer', `≈ ${fmt(Math.round(ecg.qrs_ms / 5) * 5)} ms`, 'grobe Schätzung, kann eine Verbreiterung übersehen'], ['Extraschläge', String(row.extraschlaege), 'nach Muster: zu früh, danach Pause']], ['', '', ''])}
 ${a.ecto_rows.length ? `<table><tr><th>Zeitpunkt</th><th>Form im EKG</th></tr>${a.ecto_rows.map((r) => `<tr><td>${Math.floor(r.t / 60)}:${String(Math.floor(r.t % 60)).padStart(2, '0')}</td><td>${esc(r.form)}</td></tr>`).join('')}</table>` : ''}
 <div class="note">QT-Zeit und ST-Strecke werden bewusst nicht ausgewertet. Ein einzelner Brustgurt-Kanal mit 130 Hz und unbekannter Gerätefilterung kann sie nicht verlässlich messen.</div>`;
   }
@@ -126,9 +126,9 @@ ${a.ecto_rows.length ? `<table><tr><th>Zeitpunkt</th><th>Form im EKG</th></tr>${
     const st = a.stand;
     html += `<h2>Stehtest</h2><table><tr><th></th><th>Puls</th><th>Anstieg</th></tr><tr><td>liegend</td><td class=n>${fmt(st.puls_liegend)}</td><td></td></tr>
 ${[1, 3, 5, 10].map((m) => `<tr><td>nach ${m} min</td><td class=n>${fmt(st[`puls_${m}min`])}</td><td class=n>${fmt(st[`anstieg_${m}min`])}</td></tr>`).join('')}</table>
-${[10, 5, 3, 1].map((m) => st[`anstieg_${m}min`]).find(Number.isFinite) >= POTS_HINT
-  ? `<p class="small warn">Anstieg ab ${POTS_HINT} Schlägen/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen. Das ist keine Diagnose; übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung.</p>`
-  : `<p class="small">Orientierung: Übliche Kriterien für eine ärztliche Abklärung beginnen bei einem dauerhaften Anstieg ab ${POTS_HINT} Schlägen/min innerhalb von 10 Minuten Stehen. Keine Diagnose.</p>`}
+${[10, 5, 3, 1].map((m) => st[`anstieg_${m}min`]).find(Number.isFinite) >= (a.lean?.limit ?? POTS_HINT)
+  ? `<p class="small warn">Anstieg ab ${a.lean?.limit ?? POTS_HINT} Schlägen/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen. Das ist keine Diagnose; übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung.</p>`
+  : `<p class="small">Orientierung: Übliche Kriterien für eine ärztliche Abklärung beginnen bei einem dauerhaften Anstieg ab ${a.lean?.limit ?? POTS_HINT} Schlägen/min innerhalb von 10 Minuten Stehen. Keine Diagnose.</p>`}
 ${Number.isFinite(st.puls_letzte3) ? `<p class="small">Puls im Mittel der letzten 3 Minuten Stehen: ${fmt(st.puls_letzte3)}/min (${fmt(st.anstieg_letzte3)} gegenüber liegend).</p>` : ''}
 ${a.bp ? `<h2>Blutdruck im Stehtest</h2><table><tr><th></th><th>mmHg</th><th>Änderung</th></tr>${a.bp.rows.map((r) => `<tr><td>${esc(r.label)}</td><td class=n>${r.sys}/${r.dia}</td><td class=n>${r.dsys == null ? '' : `${r.dsys}/${r.ddia}`}</td></tr>`).join('')}</table>${a.bp.msgs.map((m) => `<p class="small">${esc(m)}</p>`).join('')}` : ''}`;
   }
@@ -180,7 +180,7 @@ export function buildWalkReport(a, rows, meta = {}) {
     ['DFA α1', fmt(W.alpha_median, 2), 'Median, gleichmäßiger Abschnitt'], ['Erholung 1 min', fmt(W.hrr60), '/min Pulsabfall']];
   const route = row.strecke || '';
   const same = walkRows(rows, route);
-  const trend = same.length >= 2 ? `<h2>Verlauf${route ? ' – ' + esc(route) : ''}</h2><p class="expl">Sinkt der Puls im Hauptabschnitt auf derselben Strecke und bei ähnlichem Tempo über mehrere Wochen, spricht das für eine bessere Belastungsverträglichkeit; Tempo misst die App nicht, und Wärme, Tageszeit oder Infekte verändern den Puls ebenfalls. Ein größerer Pulsabfall in der ersten Minute nach dem Stehenbleiben gilt als Zeichen einer schnelleren Rückkehr des Vagus.</p>${walkTrendCharts(same, { highlight: a.id, h: 120 })}` : '';
+  const trend = same.length >= 2 ? `<h2>Verlauf${route ? ' – ' + esc(route) : ''}</h2><p class="expl">${WALK_TREND_NOTE}</p>${walkTrendCharts(same, { highlight: a.id, h: 120 })}` : '';
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Geh-Bericht ${datum} ${row.uhrzeit}</title><style>${CSS}</style></head><body>
 <h1>Geh-Bericht</h1>

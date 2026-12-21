@@ -1,7 +1,7 @@
 // Live-Werte während der Messung (nur Anzeige). Der Bericht nach der Messung rechnet weiter mit der
 // vollständigen Fehlerkorrektur. Zeitachse: Gurtzeit = Summe der Roh-RR-Abstände.
 // Läuft im Web Worker (live-worker.js); reine Funktionen, damit sie ohne Browser testbar sind.
-import { dfaAlpha1 } from './analysis/hrv.js';
+import { dfaAlpha1, detrendRr } from './analysis/hrv.js';
 
 const median = (a) => {
   const s = [...a].sort((x, y) => x - y), m = s.length >> 1;
@@ -144,9 +144,10 @@ export class LiveCalc {
     this.strapBad = w.n >= LIVE.rmssdMin && w.replacedPct > LIVE.strapPct ? this.strapBad + 1 : 0;
     return { type: 'strap', T, replacedPct: w.replacedPct, checkStrap: this.strapBad >= LIVE.strapRun };
   }
+  /** DFA α1 über 2 min, trendbereinigt wie im Bericht (analysis/walk.js) */
   _alpha(T) {
     const w = windowOf(this.beats, T - LIVE.alphaWin, T);
-    const value = w.n >= LIVE.alphaMin ? dfaAlpha1(Float64Array.from(w.sel, (x) => x.rr)) : null;
+    const value = w.n >= LIVE.alphaMin ? dfaAlpha1(detrendRr(Float64Array.from(w.sel, (x) => x.rr))) : null;
     const valid = value != null && Number.isFinite(value) && w.replacedPct <= LIVE.maxReplacedPct;
     const walking = this.o.walkEnd == null || T <= this.o.walkEnd;
     const alert = alphaAlertStep(this.al, { T, value, valid: valid && walking }, this.o);

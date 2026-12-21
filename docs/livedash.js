@@ -2,7 +2,7 @@
 // Reine Funktionen und Klassen ohne Browser-Bezug, damit sie getestet werden können. Nur Anzeige: Der Bericht nach einer
 // Aufnahme rechnet weiter mit der vollständigen Fehlerkorrektur (kardio_report.py bzw. analysis/auswertung.js).
 import { LiveFilter, rmssdOf, alphaAlertStep, LIVE } from './live.js';
-import { dfaAlpha1, baevsky } from './analysis/hrv.js';
+import { dfaAlpha1, detrendRr, baevsky } from './analysis/hrv.js';
 
 export const DASH = {
   hrWin: 10, hrStep: 2, hrFirst: 6,
@@ -90,7 +90,7 @@ export class LiveDash {
   }
   _alpha(T) {
     const w = this._win(T - DASH.alphaWin, T);
-    let v = w.n >= DASH.alphaMin ? dfaAlpha1(Float64Array.from(w.sel, (x) => x.rr)) : null;
+    let v = w.n >= DASH.alphaMin ? dfaAlpha1(detrendRr(Float64Array.from(w.sel, (x) => x.rr))) : null;
     const valid = v != null && Number.isFinite(v) && w.pct <= DASH.maxReplacedPct;
     if (!valid) v = null;
     this.s.alpha.push([T, v]);
