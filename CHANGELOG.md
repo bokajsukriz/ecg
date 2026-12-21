@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+### Fester Start, Rhythmusprüfung, keine Entwarnung (App 2.8.0, Auswertung 3.8.0)
+- **Unregelmäßige Herzschlagfolge** wird erkannt: Hinweis statt Vergleich, die Messung zählt nirgends mit (`doku/RHYTHMUS.md`). Neue Spalte
+  `rhythmus_unregelmaessig` hinten in `verlauf.csv`. „Keine Extraschläge.“ heißt jetzt „Kein typisches Extraschlag-Muster gefunden.“
+- **Fester Start:** letzte 4 Wochen gegen die ersten 4 Wochen, für Puls und RMSSD (Verlauf) und für die Beschwerden (Woche für Woche,
+  Chat-Zusammenfassung). Neue Einstellung „Neuer Start ab“.
+- **„locker“ ist weg:** α1 über 0,75 heißt „keine Entwarnung“, im Geh-Bericht zählt der Verlauf der nächsten 3 Tage.
+- **Tageshinweis** behauptet nicht mehr „in deinem üblichen Bereich“ und meldet auch ungewöhnlich hohen RMSSD oder niedrigen Puls.
+- Service-Worker-Cache v87.
+
 ### Keine Wertung einzelner Messungen (App 2.7.0)
 - **Kacheln** in Ergebnis, Bericht und Live-Ansicht ohne Pfeile und ohne „günstig/ungünstig“-Farben. Statt dessen „im Rahmen“, „höher“ oder
   „niedriger“ gegen die eigene Schwankung (95-%-Prognosebereich, ab 5 früheren Werten). Die alte Regel (0,5 SD) schlug bei gleichbleibendem

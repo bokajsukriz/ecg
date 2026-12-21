@@ -41,7 +41,7 @@ describe('Gehen: α1-Aussage zu VT1 (Rogers et al. 2021)', () => {
   it('ein einzelner Abschnitt unter 0,75: keine VT1-Aussage', () => expect(txt({})).toMatch(/nur in einem 2-min-Abschnitt unter 0,75 .*zu unsicher/));
   it('zwei nicht überlappende Fenster: VT1 vermutlich erreicht', () => expect(txt({ alpha_below_indep: 2 })).toMatch(/erreichte vermutlich zeitweise VT1/));
   it('Median des gleichmäßigen Abschnitts unter 0,75: VT1 vermutlich erreicht', () => expect(txt({ alpha_median: 0.7 })).toMatch(/erreichte vermutlich zeitweise VT1/));
-  it('nie unter 0,75: lockerer Bereich', () => expect(txt({ alpha_min: 0.8, alpha_below_indep: 0 })).toMatch(/blieb über 0,75/));
+  it('nie unter 0,75: keine Entwarnung', () => { const t = txt({ alpha_min: 0.8, alpha_below_indep: 0 }); expect(t).toMatch(/blieb über 0,75 .*zeigt nicht, dass du die Belastung verträgst/); expect(t).not.toContain('locker'); });
   it('Anteil der sicheren Fenster wird genannt, wenn Fenster wegfallen', () => {
     expect(txt({ alpha_n_ok: 13, alpha_n_all: 45 })).toContain('α1 aus 13 von 45 2-min-Fenstern');
     expect(txt({ alpha_n_ok: 9, alpha_n_all: 9 })).not.toContain('2-min-Fenstern;');

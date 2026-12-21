@@ -2,10 +2,12 @@
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
 import { standChart, hrChart, spectrumChart, poincareChart, medianChart, trendChart, walkCharts, walkTrendCharts } from './charts.js';
-import { normalRange, weekMean, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, withStandRef, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL, stepsShade, STEPS_START, STEPS_FULL } from './history.js';
+import { unsureRow, normalRange, weekMean, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, withStandRef, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL, stepsShade, STEPS_START, STEPS_FULL } from './history.js';
 import { BREATH } from './breath.js';
 import { HUB_NOTE, POTS_HINT, repeatsTile } from './analysis/auswertung.js';
 import { WALK_SAFE_PCT, REC_STANDING_MSG } from './analysis/walk.js';
+import { RHYTHM_MSG } from './analysis/rhythm.js';
+import { hrvStart } from './start.js';
 import { restKpis, USUAL_NOTE, MORE_NOTE } from './kpi.js';
 import { eveningHtml, readEvening, eventsHtml, weekLinkHtml, weeklyHtml } from './surveyview.js';
 import { dayOf } from './survey.js';
@@ -109,22 +111,22 @@ function detailsCard(a, extra = '') {
 function restResultHtml({ a, meta, rows, head, backupInfo, cur, offen, nr }) {
   const r = a.row;
   const K = restKpis({ a, rows, cur });
-  const hint = offen ? null : dayHintFor(rows.some((x) => x.id === cur.id) ? rows : [...rows, cur], cur);
-  const items = [...a.msgs.filter((m) => !repeatsTile(m)), ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('');
+  const hint = offen || a.rhythm?.irregular ? null : dayHintFor(rows.some((x) => x.id === cur.id) ? rows : [...rows, cur], cur);
+  const items = [...a.msgs.filter((m) => !repeatsTile(m) && m !== RHYTHM_MSG), ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('');
   const rise = a.stand ? [10, 5, 3, 1].map((m) => a.stand[`anstieg_${m}min`]).find(Number.isFinite) : null;
   const standWarn = !a.lean && Number.isFinite(rise) && rise >= POTS_HINT ? `<p class="warn small">${esc(`Anstieg ab ${POTS_HINT}/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen (übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung). Keine Diagnose.`)}</p>` : '';
   const more = `<details class="fold"><summary><b>Weitere Werte</b> <span class="small muted">Atmung, DFA α1, Stressindex, PNS, SNS</span></summary>
       <div class="kpis">${K.more.join('')}</div><p class="small">${MORE_NOTE}</p>
       <p class="small">SNS-Index ${signed(a.sns, 1)} (umstritten: die HRV bildet den Sympathikus nur indirekt ab) · Bremsfähigkeit ${fmt(a.dc, 1)} ms · Erkennungsfehler korrigiert: ${r.messfehler ?? 0} · Auswertung ${esc(a.analysis_version)}</p>
-      <p class="small muted">${offen ? 'Messungen ohne feste Dauer zählen nicht zum Ruhe-Verlauf und zum Normalbereich.' : esc(normalRangeText(nr))}</p></details>${TERMS}`;
+      <p class="small muted">${offen ? 'Messungen ohne feste Dauer zählen nicht zum Ruhe-Verlauf und zum Normalbereich.' : a.rhythm?.irregular ? '' : esc(normalRangeText(nr))}</p></details>${TERMS}`;
   return `${head}
     <div class="tiles kpis">${K.main.join('')}</div>
-    <p class="small muted">${USUAL_NOTE}</p>
+    ${a.rhythm?.irregular ? `<p class="warn" id="rhythm-warn">${esc(RHYTHM_MSG)}</p>` : `<p class="small muted">${USUAL_NOTE}</p>`}
     ${a.lean ? standSymCard(meta) : ''}
     ${a.lean ? leanBlock(a.lean, { tile: K.stand, bp: a.bp ? bpBlock(a.bp, a.stand) : '' }) : `${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}${standWarn}${a.bp ? bpBlock(a.bp, a.stand) : ''}`}
     ${hint ? `<p class="day-hint"><b>Tageshinweis:</b> ${esc(hint.text)}</p>` : ''}
     ${items ? `<ul class="msgs hints">${items}</ul>` : ''}
-    ${ectoNote(r.extraschlaege)}
+    ${a.rhythm?.irregular ? '' : ectoNote(r.extraschlaege)}
     ${backupLine(backupInfo)}
     ${actions(meta, true)}</div>
     ${ctxCard(meta)}
@@ -267,9 +269,9 @@ function historyHtml(shown, allRows, { includeSummaries = true, standChart = fal
   const last = recRows[recRows.length - 1];
   const nr = last ? normalRange(rows, { ...last, time: last.time + 1, id: '__neu__' }) : null;
   const extra = (r, k) => [k === 'anstieg_stehtest' && r.stehtest_min ? `nach ${fmt(r.stehtest_min)} min Stehen` : '', r.rohdaten ? '' : `ohne Rohdaten: ${r.quelle}`,
-    r.qualitaet_unsicher ? 'unsicher' : '', r.mahlzeit_2h === true ? 'Mahlzeit ≤ 2 h' : '', r.koffein === true ? 'Koffein' : '', r.demo ? 'Demo' : ''].filter(Boolean);
+    r.rhythmus_unregelmaessig ? 'Folge unregelmäßig, nicht deutbar' : r.qualitaet_unsicher ? 'unsicher' : '', r.mahlzeit_2h === true ? 'Mahlzeit ≤ 2 h' : '', r.koffein === true ? 'Koffein' : '', r.demo ? 'Demo' : ''].filter(Boolean);
   const pts = (k, d = 0, only = () => true) => shown.filter((r) => Number.isFinite(r[k]) && only(r) && (includeSummaries || r.rohdaten === 1) && (r.kind === 'day' || isRestProtocol(r)))
-    .map((r) => { const x = extra(r, k); return { time: r.time, v: r[k], hollow: r.rohdaten !== 1 || !!r.qualitaet_unsicher || !!r.demo, title: `${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}: ${fmt(r[k], d)}${x.length ? ` (${x.join(', ')})` : ''}` }; });
+    .map((r) => { const x = extra(r, k); return { time: r.time, v: r[k], hollow: r.rohdaten !== 1 || unsureRow(r) || !!r.demo, title: `${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}: ${fmt(r[k], d)}${x.length ? ` (${x.join(', ')})` : ''}` }; });
   // 7-Tage-Mittel nur aus Messungen, die auch im Bezug zählen, und nur innerhalb einer Lage (sonst mischt es Liegen und Stehen)
   const meanRows = shown.filter((r) => r.rohdaten === 1 && refUsable(r));
   const oneLage = new Set(meanRows.map((r) => r.lage)).size <= 1;
@@ -301,13 +303,15 @@ function historyHtml(shown, allRows, { includeSummaries = true, standChart = fal
   const table = historyTable(meas);
   const notes = [normalRangeText(nr), oneLage ? '' : '7-Tage-Mittel nur bei einer Lage: oben „liegend“, „sitzend“ oder „stehend“ wählen.',
     standChart && mins.length <= 1 ? 'Stehtest: nur Tests gleicher Dauer vergleichen (Dauer beim Antippen).' : ''].filter(Boolean);
-  return `<div class="card charts2">${LEGEND}${main.join('')}${notes.map((t) => `<p class="small">${esc(t)}</p>`).join('')}</div>
+  return `${last ? hrvStartHtml(hrvStart(rows, last)) : ''}<div class="card charts2">${LEGEND}${main.join('')}${notes.map((t) => `<p class="small">${esc(t)}</p>`).join('')}</div>
     <div class="card"><details><summary>Weitere Kennzahlen: Stressindex, PNS-Index</summary><p class="small">${MORE_NOTE}</p>${more.join('')}</details></div>
     <div class="card"><h2>Werte</h2>${table}</div>`;
 }
+/** Fester Ausgangswert: erste 4 Wochen gegen die letzten 4 Wochen (Rechnung in start.js) */
+const hrvStartHtml = (s) => `<div class="card" id="hrv-start"><h2>Gegenüber deinem Start</h2><p>${esc(s.text)}</p>${s.note ? `<p class="small muted">${esc(s.note)}</p>` : ''}</div>`;
 function historyTable(meas) {
   const n = (v, d = 0) => fmt(v, d);
-  const rowsHtml = [...meas].reverse().map((r, i) => `<tr data-id="${esc(r.id)}" data-kind="${r.kind}"${i >= 30 ? ' hidden data-more' : ''}><th scope="row">${r.datum.slice(8)}.${r.datum.slice(5, 7)}.<span class="muted"> ${r.uhrzeit}</span></th><td class=n>${n(r.rmssd)}</td><td class=n>${n(r.puls)}</td><td class=n>${n(r.anstieg_stehtest)}</td><td>${r.kind === 'summary' ? '<span class="tag hollow">' + esc(r.quelle) + '</span>' : esc(modeLabel(r))}${r.qualitaet_unsicher ? ' <span class="tag">unsicher</span>' : ''}</td><td>${esc(r.lage)}</td><td>${esc(CONTEXTS[r.kontext] || r.kontext)}</td><td class=n>${n(r.atmung_min, 1)}</td><td class=n>${r.extraschlaege ?? ''}</td><td class=n>${n(r.stressindex)}</td><td class=n>${n(r.pns_index, 1)}</td><td>${esc(r.notiz || '')}</td></tr>`).join('');
+  const rowsHtml = [...meas].reverse().map((r, i) => `<tr data-id="${esc(r.id)}" data-kind="${r.kind}"${i >= 30 ? ' hidden data-more' : ''}><th scope="row">${r.datum.slice(8)}.${r.datum.slice(5, 7)}.<span class="muted"> ${r.uhrzeit}</span></th><td class=n>${n(r.rmssd)}</td><td class=n>${n(r.puls)}</td><td class=n>${n(r.anstieg_stehtest)}</td><td>${r.kind === 'summary' ? '<span class="tag hollow">' + esc(r.quelle) + '</span>' : esc(modeLabel(r))}${r.rhythmus_unregelmaessig ? ' <span class="tag">unregelmäßig</span>' : r.qualitaet_unsicher ? ' <span class="tag">unsicher</span>' : ''}</td><td>${esc(r.lage)}</td><td>${esc(CONTEXTS[r.kontext] || r.kontext)}</td><td class=n>${n(r.atmung_min, 1)}</td><td class=n>${r.extraschlaege ?? ''}</td><td class=n>${n(r.stressindex)}</td><td class=n>${n(r.pns_index, 1)}</td><td>${esc(r.notiz || '')}</td></tr>`).join('');
   return `<div class="scroll"><table class="sticky1"><thead><tr><th>Datum</th><th class=n>RMSSD<br><span class="muted">ms</span></th><th class=n>Puls<br><span class="muted">/min</span></th><th class=n>Anstieg<br><span class="muted">/min</span></th><th>Art</th><th>Lage</th><th>Tageszeit</th><th class=n>Atmung<br><span class="muted">/min</span></th><th class=n>Extra</th><th class=n>Stressindex</th><th class=n>PNS</th><th>Notiz</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>${meas.length > 30 ? `<button type="button" class="secondary" data-act="more-rows">Alle ${meas.length} Zeilen zeigen</button>` : ''}`;
 }
 

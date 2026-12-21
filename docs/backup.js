@@ -8,7 +8,8 @@ import { buildRows, verlaufCsv, meanDays, modeLabel, restRows, walkRows, walkRou
 import { ANALYSIS_VERSION, POTS_HINT } from './analysis/auswertung.js';
 import { fmt } from './analysis/format.js';
 import { Q_ITEMS, W_ITEMS, EV_FIELDS, W_FIELDS, W_NOTE, W_QUESTION, EV_STRENGTH, EV_TYPES, dayOf, addDays, weekLabel, wText, eventsOf, weeksOf } from './survey.js';
-import { weekSeries, compareWeeks, trendWeeks, lastWeek, evalEvents, eventSummary, ONSET } from './weekly.js';
+import { compareFrom } from './start.js';
+import { compareStart, weekSeries, compareWeeks, trendWeeks, lastWeek, evalEvents, eventSummary, ONSET } from './weekly.js';
 
 const csvCell = (v) => {
   if (v === null || v === undefined) return '';
@@ -202,7 +203,7 @@ function weeklyMarkdown(rows, entries, today) {
       `| Woche | ${Q_ITEMS.map((q) => q.label).join(' | ')} | Einbruchstage | Schritte | Morgenpuls | RMSSD morgens |`, `|---|${Q_ITEMS.map(() => '---|').join('')}---|---|---|---|`);
     for (const w of series.slice(-12)) out.push(`| ${weekLabel(w.monday)}${w.monday > lw ? ' (läuft)' : ''} | ${Q_ITEMS.map((q) => withN(w.q[q.col].mean, w.q[q.col].n, 1)).join(' | ')} | ${w.crash} | ${withN(w.steps.mean, w.steps.n)} | ${withN(w.pulse.mean, w.pulse.n)} | ${withN(w.rmssd.mean, w.rmssd.n)} |`);
     const c = compareWeeks(series, lw), t = trendWeeks(series, lw);
-    out.push('', `- Woche ${weekLabel(lw)} gegen die Woche davor: ${[c.text, ...c.notes].join(' ')}`, `- Trend: ${[t.text, ...t.notes].join(' ')}`);
+    out.push('', `- Woche ${weekLabel(lw)} gegen die Woche davor: ${[c.text, ...c.notes].join(' ')}`, `- Trend: ${[t.text, ...t.notes].join(' ')}`, `- Seit dem Start: ${compareStart(weekSeries(rows, today, Infinity), lw, compareFrom()).text}`);
   }
   const weeks = weeksOf(entries).slice(-8);
   if (weeks.length) {

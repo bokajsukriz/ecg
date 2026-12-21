@@ -1,6 +1,6 @@
 // Woche für Woche: Mittel der Abendabfrage, Vergleich mit der Vorwoche, Trend über 6 Wochen, Wochenfragebogen und
 // Belastungsereignisse. Reine Rechnung. Leitgedanke: jede Woche zeigen, aber Zufall nicht als Besserung ausgeben.
-import { Q_ITEMS, W_ITEMS, NA, addDays, mondayOf, dayOf, evTypes } from './survey.js';
+import { Q_ITEMS, W_ITEMS, NA, addDays, mondayOf, dayOf, evTypes, weekLabel } from './survey.js';
 import { firstPerDay, refUsable, rowMode } from './history.js';
 import { fmt } from './analysis/format.js';
 
@@ -150,6 +150,38 @@ export function trendWeeks(series, monday) {
       : `Über die letzten 6 Wochen nehmen die Beschwerden zu (${what}). Sprich das ärztlich an, wenn es anhält.`;
   if (code !== 'gleich' && win.some((w) => w.infect)) notes.push('In diesem Zeitraum ist ein Infekt oder Fieber eingetragen. Er kann den Trend erklären.');
   return { code, text, notes, items };
+}
+
+/** Fester Start: die ersten START_WEEKS gültigen Wochen; verglichen werden die gültigen der letzten START_WEEKS Wochen */
+export const START_WEEKS = 4, START_RECENT_MIN = 3;
+const T_START = { 5: 2.571, 6: 2.447 };
+/**
+ * Letzte 4 Wochen gegen den festen Start. series: weekSeries ohne Kürzung, from: „Neuer Start ab“ oder null.
+ * Grenze: 95 % aus der Streuung der Wochenmittel, nie unter MIN_LIMIT. → { code: offen|besser|schlechter|gleich|gemischt, text, items }
+ */
+export function compareStart(series, monday, from = null) {
+  const ok = series.filter((w) => w.monday <= monday && (!from || w.monday >= from) && w.q.erschoepfung.n >= MIN_DAYS), A = ok.slice(0, START_WEEKS);
+  if (A.length < START_WEEKS) return { code: 'offen', text: `Dein Start sind die ersten ${START_WEEKS} ausgefüllten Wochen (bisher ${A.length}). Danach zeigt die App, ob sich seitdem etwas geändert hat.`, items: [] };
+  const span = `${weekLabel(A[0].monday).split('–')[0]}–${weekLabel(A[START_WEEKS - 1].monday).split('–')[1]}`;
+  const B = ok.slice(START_WEEKS).filter((w) => w.monday > addDays(monday, -7 * START_WEEKS));
+  if (B.length < START_RECENT_MIN) return { code: 'offen', text: `Dein Start steht fest (${span}). Der Vergleich erscheint, sobald aus den letzten 4 Wochen mindestens ${START_RECENT_MIN} ausgefüllte Wochen nach dem Start vorliegen.`, items: [] };
+  const short = (ws) => ws.reduce((a, w) => a + w.short, 0) / ws.length;
+  const items = MAIN.map((key) => {
+    const [a, b] = [A, B].map((ws) => stat(ws.filter((w) => w.q[key].n >= MIN_DAYS).map((w) => w.q[key].mean)));
+    if (a.n < START_WEEKS || b.n < START_RECENT_MIN) return { key, label: LABEL[key], diff: null, state: null };
+    const df = a.n + b.n - 2, limit = Math.max(MIN_LIMIT, T_START[df] * Math.sqrt((a.varSum + b.varSum) / df * (1 / a.n + 1 / b.n))), diff = b.mean - a.mean;
+    let state = diff <= -limit ? 'besser' : diff >= limit ? 'schlechter' : 'gleich';
+    if (state === 'besser' && key !== 'erschoepfung' && short(B) > short(A)) state = 'gleich';
+    return { key, label: LABEL[key], from: a.mean, to: b.mean, diff, limit, state };
+  });
+  const code = combine(items.map((i) => i.state).filter(Boolean)), n1 = (v) => fmt(v, 1);
+  const what = items.filter((i) => i.diff != null).map((i) => `${i.label} ${n1(i.from)} → ${n1(i.to)}`).join(', ');
+  const [sa, sb] = [A, B].map((ws) => stat(ws.map((w) => w.steps).filter((s) => s.n >= MIN_DAYS).map((s) => s.mean)));
+  const load = sa.n >= START_RECENT_MIN && sb.n >= START_RECENT_MIN && sa.mean > 0 ? sb.mean / sa.mean - 1 : null;
+  const verdict = { gleich: 'Kein Unterschied, der größer ist als deine Schwankung.', gemischt: 'Uneinheitlich: Ein Wert ist besser, der andere schlechter als am Start.',
+    besser: `Weniger Beschwerden als am Start.${load == null ? ' Ob die Belastung ähnlich war, ist nicht bekannt.' : load <= -LOAD_REL ? ' Du hast aber auch weniger gemacht. Ob du mehr verträgst, zeigt das nicht.' : load >= LOAD_REL ? ' Und das bei mehr Schritten.' : ' Bei ähnlich vielen Schritten.'}`,
+    schlechter: 'Mehr Beschwerden als am Start. Sprich das ärztlich an, wenn es anhält.' }[code];
+  return { code, items, load, text: `Letzte 4 Wochen gegen deinen Start (${span}): ${what}. ${verdict}` };
 }
 
 // ------------------------------------------------------------------ Wochenfragebogen

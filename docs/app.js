@@ -6,6 +6,7 @@ import * as importer from './importer.js';
 import * as backup from './backup.js';
 import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, ACTIVITIES, referenceFor, dayHintFor, setReferenceSettings, isRestProtocol, setActCats, actCat } from './history.js';
 import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips } from './views.js';
+import { setCompareFrom } from './start.js';
 import { eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
 import { Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel } from './survey.js';
 import { BREATH, BREATH_WORD, phaseAt as breathPhase, perMin, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
@@ -922,7 +923,7 @@ function onLive(d) {
     } else if (e.type === 'alpha') {
       const el = $('lv-alpha');
       $('lv-alpha-val').textContent = f2(e.value);
-      $('lv-alpha-state').textContent = !e.valid ? 'ungültig (Störungen)' : e.below ? 'unter der Schwelle' : 'locker';
+      $('lv-alpha-state').textContent = !e.valid ? 'ungültig (Störungen)' : e.below ? 'unter der Schwelle' : 'über der Schwelle – keine Entwarnung';
       el.classList.toggle('stale', !e.valid); el.classList.toggle('below', !!e.below);
       if (e.alert) { navigator.vibrate?.([90, 110, 90, 110, 90]); addMarker('alarm_alpha1'); }
     } else if (e.type === 'strap') {
@@ -1728,7 +1729,7 @@ async function renderHrRules() {
 $('hrlimit-rules').onclick = async (e) => { const b = e.target.closest('[data-hr]'); if (b) { P = await prefs.setField('walk.hr_limit_bpm', b.dataset.hr); renderSettings(); } };
 
 // ---------- Persönliche Einstellungen (settings.json)
-const GROUPS = { person: 'Person', walk: 'Aktivität und Gehen', breathing: 'Atemübung', rest_reference: 'Startwert für den Vergleich (Ruhe)', night_hrv_reference: 'Nacht-HRV', display: 'Live-Anzeigen' };
+const GROUPS = { person: 'Person', walk: 'Aktivität und Gehen', breathing: 'Atemübung', rest_reference: 'Startwert für den Vergleich (Ruhe)', night_hrv_reference: 'Nacht-HRV', compare: 'Vergleich mit deinem Start', display: 'Live-Anzeigen' };
 const showVal = (f, v) => (v == null ? 'leer' : f.type === 'bool' ? (v ? 'an' : 'aus') : String(v).replace('.', ','));
 async function renderSettings() {
   P = await prefs.load();
@@ -1740,6 +1741,7 @@ async function renderSettings() {
     let input;
     if (f.type === 'bool') input = `<select id="${id}" data-path="${f.path}"><option value=""${v == null ? ' selected' : ''}>Voreinstellung (${showVal(f, f.def)})</option><option value="true"${v === true ? ' selected' : ''}>an</option><option value="false"${v === false ? ' selected' : ''}>aus</option></select>`;
     else if (f.type === 'enum') input = `<select id="${id}" data-path="${f.path}"><option value="">–</option>${f.options.map((o) => `<option${v === o ? ' selected' : ''}>${o}</option>`).join('')}</select>`;
+    else if (f.type === 'date') input = `<input id="${id}" data-path="${f.path}" type="date" value="${esc(v ?? '')}">`;
     else if (f.type === 'text') input = `<input id="${id}" data-path="${f.path}" type="text" maxlength="200" value="${esc(v ?? '')}">`;
     else input = `<input id="${id}" data-path="${f.path}" type="number" inputmode="decimal" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${v ?? ''}" placeholder="${f.def ?? ''}">`;
     h += `<div class="setting"><label for="${id}">${esc(f.label)}</label><div class="line">${input}<button type="button" class="secondary small-btn" data-reset="${f.path}" title="Zurück auf Voreinstellung"${v == null ? ' disabled' : ''}>Voreinstellung</button></div>
@@ -1940,6 +1942,7 @@ async function loadPrefs() {
 }
 function applyPrefs() {
   setCustomBreath(Number(pv('breathing.inhale_s')), Number(pv('breathing.exhale_s')));
+  setCompareFrom(P.compare?.start_date || null);
   setReferenceSettings({ rest: P.rest_reference || null, nightLow: Number.isFinite(P.night_hrv_reference?.low_ms) ? P.night_hrv_reference.low_ms : null });
 }
 store.onNotice((m) => banner(m));

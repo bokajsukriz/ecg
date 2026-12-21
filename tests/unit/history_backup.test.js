@@ -209,6 +209,10 @@ describe('Bezug und Tageshinweis (erfundene Testwerte)', async () => {
     expect(h(null, null, null)).toBeNull();
     // eigener Bezug erst ab 10 Tagen für den Hinweis
     expect(dayHint({ rmssd: 20, puls: 90 }, { ...R, kind: 'lage', n: 9 }, null)).toBeNull();
+    // auch die andere Richtung: viel höherer RMSSD oder viel niedrigerer Puls gilt nicht als „nichts Auffälliges“
+    const odd = dayHint({ rmssd: Math.exp(R.mu + 3 * R.sd), puls: R.hr_mu - 30 }, R, null);
+    expect(odd.names).toEqual([]); expect(odd.odd).toHaveLength(2); expect(odd.text).toContain('nicht automatisch gut'); expect(odd.text).not.toContain('nichts Auffälliges');
+    expect(dayHint({ night: 50 }, null, 40).text).toBe(DAY_HINT.night);
     expect(dayHint({ rmssd: 20, puls: 90 }, { ...R, kind: 'lage', n: 10 }, null).count).toBe(2);
   });
   it('Reihenfolge der Bezüge: Lage+Tageszeit → Lage → Einstellungen → keiner', () => {

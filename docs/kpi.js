@@ -122,16 +122,17 @@ export function standRise(stand) {
  */
 export function restKpis({ a, rows, cur }) {
   const td = a.td, r = a.row;
-  const prior = (key) => recentValues(rows, cur, key);
+  // unregelmäßige Herzschlagfolge: kein Vergleich, weil die HRV nicht deutbar ist (analysis/rhythm.js)
+  const irr = !!a.rhythm?.irregular, prior = (key) => (irr ? [] : recentValues(rows, cur, key)), no = irr ? { empty: 'nicht deutbar: Folge unregelmäßig' } : {};
   const main = [
-    kpiTile({ label: 'Puls', v: td.puls, text: fmt(td.puls), unit: '/min', prior: prior('puls'), big: true }),
-    kpiTile({ label: 'RMSSD', v: td.rmssd, text: fmt(td.rmssd), unit: 'ms', prior: prior('rmssd'), log: true, big: true }),
+    kpiTile({ label: 'Puls', v: td.puls, text: fmt(td.puls), unit: '/min', prior: prior('puls'), big: true, ...(irr ? { empty: 'kein Vergleich' } : {}) }),
+    kpiTile({ label: 'RMSSD', v: td.rmssd, text: fmt(td.rmssd), unit: 'ms', prior: prior('rmssd'), log: true, big: true, ...no }),
   ];
   const more = [
     kpiTile({ label: 'Atmung', v: r.atmung_min, text: fmt(r.atmung_min, 1), unit: '/min', prior: prior('atmung_min'), dec: 1 }),
-    kpiTile({ label: 'DFA α1', v: a.dfa, text: fmt(a.dfa, 2), prior: prior('dfa_a1'), dec: 2 }),
-    kpiTile({ label: 'Stressindex', v: a.bv.si, text: fmt(a.bv.si), prior: prior('stressindex') }),
-    kpiTile({ label: 'PNS-Index', v: a.pns, text: signed(a.pns, 1), prior: prior('pns_index'), dec: 1, signedMean: true }),
+    kpiTile({ label: 'DFA α1', v: a.dfa, text: fmt(a.dfa, 2), prior: prior('dfa_a1'), dec: 2, ...no }),
+    kpiTile({ label: 'Stressindex', v: a.bv.si, text: fmt(a.bv.si), prior: prior('stressindex'), ...no }),
+    kpiTile({ label: 'PNS-Index', v: a.pns, text: signed(a.pns, 1), prior: prior('pns_index'), dec: 1, signedMean: true, ...no }),
   ];
   const rise = standRise(a.stand);
   const stand = rise ? kpiTile({ label: 'Anstieg im Stehtest', v: rise[1], text: signed(rise[1], 0), unit: `/min nach ${rise[0]} min Stehen`,

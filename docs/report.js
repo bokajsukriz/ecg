@@ -55,17 +55,17 @@ export function buildReport(a, rows, meta = {}) {
   const nr = restOk ? normalRange(rows, cur) : null;
   const K = rowMode(cur) === 'atemuebung' ? null : restKpis({ a, rows, cur });
   const hints = [...a.msgs.filter((m) => !K || !repeatsTile(m)), ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`);
-  if (row.extraschlaege > 0) hints.push(`<li>${esc(ECTO_NOTE)}</li>`);
+  if (row.extraschlaege > 0 && !a.rhythm?.irregular) hints.push(`<li>${esc(ECTO_NOTE)}</li>`);
 
   let html = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HRV-Bericht ${datum} ${row.uhrzeit}</title><style>${CSS}</style></head><body>
 <h1>HRV-Bericht</h1>
 <div class="sub">${datum} · ${row.uhrzeit} Uhr · ${esc(modeLabel({ ...row, protocol: row.protokoll }))} · ${esc(row.lage)} · ${esc(String(row.kontext).replace('ue', 'ü'))}${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
 <p class="warn">Kein Medizinprodukt, keine Diagnose.</p>
-${K ? `<div class="kpis">${K.main.join('')}</div><p class="small">${USUAL_NOTE}</p>${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}`
+${K ? `<div class="kpis">${K.main.join('')}</div>${a.rhythm?.irregular ? '' : `<p class="small">${USUAL_NOTE}</p>`}${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}`
     : `<div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>`}
 ${hints.length ? `<h2>Hinweise</h2><ul>${hints.join('')}</ul>` : ''}
-${nr && !nr.missing ? `<p class="small">${esc(normalRangeText(nr))}</p>` : ''}${restOk ? '' : `<p class="small">${NOT_REST}</p>`}
+${nr && !nr.missing && !a.rhythm?.irregular ? `<p class="small">${esc(normalRangeText(nr))}</p>` : ''}${restOk ? '' : `<p class="small">${NOT_REST}</p>`}
 <h2>Puls während der Messung</h2>${hrChart({ t: a.plot.hr.t, hr: a.plot.hr.hr, marks: flaggedIdx, standAt: a.stand_at, settle: a.window[0] })}
 <h2>Einordnung gegenüber Gesunden</h2>
 <p class="expl">RMSSD misst, wie stark sich aufeinanderfolgende Herzschlag-Abstände unterscheiden; sie spiegelt vor allem den Einfluss des Vagusnervs. „Bereinigt“ heißt: Extraschläge und Erkennungsfehler sind herausgerechnet. Jeder Punkt zeigt, wo dein Wert im Vergleich zu gesunden Erwachsenen liegt (Nunan et al. 2010, 44 Studien, über 21 000 Teilnehmende; nicht nach Alter getrennt, mit dem Alter sinkt die HRV). Deine RMSSD liegt ${zword(zr)}. Dunkles Band: ±1 Standardabweichung, helles Band: ±2.</p>
@@ -156,6 +156,7 @@ ${last.map((r) => `<tr><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrze
     ['Hautkontakt', q.contact_lost ? `${q.contact_lost} Schläge ohne Kontakt` : 'durchgehend', ''],
     ...(Number.isFinite(q.korrigiert_anteil_pct) ? [['Korrigiert im Fenster', `${fmt(q.korrigiert_anteil_pct, 1)} %`, 'Anteil der Schläge, die als Extraschlag oder Erkennungsfehler ersetzt wurden; ab 5 % gilt die Messung als unsicher']] : []),
     ...(Number.isFinite(q.rr_luecken) && q.rr_luecken > 0 ? [['Lücken im RR-Strom', String(q.rr_luecken), 'ohne Verbindungsabbruch, z. B. kurz kein Hautkontakt']] : []),
+    ...(a.rhythm?.irregular ? [['Herzschlagfolge', 'unregelmäßig', 'HRV nicht deutbar; zählt nicht für deinen üblichen Bereich und den Tageshinweis']] : []),
     ...(q.qualitaet_unsicher ? [['Bewertung', 'unsicher', 'zählt nicht für deinen üblichen Bereich und den Tageshinweis; am besten wiederholen']] : []),
     ['Auswertefenster', `${fmt(a.window[0])} s bis ${a.window[1] == null ? 'Ende' : fmt(a.window[1]) + ' s'}`, 'nach der Einschwingphase; beim Stehtest bis 5 s vor dem Aufstehen'],
   ], ['', '', ''])}
@@ -192,7 +193,7 @@ ${recoveryVsRest(W, row, rows, Date.parse(meta.started || row.datum))}
 <p class="small">${NOT_REST}</p>
 <p class="note">α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung, als Gruppenbefund (die Streuung zwischen Personen ist groß, keine persönliche Schwellenbestimmung) und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.</p>
 <h2>Puls und DFA α1</h2>
-<p class="expl">Oben der Puls, unten DFA α1. Der Wert sinkt mit steigender Anstrengung; bei etwa 0,75 liegt in Studien mit Gesunden die erste ventilatorische Schwelle (VT1), also grob die Grenze zwischen locker und anstrengend. Hohle Punkte: Fenster mit mehr als 3 % korrigierten Schlägen, unsicher. Grau: Erholung nach dem Stehenbleiben${row.erholung_haltung ? ' (' + esc(row.erholung_haltung) + ')' : ''}.${a.alarms?.length ? ' Dreiecke: Hinweis „α1 unter der Schwelle“ während des Gehens, Rauten: Hinweis Pulsgrenze.' : ''}</p>
+<p class="expl">Oben der Puls, unten DFA α1. Der Wert sinkt mit steigender Anstrengung; bei etwa 0,75 liegt in Studien mit Gesunden die erste ventilatorische Schwelle (VT1), also grob der Übergang zu anstrengender Belastung. Werte darüber sind keine Entwarnung: Ob du die Belastung verträgst, zeigen erst die nächsten 3 Tage. Hohle Punkte: Fenster mit mehr als 3 % korrigierten Schlägen, unsicher. Grau: Erholung nach dem Stehenbleiben${row.erholung_haltung ? ' (' + esc(row.erholung_haltung) + ')' : ''}.${a.alarms?.length ? ' Dreiecke: Hinweis „α1 unter der Schwelle“ während des Gehens, Rauten: Hinweis Pulsgrenze.' : ''}</p>
 ${walkCharts(W, undefined, { alarms: a.alarms })}
 <h2>Puls je Minute</h2><table><tr><th></th><th>Puls</th></tr>${W.minutes.map((m) => `<tr><td>Minute ${m.minute}</td><td class=n>${fmt(m.hr)}</td></tr>`).join('')}</table>
 ${trend}

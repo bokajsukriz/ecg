@@ -26,6 +26,7 @@ export const FIELDS = [
   { path: 'rest_reference.source', def: null, type: 'text', label: 'Startwert Ruhe: Quelle', help: 'Woher die Werte stammen.' },
   { path: 'night_hrv_reference.typical_ms', def: null, type: 'num', min: 5, max: 250, step: 1, label: 'Nacht-HRV üblich (ms)', help: 'z. B. Garmin-Nachtwert.' },
   { path: 'night_hrv_reference.low_ms', def: null, type: 'num', min: 5, max: 250, step: 1, label: 'Nacht-HRV Untergrenze (ms)', help: 'Darunter zählt der Tageswert im Tageshinweis als außerhalb deines üblichen Bereichs.' },
+  { path: 'compare.start_date', def: null, type: 'date', label: 'Neuer Start ab (Vergleich mit deinem Start)', help: 'Leer = die ersten 4 Wochen mit genug Einträgen. Setze ein Datum, wenn sich etwas Grundlegendes geändert hat, z. B. ein neues Medikament oder eine neue Dosis. Frühere Daten bleiben erhalten, zählen aber nicht für den Start.' },
   { path: 'display.live_rmssd_free', def: true, type: 'bool', label: 'Live-RMSSD bei Ruhe ohne feste Dauer', help: 'Bei Ruhe mit fester Dauer und bei Morgen bleibt der Blindmodus, damit Zuschauen die Messung nicht beeinflusst.' },
   { path: 'display.live_rmssd_exercise', def: true, type: 'bool', label: 'Live-RMSSD bei der Atemübung', help: '' },
   { path: 'display.live_alpha1_walk', def: true, type: 'bool', label: 'Live-α1 bei Aktivität', help: 'Gilt für Spaziergang, Arztbesuch, Haushalt und Sonstiges.' },
@@ -58,6 +59,7 @@ export function normalize(field, v) {
   if (v === '' || v === null || v === undefined) return null;
   if (field.type === 'bool') return v === true || v === 'true' || v === 1 || v === '1';
   if (field.type === 'enum') return field.options.includes(v) ? v : null;
+  if (field.type === 'date') return /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) ? v : null;
   if (field.type === 'text') return String(v).slice(0, 200);
   const n = Number(String(v).replace(',', '.'));
   if (!Number.isFinite(n) || n < field.min || n > field.max) return null;

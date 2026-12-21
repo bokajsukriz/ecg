@@ -7,7 +7,7 @@ import { Q_COLS, qRow, SURVEY_KINDS, addDays } from './survey.js';
 
 export const EXPORT_COLS = [...HIST_COLS, ...EXTRA_COLS, 'anstieg_stehtest', 'aktivitaeten', 'schritte', 'garmin_stress',
   // ab App 2.6: Stehtest (Beschwerden, Abbruch, Blutdruck) und Abendabfrage
-  'stehtest_beschwerden_vorher', 'stehtest_beschwerden', 'stehtest_beschwerden_danach', 'stehtest_abbruch', 'blutdruck', ...Q_COLS];
+  'stehtest_beschwerden_vorher', 'stehtest_beschwerden', 'stehtest_beschwerden_danach', 'stehtest_abbruch', 'blutdruck', ...Q_COLS, 'rhythmus_unregelmaessig'];
 export const PROTOCOLS = { ruhe: 'Ruhe', stehtest: 'Stehtest', frei: 'Frei', uebung: 'Atemübung', gehen: 'Gehen', aktivitaet: 'Aktivität' };
 export const MODES = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: 'Aktivität', atemuebung: 'Atemübung' };
 export const ACTIVITIES = { spaziergang: 'Spaziergang', arztbesuch: 'Arztbesuch', haushalt: 'Haushalt', sonstiges: 'Sonstiges' };
@@ -113,10 +113,12 @@ export function filterRows(rows, { protocol = '', lage = '', kontext = '', withS
 export const REF_DAYS = 60, REF_MIN = 5, REF_FULL = 14, HINT_MIN = 10;
 const dayKey = (r) => r.datum || new Date(r.time).toISOString().slice(0, 10);
 const isTrue = (v) => v === true || v === 1 || v === '1' || v === 'true';
+/** zählt nirgends im Vergleich: Messqualität unsicher oder Herzschlagfolge auffällig unregelmäßig (HRV dann nicht deutbar) */
+export const unsureRow = (r) => isTrue(r.qualitaet_unsicher) || isTrue(r.rhythmus_unregelmaessig);
 /** Messung taugt für Bezug, Tageshinweis und 7-Tage-Mittel: Ruhe/Morgen in Ruhe, nicht Demo, Qualität nicht unsicher, keine Mahlzeit ≤ 2 h */
 export function refUsable(r, { includeSummaries = false } = {}) {
   return ['morgen', 'ruhe'].includes(rowMode(r)) && isRestProtocol(r) && !isWalkRow(r) && Number.isFinite(r.ln_rmssd)
-    && (includeSummaries || r.rohdaten === 1) && !r.demo && !isTrue(r.qualitaet_unsicher) && !isTrue(r.mahlzeit_2h) && !isTrue(r.koffein);
+    && (includeSummaries || r.rohdaten === 1) && !r.demo && !unsureRow(r) && !isTrue(r.mahlzeit_2h) && !isTrue(r.koffein);
 }
 /** Ein Wert je Kalendertag: die erste Messung des Tages (Zeilen nach Zeit sortiert) */
 export function firstPerDay(rows) {
@@ -125,7 +127,7 @@ export function firstPerDay(rows) {
 }
 const groupMode = (r) => { const m = rowMode(r); return ['morgen', 'ruhe'].includes(m) ? m : 'ruhe'; };
 /** Vergleichsgruppe: Morgen gegen Morgen (gleiche Lage); Ruhe gegen Ruhe gleicher Lage und Tageszeit */
-function sameGroup(r, ref) {
+export function sameGroup(r, ref) {
   if (r.lage !== ref.lage || rowMode(r) !== groupMode(ref)) return false;
   return groupMode(ref) === 'morgen' || r.kontext === ref.kontext;
 }
@@ -197,7 +199,9 @@ export function normalRangeText(nr) {
 }
 
 export const DAY_HINT = {
-  0: 'Deine Werte liegen in deinem üblichen Bereich.',
+  0: 'Puls und RMSSD zeigen heute nichts Auffälliges im Vergleich zu deinen bisherigen Werten. Das heißt nicht, dass der Tag belastbar ist. Dein Befinden zählt mehr.',
+  night: 'Die Nacht-HRV liegt nicht unter deiner Untergrenze. Das heißt nicht, dass der Tag belastbar ist. Dein Befinden zählt mehr.',
+  odd: (n) => `Ungewöhnlicher Wert (${n}). Das ist nicht automatisch gut und kommt auch zufällig vor. Bleibt es so oder kommen Schwindel, Ohnmacht oder ein unregelmäßiger Puls dazu: ärztlich abklären.`,
   1: (n) => `Ein Wert liegt außerhalb deines üblichen Bereichs (${n}). Das kommt auch zufällig vor; achte heute darauf, wie es dir geht.`,
   2: (n) => `Mehrere Werte liegen außerhalb deines üblichen Bereichs (${n}). Ein einzelner Morgen sagt wenig; wenn du dich auch so fühlst, plane den Tag eher ruhig.`,
 };
@@ -205,11 +209,11 @@ export const DAY_HINT = {
  * Tageshinweis. v = { rmssd, puls, night, ln7, n7, prevLn } (fehlend = null), R = Bezug (referenceFor), nightLow = Untergrenze Nacht-HRV.
  * RMSSD außerhalb: 7-Tage-Mittel von ln RMSSD (≥ 3 Tage) < Mittel − 0,5·SD (kleinste bedeutsame Änderung),
  * oder heute < Mittel − 2·SD, oder heute und am Vortag < Mittel − 1·SD.
- * Puls > Mittel + max(5, 2·SD); Nacht-HRV < Untergrenze. RMSSD und Puls erst ab 10 Tagen Bezug (oder Startwert).
+ * Puls > Mittel + max(5, 2·SD); ungewöhnlich in die andere Richtung (odd): RMSSD > Mittel + 2,5·SD, Puls < Mittel − max(8, 2,5·SD); Nacht-HRV < Untergrenze. RMSSD und Puls erst ab 10 Tagen Bezug (oder Startwert).
  * Gibt null zurück, wenn nichts prüfbar ist.
  */
 export function dayHint(v, R, nightLow = SETTINGS_REF.nightLow) {
-  const names = []; let checked = 0;
+  const names = [], odd = []; let checked = 0;
   const hasR = R && R.kind !== 'none' && (R.kind === 'settings' || (R.n ?? 0) >= HINT_MIN) && Number.isFinite(R.mu) && Number.isFinite(R.sd);
   const today = Number.isFinite(v.rmssd) && v.rmssd > 0 ? Math.log(v.rmssd) : null;
   if (hasR && (today !== null || Number.isFinite(v.ln7))) {
@@ -218,13 +222,16 @@ export function dayHint(v, R, nightLow = SETTINGS_REF.nightLow) {
     else if (today !== null && today < R.mu - 2 * R.sd) names.push('RMSSD heute deutlich');
     else if (today !== null && Number.isFinite(v.prevLn) && today < R.mu - R.sd && v.prevLn < R.mu - R.sd) names.push('RMSSD zwei Tage in Folge');
   }
+  if (hasR && today !== null && today > R.mu + 2.5 * R.sd && R.sd > 0) odd.push('RMSSD viel höher als sonst');
   if (hasR && Number.isFinite(v.puls) && Number.isFinite(R.hr_mu)) {
     checked++; if (v.puls > R.hr_mu + Math.max(5, 2 * (Number.isFinite(R.hr_sd) ? R.hr_sd : 0))) names.push('Puls');
+    if (v.puls < R.hr_mu - Math.max(8, 2.5 * (Number.isFinite(R.hr_sd) ? R.hr_sd : 0))) odd.push('Puls viel niedriger als sonst');
   }
   if (Number.isFinite(v.night) && Number.isFinite(nightLow)) { checked++; if (v.night < nightLow) names.push('Nacht-HRV'); }
   if (!checked) return null;
   const n = names.length;
-  return { count: n, names, text: n === 0 ? DAY_HINT[0] : n === 1 ? DAY_HINT[1](names[0]) : DAY_HINT[2](names.join(', ')) };
+  const main = n > 1 ? DAY_HINT[2](names.join(', ')) : n ? DAY_HINT[1](names[0]) : odd.length ? '' : hasR ? DAY_HINT[0] : DAY_HINT.night;
+  return { count: n, names, odd, text: [main, odd.length ? DAY_HINT.odd(odd.join(', ')) : ''].filter(Boolean).join(' ') };
 }
 /** 7-Tage-Mittel von ln RMSSD (ein Wert je Tag, Gruppe der Messung) bis einschließlich zum Tag der Messung */
 export function lnWeek(rows, row) {
@@ -237,6 +244,7 @@ export function lnWeek(rows, row) {
 /** Tageshinweis zu einer Ruhemessung aus dem Verlauf (Nacht-HRV aus dem Tagebuch desselben Tages) */
 export function dayHintFor(rows, row) {
   if (!row || row.kind !== 'rec' || !isRestProtocol(row) || !['morgen', 'ruhe'].includes(rowMode(row)) || isWalkRow(row)) return null;
+  if (isTrue(row.rhythmus_unregelmaessig)) return { count: 0, names: [], datum: row.datum, unsure: true, text: 'Die Herzschlagfolge war auffällig unregelmäßig. Diese Messung ist nicht deutbar und zählt nicht für den Tageshinweis (siehe Hinweise).' };
   if (isTrue(row.qualitaet_unsicher)) return { count: 0, names: [], datum: row.datum, unsure: true, text: 'Diese Messung ist unsicher (viele korrigierte Schläge oder Lücken); sie zählt nicht für den Tageshinweis. Am besten wiederholen.' };
   const day = rows.find((r) => r.kind === 'day' && r.datum === row.datum && Number.isFinite(r.garmin_nacht_hrv));
   const night = Number.isFinite(row.garmin_nacht_hrv) ? row.garmin_nacht_hrv : day ? day.garmin_nacht_hrv : null;
@@ -262,7 +270,7 @@ export function mean7(rows, key, { log = false } = {}) {
  */
 export function weekMean(rows, cur, key, { log = false } = {}) {
   const m = rowMode(cur);
-  const vals = rows.filter((r) => r.kind === 'rec' && r.id !== cur.id && r.rohdaten === 1 && !r.demo && !isTrue(r.qualitaet_unsicher)
+  const vals = rows.filter((r) => r.kind === 'rec' && r.id !== cur.id && r.rohdaten === 1 && !r.demo && !unsureRow(r)
     && r.time < cur.time && r.time > cur.time - 7 * DAY && rowMode(r) === m && r.lage === cur.lage && !isWalkRow(r)
     && (m === 'atemuebung' ? r.atemuebung === cur.atemuebung : m === 'ruhe' ? r.kontext === cur.kontext : true)
     && Number.isFinite(r[key]) && (!log || r[key] > 0)).map((r) => (log ? Math.log(r[key]) : r[key]));
@@ -277,7 +285,7 @@ export function weekMean(rows, cur, key, { log = false } = {}) {
  */
 export function recentValues(rows, cur, key, { n = 14, days = 30 } = {}) {
   const m = rowMode(cur);
-  return rows.filter((r) => r.kind === 'rec' && r.id !== cur.id && r.rohdaten === 1 && !r.demo && !isTrue(r.qualitaet_unsicher)
+  return rows.filter((r) => r.kind === 'rec' && r.id !== cur.id && r.rohdaten === 1 && !r.demo && !unsureRow(r)
     && r.time < cur.time && r.time > cur.time - days * DAY && rowMode(r) === m && r.lage === cur.lage && !isWalkRow(r)
     && (m === 'atemuebung' ? r.atemuebung === cur.atemuebung : m === 'ruhe' ? r.kontext === cur.kontext : true)
     && Number.isFinite(r[key])).sort((x, y) => x.time - y.time).slice(-n).map((r) => r[key]);

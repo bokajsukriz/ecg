@@ -2,7 +2,8 @@
 // Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc(). Keine Farben für gut oder schlecht.
 import { esc, fmt } from './analysis/format.js';
 import { Q_ITEMS, Q_YESNO, LOADS, Q_NUM_FIELDS, W_ITEMS, W_QUESTION, W_NOTE, NA, EV_TYPES, EV_STRENGTH, EV_WORSE, evTypes, evOpen, weekLabel, wText, addDays, dayOf } from './survey.js';
-import { weekSeries, lastWeek, compareWeeks, trendWeeks, surveyChanges, evalEvents, eventSummary, ONSET } from './weekly.js';
+import { compareFrom } from './start.js';
+import { compareStart, weekSeries, lastWeek, compareWeeks, trendWeeks, surveyChanges, evalEvents, eventSummary, ONSET } from './weekly.js';
 
 // ------------------------------------------------------------------ Abendabfrage
 const pick = (attr, f, opts, cur) => opts.map(([v, l]) => `<button type="button" data-${attr}="${f}" data-v="${v}" role="radio" aria-checked="${cur != null && String(cur) === String(v)}">${esc(l)}</button>`).join('');
@@ -102,7 +103,8 @@ export function weeklyHtml(rows, weeks, events, today) {
   const verdict = `<p class="wk-verdict"><b>Woche ${weekLabel(lw)} gegen die Vorwoche:</b> ${esc(c.text)}</p>${c.notes.map((n) => `<p class="small">${esc(n)}</p>`).join('')}
     ${diffs.length ? `<p class="small muted">${diffs.map((x) => `${x.label} ${pts(x.diff)}`).join(' · ')} Punkte. Als Unterschied zählt bei Erschöpfung erst ein Abstand ab ${fmt(diffs[0].limit, 1)} ${diffs[0].own ? '(aus deiner eigenen Schwankung)' : '(fester Startwert, bis 4 ausgefüllte Wochen vorliegen)'}.</p>` : ''}
     ${felt.length ? `<p class="small muted">Belastung nach eigener Einschätzung: ${felt.map(([k, n]) => `${n}× ${LOAD_TXT[k]}`).join(', ')}. Schritte erfassen nur das Gehen, nicht die Kopfarbeit.</p>` : ''}
-    <p class="wk-verdict"><b>Trend:</b> ${esc(t.text)}</p>${t.notes.map((n) => `<p class="small">${esc(n)}</p>`).join('')}`;
+    <p class="wk-verdict"><b>Trend:</b> ${esc(t.text)}</p>${t.notes.map((n) => `<p class="small">${esc(n)}</p>`).join('')}
+    <p class="wk-verdict" id="wk-start"><b>Seit deinem Start:</b> ${esc(compareStart(weekSeries(rows, today, Infinity), lw, compareFrom()).text)}</p>`;
   const main = asked ? `<div class="scroll"><table class="sticky1 wk"><thead><tr><th>Woche</th>${Q_ITEMS.map((q) => `<th>${q.label.replace('Muskel', 'Muskel-<wbr>')}</th>`).join('')}<th>Einbruchs-<wbr>tage</th></tr></thead><tbody>
     ${shown.map((w) => `<tr>${name(w)}${Q_ITEMS.map((q) => cell(w.q[q.col], 1)).join('')}<td class="n">${w.q.erschoepfung.n ? w.crash : '–'}</td></tr>`).join('')}</tbody></table></div>` : '';
   const vals = `<details class="fold"><summary><b>Schritte und Messwerte je Woche</b></summary><div class="scroll"><table class="sticky1 wk"><thead><tr><th>Woche</th><th>Schritte</th><th>Morgenpuls</th><th>RMSSD morgens</th></tr></thead><tbody>

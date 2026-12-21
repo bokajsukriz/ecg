@@ -87,7 +87,7 @@ test('Wochenfragebogen und „Woche für Woche“ mit 7 erfundenen Wochen', asyn
   expect((await entries(page)).find((e) => e.kind === 'week')).toMatchObject({ w_talk: 1, w_work: 'na', w_house: null });
   await page.click('nav [data-go="history"]'); await page.click('[data-tab="tagebuch"]');
   const h = page.locator('#history');
-  await expect(h).toContainText('Woche für Woche'); await expect(h).toContainText('Über die letzten 6 Wochen nehmen die Beschwerden ab');
+  await expect(h).toContainText('Woche für Woche'); await expect(page.locator('#wk-start')).toContainText('gegen deinen Start'); await expect(h).toContainText('Über die letzten 6 Wochen nehmen die Beschwerden ab');
   await expect(h.locator('table.wk').first().locator('tbody tr')).toHaveCount(8); await expect(h).toContainText('nicht vorgekommen'); await noOverflow(page);
   // Chat-Paket und Backup enthalten die Antworten
   const md = await page.evaluate(async () => { const b = await import('./backup.js'), z = await import('./zip.js'); const p = await b.buildChatPackage(0), f = await z.readZip(new Uint8Array(await p.blob.arrayBuffer())); return { names: [...f.keys()], t: new TextDecoder().decode(await f.get('zusammenfassung.md').read()) }; });
@@ -131,4 +131,20 @@ test('Stehtest: „Nur liegend messen“ startet ohne Stehen; Aktivität nennt A
   const [m] = await page.evaluate(() => window.__ekg.store.allMeta());
   expect(m.protocol).toBe('ruhe');
   await page.click('nav [data-go="home"]'); await page.click('[data-mode="aktivitaet"]'); await expect(page.locator('#opts')).toContainText('112');
+});
+
+test('„Neuer Start ab“ in den Einstellungen wird gespeichert und wirkt im Verlauf', async ({ page }) => {
+  await start(page);
+  await page.evaluate(async () => {
+    const { addDays, mondayOf, dayOf } = await import('./survey.js'), m = addDays(mondayOf(dayOf(Date.now())), -63);
+    for (let i = 0; i < 63; i++) { const k = addDays(m, i); await window.__ekg.store.putEntry({ entry_id: 'day-' + k, kind: 'day', datetime: new Date(k + 'T12:00:00').toISOString(), q_fatigue: i < 28 ? 7 : 4, q_cognition: i < 28 ? 7 : 4 }); }
+  });
+  const verlauf = async () => { await page.click('nav [data-go="history"]'); await page.click('[data-tab="tagebuch"]'); };
+  await verlauf(); await expect(page.locator('#wk-start')).toContainText('Weniger Beschwerden als am Start');
+  const from = await page.evaluate(async () => { const { addDays, mondayOf, dayOf } = await import('./survey.js'); return addDays(mondayOf(dayOf(Date.now())), -21); });
+  await page.click('nav [data-go="more"]'); await page.evaluate(() => document.getElementById('open-settings').click()); const f = page.locator('[data-path="compare.start_date"]');
+  await expect(f).toBeVisible();
+  await f.fill(from); await f.blur(); await page.waitForTimeout(300);
+  await verlauf(); await expect(page.locator('#wk-start')).toContainText('bisher 3');
+  await page.reload(); await verlauf(); await expect(page.locator('#wk-start')).toContainText('bisher 3');
 });

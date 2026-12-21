@@ -46,7 +46,7 @@ ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt dir
 - Ältere Aufnahmen der früheren Messarten „Stehtest“, „Frei“ und „Gehen“ bleiben erhalten und erscheinen unter
   Morgen, Ruhe bzw. Aktivität.
 
-**Live-α1 bei Aktivität (Spaziergang, Arztbesuch, Haushalt, Sonstiges), groß angezeigt:** ab Minute 2 alle 20 s „locker“ oder „unter der Schwelle“ (DFA α1 über 2 min,
+**Live-α1 bei Aktivität (Spaziergang, Arztbesuch, Haushalt, Sonstiges), groß angezeigt:** ab Minute 2 alle 20 s „über der Schwelle – keine Entwarnung“ oder „unter der Schwelle“ (DFA α1 über 2 min,
 Schwelle 0,75 einstellbar). Nach zwei gültigen Fenstern unter der Schwelle drei kurze Vibrationen, danach 120 s
 Pause; abschaltbar. Jeder Hinweis wird als Marker gespeichert und in der Pulsgrafik des Geh-Berichts gezeigt.
 
@@ -105,6 +105,13 @@ Erholung 1 min), Pulsverlauf mit Grenzlinie und markierter Erholung, darunter α
 0,75, und ein eigener Geh-Bericht. α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et
 al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten
 vergleichen.
+
+**Unregelmäßige Herzschlagfolge:** Ist die Folge auffällig unregelmäßig, erklärt die App RMSSD und die übrigen HRV-Werte für nicht deutbar
+und lässt die Messung aus allen Vergleichen. Keine Rhythmusdiagnose; geprüft an frei zugänglichen Aufnahmen, siehe [doku/RHYTHMUS.md](doku/RHYTHMUS.md).
+
+**Vergleich mit dem Start:** Zusätzlich zum mitlaufenden Bezug (60 Tage) gibt es einen festen Ausgangswert: für Puls und RMSSD die ersten 4
+Wochen mit mindestens 10 Messtagen, für die Beschwerden die ersten 4 ausgefüllten Wochen. Verglichen werden die letzten 4 Wochen. Nach einem
+neuen Medikament o. Ä. lässt sich unter „Mehr → Einstellungen“ ein neuer Start setzen.
 
 **Verlauf:** oben Tabs je Modus und Zeitraum (4 Wochen, 3 Monate, 1 Jahr, Alles). Morgen und Ruhe: RMSSD
 (logarithmische Achse), Puls und Stehtest-Anstieg als Punkte mit 7-Tage-Mittel (ein Wert je Tag, RMSSD auf ln
