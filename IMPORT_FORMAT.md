@@ -134,6 +134,7 @@ Fehlende Spalten gelten ebenfalls als unbekannt (ältere Dateien haben z. B. die
 | `steps` | Tagebuch: Schritte des Tages (ganze Zahl, z. B. von der Garmin-Uhr); neu, hinten angehängt |
 | `garmin_stress` | Tagebuch: Garmin-Stress, Tagesdurchschnitt 0–100; neu, hinten angehängt |
 | `note` | freier Text |
+| `mode`, `counts` | nachgetragene Messung: Art (`ruhe`, `morgen`); `counts` = 1: zählt wie eine eigene Messung für Bezug und Mittel; neu, hinten angehängt |
 | `symptoms`, `activities` | Tagebuch: `Name:Stufe` mit `; ` getrennt, Stufe 1 = leicht, 2 = mittel, 3 = stark (z. B. `Schwindel:2; Haushalt:1`) |
 
 ## Regeln für den Import

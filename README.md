@@ -73,6 +73,9 @@ Befinden 0–10, Aktivitäten und weitere Symptome als Chips mit Stufen (Tippen:
 öffnet die Liste zum Bearbeiten: Art je Aktivität, ausblenden, löschen, neue anlegen. Garmin-Nacht-HRV, Schritte und Garmin-Stress (Tageswerte von der Uhr, von Hand übertragen) und Notiz. Wird sofort gespeichert; darunter die Messungen des Tages. Auf
 einem Tag ohne Aktivitäten übernimmt „Aktivitäten vom Vortag übernehmen“ nur diese; Befinden und Beschwerden werden nie kopiert.
 
+**Ruhemessung nachtragen** (Verlauf → Ruhe, oder unter „Mehr → Einstellungen“): Puls und RMSSD ohne Aufnahme von Hand eintragen, später änderbar, z. B. aus Elite HRV.
+Mit „Zählt mit“ gehen die Werte in üblichen Bereich, 7-Tage-Mittel und Tageshinweis ein, sonst nur hohler Punkt im Verlauf.
+
 **Tageswerte eintragen** (unter „Mehr → Einstellungen“): Stress, Schritte oder Nacht-HRV für viele Tage auf einmal ins
 Tagebuch übernehmen, z. B. aus der Garmin-App abgetippt. Eine Zeile je Tag mit Datum und Wert (`20.12. 19`, `2026-12-20;19`,
 `20. Dezember 19`; ohne Jahr das jüngste passende Datum bis heute). „Prüfen“ zeigt je Tag neu, ergänzen, schon vorhanden oder

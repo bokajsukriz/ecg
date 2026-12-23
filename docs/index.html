@@ -272,7 +272,7 @@
         <label>Einschwingphase (s)<input id="set-settle" type="number" min="0" max="120" step="10"></label>
         <label class="check"><input id="set-blind" type="checkbox"> Blindmodus bei Morgen, Ruhe und Atemübung (Puls, Werte, Verlauf und EKG während der Messung ausblenden)</label>
       </div>
-      <div class="btns"><button id="open-settings" class="secondary" data-go="settings">Persönliche Einstellungen</button><button id="open-dayvalues" class="secondary" data-go="dayvalues">Tageswerte eintragen</button></div>
+      <div class="btns"><button id="open-settings" class="secondary" data-go="settings">Persönliche Einstellungen</button><button id="open-dayvalues" class="secondary" data-go="dayvalues">Tageswerte eintragen</button><button class="secondary" data-go="manual">Ruhemessung nachtragen</button></div>
       <p class="small muted">Pulsgrenze, α1-Hinweis, Atemübung, Startwerte für den Vergleich, Live-Anzeigen. Als settings.json im Vollbackup.
         „Tageswerte eintragen“: Stress, Schritte oder Nacht-HRV für viele Tage auf einmal ins Tagebuch übernehmen (z. B. von der Garmin-Uhr).</p>
       <h3>App-Version</h3>
@@ -331,6 +331,28 @@
       <p id="dv-status" class="small" role="status"></p>
       <div id="dv-preview"></div>
     </div>
+  </section>
+
+  <!-- Ruhemessung ohne Aufnahme nachtragen -->
+  <section data-view="manual" hidden>
+    <form class="card" id="mn-form">
+      <h2 id="mn-title">Ruhemessung nachtragen</h2>
+      <p class="small muted">Für eine Messung, deren Aufnahme fehlt. Mit „Zählt mit“ gehen die Werte wie eine eigene Messung in üblichen Bereich, 7-Tage-Mittel und Tageshinweis ein.</p>
+      <div class="ctx">
+        <label>Art<select id="mn-mode"><option value="ruhe">Ruhe</option><option value="morgen">Morgen</option></select></label>
+        <label>Quelle<input id="mn-source" maxlength="60" required list="mn-sources"><datalist id="mn-sources"><option>Elite HRV</option></datalist></label>
+        <label>Datum<input id="mn-date" type="date" required></label>
+        <label>Uhrzeit (ungefähr)<input id="mn-time" type="time" required></label>
+        <label>Puls (/min)<input id="mn-hr" type="number" inputmode="decimal" min="25" max="220" step="any"></label>
+        <label>RMSSD (ms)<input id="mn-rmssd" type="number" inputmode="decimal" min="1" max="400" step="any"></label>
+        <label>Lage<select id="mn-posture"><option>liegend</option><option>sitzend</option><option>stehend</option></select></label>
+        <label class="wide">Notiz<input id="mn-note" maxlength="300"></label>
+        <label class="check wide"><input id="mn-counts" type="checkbox"> <span>Zählt mit (gemessener, verlässlicher Wert). Ohne Häkchen nur als hohler Punkt im Verlauf.</span></label>
+        <p class="small muted wide">Bei Elite HRV bitte den RMSSD in ms eintragen, nicht den HRV-Score (0–100).</p>
+      </div>
+      <div class="btns"><button>Speichern</button><button type="button" class="secondary" data-go="history">Abbrechen</button></div>
+      <p id="mn-status" class="small warn" role="status"></p>
+    </form>
   </section>
 
   <!-- Papierkorb -->

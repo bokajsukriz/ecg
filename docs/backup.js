@@ -262,7 +262,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now(), entries = []) 
   const count = {};
   for (const r of rows) { if (r.kind === 'rec' && r.error) continue; const k = r.kind === 'rec' ? modeLabel(r) : r.kind === 'day' ? 'Tagebuch' : 'ohne Rohdaten'; count[k] = (count[k] || 0) + 1; }
   // 7-Tage-Mittel je Gruppe (Modus und Lage), ein Wert je Tag, nur Messungen, die auch im Bezug zählen; RMSSD auf ln gerechnet
-  const rest = restRows(rows).filter((r) => r.rohdaten === 1 && refUsable(r));
+  const rest = restRows(rows).filter((r) => refUsable(r));
   const groups = new Map();
   for (const r of rest) { const g = `${rowMode(r) === 'morgen' ? 'Morgen' : 'Ruhe'}, ${r.lage || 'Lage unbekannt'}`; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); }
   const wmean = (sel, k, end) => {
@@ -343,7 +343,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now(), entries = []) 
     '- Tageshinweis (ab 10 Tagen Bezug): 7-Tage-Mittel von ln(RMSSD) unter Mittel − 0,5 SD (Plews et al. 2012/2013), heute unter Mittel − 2 SD oder zwei Tage in Folge unter Mittel − 1 SD; Puls über Mittel + max(5, 2 SD).',
     '- Gehen: Puls im Hauptabschnitt (Mittel ab 5:00, bei 3–7 min Gehen ab 2:00, darunter ganze Gehzeit; nicht auf Gleichmäßigkeit geprüft), Spitze (10-s-Mittel), Erholung 1 und 2 min nach dem Marker, DFA α1 in 2-min-Fenstern; keine Ruhewerte.',
     '- Nicht ausgewertet: QT-Zeit, ST-Strecke, „Emotionen“.',
-    '', '## Dateien', '', '- `verlauf.csv`: alle Messungen und Einträge; Spalten wie `HIST_COLS` in kardio_report.py, neue Felder hinten angehängt (`rohdaten` = 0 bei Einträgen ohne Rohdaten).',
+    '', '## Dateien', '', '- `verlauf.csv`: alle Messungen und Einträge; Spalten wie `HIST_COLS` in kardio_report.py, neue Felder hinten angehängt (`rohdaten` = 0 bei Einträgen ohne Rohdaten; steht in `qualitaet` „zählt mit“, gehen sie in Bezug und Mittel ein).',
     '- `belastungsereignisse.csv`, `wochenfragebogen.csv` (nur wenn ausgefüllt): Rohwerte; im Fragebogen Stufen ab 0 (wenig) aufwärts, `na` = diese Woche nicht vorgekommen.',
     '- `rohdaten/*.zip`: die letzten Messungen im Einzelexport-Format (KardioAS-kompatibel).', '',
     '### Leicht verwechselbare Spalten in `verlauf.csv`', '',

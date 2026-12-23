@@ -13,8 +13,8 @@ const text = (u8) => dec.decode(u8).replace(/^﻿/, '');
 export const SUMMARY_COLS = ['entry_id', 'datetime', 'source', 'quality', 'protocol', 'posture', 'context', 'hr_bpm',
   'rmssd_ms', 'sdnn_ms', 'lf_ms2', 'hf_ms2', 'lf_hf', 'stressindex', 'extra_beats', 'stand_rise_bpm', 'garmin_night_hrv_ms',
   'wellbeing_0_10', 'note', 'walk_hr_steady_bpm', 'walk_hrr60_bpm', 'route', 'symptoms', 'activities', 'steps', 'garmin_stress',
-  ...SURVEY_COLS];
-const NUM_COLS = new Set(['hr_bpm', 'rmssd_ms', 'sdnn_ms', 'lf_ms2', 'hf_ms2', 'lf_hf', 'stressindex', 'extra_beats', 'stand_rise_bpm', 'garmin_night_hrv_ms', 'wellbeing_0_10', 'walk_hr_steady_bpm', 'walk_hrr60_bpm', 'steps', 'garmin_stress', ...SURVEY_NUM_COLS]);
+  ...SURVEY_COLS, 'mode', 'counts'];
+const NUM_COLS = new Set(['hr_bpm', 'rmssd_ms', 'sdnn_ms', 'lf_ms2', 'hf_ms2', 'lf_hf', 'stressindex', 'extra_beats', 'stand_rise_bpm', 'garmin_night_hrv_ms', 'wellbeing_0_10', 'walk_hr_steady_bpm', 'walk_hrr60_bpm', 'steps', 'garmin_stress', ...SURVEY_NUM_COLS, 'counts']);
 const W_SET = new Set(W_FIELDS);
 
 /** summaries.csv → Einträge */
