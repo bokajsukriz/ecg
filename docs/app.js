@@ -189,6 +189,7 @@ $('disconnect').onclick = async () => { await dev?.disconnect(); dev = null; liv
 async function ensureBackupPermission() {
   if (!S.autoBackup) return;
   try {
+    if (!(await backup.backupState()).due) return; // heute wird nichts geschrieben
     if ((await backup.dirState()) !== 'prompt') return;
     if (!dev && !DEMO && (useChooser || !(await PolarH10.remembered()))) return;
     await backup.requestDir();
@@ -1075,8 +1076,11 @@ async function afterRecording(meta) {
   $('result').innerHTML = '<div class="card"><p>Auswertung läuft …</p></div>';
   show('result');
   try { await analyzer.analyse(meta); } catch (e) { log('Auswertung fehlgeschlagen: ' + e.message); }
-  await openResult(meta.id, { fresh: true, backupInfo: S.autoBackup ? { text: 'Vollbackup wird aktualisiert …' } : null });
-  if (S.autoBackup) {
+  if (S.autoBackup) await backup.noteChange().catch(() => {});
+  const plan = S.autoBackup ? await backup.backupState() : null;
+  await openResult(meta.id, { fresh: true, backupInfo: !plan ? null : plan.due ? { text: 'Vollbackup wird aktualisiert …' } : { ok: true, text: nextBackupText(plan) } });
+  if (plan && !plan.due) await planBackup();
+  else if (plan) {
     backupPending = false; clearTimeout(backupTimer); // das Backup nach der Messung erledigt ein ausstehendes mit
     let b;
     try { b = await backup.autoBackup(); } catch (e) { b = { ok: false, state: 'prompt', text: 'Automatisches Backup fehlgeschlagen: ' + e.message }; }
@@ -1276,8 +1280,8 @@ async function renderHome() {
   if ([0, 1, 2].includes(now.getDay()) && entries.some((e) => e.kind === 'day' && !e.deleted_at && qAnswered(e)) && !weeksOf(entries).some((w) => w.week_start === wk)) asks.push(`<button type="button" class="link" data-week="${wk}">Wochenfragebogen ausfüllen</button>`);
   $('ask-hint').hidden = !asks.length || !(metas.length + entries.length); $('ask-hint').innerHTML = `Noch offen: ${asks.join(' · ')}`;
   const st = S.autoBackup ? await backup.dirState() : 'off';
-  const hasData = metas.length + entries.length > 0;
-  $('backup-hint').hidden = !hasData || st === 'granted';
+  const hasData = metas.length + entries.length > 0, plan = await backup.backupState();
+  $('backup-hint').hidden = !hasData || st === 'granted' || (st === 'prompt' && plan.calm && !(plan.due && plan.pending));
   $('backup-hint').textContent = st === 'none' ? 'Noch kein Backup-Ordner: unter „Mehr → Sichern“ einmal wählen, dann sichert die App automatisch.'
     : st === 'prompt' ? 'Der Backup-Ordner braucht wieder deine Erlaubnis: unter „Mehr → Sichern“ auf „Jetzt sichern“ tippen.' : 'Automatisches Sichern ist aus.';
 }
@@ -1407,10 +1411,6 @@ async function renderDiary(key, { copyFrom = null } = {}) {
   if (key !== diaryDate) evEdit = null;
   diaryDate = key;
   const [y, m, d] = key.split('-').map(Number), dt = new Date(y, m - 1, d);
-  $('day-title').textContent = dt.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
-  const diff = Math.round((new Date(today()) - new Date(key)) / 86400000);
-  $('day-sub').textContent = diff === 0 ? 'heute' : diff === 1 ? 'gestern' : `vor ${diff} Tagen`;
-  $('day-next').disabled = key >= today();
   const e = await dayEntry(key);
   // Nur Aktivitäten lassen sich vom Vortag übernehmen. Befinden und Beschwerden nie: kopierte Werte täuschen Gleichstand vor
   const prev = e?.activities ? null : await dayEntry(shiftDay(key, -1));
@@ -1418,6 +1418,11 @@ async function renderDiary(key, { copyFrom = null } = {}) {
   const shown = copyFrom ? { ...(e || {}), activities: copyFrom.activities || null } : e;
   const { rows, metas, entries } = await loadRows(), monday = surveyWeek(key);
   const recs = rows.filter((r) => r.kind === 'rec' && r.datum === key);
+  // Datum erst zusammen mit dem Formular wechseln: sonst steht schon der neue Tag da, während noch das alte Formular Eingaben annimmt
+  $('day-title').textContent = dt.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  const diff = Math.round((new Date(today()) - new Date(key)) / 86400000);
+  $('day-sub').textContent = diff === 0 ? 'heute' : diff === 1 ? 'gestern' : `vor ${diff} Tagen`;
+  $('day-next').disabled = key >= today();
   $('diary').innerHTML = diaryHtml(shown, {
     custom: { symptoms: S.customSymptoms, activities: S.customActivities },
     hidden: { act: lst(S.diaryHidden, 'act'), sym: lst(S.diaryHidden, 'sym') },
@@ -1575,24 +1580,28 @@ $('day-next').onclick = () => goDay(1);
     if (Math.abs(dx) > 70 && Math.abs(dx) > 1.5 * Math.abs(dy)) goDay(dx > 0 ? -1 : 1);
   }, { passive: true });
 }
-/** Laufendes Vollbackup nach Änderungen gebündelt: entprellt, aber höchstens alle 10 min (still, nur mit erlaubtem Backup-Ordner) */
-let backupPending = false;
+/** Laufendes Vollbackup nach Änderungen: entprellt, im geschützten Speicher höchstens alle 3 Tage, sonst alle 10 min (still, nur mit erlaubtem Backup-Ordner) */
+let backupPending = false, backupDueAt = 0;
 const measuring = () => !!rec || !!(practice && !practice.done);
 async function scheduleBackup() {
   if (!S.autoBackup) return;
-  backupPending = true;
+  await backup.noteChange().catch(() => {});
+  await planBackup();
+}
+/** Ausstehendes Backup einplanen; auch beim Start, falls die App vorher geschlossen wurde */
+async function planBackup() {
+  if (!S.autoBackup) return;
+  const b = await backup.backupState();
+  if (!b.pending) return;
+  backupPending = true; backupDueAt = b.dueAt;
   clearTimeout(backupTimer);
-  let last = null;
-  try { const t = Date.parse((await store.getSetting('lastAutoBackup'))?.at); last = Number.isFinite(t) ? t : null; } catch { /* egal */ }
-  if (!backupPending) return; // inzwischen erledigt (z. B. Backup nach einer Messung)
-  clearTimeout(backupTimer);
-  backupTimer = setTimeout(runPendingBackup, backup.backupDelay(last));
+  backupTimer = setTimeout(runPendingBackup, b.delay);
 }
 function cancelBackup() { clearTimeout(backupTimer); backupPending = false; }
-/** Ausstehendes Backup starten; nie während einer Messung (dann in 1 min erneut versuchen, nach der Messung sichert ohnehin afterRecording) */
+/** Ausstehendes Backup starten, sobald es fällig ist; nie während einer Messung (dann in 1 min erneut versuchen) */
 function runPendingBackup() {
+  if (!backupPending || !S.autoBackup || Date.now() < backupDueAt) return; // noch nicht fällig: der Zeitgeber bleibt gestellt
   clearTimeout(backupTimer);
-  if (!backupPending || !S.autoBackup) return;
   if (measuring()) { backupTimer = setTimeout(runPendingBackup, 60000); return; }
   backupPending = false;
   backup.autoBackup().catch(() => {});
@@ -1794,6 +1803,8 @@ async function renderMore() {
   const auto = await store.getSetting('lastAutoBackup');
   $('backup-status').textContent = (ds === 'none' ? 'Noch kein Backup-Ordner gewählt. ' : `Backup-Ordner: ${(await store.getSetting('backupDir'))?.name || 'gewählt'}${ds === 'granted' ? '' : ' (Erlaubnis nötig: „Jetzt sichern“)'}. `) +
     (auto?.at ? `Zuletzt gesichert: ${new Date(auto.at).toLocaleString('de-DE')}${auto.size ? `, ${(auto.size / 1048576).toFixed(1)} MB` : ''}.` : 'Noch nicht gesichert.');
+  const plan = await backup.backupState();
+  if (ds !== 'none' && S.autoBackup && auto?.at && plan.calm) $('backup-status').textContent += ` ${nextBackupText(plan)}`;
   const tryInfo = await store.getSetting('lastAutoBackupTry');
   if (tryInfo && !tryInfo.ok && (!auto?.at || tryInfo.at > auto.at)) $('backup-status').textContent += ` Letzter Versuch ${new Date(tryInfo.at).toLocaleString('de-DE')} ohne Erfolg: ${tryInfo.text}`;
   let st = '';
@@ -1982,6 +1993,10 @@ async function backupNow() {
   banner(b.text);
 }
 $('backup-now').onclick = () => backupNow().then(renderMore).catch((e) => log(e.message));
+/** „Nächstes automatisches Backup ab 26. Dezember.“ */
+function nextBackupText({ dueAt, due }) {
+  return due ? 'Nächstes automatisches Backup: nach der nächsten Änderung.' : `Nächstes automatisches Backup ab ${new Date(dueAt).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}.`;
+}
 async function lastBackupInfo() {
   const st = await backup.dirState(), auto = await store.getSetting('lastAutoBackup');
   if (st === 'granted' && auto?.at) return { ok: true, text: `Vollbackup aktualisiert: ${auto.name} (${new Date(auto.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}).` };
@@ -2082,6 +2097,7 @@ store.onNotice((m) => banner(m));
   PolarH10.remembered().then((known) => { if (known) handlers.status(`Gurt bekannt: ${known.name}. „Messung starten“ verbindet direkt.`); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
   analyseMissing().catch((e) => console.warn(e));
+  planBackup().catch((e) => console.warn(e));
 })();
 
 window.__ekg = { get rec() { return rec; }, get practice() { return practice; }, get dev() { return dev; }, stopRecording, store, recordingZipBytes, analyzer, backup, importer, estimateFs, fmt };

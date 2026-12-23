@@ -123,3 +123,28 @@ test('Neue App ohne Daten: gleich im geschützten Speicher; Backup enthält kein
   expect((await snapshot(page)).home).toBe('bucket');
   expect(await page.evaluate(async () => Object.keys(await window.__ekg.store.allSettings()).filter((k) => /umzug|datenort|mark/i.test(k)))).toEqual([]);
 });
+
+test('Automatisches Backup: im geschützten Speicher erst am dritten Tag, dann beim Start nachgeholt', async ({ page }) => {
+  await page.goto('about:blank'); await grant(page);
+  await page.addInitScript(() => { FileSystemHandle.prototype.queryPermission = async () => 'granted'; FileSystemHandle.prototype.requestPermission = async () => 'granted'; });
+  await page.goto('./?demo&speed=40');
+  await page.click('#welcome-empty');
+  const lastAt = () => page.evaluate(async () => (await window.__ekg.store.getSetting('lastAutoBackup'))?.at ?? null);
+  await page.evaluate(async () => {
+    const { store } = window.__ekg;
+    await store.setSetting('backupDir', await (await navigator.storage.getDirectory()).getDirectoryHandle('backup', { create: true }));
+    const at = new Date(Date.now() - 86400000).toISOString(); // gestern gesichert
+    await store.setSetting('lastAutoBackup', { at, from: at, name: 'hrv-backup.zip', size: 1 });
+  });
+  const before = await lastAt();
+  await page.click('[data-mode="ruhe"]'); await page.click('[data-set="restMin"][data-val="3"]');
+  await page.click('#start');
+  await expect(page.locator('#result')).toContainText('Nächstes automatisches Backup ab', { timeout: 60000 });
+  await page.evaluate(() => dispatchEvent(new Event('pagehide'))); // Verlassen der App löst es auch nicht aus
+  await page.waitForTimeout(500);
+  expect(await lastAt()).toBe(before);
+  // drei Tage später geöffnet: ausstehendes Backup läuft ohne neue Änderung
+  await page.evaluate(async () => { const at = new Date(Date.now() - 3 * 86400000).toISOString(); await window.__ekg.store.setSetting('lastAutoBackup', { at, from: at, name: 'hrv-backup.zip', size: 1 }); });
+  await page.goto('./?demo&speed=40#more'); await page.reload();
+  await expect.poll(async () => Date.now() - Date.parse(await lastAt()) < 60000, { timeout: 40000 }).toBe(true);
+});

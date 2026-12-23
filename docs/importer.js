@@ -156,7 +156,7 @@ export async function replaceAll(preview) {
     metas: [...recs.values()].map((x) => x.meta), blobs: [...recs.values()].map((x) => x.blob), entries: [...entries.values()],
     settings: { ...preview.settings, welcomed: true, ...(preview.prefs ? { prefs: mergeSettings(emptySettings(), preview.prefs) } : {}) },
     // ohne „zuletzt gesichert“ hebt das nächste automatische Backup die Datei im Backup-Ordner auf (backup.keepForeign)
-    dropSettings: ['lastAutoBackup', 'lastFullBackup', 'lastAutoBackupTry'],
+    dropSettings: ['lastAutoBackup', 'lastFullBackup', 'lastAutoBackupTry', 'backupChanged'],
   });
   return { recordings: recs.size, entries: entries.size };
 }

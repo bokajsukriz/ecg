@@ -201,6 +201,8 @@ async function cleanUp() {
   } finally { old.close(); }
   await new Promise((res, rej) => { const r = indexedDB.deleteDatabase(DB_NAME); r.onsuccess = r.onblocked = res; r.onerror = () => rej(r.error); });
 }
+/** Liegen die Daten im geschützten Speicher? */
+export const isProtected = async () => { await db(); return home === 'bucket'; };
 /** Für die Anzeige unter „Mehr → Speicher“ */
 export async function storageState() {
   await db();

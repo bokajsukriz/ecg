@@ -8,6 +8,9 @@
   Start gelöscht. Bei einem Fehler bleibt alles, wie es war. Stand und neuer Versuch unter „Mehr → Speicher“.
 - **Backup einspielen** schreibt alles in einem Zug: Wird die App dabei beendet, ist nichts halb eingespielt. Die Auswertung macht nach einem Abbruch
   beim nächsten Start von selbst weiter. Der Bildschirm bleibt so lange an.
+- **Automatisches Backup nur noch alle 3 Tage**, wenn es Neues gibt und die Daten im geschützten Speicher liegen; sonst wie bisher. Ausstehendes wird
+  nach dem Schließen der App beim nächsten Start nachgeholt, nach der Ordner-Erlaubnis fragt sie nur, wenn ein Backup fällig ist.
+- Tagebuch: Beim Tageswechsel erscheint das neue Datum erst zusammen mit dem neuen Formular; sehr schnelles Tippen geht nicht mehr verloren.
 - **Fortschritt** als kleine schwebende Anzeige auf jeder Seite statt als Balken oben; ein Tipp führt zurück. Der Prozentwert steht auch im Tab-Titel.
 - Service-Worker-Cache v91.
 
