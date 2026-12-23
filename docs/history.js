@@ -92,7 +92,7 @@ export function buildRows(metas, analyses, entries) {
       lf: num(e.lf_ms2), hf: num(e.hf_ms2), lf_hf: num(e.lf_hf), atmung_min: null, extraschlaege: num(e.extra_beats), messfehler: null,
       pns_index: null, sns_index: null, stressindex: num(e.stressindex), dfa_a1: null, rsa_bpm: null,
       befinden: num(e.wellbeing_0_10), garmin_nacht_hrv: num(e.garmin_night_hrv_ms), schritte: num(e.steps), garmin_stress: num(e.garmin_stress), anstieg_stehtest: num(e.stand_rise_bpm),
-      rohdaten: 0, quelle: e.source || '', qualitaet: e.quality || '',
+      rohdaten: 0, zaehlt: isTrue(e.counts), ...(e.mode && e.kind !== 'day' ? { modus: e.mode } : {}), quelle: e.source || '', qualitaet: e.quality || '',
       strecke: e.route || '', gehen_puls_gleichmaessig: num(e.walk_hr_steady_bpm), erholung_60s: num(e.walk_hrr60_bpm),
       symptome: levelsText(e.symptoms), aktivitaeten: levelsText(e.activities),
       sym_levels: parseLevels(e.symptoms), act_levels: parseLevels(e.activities),
@@ -104,7 +104,7 @@ export function buildRows(metas, analyses, entries) {
 
 export function filterRows(rows, { protocol = '', lage = '', kontext = '', withSummaries = true } = {}) {
   return rows.filter((r) => (!protocol || r.protocol === protocol) && (!lage || r.lage === lage) && (!kontext || r.kontext === kontext)
-    && (withSummaries || r.rohdaten === 1));
+    && (withSummaries || counted(r)));
 }
 
 // ------------------------------------------------------------------ Bezug, üblicher Bereich, Tageshinweis
@@ -115,10 +115,12 @@ const dayKey = (r) => r.datum || new Date(r.time).toISOString().slice(0, 10);
 const isTrue = (v) => v === true || v === 1 || v === '1' || v === 'true';
 /** zählt nirgends im Vergleich: Messqualität unsicher oder Herzschlagfolge auffällig unregelmäßig (HRV dann nicht deutbar) */
 export const unsureRow = (r) => isTrue(r.qualitaet_unsicher) || isTrue(r.rhythmus_unregelmaessig);
+/** zählt wie eine eigene Aufnahme: mit Rohdaten oder nachgetragen und ausdrücklich als belastbar markiert (z. B. aus Elite HRV) */
+export const counted = (r) => r.rohdaten === 1 || isTrue(r.zaehlt);
 /** Messung taugt für Bezug, Tageshinweis und 7-Tage-Mittel: Ruhe/Morgen in Ruhe, nicht Demo, Qualität nicht unsicher, keine Mahlzeit ≤ 2 h */
 export function refUsable(r, { includeSummaries = false } = {}) {
   return ['morgen', 'ruhe'].includes(rowMode(r)) && isRestProtocol(r) && !isWalkRow(r) && Number.isFinite(r.ln_rmssd)
-    && (includeSummaries || r.rohdaten === 1) && !r.demo && !unsureRow(r) && !isTrue(r.mahlzeit_2h) && !isTrue(r.koffein);
+    && (includeSummaries || counted(r)) && !r.demo && !unsureRow(r) && !isTrue(r.mahlzeit_2h) && !isTrue(r.koffein);
 }
 /** Ein Wert je Kalendertag: die erste Messung des Tages (Zeilen nach Zeit sortiert) */
 export function firstPerDay(rows) {
@@ -139,7 +141,7 @@ export function comparable(rows, ref, { includeSummaries = false } = {}) {
 
 /** Mittel der letzten n Ruhemessungen (Rohdaten, ruhe/stehtest) in derselben Haltung vor einem Zeitpunkt */
 export function restMeanFor(rows, lage, before, n = 3) {
-  const sel = rows.filter((r) => r.kind === 'rec' && r.rohdaten === 1 && r.lage === lage && r.time < before && isRestProtocol(r)
+  const sel = rows.filter((r) => counted(r) && r.lage === lage && r.time < before && isRestProtocol(r)
     && ['morgen', 'ruhe'].includes(rowMode(r)) && Number.isFinite(r.puls) && !r.demo).slice(-n);
   if (!sel.length) return null;
   const m = (k) => { const v = sel.map((r) => r[k]).filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -243,7 +245,7 @@ export function lnWeek(rows, row) {
 }
 /** Tageshinweis zu einer Ruhemessung aus dem Verlauf (Nacht-HRV aus dem Tagebuch desselben Tages) */
 export function dayHintFor(rows, row) {
-  if (!row || row.kind !== 'rec' || !isRestProtocol(row) || !['morgen', 'ruhe'].includes(rowMode(row)) || isWalkRow(row)) return null;
+  if (!row || !counted(row) || !isRestProtocol(row) || !['morgen', 'ruhe'].includes(rowMode(row)) || isWalkRow(row)) return null;
   if (isTrue(row.rhythmus_unregelmaessig)) return { count: 0, names: [], datum: row.datum, unsure: true, text: 'Die Herzschlagfolge war auffällig unregelmäßig. Diese Messung ist nicht deutbar und zählt nicht für den Tageshinweis (siehe Hinweise).' };
   if (isTrue(row.qualitaet_unsicher)) return { count: 0, names: [], datum: row.datum, unsure: true, text: 'Diese Messung ist unsicher (viele korrigierte Schläge oder Lücken); sie zählt nicht für den Tageshinweis. Am besten wiederholen.' };
   const day = rows.find((r) => r.kind === 'day' && r.datum === row.datum && Number.isFinite(r.garmin_nacht_hrv));
@@ -265,12 +267,12 @@ export function mean7(rows, key, { log = false } = {}) {
 }
 /**
  * Mittel der letzten 7 Tage vor dieser Messung für die Ergebniskarte: gleiche Art (Messmodus, Lage; bei Ruhe auch gleiche
- * Tageszeit, bei Atemübung gleiches Muster), nur Aufnahmen mit Rohdaten, ohne Demo und ohne unsichere Messungen, die
+ * Tageszeit, bei Atemübung gleiches Muster), nur Aufnahmen und mitzählende Einträge, ohne Demo und ohne unsichere Messungen, die
  * Messung selbst ausgenommen. log: geometrisches Mittel (RMSSD). Ergebnis { v, n } oder null.
  */
 export function weekMean(rows, cur, key, { log = false } = {}) {
   const m = rowMode(cur);
-  const vals = rows.filter((r) => r.kind === 'rec' && r.id !== cur.id && r.rohdaten === 1 && !r.demo && !unsureRow(r)
+  const vals = rows.filter((r) => r.id !== cur.id && counted(r) && !r.demo && !unsureRow(r)
     && r.time < cur.time && r.time > cur.time - 7 * DAY && rowMode(r) === m && r.lage === cur.lage && !isWalkRow(r)
     && (m === 'atemuebung' ? r.atemuebung === cur.atemuebung : m === 'ruhe' ? r.kontext === cur.kontext : true)
     && Number.isFinite(r[key]) && (!log || r[key] > 0)).map((r) => (log ? Math.log(r[key]) : r[key]));
@@ -285,7 +287,7 @@ export function weekMean(rows, cur, key, { log = false } = {}) {
  */
 export function recentValues(rows, cur, key, { n = 14, days = 30 } = {}) {
   const m = rowMode(cur);
-  return rows.filter((r) => r.kind === 'rec' && r.id !== cur.id && r.rohdaten === 1 && !r.demo && !unsureRow(r)
+  return rows.filter((r) => r.id !== cur.id && counted(r) && !r.demo && !unsureRow(r)
     && r.time < cur.time && r.time > cur.time - days * DAY && rowMode(r) === m && r.lage === cur.lage && !isWalkRow(r)
     && (m === 'atemuebung' ? r.atemuebung === cur.atemuebung : m === 'ruhe' ? r.kontext === cur.kontext : true)
     && Number.isFinite(r[key])).sort((x, y) => x.time - y.time).slice(-n).map((r) => r[key]);
@@ -334,7 +336,7 @@ export function shortMarkdown(rows, days = 14, now = Date.now()) {
   const n = (v, d = 0) => (Number.isFinite(v) ? fmt(v, d) : '');
   const cell = (v) => String(v || '').replace(/\|/g, '/').replace(/\n/g, ' ');
   const dt = (r) => `${r.datum.slice(8, 10)}.${r.datum.slice(5, 7)}.`;
-  const art = (r) => (r.kind === 'summary' ? `ohne Rohdaten (${r.quelle})` : modeLabel(r));
+  const art = (r) => (r.kind === 'summary' ? `${counted(r) ? modeLabel(r) + ', nachgetragen' : 'ohne Rohdaten'} (${r.quelle})` : modeLabel(r));
   const lines = sel.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${art(r)} | ${r.lage || ''} | ${n(r.puls)} | ${n(r.rmssd)} | ${n(r.atmung_min, 1)} | ${r.extraschlaege ?? ''} | ${n(r.stressindex)} | ${n(r.pns_index, 1)} | ${n(r.anstieg_stehtest)} | ${r.befinden ?? ''} | ${r.garmin_nacht_hrv ?? ''} | ${r.garmin_stress ?? ''} | ${r.schritte ?? ''} | ${cell([r.notiz, r.symptome && 'Symptome: ' + r.symptome, r.aktivitaeten && 'Aktivitäten: ' + r.aktivitaeten].filter(Boolean).join(' – '))} |`);
   let out = `HRV-Verlauf, letzte ${days} Tage (${sel.length} Einträge; EKG-Logger, kein Medizinprodukt)\n\n${head}\n${sepOf(head)}\n${lines.join('\n')}\n`;
   if (walks.length) {

@@ -4,7 +4,8 @@
 
 ### Ruhemessung nachtragen (App 2.13.0)
 - Fehlt eine Aufnahme, lassen sich Puls und RMSSD von Hand nachtragen („Verlauf → Ruhe → Messung nachtragen“ oder unter „Mehr“) und später ändern.
-  Der Eintrag ist im Verlauf ein hohler Punkt und zählt ohne Rohdaten nicht für üblichen Bereich und Tageshinweis. Er ist in jedem Backup enthalten.
+  Gemessene Werte aus einer anderen App (z. B. Elite HRV) zählen mit: üblicher Bereich, 7-Tage-Mittel, Tageshinweis, Startvergleich. Ohne das Häkchen
+  „Zählt mit“ ist der Eintrag nur ein hohler Punkt. `summaries.csv` hat dafür die neuen Spalten `mode` und `counts`; ältere Einträge zählen wie bisher nicht.
 - Service-Worker-Cache v94.
 
 ### Update prüfen nennt den Grund (App 2.12.1)

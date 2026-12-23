@@ -1304,7 +1304,7 @@ async function renderHome() {
   $('recent-card').hidden = !rows.length;
   // Tageshinweis der letzten Ruhemessung (Morgen/Ruhe), ruhig dargestellt, mit Datum
   let hint = null;
-  for (let i = all.length - 1; i >= 0 && !hint; i--) if (all[i].kind === 'rec' && !all[i].error) hint = dayHintFor(all, all[i]);
+  for (let i = all.length - 1; i >= 0 && !hint; i--) if (!all[i].error) hint = dayHintFor(all, all[i]);
   $('day-hint').hidden = !hint;
   if (hint) {
     const [y, mo, d] = hint.datum.split('-');
@@ -1418,10 +1418,10 @@ async function openEntry(id) {
   if (!e) { $('result').innerHTML = '<div class="card"><p>Eintrag nicht gefunden.</p></div>'; return; }
   if (e.kind === 'day') { history.replaceState(null, '', `#diary/${dateKey(new Date(e.datetime))}`); return route(); }
   const f = (k, l, u = '') => (e[k] !== null && e[k] !== undefined && e[k] !== '' ? `<tr><td>${l}</td><td>${esc(String(e[k]))}${u}</td></tr>` : '');
-  $('result').innerHTML = `<div class="card"><h2>${e.kind === 'day' ? 'Tageseintrag' : 'Eintrag ohne Rohdaten'} · ${esc(new Date(e.datetime).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }))}</h2>
+  $('result').innerHTML = `<div class="card"><h2>${e.kind === 'day' ? 'Tageseintrag' : e.counts ? 'Nachgetragene Messung' : 'Eintrag ohne Rohdaten'} · ${esc(new Date(e.datetime).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }))}</h2>
     <table>${f('source', 'Herkunft')}${f('quality', 'Qualität')}${f('protocol', 'Protokoll')}${f('posture', 'Lage')}${f('context', 'Kontext')}${f('hr_bpm', 'Puls', ' /min')}${f('rmssd_ms', 'RMSSD', ' ms')}${f('sdnn_ms', 'SDNN', ' ms')}
     ${f('lf_ms2', 'LF', ' ms²')}${f('hf_ms2', 'HF', ' ms²')}${f('lf_hf', 'LF/HF')}${f('stressindex', 'Stressindex')}${f('extra_beats', 'Extraschläge')}${f('stand_rise_bpm', 'Anstieg im Stehtest', ' /min')}${f('garmin_night_hrv_ms', 'Garmin-Nacht-HRV', ' ms')}${f('steps', 'Schritte')}${f('garmin_stress', 'Stress (Garmin)')}${f('wellbeing_0_10', 'Befinden')}${f('note', 'Notiz')}</table>
-    <p class="small muted">Einträge ohne Rohdaten werden im Verlauf hohl dargestellt und standardmäßig nicht in den persönlichen Normalbereich eingerechnet.</p>
+    <p class="small muted">${e.counts ? 'Zählt wie eine eigene Messung: üblicher Bereich, 7-Tage-Mittel und Tageshinweis.' : 'Dieser Eintrag ist im Verlauf ein hohler Punkt und zählt nicht für üblichen Bereich, 7-Tage-Mittel und Tageshinweis.'}</p>
     <div class="btns">${id.startsWith(MANUAL) ? '<button data-act="edit">Ändern</button>' : ''}<button data-act="delete" class="secondary">Löschen</button></div></div>`;
   $('result').onclick = async (ev) => {
     const act = ev.target.closest('[data-act]')?.dataset.act;
@@ -1441,16 +1441,18 @@ async function renderManual(id) {
   $('mn-date').value = dateKey(d); $('mn-date').max = today();
   $('mn-time').value = e ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : '';
   $('mn-hr').value = e?.hr_bpm ?? ''; $('mn-rmssd').value = e?.rmssd_ms ?? ''; $('mn-note').value = e?.note ?? '';
-  $('mn-posture').value = e?.posture || S.restPosture; $('mn-status').textContent = '';
+  $('mn-posture').value = e?.posture || S.restPosture; $('mn-mode').value = e?.mode || (S.histTab === 'morgen' ? 'morgen' : 'ruhe');
+  $('mn-source').value = e?.source || 'Elite HRV'; $('mn-counts').checked = e ? !!e.counts : true; $('mn-status').textContent = '';
 }
 $('mn-form').onsubmit = async (ev) => {
   ev.preventDefault();
   const n = (i) => (i.value === '' ? null : Number(i.value)), hr = n($('mn-hr')), rmssd = n($('mn-rmssd')), when = new Date(`${$('mn-date').value}T${$('mn-time').value}`);
   const problem = hr === null && rmssd === null ? 'Bitte Puls oder RMSSD eintragen.' : !(when <= Date.now()) ? 'Der Zeitpunkt liegt in der Zukunft.' : '';
   $('mn-status').textContent = problem; if (problem) return;
-  const id = manualEdit?.entry_id || MANUAL + crypto.randomUUID();
+  const counts = $('mn-counts').checked, id = manualEdit?.entry_id || MANUAL + crypto.randomUUID();
   try {
-    await store.putEntry({ ...(manualEdit || {}), entry_id: id, kind: 'summary', datetime: when.toISOString(), source: 'nachgetragen', quality: 'von Hand eingetragen, nicht nachgerechnet', protocol: 'ruhe',
+    await store.putEntry({ ...(manualEdit || {}), entry_id: id, kind: 'summary', datetime: when.toISOString(), source: $('mn-source').value.trim() || 'nachgetragen', quality: `von Hand eingetragen, nicht nachgerechnet${counts ? '; zählt mit' : ''}`, protocol: 'ruhe',
+      mode: $('mn-mode').value, counts: counts ? 1 : 0,
       posture: $('mn-posture').value, context: autoContext(when.getHours()), hr_bpm: hr, rmssd_ms: rmssd, note: $('mn-note').value.trim() || null });
     if (!S.histSummaries) { S.histSummaries = true; await store.setSetting('histSummaries', true); } // sonst wäre der Eintrag im Verlauf nicht zu sehen
     scheduleBackup();

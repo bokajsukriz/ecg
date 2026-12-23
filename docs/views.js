@@ -2,7 +2,7 @@
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
 import { standChart, hrChart, spectrumChart, poincareChart, medianChart, trendChart, walkCharts, walkTrendCharts, WALK_TREND_NOTE, recPosture } from './charts.js';
-import { unsureRow, normalRange, weekMean, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, withStandRef, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL, stepsShade, stepsMax } from './history.js';
+import { unsureRow, counted, normalRange, weekMean, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, withStandRef, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL, stepsShade, stepsMax } from './history.js';
 import { BREATH } from './breath.js';
 import { HUB_NOTE, POTS_HINT, repeatsTile } from './analysis/auswertung.js';
 import { WALK_SAFE_PCT, REC_STANDING_MSG } from './analysis/walk.js';
@@ -225,13 +225,13 @@ function ctxCard(meta) {
 // ------------------------------------------------------------------ Liste
 export function listItem(row, meta) {
   const t = new Date(row.time);
-  const what = row.kind === 'summary' ? 'ohne Rohdaten' : modeLabel(row);
+  const what = row.kind !== 'summary' ? modeLabel(row) : counted(row) ? `${modeLabel(row)} · ${row.quelle}` : 'ohne Rohdaten';
   const vals = row.kind === 'rec'
     ? (row.error ? `<span class="warn small">${esc(row.error)}</span>` : rowMode(row) === 'aktivitaet' && !isWalkRow(row) ? `${fmt((row.aktiv_dauer_s || 0) / 60)} min · Puls ${fmt(row.puls)} · Spitze ${fmt(row.aktiv_puls_spitze)}` : isWalkRow(row) ? `${row.strecke ? esc(row.strecke) + ' · ' : ''}${fmt((row.gehen_dauer_s || 0) / 60)} min · Puls ${fmt(row.gehen_puls_gleichmaessig)}${Number.isFinite(row.erholung_60s) ? ` · Pulsabfall 1 min ${fmt(row.erholung_60s)}` : ''}` : `Puls ${fmt(row.puls)} · RMSSD ${fmt(row.rmssd)} ms${row.extraschlaege ? ` · ${row.extraschlaege} Extraschl.` : ''}${Number.isFinite(row.anstieg_stehtest) ? ` · Anstieg ${signed(row.anstieg_stehtest, 0)}` : ''}`)
     : isWalkRow(row) ? [row.strecke ? esc(row.strecke) : '', row.gehen_puls_gleichmaessig != null ? `Puls ${fmt(row.gehen_puls_gleichmaessig)}` : '', row.erholung_60s != null ? `Pulsabfall 1 min ${fmt(row.erholung_60s)}` : ''].filter(Boolean).join(' · ')
     : [row.puls != null ? `Puls ${fmt(row.puls)}` : '', row.rmssd != null ? `RMSSD ${fmt(row.rmssd)} ms` : '', row.garmin_nacht_hrv != null ? `Garmin ${fmt(row.garmin_nacht_hrv)} ms` : '', row.schritte != null ? `${fmt(row.schritte)} Schritte` : '', row.garmin_stress != null ? `Stress ${fmt(row.garmin_stress)}` : '', row.befinden != null ? `Befinden ${row.befinden}` : ''].filter(Boolean).join(' · ');
   return `<li data-id="${esc(row.id)}" data-kind="${row.kind}" data-date="${esc(row.datum || '')}"><button class="open"><b>${t.toLocaleDateString('de-DE')} ${t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</b>
-    <span class="tag${row.rohdaten ? '' : ' hollow'}">${esc(what)}</span>${meta?.demo || row.demo ? ' <span class="tag">Demo</span>' : ''}<br><span class="small muted">${vals}${row.notiz ? ' · ' + esc(row.notiz) : ''}</span></button></li>`;
+    <span class="tag${row.rohdaten || counted(row) ? '' : ' hollow'}">${esc(what)}</span>${meta?.demo || row.demo ? ' <span class="tag">Demo</span>' : ''}<br><span class="small muted">${vals}${row.notiz ? ' · ' + esc(row.notiz) : ''}</span></button></li>`;
 }
 
 // ------------------------------------------------------------------ Verlauf
@@ -249,8 +249,8 @@ export function historyTabHtml(tab, rows, { lage = '', includeSummaries = true, 
     <div class="seg" role="radiogroup" aria-label="Zeitraum">${HIST_RANGES.map(([v, l]) => `<button type="button" role="radio" data-hrange="${v}" aria-checked="${range === v}">${l}</button>`).join('')}</div>
     ${lagen.length ? `<div class="seg" role="radiogroup" aria-label="Lage">${lagen.map(([v, l]) => `<button type="button" role="radio" data-hlage="${v}" aria-checked="${lage === v}">${l}</button>`).join('')}</div>` : ''}
     <label class="check"><input type="checkbox" id="f-summaries"${includeSummaries ? ' checked' : ''}> Einträge ohne Rohdaten zeigen</label>
-    ${tab === 'ruhe' ? '<div class="btns"><button type="button" class="secondary" data-go="manual">Messung nachtragen</button></div>' : ''}</div>`;
-  const sel = rows.filter((r) => (rowMode(r) === tab && (!lage || tab !== 'ruhe' || r.lage === lage) && (includeSummaries || r.rohdaten === 1)) || r.kind === 'day');
+    ${['morgen', 'ruhe'].includes(tab) ? '<div class="btns"><button type="button" class="secondary" data-go="manual">Messung nachtragen</button></div>' : ''}</div>`;
+  const sel = rows.filter((r) => (rowMode(r) === tab && (!lage || tab !== 'ruhe' || r.lage === lage) && (includeSummaries || counted(r))) || r.kind === 'day');
   return { filter, body: historyHtml(sel, rows, { includeSummaries, standChart: tab === 'morgen', range, width, now }) };
 }
 
@@ -267,15 +267,15 @@ function historyHtml(shown, allRows, { includeSummaries = true, standChart = fal
   const pad = Math.max((tEnd - tStart) * 0.03, 12 * 3600000);
   const t0 = tStart - pad, t1 = tEnd + pad;
   const inRange = meas.filter((r) => r.time >= t0);
-  const recRows = shown.filter((r) => r.rohdaten === 1 && isRestProtocol(r));
+  const recRows = shown.filter((r) => counted(r) && isRestProtocol(r));
   const last = recRows[recRows.length - 1];
   const nr = last ? normalRange(rows, { ...last, time: last.time + 1, id: '__neu__' }) : null;
-  const extra = (r, k) => [k === 'anstieg_stehtest' && r.stehtest_min ? `nach ${fmt(r.stehtest_min)} min Stehen` : '', r.rohdaten ? '' : `ohne Rohdaten: ${r.quelle}`,
+  const extra = (r, k) => [k === 'anstieg_stehtest' && r.stehtest_min ? `nach ${fmt(r.stehtest_min)} min Stehen` : '', r.rohdaten ? '' : `${counted(r) ? 'nachgetragen' : 'ohne Rohdaten'}: ${r.quelle}`,
     r.rhythmus_unregelmaessig ? 'Folge unregelmäßig, nicht deutbar' : r.qualitaet_unsicher ? 'unsicher' : '', r.mahlzeit_2h === true ? 'Mahlzeit ≤ 2 h' : '', r.koffein === true ? 'Koffein' : '', r.demo ? 'Demo' : ''].filter(Boolean);
-  const pts = (k, d = 0, only = () => true) => shown.filter((r) => Number.isFinite(r[k]) && only(r) && (includeSummaries || r.rohdaten === 1) && (r.kind === 'day' || isRestProtocol(r)))
-    .map((r) => { const x = extra(r, k); return { time: r.time, v: r[k], hollow: r.rohdaten !== 1 || unsureRow(r) || !!r.demo, title: `${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}: ${fmt(r[k], d)}${x.length ? ` (${x.join(', ')})` : ''}` }; });
+  const pts = (k, d = 0, only = () => true) => shown.filter((r) => Number.isFinite(r[k]) && only(r) && (includeSummaries || counted(r)) && (r.kind === 'day' || isRestProtocol(r)))
+    .map((r) => { const x = extra(r, k); return { time: r.time, v: r[k], hollow: !counted(r) || unsureRow(r) || !!r.demo, title: `${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}: ${fmt(r[k], d)}${x.length ? ` (${x.join(', ')})` : ''}` }; });
   // 7-Tage-Mittel nur aus Messungen, die auch im Bezug zählen, und nur innerhalb einer Lage (sonst mischt es Liegen und Stehen)
-  const meanRows = shown.filter((r) => r.rohdaten === 1 && refUsable(r));
+  const meanRows = shown.filter((r) => refUsable(r));
   const oneLage = new Set(meanRows.map((r) => r.lage)).size <= 1;
   const m7 = (k) => (oneLage ? mean7(meanRows, k, { log: k === 'rmssd' }) : []);
   const c = (title, unit, k, o = {}) => trendChart({ title, unit, points: pts(k, o.decimals || 0, o.only), mean7: o.no7 ? [] : m7(k), t0, t1, w: width, ...o });
@@ -313,7 +313,7 @@ function historyHtml(shown, allRows, { includeSummaries = true, standChart = fal
 const hrvStartHtml = (s) => `<div class="card" id="hrv-start"><h2>Gegenüber deinem Start</h2><p>${esc(s.text)}</p>${startNote() ? `<p class="small">${esc(startNote())}</p>` : ''}${s.note ? `<p class="small muted">${esc(s.note)}</p>` : ''}</div>`;
 function historyTable(meas) {
   const n = (v, d = 0) => fmt(v, d);
-  const rowsHtml = [...meas].reverse().map((r, i) => `<tr data-id="${esc(r.id)}" data-kind="${r.kind}"${i >= 30 ? ' hidden data-more' : ''}><th scope="row">${r.datum.slice(8)}.${r.datum.slice(5, 7)}.<span class="muted"> ${r.uhrzeit}</span></th><td class=n>${n(r.rmssd)}</td><td class=n>${n(r.puls)}</td><td class=n>${n(r.anstieg_stehtest)}</td><td>${r.kind === 'summary' ? '<span class="tag hollow">' + esc(r.quelle) + '</span>' : esc(modeLabel(r))}${r.rhythmus_unregelmaessig ? ' <span class="tag">unregelmäßig</span>' : r.qualitaet_unsicher ? ' <span class="tag">unsicher</span>' : ''}</td><td>${esc(r.lage)}</td><td>${esc(CONTEXTS[r.kontext] || r.kontext)}</td><td class=n>${n(r.atmung_min, 1)}</td><td class=n>${r.extraschlaege ?? ''}</td><td class=n>${n(r.stressindex)}</td><td class=n>${n(r.pns_index, 1)}</td><td>${esc(r.notiz || '')}</td></tr>`).join('');
+  const rowsHtml = [...meas].reverse().map((r, i) => `<tr data-id="${esc(r.id)}" data-kind="${r.kind}"${i >= 30 ? ' hidden data-more' : ''}><th scope="row">${r.datum.slice(8)}.${r.datum.slice(5, 7)}.<span class="muted"> ${r.uhrzeit}</span></th><td class=n>${n(r.rmssd)}</td><td class=n>${n(r.puls)}</td><td class=n>${n(r.anstieg_stehtest)}</td><td>${r.kind === 'summary' ? `<span class="tag${counted(r) ? '' : ' hollow'}">` + esc(r.quelle) + '</span>' : esc(modeLabel(r))}${r.rhythmus_unregelmaessig ? ' <span class="tag">unregelmäßig</span>' : r.qualitaet_unsicher ? ' <span class="tag">unsicher</span>' : ''}</td><td>${esc(r.lage)}</td><td>${esc(CONTEXTS[r.kontext] || r.kontext)}</td><td class=n>${n(r.atmung_min, 1)}</td><td class=n>${r.extraschlaege ?? ''}</td><td class=n>${n(r.stressindex)}</td><td class=n>${n(r.pns_index, 1)}</td><td>${esc(r.notiz || '')}</td></tr>`).join('');
   return `<div class="scroll"><table class="sticky1"><thead><tr><th>Datum</th><th class=n>RMSSD<br><span class="muted">ms</span></th><th class=n>Puls<br><span class="muted">/min</span></th><th class=n>Anstieg<br><span class="muted">/min</span></th><th>Art</th><th>Lage</th><th>Tageszeit</th><th class=n>Atmung<br><span class="muted">/min</span></th><th class=n>Extra</th><th class=n>Stressindex</th><th class=n>PNS</th><th>Notiz</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>${meas.length > 30 ? `<button type="button" class="secondary" data-act="more-rows">Alle ${meas.length} Zeilen zeigen</button>` : ''}`;
 }
 

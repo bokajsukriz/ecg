@@ -8,11 +8,11 @@ const SKIP = new Set(['entry_id', 'kind', 'source', 'quality', 'imported', 'dupl
 const LABELS = {
   note: 'Notiz', wellbeing_0_10: 'Befinden', garmin_night_hrv_ms: 'Nacht-HRV', steps: 'Schritte', garmin_stress: 'Stress', q_short: 'Schlechter Tag', q_load: 'Belastung',
   datetime: 'Beginn', ev_duration_min: 'Dauer (min)', ev_types: 'Art', ev_strength: 'Stärke', ev_worse: 'Verschlechterung', ev_worse_at: 'Schlechter ab', ev_recovered_at: 'Wieder wie vorher',
-  posture: 'Lage', context: 'Tageszeit', symptoms: 'Symptome', meal_last_2h: 'Mahlzeit', caffeine: 'Koffein', route: 'Strecke', protocol: 'Protokoll', hr_bpm: 'Puls', rmssd_ms: 'RMSSD', sdnn_ms: 'SDNN',
+  mode: 'Art der Messung', counts: 'Zählt mit', posture: 'Lage', context: 'Tageszeit', symptoms: 'Symptome', meal_last_2h: 'Mahlzeit', caffeine: 'Koffein', route: 'Strecke', protocol: 'Protokoll', hr_bpm: 'Puls', rmssd_ms: 'RMSSD', sdnn_ms: 'SDNN',
   stand_symptoms_before: 'Beschwerden vor dem Stehen', stand_symptoms_during: 'Beschwerden beim Stehen', stand_symptoms_after: 'Beschwerden danach',
   ...Object.fromEntries([...Q_ITEMS, ...Q_YESNO, ...W_ITEMS].map((q) => [q.f, q.label.replace(/\?$/, '')])),
 };
-const YES_NO = new Set([...Q_YESNO.map((q) => q.f), 'q_short']);
+const YES_NO = new Set([...Q_YESNO.map((q) => q.f), 'q_short', 'counts']);
 const TIMES = new Set(['datetime', 'ev_worse_at', 'ev_recovered_at']);
 const empty = (v) => v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length);
 /** Vergleichswert: Zahl oder Text, Zeitpunkt oder Liste gelten unabhängig von der Schreibweise in der Datei als gleich */

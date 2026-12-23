@@ -5,7 +5,7 @@ import { NUNAN } from './analysis/hrv.js';
 import { COH_MIN_SEG } from './analysis/ecg.js';
 import { SLOW_BREATH, POTS_HINT, HUB_NOTE, repeatsTile } from './analysis/auswertung.js';
 import { setChartWidth, hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts, WALK_TREND_NOTE } from './charts.js';
-import { normalRange, normalRangeText, modeLabel, isWalkRow, walkRows, isRestProtocol, rowMode, withStandRef } from './history.js';
+import { normalRange, counted, normalRangeText, modeLabel, isWalkRow, walkRows, isRestProtocol, rowMode, withStandRef } from './history.js';
 import { REC_STANDING_MSG } from './analysis/walk.js';
 import { APP, APP_VERSION } from './recfiles.js';
 import { recoveryVsRest, ECTO_NOTE } from './views.js';
@@ -134,7 +134,7 @@ ${a.bp ? `<h2>Blutdruck im Stehtest</h2><table><tr><th></th><th>mmHg</th><th>Än
   }
   // wie der Verlauf in der App: nur Ruhe und Stehtest, Morgen und Ruhe getrennt, gleiche Lage
   const restMode = ['morgen', 'ruhe'].includes(rowMode(cur)) ? rowMode(cur) : null;
-  const same = rows.filter((r) => r.lage === row.lage && r.rohdaten === 1 && isRestProtocol(r) && !isWalkRow(r) && Number.isFinite(r.puls)
+  const same = rows.filter((r) => r.lage === row.lage && counted(r) && isRestProtocol(r) && !isWalkRow(r) && Number.isFinite(r.puls)
     && (restMode ? rowMode(r) === restMode : ['morgen', 'ruhe'].includes(rowMode(r))));
   if (same.length >= 2) {
     const t0 = same[0].time, t1 = same[same.length - 1].time, pad = Math.max((t1 - t0) * 0.06, 1800000);

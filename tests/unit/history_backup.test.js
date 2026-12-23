@@ -122,7 +122,7 @@ describe('summaries.csv', () => {
     expect(csv.split('\n')[0].split(',')).toEqual([...SUMMARY_COLS, 'entry_kind']);
     const back = parseSummaries(new TextEncoder().encode(csv));
     // Spalten der Fragen (ab App 2.6) fehlen in diesen Einträgen und kommen als leer (null) zurück
-    const blank = Object.fromEntries(SURVEY_COLS.map((c) => [c, null]));
+    const blank = Object.fromEntries([...SURVEY_COLS, 'mode', 'counts'].map((c) => [c, null]));
     expect(back).toEqual(entries.map((e) => ({ ...blank, ...e })));
   });
   it('Format aus IMPORT_FORMAT.md ohne entry_kind wird gelesen', () => {
