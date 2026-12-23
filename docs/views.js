@@ -8,7 +8,7 @@ import { HUB_NOTE, POTS_HINT, repeatsTile } from './analysis/auswertung.js';
 import { WALK_SAFE_PCT, REC_STANDING_MSG } from './analysis/walk.js';
 import { RHYTHM_MSG } from './analysis/rhythm.js';
 import { hrvStart, startNote } from './start.js';
-import { restKpis, USUAL_NOTE, MORE_NOTE } from './kpi.js';
+import { restKpis, USUAL_NOTE, SI_NOTE, MORE_NOTE } from './kpi.js';
 import { eveningHtml, readEvening, eventsHtml, weekLinkHtml, weeklyHtml } from './surveyview.js';
 import { dayOf } from './survey.js';
 import { STAND_SYMPTOMS } from './analysis/stehtest.js';
@@ -116,13 +116,13 @@ function restResultHtml({ a, meta, rows, head, backupInfo, cur, offen, nr }) {
   const items = [...a.msgs.filter((m) => !repeatsTile(m) && m !== RHYTHM_MSG), ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('');
   const rise = a.stand ? [10, 5, 3, 1].map((m) => a.stand[`anstieg_${m}min`]).find(Number.isFinite) : null;
   const standWarn = !a.lean && Number.isFinite(rise) && rise >= POTS_HINT ? `<p class="warn small">${esc(`Anstieg ab ${POTS_HINT}/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen (übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung). Keine Diagnose.`)}</p>` : '';
-  const more = `<details class="fold"><summary><b>Weitere Werte</b> <span class="small muted">Atmung, DFA α1, Stressindex, PNS, SNS</span></summary>
+  const more = `<details class="fold"><summary><b>Weitere Werte</b> <span class="small muted">Atmung, DFA α1, PNS, SNS</span></summary>
       <div class="kpis">${K.more.join('')}</div><p class="small">${MORE_NOTE}</p>
       <p class="small">SNS-Index ${signed(a.sns, 1)} (umstritten: die HRV bildet den Sympathikus nur indirekt ab) · Bremsfähigkeit ${fmt(a.dc, 1)} ms · Erkennungsfehler korrigiert: ${r.messfehler ?? 0} · Auswertung ${esc(a.analysis_version)}</p>
       <p class="small muted">${offen ? 'Messungen ohne feste Dauer zählen nicht zum Ruhe-Verlauf und zum Normalbereich.' : a.rhythm?.irregular ? '' : esc(normalRangeText(nr))}</p></details>${TERMS}`;
   return `${head}
     <div class="tiles kpis">${K.main.join('')}</div>
-    ${a.rhythm?.irregular ? `<p class="warn" id="rhythm-warn">${esc(RHYTHM_MSG)}</p>` : `<p class="small muted">${USUAL_NOTE}</p>`}
+    ${a.rhythm?.irregular ? `<p class="warn" id="rhythm-warn">${esc(RHYTHM_MSG)}</p>` : `<p class="small muted">${SI_NOTE}</p><p class="small muted">${USUAL_NOTE}</p>`}
     ${a.lean ? standSymCard(meta) : ''}
     ${a.lean ? leanBlock(a.lean, { tile: K.stand, bp: a.bp ? bpBlock(a.bp, a.stand) : '' }) : `${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}${standWarn}${a.bp ? bpBlock(a.bp, a.stand) : ''}`}
     ${hint ? `<p class="day-hint"><b>Tageshinweis:</b> ${esc(hint.text)}</p>` : ''}
@@ -136,7 +136,7 @@ function restResultHtml({ a, meta, rows, head, backupInfo, cur, offen, nr }) {
 const TERMS = `<details class="terms"><summary>Was bedeuten die Werte?</summary><dl>
   <dt>RMSSD</dt><dd>Wie stark sich aufeinanderfolgende Herzschlag-Abstände unterscheiden, in ms. Höher heißt mehr Einfluss des Vagusnervs (Ruhenerv). „Bereinigt“: Extraschläge und Erkennungsfehler sind herausgerechnet.</dd>
   <dt>Atmung</dt><dd>Atemzüge pro Minute, bestimmt aus der Formänderung des EKG, nicht aus dem Puls.</dd>
-  <dt>Stressindex (Baevsky)</dt><dd>Wie schmal die Verteilung der Herzschlag-Abstände ist. Misst keinen seelischen Stress. Feste Normwerte für moderne Messungen gibt es nicht.</dd>
+  <dt>Stressindex (Baevsky)</dt><dd>Wie schmal die Verteilung der Herzschlag-Abstände ist. Misst keinen seelischen Stress. Nach Baevsky gelten 80–150 in Ruhe als normal; feste Normwerte für moderne Messungen gibt es nicht.</dd>
   <dt>PNS-Index</dt><dd>Abgeleiteter Index (Ruhenerv-Seite). Mittelwert aus RR-Abstand, RMSSD und SD1, jeweils in Standardabweichungen vom Mittel Gesunder. 0 = Durchschnitt, positiv = Werte, wie sie bei stärkerer Vagus-Beteiligung üblich sind. Rechenindex aus HRV-Werten, keine direkte Messung der Vagus-Aktivität und kein Maß für Erholung.</dd>
   <dt>SNS-Index</dt><dd>Aktivierungs-Seite. Mittelwert aus Puls, Stressindex und SD2. Umstritten: Die HRV kann den Sympathikus nur indirekt abbilden.</dd>
   <dt>DFA α1</dt><dd>Wie stark kurze Folgen von 4–16 Schlägen einander ähneln. In Ruhe meist um 1–1,5; unter 0,75 eher zufällig.</dd>

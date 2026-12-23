@@ -327,11 +327,11 @@ i.hm-grad.s { display: inline-block; width: 64px; height: 12px; vertical-align: 
 .kpi-v b { font-size: 1.5rem; font-variant-numeric: tabular-nums; } .kpi.big .kpi-v b { font-size: 2rem; } .kpi-v span { font-size: .75rem; color: var(--mut); }
 .kpi-m { font-size: .72rem; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; } .kpi-m .muted { font-weight: 400; }
 svg.kpi-spark { width: 100%; height: auto; display: block; margin: 2px 0; overflow: visible; }
-.kpi-band { fill: #e7eff8; } .kpi-zone.z-hi { fill: #fbe3cc; }
+.kpi-band { fill: #e7eff8; } .kpi-zone.z-ok { fill: #dcebd9; } .kpi-zone.z-hi { fill: #fbe3cc; } .kpi-zone.z-lo { fill: #ececec; }
 .kpi-mean { stroke: var(--fg); stroke-width: 1; stroke-dasharray: 3 3; } .kpi-line { fill: none; stroke: #8a948c; stroke-width: 1.5; }
 .kpi-dot { stroke: var(--card); stroke-width: 2; fill: #3f4640; }
 @media (prefers-color-scheme: dark) {
-  .kpi-band { fill: #1f3550; } .kpi-zone.z-hi { fill: #4a2e14; } .kpi-dot { fill: #c8ced6; }
+  .kpi-band { fill: #1f3550; } .kpi-zone.z-ok { fill: #1f3a26; } .kpi-zone.z-hi { fill: #4a2e14; } .kpi-zone.z-lo { fill: #2c2c2c; } .kpi-dot { fill: #c8ced6; }
 }
 .lean-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .lean-top h2 { margin: 0; }
 .lean-badge { padding: 3px 10px; border-radius: 999px; font-size: .75rem; font-weight: 700; background: #8882; }

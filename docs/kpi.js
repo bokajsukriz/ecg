@@ -1,5 +1,6 @@
 // Ergebnis-Kacheln (Ruhe, Morgen, Stehtest): Wert, eigener Ø mit üblicher Schwankung und Verlauf der letzten Messungen.
 // Bewusst ohne Pfeile und ohne „günstig“/„ungünstig“-Farben: bei einzelnen Messungen wären sie überwiegend Zufall.
+// Ausnahme auf Wunsch: Der Stressindex zeigt seine festen Zonen (SI_ZONES) als Hintergrund der Verlaufslinie.
 // Reines Markup ohne Inline-Styles (CSP style-src 'self'); Farben über Klassen in style.css bzw. im Bericht-CSS.
 import { fmt, signed, esc } from './analysis/format.js';
 import { recentValues } from './history.js';
@@ -11,6 +12,9 @@ const sdOf = (v) => {
   const mu = v.reduce((s, x) => s + x, 0) / v.length;
   return Math.sqrt(v.reduce((s, x) => s + (x - mu) ** 2, 0) / (v.length - 1));
 };
+/** Feste Zonen beim Stressindex: klassischer Ruhebereich nach Baevsky 80–150 (grün), darunter grau, darüber orange */
+export const SI_ZONES = [{ from: -Infinity, to: 80, cls: 'z-lo' }, { from: 80, to: 150, cls: 'z-ok' }, { from: 150, to: Infinity, cls: 'z-hi' }];
+const SI_TILE = { label: 'Stressindex (Baevsky)', zones: SI_ZONES, ext: [50, 220] };
 /** Pulsanstieg im Stehen: nur der Bereich ab der Schwelle ist markiert; darunter keine Entwarnung in Grün */
 export const riseZones = (limit = POTS_HINT) => [{ from: limit, to: Infinity, cls: 'z-hi' }];
 
@@ -79,7 +83,7 @@ export function kpiTile(spec) {
 
 /**
  * Live-Kacheln im Stil der Ergebnisseite: Wert, Differenz zum Ø der letzten 5 min (ohne Wertung), Verlaufslinie der letzten 5 min.
- * D: LiveDash, kpis: welche Kacheln (hr, rmssd, alpha), p: Präfix der Kennungen, lastHr: Puls vor der ersten Auswertung.
+ * D: LiveDash, kpis: welche Kacheln (hr, rmssd, alpha, si), p: Präfix der Kennungen, lastHr: Puls vor der ersten Auswertung.
  */
 export function liveKpis(D, kpis, { p = 'lv-', thr = 0.75, lastHr = null, first = {} } = {}) {
   const WIN = 300, i0 = (x) => fmt(x, 0), f2 = (x) => fmt(x, 2);
@@ -103,8 +107,12 @@ export function liveKpis(D, kpis, { p = 'lv-', thr = 0.75, lastHr = null, first 
   if (kpis.includes('alpha')) {
     const al = D?.s.alpha.at(-1), ok = al && al[1] != null;
     out.push(tile('alpha', { id: 'al', label: 'DFA α1', f: f2, dec: 2, big: true,
-      cls: `span2${ok && al[1] < thr ? ' below' : ''}`, waitText: al && al[1] == null ? 'ungültig (Störungen)' : undefined,
+      cls: [kpis.includes('si') ? '' : 'span2', ok && al[1] < thr ? 'below' : ''].filter(Boolean).join(' '), waitText: al && al[1] == null ? 'ungültig (Störungen)' : undefined,
       foot: ok ? `${al[1] < thr ? 'unter' : 'über'} der Schwelle ${f2(thr)}` : null }));
+  }
+  if (kpis.includes('si')) {
+    const unsure = D?.isUnsure('si');
+    out.push(tile('si', { ...SI_TILE, label: 'Baevsky', id: 'si', f: i0, big: true, cls: unsure ? 'unsure' : '', foot: unsure && series('si').length ? 'unsicher (Störungen)' : null }));
   }
   return out.join('');
 }
@@ -116,7 +124,7 @@ export function standRise(stand) {
 }
 
 /**
- * Kacheln einer Ruhe-/Morgenmessung. main: Puls und RMSSD; more: übrige Kennzahlen für die eingeklappten „Weiteren Werte“
+ * Kacheln einer Ruhe-/Morgenmessung. main: Puls, RMSSD und Stressindex mit Farbzonen; more: übrige Kennzahlen für die eingeklappten „Weiteren Werte“
  * (Stressindex und PNS-Index sind größtenteils dieselbe Information wie Puls und RMSSD, siehe MORE_NOTE);
  * stand: Kachel „Anstieg im Stehtest“ (oder '').
  */
@@ -127,11 +135,11 @@ export function restKpis({ a, rows, cur }) {
   const main = [
     kpiTile({ label: 'Puls', v: td.puls, text: fmt(td.puls), unit: '/min', prior: prior('puls'), big: true, ...(irr ? { empty: 'kein Vergleich' } : {}) }),
     kpiTile({ label: 'RMSSD', v: td.rmssd, text: fmt(td.rmssd), unit: 'ms', prior: prior('rmssd'), log: true, big: true, ...no }),
+    kpiTile({ ...SI_TILE, v: a.bv.si, text: fmt(a.bv.si), prior: prior('stressindex'), big: true, wide: true, cls: 'span2', ...no }),
   ];
   const more = [
     kpiTile({ label: 'Atmung', v: r.atmung_min, text: fmt(r.atmung_min, 1), unit: '/min', prior: prior('atmung_min'), dec: 1 }),
     kpiTile({ label: 'DFA α1', v: a.dfa, text: fmt(a.dfa, 2), prior: prior('dfa_a1'), dec: 2, ...no }),
-    kpiTile({ label: 'Stressindex', v: a.bv.si, text: fmt(a.bv.si), prior: prior('stressindex'), ...no }),
     kpiTile({ label: 'PNS-Index', v: a.pns, text: signed(a.pns, 1), prior: prior('pns_index'), dec: 1, signedMean: true, ...no }),
   ];
   const rise = standRise(a.stand);
@@ -140,6 +148,7 @@ export function restKpis({ a, rows, cur }) {
   return { main, more, stand };
 }
 export const USUAL_NOTE = '„Schwankung“: Darin liegen etwa 19 von 20 einzelnen Messungen, wenn sich nichts geändert hat (ab 5 früheren Werten). „Höher“ und „niedriger“ sind keine Wertung: Ob es bergauf geht, zeigt nur der Verlauf über Wochen.';
+export const SI_NOTE = 'Farben beim Stressindex: grün = klassischer Ruhebereich nach Baevsky (80–150), orange = darüber, grau = darunter. Ein grober Anhalt, keine Diagnose: Feste Normwerte für moderne Messungen gibt es nicht.';
 export const MORE_NOTE = 'Stressindex und PNS-Index werden fast nur aus Puls und Herzschlag-Schwankung berechnet. Zeigen sie in dieselbe Richtung wie Puls und RMSSD, ist das keine zusätzliche Bestätigung.';
 
 /** CSS der Kacheln für den eigenständigen Bericht (die App nutzt style.css) */
@@ -150,6 +159,6 @@ export const KPI_CSS = `.kpis{display:grid;grid-template-columns:repeat(2,minmax
 .kpi-d{background:#efefef;color:#444}
 .kpi-v b{font-size:24px;font-variant-numeric:tabular-nums}.kpi.big .kpi-v b{font-size:32px}.kpi-v span{font-size:12px;color:#666}
 .kpi-m{font-size:11px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}.kpi-m .muted{color:#666;font-weight:400}
-svg.kpi-spark{width:100%;height:auto;margin:2px 0;overflow:visible}.kpi-band{fill:#e7eff8}.kpi-zone.z-hi{fill:#fbe3cc}
+svg.kpi-spark{width:100%;height:auto;margin:2px 0;overflow:visible}.kpi-band{fill:#e7eff8}.kpi-zone.z-ok{fill:#dcebd9}.kpi-zone.z-hi{fill:#fbe3cc}.kpi-zone.z-lo{fill:#ececec}.kpi.span2{grid-column:1/-1}
 .kpi-mean{stroke:#1b1b1b;stroke-width:1;stroke-dasharray:3 3}.kpi-line{fill:none;stroke:#8a948c;stroke-width:1.5}
 .kpi-dot{stroke:#fff;stroke-width:2;fill:#3f4640}`;

@@ -9,7 +9,7 @@ import { normalRange, counted, normalRangeText, modeLabel, isWalkRow, walkRows, 
 import { REC_STANDING_MSG } from './analysis/walk.js';
 import { APP, APP_VERSION } from './recfiles.js';
 import { recoveryVsRest, ECTO_NOTE } from './views.js';
-import { restKpis, KPI_CSS, USUAL_NOTE, MORE_NOTE } from './kpi.js';
+import { restKpis, KPI_CSS, USUAL_NOTE, SI_NOTE, MORE_NOTE } from './kpi.js';
 
 const CSS = `:root{color-scheme:light}body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#191919;background:#fff;max-width:780px;margin:0 auto;padding:20px 16px 48px;line-height:1.5}
 h1{font-size:21px;margin:0 0 2px}h2{font-size:16px;margin:30px 0 6px;padding-top:12px;border-top:1px solid #e6e6e6}
@@ -62,7 +62,7 @@ export function buildReport(a, rows, meta = {}) {
 <h1>HRV-Bericht</h1>
 <div class="sub">${datum} · ${row.uhrzeit} Uhr · ${esc(modeLabel({ ...row, protocol: row.protokoll }))} · ${esc(row.lage)} · ${esc(String(row.kontext).replace('ue', 'ü'))}${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
 <p class="warn">Kein Medizinprodukt, keine Diagnose.</p>
-${K ? `<div class="kpis">${K.main.join('')}</div>${a.rhythm?.irregular ? '' : `<p class="small">${USUAL_NOTE}</p>`}${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}`
+${K ? `<div class="kpis">${K.main.join('')}</div>${a.rhythm?.irregular ? '' : `<p class="small">${SI_NOTE}</p><p class="small">${USUAL_NOTE}</p>`}${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}`
     : `<div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>`}
 ${hints.length ? `<h2>Hinweise</h2><ul>${hints.join('')}</ul>` : ''}
 ${nr && !nr.missing && !a.rhythm?.irregular ? `<p class="small">${esc(normalRangeText(nr))}</p>` : ''}${restOk ? '' : `<p class="small">${NOT_REST}</p>`}

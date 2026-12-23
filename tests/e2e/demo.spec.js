@@ -815,11 +815,11 @@ test('Live-Dashboard: Werte, Verlaufsumschaltung, Alarm-Haken, Capture als Aufna
   await expect(page.locator('#lv-connect')).toBeVisible();
   await page.click('#lv-connect');
   await expect(page.locator('#lv-main')).toBeVisible();
-  // Puls, RMSSD und α1 erscheinen (Demo läuft 40-fach); Stressindex nur als Reiter
+  // Puls, RMSSD, α1 und Stressindex erscheinen (Demo läuft 40-fach)
   await expect(page.locator('#lv-hr')).toHaveText(/^\d+$/, { timeout: 20000 });
   await expect(page.locator('#lv-rm')).toHaveText(/^\d+$/, { timeout: 30000 });
   await expect(page.locator('#lv-al')).toHaveText(/^\d,\d\d$/, { timeout: 40000 });
-  await expect(page.locator('#lv-si')).toHaveCount(0);
+  await expect(page.locator('#lv-si')).toHaveText(/^\d+$/, { timeout: 40000 });
   // Verlauf umschalten: jeder Tab zeichnet ein Diagramm
   for (const c of ['hr', 'rmssd', 'alpha', 'si', 'ecg']) {
     await page.click(`#lv-tabs [data-c="${c}"]`);
@@ -859,7 +859,7 @@ test('Live-Bild in der Messung: Ruhe mit Stressindex, Reiter und Zeitraum', asyn
   await expect(page.locator('#ms-dash')).toBeVisible();
   await expect(page.locator('#ms-hr')).toHaveText(/^\d+$/, { timeout: 20000 });
   await expect(page.locator('#ms-rm')).toHaveText(/^\d+$/, { timeout: 30000 });
-  await expect(page.locator('#ms-si')).toHaveCount(0); // Stressindex nur als Reiter
+  await expect(page.locator('#ms-si')).toBeVisible();
   for (const c of ['hr', 'rmssd', 'alpha', 'si', 'ecg']) {
     await page.click(`#ms-tabs [data-c="${c}"]`);
     await expect(page.locator('#ms-chart svg')).toBeVisible();

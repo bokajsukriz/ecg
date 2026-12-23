@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { compare, usualRange, sparkline, kpiTile, standRise, restKpis, riseZones } from '../../docs/kpi.js';
+import { compare, usualRange, sparkline, kpiTile, standRise, restKpis, riseZones, liveKpis } from '../../docs/kpi.js';
 import { recentValues } from '../../docs/history.js';
 
 const DAY = 86400000;
@@ -47,12 +47,22 @@ describe('Ergebnis-Kacheln (kpi.js)', () => {
     expect(kpiTile({ label: 'Puls', v: 63, text: '63', prior: [60, 60], live: true })).toContain('>+3<');
   });
 
-  it('restKpis: oben nur Puls und RMSSD, der Rest eingeklappt; Pulsabfall im Stehen gilt nicht als gut', () => {
-    const cur = rec(0, { atmung_min: 12 }), rows = [cur, ...[1, 2, 3, 4, 5].map((i) => rec(i, { anstieg_10min: 20 + i }))];
+  it('restKpis: oben Puls, RMSSD und Stressindex mit Zonen, der Rest eingeklappt; Pulsabfall im Stehen gilt nicht als gut', () => {
+    const cur = rec(0, { atmung_min: 12 }), rows = [cur, ...[1, 2, 3, 4, 5].map((i) => rec(i, { anstieg_10min: 20 + i, stressindex: 100 + i }))];
     const K = restKpis({ a: { td: { rmssd: 40, puls: 60 }, row: cur, bv: { si: 300 }, pns: -3, dfa: 1, stand: { anstieg_10min: -5 } }, rows, cur });
-    expect(K.main.join('').match(/kpi-k">[^<]+/g)).toEqual(['kpi-k">Puls', 'kpi-k">RMSSD']);
-    expect(K.more.join('')).toContain('Stressindex'); expect(K.more.join('')).toContain('PNS-Index');
-    expect(K.stand).toContain('niedriger'); expect(JSON.stringify(K)).not.toMatch(/good|bad|z-ok|[↑↓→]/);
+    expect(K.main.join('').match(/kpi-k">[^<]+/g)).toEqual(['kpi-k">Puls', 'kpi-k">RMSSD', 'kpi-k">Stressindex (Baevsky)']);
+    for (const z of ['z-lo', 'z-ok', 'z-hi']) expect(K.main[2]).toContain(z);
+    expect(K.main.slice(0, 2).join('')).not.toContain('kpi-zone');
+    expect(K.more.join('')).not.toContain('Stressindex'); expect(K.more.join('')).toContain('PNS-Index');
+    expect(K.stand).toContain('niedriger'); expect(K.stand).not.toContain('z-ok'); expect(JSON.stringify(K)).not.toMatch(/good|bad|[↑↓→]/);
+  });
+
+  it('liveKpis: Stressindex mit Zonen, unsicheres Fenster gekennzeichnet', () => {
+    const D = (unsure) => ({ T: 320, s: { si: [[300, 120], [310, 125], [320, 130, unsure ? 1 : 0]] }, isUnsure: () => unsure });
+    const ok = liveKpis(D(false), ['si']);
+    expect(ok).toContain('id="lv-si">130<'); expect(ok).toContain('z-ok'); expect(ok).toContain('Ø 5 min');
+    expect(liveKpis(D(true), ['si'])).toContain('unsicher (Störungen)');
+    expect(liveKpis(null, ['si'], { first: { si: 300 } })).toContain('noch 300 s');
   });
 
   it('standRise: erster vorhandener Anstieg (10, 5, 3, 1 min)', () => {

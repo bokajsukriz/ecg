@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+### Stressindex wieder oben, mit Farbzonen (App 2.14.0)
+- Der **Stressindex nach Baevsky** steht nach Ruhe- und Morgenmessung und Stehtest wieder direkt bei Puls und RMSSD statt unter „Weitere Werte“, auch im Bericht.
+  Hinter der Verlaufslinie liegen wieder die Zonen: grün = klassischer Ruhebereich 80–150, orange = darüber, grau = darunter.
+- Live-Bild in Ruhe: Kachel „Baevsky“ mit denselben Zonen ist zurück (erster Wert nach 5 Minuten).
+- Pfeile und „günstig“/„ungünstig“-Farben bleiben weg.
+- Service-Worker-Cache v95.
+
 ### Ruhemessung nachtragen (App 2.13.0)
 - Fehlt eine Aufnahme, lassen sich Puls und RMSSD von Hand nachtragen („Verlauf → Ruhe → Messung nachtragen“ oder unter „Mehr“) und später ändern.
   Gemessene Werte aus einer anderen App (z. B. Elite HRV) zählen mit: üblicher Bereich, 7-Tage-Mittel, Tageshinweis, Startvergleich. Ohne das Häkchen

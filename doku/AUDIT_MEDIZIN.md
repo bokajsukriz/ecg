@@ -19,6 +19,7 @@ Stand der Prüfung: Dezember 2026, App 2.5.0, Auswertung 3.6.0. Die Befunde unte
 > FUNCAP gibt es einen eigenen kurzen Wochenfragebogen. Er ist **nicht geprüft** und taugt nur zum Vergleich mit sich selbst.
 > Zu H4: Einzelne Messungen werden nicht mehr bewertet, nur mit der eigenen Schwankung verglichen. *Rechnung:* Bei gleichbleibendem
 > Zustand melden 5–7 % der Tage „höher“ oder „niedriger“, vorher 64–73 % einen Pfeil.
+> Zu M10: Ab App 2.14.0 steht der Stressindex auf Wunsch des Nutzers wieder oben, mit den festen Zonen nach Baevsky; der PNS-Index bleibt eingeklappt.
 > Zu H3: [RHYTHMUS.md](RHYTHMUS.md). Zu H5: Der feste Start sind die ersten 4 Wochen mit genug Einträgen. *Rechnung:* Ohne echte
 > Änderung meldet der Vergleich je nach Abhängigkeit der Tage bei 1–10 % (Puls, RMSSD) und 1–12 % (Beschwerden) einen Unterschied.
 
