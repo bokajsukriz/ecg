@@ -159,6 +159,20 @@ export async function writeToDir(blob, name, handle = null, { check = true } = {
   return writeFileToDir(dir, blob, name);
 }
 
+/**
+ * Liegt im Ordner schon ein hrv-backup.zip, das nicht aus dem jetzigen Datenbestand stammt (nach Datenverlust, Löschen, neuem Gerät)?
+ * Dann unter eigenem Namen aufheben, bevor es ersetzt wird. Ergebnis: neuer Name oder null; wirft, wenn das Aufheben nicht gelingt.
+ */
+export async function keepForeign(dir) {
+  if (await store.getSetting('lastAutoBackup')) return null; // Datei stammt von hier
+  let file;
+  try { file = await (await dir.getFileHandle(AUTO_BACKUP_NAME)).getFile(); } catch (e) { if (e?.name === 'NotFoundError') return null; throw e; }
+  if (!file.size) return null;
+  const name = `hrv-backup_alt_${stamp(new Date(file.lastModified))}.zip`;
+  await writeOnce(dir, file, name);
+  return name;
+}
+
 let running = null;
 /**
  * Laufendes Vollbackup: immer dieselbe Datei (hrv-backup.zip) im Backup-Ordner, enthält alles.
@@ -173,12 +187,16 @@ export async function autoBackup({ dir = null, force = false } = {}) {
     if (state === 'none') return { ok: false, state, text: 'Kein Backup-Ordner gewählt: unter „Mehr → Sichern“ einmal einrichten, dann sichert die App automatisch.' };
     if (state !== 'granted') return { ok: false, state, text: 'Der Backup-Ordner braucht wieder deine Erlaubnis: „Erlaubnis geben und sichern“ tippen.' };
     const { blob, count, entries } = await buildBackup();
+    let kept;
+    try { kept = await keepForeign(dir); } catch (e) {
+      return { ok: false, state: 'prompt', text: `Nicht gesichert: Im Ordner liegt ein älteres ${AUTO_BACKUP_NAME}, das sich nicht aufheben ließ (${errText(e)}). Es wurde nicht überschrieben. Bitte einen anderen Ordner wählen.` };
+    }
     const w = await writeToDir(blob, AUTO_BACKUP_NAME, dir, { check: !force });
     if (!w.ok) return { ok: false, state: 'prompt', text: `Backup konnte nicht geschrieben werden (${w.error}): „Jetzt sichern“ tippen oder unter „Mehr“ ein Vollbackup herunterladen.` };
     const at = new Date().toISOString();
     await store.setSetting('lastAutoBackup', { at, name: AUTO_BACKUP_NAME, how: 'Backup-Ordner', count, entries, size: blob.size });
     await store.setSetting('lastFullBackup', at);
-    return { ok: true, state, text: `Vollbackup aktualisiert: ${AUTO_BACKUP_NAME} (${count} Aufnahmen, ${entries} Einträge, ${(blob.size / 1048576).toFixed(1)} MB).` };
+    return { ok: true, state, text: `Vollbackup aktualisiert: ${AUTO_BACKUP_NAME} (${count} Aufnahmen, ${entries} Einträge, ${(blob.size / 1048576).toFixed(1)} MB).${kept ? ` Das vorher vorhandene Backup liegt weiter im Ordner: ${kept}.` : ''}` };
   })();
   // Hängt ein Schreibvorgang (z. B. Android, App im Hintergrund), blockierte er bisher jedes spätere Backup still. Jetzt: nach 2 min aufgeben.
   let timer;

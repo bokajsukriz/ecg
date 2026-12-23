@@ -3,7 +3,7 @@
 import * as store from './store.js';
 import { readZip, findByBase, sha256Hex } from './zip.js';
 import { parseCsv } from './analysis/parse.js';
-import { SETTINGS_FORMAT, parseSettings } from './prefs.js';
+import { SETTINGS_FORMAT, parseSettings, mergeSettings, emptySettings } from './prefs.js';
 import { SURVEY_COLS, SURVEY_NUM_COLS, SURVEY_KINDS, W_FIELDS, parseW } from './survey.js';
 
 const dec = new TextDecoder();
@@ -112,27 +112,52 @@ export async function inspect(files, onProgress = () => {}) {
   return out;
 }
 
-/** Übernimmt nur neue Aufnahmen und Einträge; bestehende Daten werden nie überschrieben. */
-export async function apply(preview, { applySettings = false } = {}) {
-  for (const r of preview.newRecordings) {
-    if (await store.getMeta(r.study_id)) continue;
-    const sha = await sha256Hex(r.bytes);
-    await store.putBlob({ id: r.study_id, zip: r.bytes, sha256: sha });
-    const m = r.meta;
-    await store.putMeta({
+/** Datensätze einer Aufnahme aus der Vorschau: unverändertes Original-ZIP und Metadaten */
+async function toRecords(r) {
+  const m = r.meta;
+  return {
+    blob: { id: r.study_id, zip: r.bytes, sha256: await sha256Hex(r.bytes) },
+    meta: {
       id: r.study_id, kind: 'import', source: r.source, started: new Date(r.datetime).toISOString(), status: m.recording_reason || 'completed',
       duration: Number(m.actual_duration_seconds) || 0, planned: Number(m.planned_duration_seconds) || 0, note: m.note || '',
       protocol: m.protocol || null, mode: m.mode || undefined, activity: m.activity || undefined, breathing: m.breathing_pattern || undefined, device: m.device_name || '', synthetic: m.synthetic === true, imported: new Date().toISOString(),
       gaps: m.ble_ecg_sequence_gaps || 0, rrCount: m.rr_count ?? null, samples: m.ecg_sample_count ?? null, warnings: m.warnings || [],
       patch: {},
-    });
+    },
+  };
+}
+const toEntry = ({ duplicate, ...clean }) => ({ ...clean, imported: new Date().toISOString() });
+
+/** Übernimmt nur neue Aufnahmen und Einträge; bestehende Daten werden nie überschrieben. */
+export async function apply(preview, { applySettings = false } = {}) {
+  for (const r of preview.newRecordings) {
+    if (await store.getMeta(r.study_id)) continue;
+    const { blob, meta } = await toRecords(r);
+    await store.putBlob(blob);
+    await store.putMeta(meta);
   }
   for (const e of preview.newEntries) {
     if (await store.getEntry(e.entry_id)) continue;
-    const { duplicate, ...clean } = e;
-    void duplicate;
-    await store.putEntry({ ...clean, imported: new Date().toISOString() });
+    await store.putEntry(toEntry(e));
   }
   if (applySettings && preview.settings) for (const [k, v] of Object.entries(preview.settings)) await store.setSetting(k, v);
   return { recordings: preview.newRecordings.length, entries: preview.newEntries.length };
+}
+
+/** Nur ein vollständig lesbarer Backup-Container darf alles ersetzen */
+export const canReplace = (preview) => preview.containers > 0 && !preview.errors.length && preview.recordings.length + preview.entries.length > 0;
+
+/** Neu aufsetzen: löscht alle Messungen und Einträge und übernimmt den Stand des Backups samt Einstellungen – ganz oder gar nicht */
+export async function replaceAll(preview) {
+  if (!canReplace(preview)) throw new Error('Das Backup ist nicht vollständig lesbar.');
+  const recs = new Map(), entries = new Map();
+  for (const r of preview.recordings) if (!recs.has(r.study_id)) recs.set(r.study_id, await toRecords(r));
+  for (const e of preview.entries) if (!entries.has(e.entry_id)) entries.set(e.entry_id, toEntry(e));
+  await store.replaceAll({
+    metas: [...recs.values()].map((x) => x.meta), blobs: [...recs.values()].map((x) => x.blob), entries: [...entries.values()],
+    settings: { ...preview.settings, welcomed: true, ...(preview.prefs ? { prefs: mergeSettings(emptySettings(), preview.prefs) } : {}) },
+    // ohne „zuletzt gesichert“ hebt das nächste automatische Backup die Datei im Backup-Ordner auf (backup.keepForeign)
+    dropSettings: ['lastAutoBackup', 'lastFullBackup', 'lastAutoBackupTry'],
+  });
+  return { recordings: recs.size, entries: entries.size };
 }

@@ -20,8 +20,13 @@ export function setAge(age) { AGE = Number(age) > 0 ? Number(age) : null; }
 export const standLimit = () => hrRiseFor(AGE);
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+let gen = 0;
+/** Laufende Auswertungen verwerfen (vor dem Löschen oder Ersetzen aller Daten): nichts Altes wird mehr gespeichert */
+export const cancel = () => { gen++; };
+
 /** Eine Aufnahme auswerten und das Ergebnis speichern. Rohdaten bleiben unverändert. */
 export async function analyse(meta) {
+  const my = gen;
   const files = await recordingFileMap(meta);
   const id = ++seq;
   const res = await new Promise((resolve) => {
@@ -31,7 +36,7 @@ export async function analyse(meta) {
   const rec = res.error
     ? { id: meta.id, analysis_version: ANALYSIS_VERSION, error: res.error, computed: new Date().toISOString() }
     : { id: meta.id, ...res.result };
-  await store.putAnalysis(rec);
+  if (my === gen) await store.putAnalysis(rec);
   return rec;
 }
 
@@ -41,14 +46,16 @@ const needs = (meta, a) => meta.status !== 'recording' && !meta.deleted_at && st
 
 /** Alle fehlenden oder veralteten Auswertungen berechnen. progress(done, total) */
 export async function ensureAll(progress = () => {}) {
+  const my = gen;
   const [metas, analyses] = await Promise.all([store.allMeta(), store.allAnalyses()]);
   const byId = new Map(analyses.map((a) => [a.id, a]));
   const todo = metas.filter((m) => needs(m, byId.get(m.id)));
   let done = 0;
   progress(done, todo.length);
   for (const m of todo) {
-    try { await analyse(m); } catch (e) { await store.putAnalysis({ id: m.id, analysis_version: ANALYSIS_VERSION, error: e.message }); }
-    progress(++done, todo.length);
+    if (my !== gen) break;
+    try { await analyse(m); } catch (e) { if (my === gen) await store.putAnalysis({ id: m.id, analysis_version: ANALYSIS_VERSION, error: e.message }); }
+    if (my === gen) progress(++done, todo.length);
   }
   return todo.length;
 }

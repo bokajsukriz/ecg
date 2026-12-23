@@ -1586,6 +1586,7 @@ async function scheduleBackup() {
   clearTimeout(backupTimer);
   backupTimer = setTimeout(runPendingBackup, backup.backupDelay(last));
 }
+function cancelBackup() { clearTimeout(backupTimer); backupPending = false; }
 /** Ausstehendes Backup starten; nie während einer Messung (dann in 1 min erneut versuchen, nach der Messung sichert ohnehin afterRecording) */
 function runPendingBackup() {
   clearTimeout(backupTimer);
@@ -1661,6 +1662,18 @@ async function startImport(files, { firstStart = false } = {}) {
   prog.hidden = true;
   const range = pv.range ? `${pv.range[0].toLocaleDateString('de-DE')} bis ${pv.range[1].toLocaleDateString('de-DE')}` : '–';
   const dupR = pv.recordings.length - pv.newRecordings.length, dupE = pv.entries.length - pv.newEntries.length;
+  let replaceBox = '', lost = '';
+  if (!firstStart && pv.containers) {
+    const ids = new Set(pv.recordings.map((r) => r.study_id)), eids = new Set(pv.entries.map((e) => e.entry_id));
+    const [metas, entries] = await Promise.all([store.allMeta(), store.allEntries()]);
+    if (!current()) return;
+    const lr = metas.filter((m) => !m.deleted_at && !ids.has(String(m.id))).length, le = entries.filter((e) => !e.deleted_at && !eids.has(e.entry_id)).length;
+    lost = lr + le ? `Nicht in diesem Backup und danach weg: ${lr} Aufnahmen, ${le} Einträge.` : 'Alle Aufnahmen und Einträge der App sind in diesem Backup enthalten.';
+    replaceBox = `<h3>Neu aufsetzen</h3>
+    <p class="small">Löscht alles in der App und stellt genau den Stand dieses Backups wieder her, auch die Einstellungen. Änderungen seit diesem Backup gehen verloren.</p>
+    ${importer.canReplace(pv) ? `<p class="small${lr + le ? ' warn' : ' muted'}">${lost}</p><div class="btns"><button id="import-replace" class="secondary">Alles löschen und neu aufsetzen</button></div>`
+      : '<p class="small warn">Mit dieser Datei nicht möglich: Sie ist leer oder nicht vollständig lesbar.</p>'}`;
+  }
   body.innerHTML = `<table>
     <tr><td>Aufnahmen mit Rohdaten</td><td class=n>${pv.recordings.length}</td><td>davon neu ${pv.newRecordings.length}${dupR ? `, ${dupR} schon vorhanden (werden übersprungen)` : ''}</td></tr>
     <tr><td>Einträge ohne Rohdaten</td><td class=n>${pv.entries.length}</td><td>davon neu ${pv.newEntries.length}${dupE ? `, ${dupE} schon vorhanden` : ''}</td></tr>
@@ -1668,6 +1681,7 @@ async function startImport(files, { firstStart = false } = {}) {
     ${pv.errors.length ? `<p class="warn">Probleme (diese Teile werden nicht übernommen):</p><ul class="small">${pv.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
     <p class="small muted">Bestehende Daten werden nie überschrieben. Nach dem Import werden alle neuen Aufnahmen ausgewertet.</p>
     <div class="btns"><button id="import-go"${pv.newRecordings.length + pv.newEntries.length ? '' : ' disabled'}>Aufnahmen und Einträge importieren</button><button id="import-cancel" class="secondary">Abbrechen</button></div>
+    ${replaceBox}
     <div id="import-prefs"></div>`;
   $('import-cancel').onclick = () => go(firstStart ? 'welcome' : 'more');
   // Einstellungen getrennt bestätigen: Unterschiede alt → neu
@@ -1688,6 +1702,20 @@ async function startImport(files, { firstStart = false } = {}) {
     $('import-go').disabled = true;
     const res = await importer.apply(pv, { applySettings: firstStart });
     await store.setSetting('welcomed', true);
+    await finish(res);
+  };
+  if ($('import-replace')) $('import-replace').onclick = async () => {
+    if (!confirm(`Alle Daten in der App löschen und dieses Backup neu einspielen?\n\n${lost}\n\nDas lässt sich nicht rückgängig machen.`)) return;
+    for (const b of body.querySelectorAll('button')) b.disabled = true;
+    cancelBackup(); analyzer.cancel();
+    let res;
+    try { res = await importer.replaceAll(pv); } catch (e) {
+      if (current()) body.innerHTML = `<p class="warn">Nicht neu aufgesetzt, deine bisherigen Daten sind unverändert.</p><p class="small">${esc(backup.errText(e))}${/quota/i.test(e?.name + e?.message) ? ' – Der Speicher reicht nicht. Bitte auf dem Handy Platz schaffen und nochmal versuchen.' : ''}</p><div class="btns"><button data-go="more">Zurück</button></div>`;
+      return analyseMissing();
+    }
+    await finish(res);
+  };
+  async function finish(res) {
     await loadSettings();
     const done = `<p>${res.recordings} Aufnahmen und ${res.entries} Einträge übernommen.`;
     if (current()) {
@@ -1698,7 +1726,7 @@ async function startImport(files, { firstStart = false } = {}) {
     if (!current()) return;
     prog.hidden = true;
     body.innerHTML = `${done} Auswertung fertig.</p><div class="btns"><button data-go="history">Zum Verlauf</button><button data-go="home" class="secondary">Zur Startseite</button></div>`;
-  };
+  }
 }
 $('welcome-file').onchange = (e) => startImport(e.target.files, { firstStart: true });
 $('import-file').onchange = (e) => startImport(e.target.files);
@@ -1884,6 +1912,8 @@ $('full-backup').onclick = () => fullBackup(true).catch((e) => log(e.message));
 $('backup-dir').onclick = async () => {
   try {
     const h = await window.showDirectoryPicker({ id: 'hrv-backup', mode: 'readwrite' });
+    const old = await store.getSetting('backupDir');
+    if (!(await old?.isSameEntry?.(h))) await store.setSetting('lastAutoBackup', null); // anderer Ordner: ein dort vorhandenes Backup aufheben
     await store.setSetting('backupDir', h);
     await backupNow();
   } catch (e) { if (e.name !== 'AbortError') log(e.message); }
@@ -1927,6 +1957,16 @@ $('reanalyse').onclick = async () => {
   let i = 0;
   for (const m of metas) { await analyzer.analyse(m).catch(() => {}); p.value = ++i / metas.length; }
   p.hidden = true; banner(`${metas.length} Aufnahmen neu ausgewertet.`);
+};
+
+$('wipe').onclick = async () => {
+  const [metas, entries, last] = await Promise.all([store.allMeta(), store.allEntries(), store.getSetting('lastFullBackup')]);
+  if (!confirm(`Alle Daten in der App löschen?\n\n${metas.length} Aufnahmen, ${entries.length} Einträge und alle Einstellungen werden gelöscht, auch der Papierkorb.\n\n` +
+    `Letztes Backup im Backup-Ordner: ${last ? new Date(last).toLocaleString('de-DE') : 'keines bekannt'}. Backup-Dateien bleiben erhalten.`)) return;
+  if (!confirm('Wirklich endgültig löschen? Ohne Backup sind die Messungen verloren.')) return;
+  cancelBackup(); analyzer.cancel();
+  try { await store.wipeAll(); } catch (e) { banner('Nicht gelöscht: ' + backup.errText(e)); return; }
+  location.replace(location.pathname + location.search); // frisch starten, nichts Altes bleibt im Speicher der Seite
 };
 
 // ---------- Papierkorb

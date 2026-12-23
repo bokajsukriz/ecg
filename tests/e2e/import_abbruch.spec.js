@@ -20,7 +20,8 @@ async function importAndHold(page) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await holdWorker(page);
-  await page.goto('/');
+  await page.goto('./');
+  await expect(page.locator('[data-view="welcome"]')).toBeVisible(); // erst dann hängt der Datei-Handler
   await page.setInputFiles('#welcome-file', ZIP);
   await page.click('#import-go');
   await expect(page.locator('#banner')).toContainText(': 0 von');
