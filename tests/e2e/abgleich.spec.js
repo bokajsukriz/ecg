@@ -38,6 +38,7 @@ test('Überschreiben: Vorschau bisher → neu, danach gilt je Angabe das neuere 
   const box = page.locator('.merge');
   for (const t of ['Befinden: 4 → 7', 'Schritte: leer → 5000', 'Schwindel: mittel → schwer', 'Notiz: synthetisch → neue Notiz']) await expect(box).toContainText(t);
   await expect(box).toContainText('4 Angaben sind im Backup anders');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390); // passt aufs Handy
   await page.click('#import-go'); await imported(page);
   await expect(page.locator('#import-body')).toContainText('0 Aufnahmen und 1 Einträge übernommen, 2 schon vorhandene abgeglichen');
   expect(await getDay(page)).toMatchObject({ note: 'alt', wellbeing_0_10: 7, steps: 5000, symptoms: 'Schwindel:3; Übelkeit:1' });
