@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Update prüfen nennt den Grund (App 2.12.1)
+- „Noch kein Service Worker registriert“ half nicht weiter, wenn das Einrichten der Offline-Version scheiterte (z. B. Speicher voll, Datei blockiert).
+  „Update prüfen“ versucht es jetzt selbst noch einmal und nennt sonst den Grund. Eingerichtet wird gleich beim Öffnen, auch wenn der Start hakt.
+- Service-Worker-Cache v93.
+
 ### Backup einspielen: jede Angabe einzeln (App 2.12.0)
 - Schon vorhandene Tage, Belastungen, Wochenfragebögen und Angaben zu Messungen werden nicht mehr ganz übersprungen, sondern **Angabe für Angabe** abgeglichen.
   Was im Backup anders ist, überschreibt die vorhandene Angabe; leere Felder löschen nichts. Die Vorschau zeigt „bisher → neu“. Ohne Häkchen wird nur
