@@ -1,7 +1,7 @@
 // Bei jeder Änderung an einer Shell-Datei VERSION erhöhen, sonst bleibt der alte Cache aktiv.
 // tests/unit/sw.test.js prüft, dass jede Datei der App in SHELL steht.
 const PREFIX = 'ekg-logger-';
-const VERSION = PREFIX + 'v92';
+const VERSION = PREFIX + 'v93';
 const SHELL = ['./', 'index.html', 'boot-check.js', 'app.js', 'ble.js', 'store.js', 'zip.js', 'worker.js', 'recfiles.js', 'analyzer.js', 'importer.js', 'merge.js', 'backup.js', 'history.js', 'charts.js', 'report.js', 'views.js', 'kpi.js', 'breath.js', 'live.js', 'live-worker.js', 'livedash.js', 'liveview.js', 'motion.js', 'prefs.js', 'dayvalues.js', 'survey.js', 'weekly.js', 'start.js', 'surveyview.js', 'referenz.html', 'referenz.js', 'referenz-worker.js', 'style.css', 'manifest.json',
   'analysis/auswertung.js', 'analysis/ecg.js', 'analysis/fixpeaks.js', 'analysis/format.js', 'analysis/hrv.js', 'analysis/orthostase.js', 'analysis/stehtest.js', 'analysis/rhythm.js', 'analysis/walk.js',
   'analysis/num.js', 'analysis/paritaet.js', 'analysis/parse.js', 'analysis/signal.js',
@@ -10,7 +10,14 @@ const SHELL = ['./', 'index.html', 'boot-check.js', 'app.js', 'ble.js', 'store.j
 // cache: 'reload' umgeht den HTTP-Cache des Browsers (GitHub Pages: 10 min), damit nie alte und neue Dateien gemischt werden
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION)
   .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
-  .then(() => self.skipWaiting())));
+  .then(() => self.skipWaiting())
+  .catch(async (err) => { await tell(err); throw err; })));
+/** Einrichten gescheitert: Der Browser verwirft den Service Worker dann still. Den Grund an die offenen Seiten melden. */
+async function tell(err) {
+  const bad = /quota/i.test(`${err?.name} ${err?.message}`) ? [] : (await Promise.all(SHELL.map((u) => fetch(u, { cache: 'no-store' })
+    .then((r) => (r.ok ? null : `${u} (HTTP ${r.status})`), () => `${u} (nicht erreichbar)`)))).filter(Boolean);
+  for (const c of await self.clients.matchAll({ includeUncontrolled: true })) c.postMessage({ swError: { name: err?.name || 'Fehler', message: err?.message || String(err), bad } });
+}
 // Nur eigene Caches aufräumen: Unter *.github.io teilen sich alle Projekte eines Kontos denselben Origin.
 self.addEventListener('activate', (e) => e.waitUntil(
   caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith(PREFIX) && k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())));

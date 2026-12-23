@@ -730,14 +730,50 @@ async function swCacheName() {
     return ks.sort((a, b) => Number(a.slice(12)) - Number(b.slice(12))).pop()?.slice(11) ?? null;
   } catch { return null; }
 }
+const canSw = 'serviceWorker' in navigator && location.protocol !== 'file:';
+let swError = null; // letzter Grund, warum das Einrichten gescheitert ist
+if (canSw) {
+  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.swError) swError = e.data.swError; });
+  navigator.serviceWorker.startMessages?.();
+}
+/** Service Worker einrichten; true, sobald er läuft. Unabhängig vom Rest des Starts, damit ein Fehler dort Updates nicht verhindert. */
+async function setupSw() {
+  swError = null;
+  try {
+    const reg = await navigator.serviceWorker.register('sw.js');
+    const w = reg.installing || reg.waiting;
+    if (w && !reg.active) await new Promise((res) => {
+      const t = setTimeout(res, 30000), check = () => { if (w.state === 'activated' || w.state === 'redundant') { clearTimeout(t); res(); } };
+      w.addEventListener('statechange', check); check();
+    });
+    if (reg.active) return true;
+    // die Meldung des Service Workers kommt oft erst kurz nach dem Verwerfen an
+    for (let i = 0; i < 15 && !swError; i++) await new Promise((res) => setTimeout(res, 200));
+    if (!swError && w?.state !== 'redundant') swError = { name: 'Zeit', message: 'dauert ungewöhnlich lange' };
+    if (!swError) await caches.open('ekg-logger-probe').then((c) => c.put('probe', new Response(new Uint8Array(1200000)))).catch((e) => { swError = { name: e.name, message: e.message }; });
+    await caches.delete('ekg-logger-probe').catch(() => {});
+  } catch (e) { swError ??= { name: e.name, message: e.message }; }
+  return false;
+}
+function swErrorText() {
+  const e = swError || { message: 'kein Grund gemeldet' }, all = `${e.name} ${e.message}`;
+  if (/quota/i.test(all)) return 'Der Speicher reicht nicht. Bitte auf dem Handy Platz schaffen und noch einmal prüfen.';
+  if (e.bad?.length) return `Diese Dateien kamen nicht an: ${e.bad.slice(0, 5).join(', ')}. Häufige Ursache: Werbeblocker, privates DNS oder schlechte Verbindung.`;
+  if (e.name === 'SecurityError' || e.name === 'NotSupportedError') return `Der Browser erlaubt es hier nicht. Bitte in Chrome (nicht im Inkognito-Tab) öffnen und Cookies für diese Seite erlauben. (${e.message})`;
+  return `${navigator.onLine ? '' : 'Keine Internetverbindung. '}Grund: ${e.message}`;
+}
 async function checkUpdate() {
   const st = $('update-status'), btn = $('update-check');
   const say = (t) => { st.textContent = t; };
-  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return say('Kein Service Worker in dieser Umgebung: keine Update-Prüfung möglich.');
-  const reg = await navigator.serviceWorker.getRegistration();
-  if (!reg) return say('Noch kein Service Worker registriert. Seite einmal neu laden und erneut prüfen.');
+  if (!canSw) return say('Kein Service Worker in dieser Umgebung: keine Update-Prüfung möglich.');
   btn.disabled = true; say('Prüfe …');
   try {
+    let reg = await navigator.serviceWorker.getRegistration();
+    if (!reg?.active) {
+      say('Offline-Version wird eingerichtet …');
+      if (!(await setupSw())) return say(`Die Offline-Version ließ sich nicht einrichten. ${swErrorText()} Mit Internet läuft die App trotzdem in der neuesten Version (hier ${APP_VERSION}); deine Daten sind davon nicht betroffen.`);
+      reg = await navigator.serviceWorker.getRegistration();
+    }
     const before = await swCacheName();
     await reg.update();
     const w = reg.installing || reg.waiting;
@@ -2096,6 +2132,7 @@ function applyPrefs() {
   setReferenceSettings({ rest: P.rest_reference || null, nightLow: Number.isFinite(P.night_hrv_reference?.low_ms) ? P.night_hrv_reference.low_ms : null });
 }
 store.onNotice((m) => banner(m));
+if (canSw) setupSw().then((ok) => { if (!ok) console.warn('Service Worker', swError); });
 (async () => {
   if (!navigator.bluetooth) $('nobt').hidden = false;
   try { await store.isEmpty(); } catch (e) { banner('Datenbank nicht verfügbar: ' + e.message); show('home'); return; }
@@ -2107,7 +2144,6 @@ store.onNotice((m) => banner(m));
   else await route();
   // gemerkten Gurt erst danach abfragen: getDevices() kann auf manchen Geräten lange dauern
   PolarH10.remembered().then((known) => { if (known) handlers.status(`Gurt bekannt: ${known.name}. „Messung starten“ verbindet direkt.`); });
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
   analyseMissing().catch((e) => console.warn(e));
   planBackup().catch((e) => console.warn(e));
 })();
