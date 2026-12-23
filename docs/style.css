@@ -421,3 +421,5 @@ table.wk td { font-variant-numeric: tabular-nums; } table.wk.txt td { white-spac
 .job.waiting #job-ring { stroke-dasharray: 25 75; stroke-dashoffset: 0 !important; transform-origin: center; animation: job-spin 1.2s linear infinite; }
 @keyframes job-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .job.waiting #job-ring { animation-duration: 6s; } }
+.merge ul { padding-left: 18px; margin: 6px 0; } .merge li { margin-bottom: 6px; overflow-wrap: anywhere; }
+#import-body td, #import-body th { white-space: normal; }

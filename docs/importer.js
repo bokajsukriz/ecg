@@ -1,9 +1,11 @@
 // Import: Backup-Container (IMPORT_FORMAT.md), einzelne Aufnahme-ZIPs (KardioAS/EKG-Logger) und eigene Vollbackups.
-// Ablauf: inspect() erstellt eine Vorschau (nichts wird geschrieben), apply() übernimmt nur Neues.
+// Ablauf: inspect() erstellt eine Vorschau (nichts wird geschrieben), apply() übernimmt Neues und gleicht Vorhandenes einzeln ab (merge.js).
 import * as store from './store.js';
 import { readZip, findByBase, sha256Hex } from './zip.js';
 import { parseCsv } from './analysis/parse.js';
 import { SETTINGS_FORMAT, parseSettings, mergeSettings, emptySettings } from './prefs.js';
+import { mergeEntry, mergeContext, findEntry, isFragment } from './merge.js';
+import { effectiveContext, PATCH_KEYS } from './recfiles.js';
 import { SURVEY_COLS, SURVEY_NUM_COLS, SURVEY_KINDS, W_FIELDS, parseW } from './survey.js';
 
 const dec = new TextDecoder();
@@ -27,7 +29,7 @@ export function parseSummaries(u8) {
     e.kind = e.entry_kind === 'day' || SURVEY_KINDS.includes(e.entry_kind) ? e.entry_kind : 'summary';
     delete e.entry_kind;
     return e;
-  }).filter((e) => e.entry_id);
+  }).filter((e) => e.entry_id && !isFragment(e));
 }
 
 async function inspectRecordingZip(bytes, label, expectSha) {
@@ -49,7 +51,7 @@ async function inspectRecordingZip(bytes, label, expectSha) {
 
 /**
  * Vorschau für ausgewählte Dateien (File/Blob mit .name).
- * → { recordings: [...], entries: [...], settings, errors: [], duplicates: {recordings, entries}, range: [von, bis] }
+ * → { recordings, entries, newRecordings, newEntries, merges, settings, errors, range: [von, bis] }
  */
 export async function inspect(files, onProgress = () => {}) {
   const out = { recordings: [], entries: [], settings: null, prefs: null, errors: [], containers: 0, singles: 0, settingsOnly: 0 };
@@ -74,11 +76,11 @@ export async function inspect(files, onProgress = () => {}) {
           try {
             const rec = await inspectRecordingZip(await f.read(), `${file.name}: ${r.file}`, r.sha256);
             if (r.study_id && String(r.study_id) !== rec.study_id) throw new Error(`${r.file}: study_id passt nicht zum Manifest`);
-            out.recordings.push({ ...rec, source: r.source || rec.source });
+            out.recordings.push({ ...rec, source: r.source || rec.source, created: m.created });
           } catch (e) { out.errors.push(e.message); }
         }
         const sf = z.get(m.summaries || 'summaries.csv');
-        if (sf) out.entries.push(...parseSummaries(await sf.read()));
+        if (sf) out.entries.push(...parseSummaries(await sf.read()).map((e) => ({ ...e, created: m.created })));
         // settings.json: ab App 2.2 persönliche Einstellungen (hrv-settings); in älteren Backups der Bedienzustand der App
         const st = z.get(m.settings || 'settings.json');
         if (st) {
@@ -102,16 +104,48 @@ export async function inspect(files, onProgress = () => {}) {
       out.errors.push(e.message);
     }
   }
-  // Duplikate gegen Bestand und innerhalb der Auswahl
+  // Mehrere Backups auf einmal: das neuere zählt. Aufnahmen: neueste Fassung zuerst; Einträge: nacheinander abgeglichen
+  const at = (x) => Date.parse(x.created) || 0;
+  const recs = new Map();
+  for (const r of [...out.recordings].sort((a, b) => at(b) - at(a))) if (!recs.has(r.study_id)) recs.set(r.study_id, r);
+  out.recordings = [...recs.values()];
+  const list = [];
+  for (const e of [...out.entries].sort((a, b) => at(a) - at(b))) {
+    const k = list.indexOf(findEntry(list, e));
+    if (k < 0) list.push(e); else list[k] = mergeEntry(list[k], e).entry;
+  }
+  out.entries = list;
+  // Abgleich mit dem Bestand; was im Papierkorb liegt, bleibt dort
   const [metas, entries] = await Promise.all([store.allMeta(), store.allEntries()]);
-  const haveR = new Set(metas.map((m) => String(m.id))), haveE = new Set(entries.map((e) => e.entry_id));
-  for (const r of out.recordings) { r.duplicate = haveR.has(r.study_id); haveR.add(r.study_id); }
-  for (const e of out.entries) { e.duplicate = haveE.has(e.entry_id); haveE.add(e.entry_id); }
+  const haveR = new Set(metas.map((m) => String(m.id)));
+  for (const r of out.recordings) r.duplicate = haveR.has(r.study_id);
+  for (const e of out.entries) e.duplicate = !!findEntry(entries, e);
   const dates = [...out.recordings.map((r) => r.datetime), ...out.entries.map((e) => e.datetime)].filter(Boolean).map((d) => new Date(d)).filter((d) => !isNaN(d));
   out.range = dates.length ? [new Date(Math.min(...dates)), new Date(Math.max(...dates))] : null;
   out.newRecordings = out.recordings.filter((r) => !r.duplicate);
   out.newEntries = out.entries.filter((e) => !e.duplicate);
+  out.merges = await planMerges(out);
   return out;
+}
+
+/** Schon Vorhandenes, das im Backup andere Angaben hat: [{ kind, datetime, changes, entry | meta }] */
+async function planMerges(preview, opts) {
+  const [metas, entries] = await Promise.all([store.allMeta(), store.allEntries()]);
+  const byId = new Map(metas.map((m) => [String(m.id), m])), out = [];
+  for (const r of preview.recordings) {
+    const m = byId.get(r.study_id);
+    if (!m || m.deleted_at || m.status === 'recording') continue;
+    const { patch, changes } = mergeContext(await effectiveContext(m), r.meta, PATCH_KEYS, opts);
+    if (!changes.length) continue;
+    out.push({ kind: 'rec', datetime: m.started, changes, meta: { ...m, patch: { ...(m.patch || {}), ...patch }, ...(patch.note && m.kind !== 'import' ? { note: patch.note } : {}) } });
+  }
+  for (const e of preview.entries) {
+    const old = findEntry(entries, e);
+    if (!old || old.deleted_at) continue;
+    const { entry, changes } = mergeEntry(old, e, opts);
+    if (changes.length) out.push({ kind: old.kind || 'summary', datetime: old.datetime, changes, entry });
+  }
+  return out.sort((a, b) => Date.parse(a.datetime) - Date.parse(b.datetime));
 }
 
 /** Datensätze einer Aufnahme aus der Vorschau: unverändertes Original-ZIP und Metadaten */
@@ -128,19 +162,26 @@ async function toRecords(r) {
     },
   };
 }
-const toEntry = ({ duplicate, ...clean }) => ({ ...clean, imported: new Date().toISOString() });
+const toEntry = ({ duplicate, created, ...clean }) => ({ ...clean, imported: new Date().toISOString() });
 
-/** Übernimmt nur neue Aufnahmen und Einträge, ganz oder gar nicht; bestehende Daten werden nie überschrieben. */
-export async function apply(preview, { applySettings = false } = {}) {
-  const metas = [], blobs = [], entries = [];
+/**
+ * Übernimmt Neues und gleicht schon Vorhandenes Angabe für Angabe ab, ganz oder gar nicht.
+ * overwrite: Angaben aus dem Backup ersetzen abweichende; sonst wird nur Leeres ergänzt.
+ */
+export async function apply(preview, { applySettings = false, overwrite = true } = {}) {
+  const metas = [], blobs = [], entries = [], merges = await planMerges(preview, { overwrite });
   for (const r of preview.newRecordings) {
     if (await store.getMeta(r.study_id)) continue;
     const { blob, meta } = await toRecords(r);
     blobs.push(blob); metas.push(meta);
   }
-  for (const e of preview.newEntries) if (!(await store.getEntry(e.entry_id))) entries.push(toEntry(e));
-  await store.addAll({ metas, blobs, entries, settings: { ...(applySettings ? preview.settings : {}), welcomed: true } });
-  return { recordings: preview.newRecordings.length, entries: preview.newEntries.length };
+  const have = await store.allEntries();
+  for (const e of preview.newEntries) if (!findEntry(have, e)) entries.push(toEntry(e));
+  const changedRecs = merges.filter((m) => m.meta).map((m) => m.meta);
+  await store.addAll({ metas: [...metas, ...changedRecs], blobs, entries: [...entries, ...merges.filter((m) => m.entry).map((m) => m.entry)], dropAnalyses: changedRecs.map((m) => m.id),
+    dropEntries: have.filter(isFragment).map((e) => e.entry_id),
+    settings: { ...(applySettings ? preview.settings : {}), welcomed: true } });
+  return { recordings: metas.length, entries: entries.length, merged: merges.length };
 }
 
 /** Nur ein vollständig lesbarer Backup-Container darf alles ersetzen */

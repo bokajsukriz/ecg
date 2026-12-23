@@ -287,7 +287,9 @@ export const replaceAll = ({ metas, blobs, entries, settings = {}, dropSettings 
 });
 
 /** Import: alles Neue in einem Zug; wird die App dabei beendet, ist nichts halb eingespielt */
-export const addAll = ({ metas, blobs, entries, settings = {} }) => txAll((s) => {
+export const addAll = ({ metas, blobs, entries, settings = {}, dropAnalyses = [], dropEntries = [] }) => txAll((s) => {
+  for (const id of dropEntries) s.entries.delete(id);
+  for (const id of dropAnalyses) s.analyses.delete(id); // Angaben geändert: neu auswerten
   for (const m of metas) s.recordings.put(m);
   for (const b of blobs) s.blobs.put(b);
   for (const e of entries) s.entries.put(e);

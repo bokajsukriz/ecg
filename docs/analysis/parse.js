@@ -21,9 +21,23 @@ export function splitCsvLine(line, sep = ',') {
   return out;
 }
 
+/** Text in CSV-Zeilen; Zeilenumbrüche in Anführungszeichen (mehrzeilige Notiz) gehören zum Feld. Offenes Anführungszeichen: Zeile bleibt für sich. */
+function csvLines(src) {
+  const raw = src.split(/\r?\n/);
+  if (!src.includes('"')) return raw;
+  const odd = (l) => (l.split('"').length - 1) % 2 === 1, out = [];
+  for (let i = 0; i < raw.length; i++) {
+    let end = i;
+    if (odd(raw[i])) { end = i + 1; while (end < raw.length && !odd(raw[end])) end++; }
+    if (end >= raw.length) end = i;
+    out.push(raw.slice(i, end + 1).join('\n')); i = end;
+  }
+  return out;
+}
+
 /** CSV als Spalten. comment: Zeilen, die damit beginnen, werden übersprungen (wie pandas comment="#"). */
 export function parseCsv(src, { sep = ',', comment = '#' } = {}) {
-  const lines = text(src).split(/\r?\n/).filter((l) => l.trim() !== '' && !(comment && l.startsWith(comment)));
+  const lines = csvLines(text(src)).filter((l) => l.trim() !== '' && !(comment && l.startsWith(comment)));
   if (!lines.length) return { header: [], rows: [] };
   const header = splitCsvLine(lines[0], sep).map((h) => h.trim());
   const rows = lines.slice(1).map((l) => splitCsvLine(l, sep));

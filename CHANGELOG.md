@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht
 
+### Backup einspielen: jede Angabe einzeln (App 2.12.0)
+- Schon vorhandene Tage, Belastungen, Wochenfragebögen und Angaben zu Messungen werden nicht mehr ganz übersprungen, sondern **Angabe für Angabe** abgeglichen.
+  Was im Backup anders ist, überschreibt die vorhandene Angabe; leere Felder löschen nichts. Die Vorschau zeigt „bisher → neu“. Ohne Häkchen wird nur
+  Leeres ergänzt. Werden mehrere Backups zusammen ausgewählt, zählt bei Abweichungen das neuere.
+- **Behoben: Tage mit mehrzeiliger Notiz** wurden beim Einspielen nach der ersten Zeile abgeschnitten; auch Beschwerden, Aktivitäten, Uhrwerte und
+  Abendabfrage dieses Tages fehlten danach. Die Backup-Dateien selbst sind vollständig: dasselbe Backup noch einmal einspielen repariert solche Tage.
+- Service-Worker-Cache v92.
+
 ### Geschützter Speicher, Einspielen ohne Abbruch (App 2.11.0)
 - **Geschützter Speicher:** Die Daten ziehen beim Start von selbst in einen dauerhaften Storage Bucket um (Chrome ab 122, wie in der Chor-App). Den nimmt
   Chrome vom Aufräumen bei vollem Handy aus. Alles wird kopiert und verglichen, erst dann gilt der neue Ort; die alte Datenbank wird beim nächsten
