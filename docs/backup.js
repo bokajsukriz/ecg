@@ -26,7 +26,7 @@ const stamp = (d = new Date()) => {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
 };
-const SKIP_SETTINGS = new Set(['backupDir', 'lastFullBackup', 'lastAutoBackup', 'lastAutoBackupTry', 'welcomed', 'prefs']);
+const SKIP_SETTINGS = new Set(['backupDir', 'lastFullBackup', 'lastAutoBackup', 'lastAutoBackupTry', 'backupChanged', 'welcomed', 'prefs']);
 
 // Cache der Aufnahme-ZIPs fürs Vollbackup: id → { sig, bytes, sha256 }. Der ZIP-Inhalt hängt nur von meta (inkl. patch, Notiz,
 // appVersion) und den unveränderlichen Datenblöcken bzw. dem Import-ZIP ab; Uhrzeit/Analysen/Einstellungen fließen nicht ein
@@ -102,6 +102,22 @@ export async function shareOrDownload(blob, name, title = name) {
 export const BACKUP_MIN_GAP_MS = 10 * 60000, BACKUP_DEBOUNCE_MS = 20000;
 /** Wartezeit bis zum nächsten geplanten Backup: Entprellung, aber höchstens alle 10 min (lastAt: ms seit Epoche oder null) */
 export const backupDelay = (lastAt, now = Date.now()) => Math.max(BACKUP_DEBOUNCE_MS, lastAt ? lastAt + BACKUP_MIN_GAP_MS - now : 0);
+
+/** Im geschützten Speicher genügt ein automatisches Backup alle 3 Tage; gerechnet in Kalendertagen, damit die Uhrzeit egal ist */
+export const CALM_DAYS = 3;
+export const calmDueAt = (lastAt) => { const d = new Date(lastAt); d.setDate(d.getDate() + CALM_DAYS); return d.setHours(0, 0, 0, 0); };
+/** Änderung merken (übersteht das Schließen der App) */
+export const noteChange = () => store.setSetting('backupChanged', new Date().toISOString());
+/**
+ * Stand des automatischen Backups: calm (geschützter Speicher), pending (Änderungen seit dem letzten), dueAt (ms, 0 = sofort),
+ * due und delay (ms bis zum geplanten Backup). Außerhalb des geschützten Speichers bleibt der kurze Takt: dort ist das Backup der einzige Schutz.
+ */
+export async function backupState(now = Date.now()) {
+  const [calm, last, changed] = await Promise.all([store.isProtected(), store.getSetting('lastAutoBackup'), store.getSetting('backupChanged')]);
+  let at = Date.parse(last?.at); if (!(at <= now)) at = null; // nie gesichert oder Uhr verstellt
+  const dueAt = calm && at ? calmDueAt(at) : 0;
+  return { calm, dueAt, due: now >= dueAt, pending: !!changed && (!at || changed > (last.from || last.at)), delay: calm ? Math.max(BACKUP_DEBOUNCE_MS, dueAt - now) : backupDelay(at, now) };
+}
 
 export const AUTO_BACKUP_NAME = 'hrv-backup.zip';
 
@@ -186,6 +202,7 @@ export async function autoBackup({ dir = null, force = false } = {}) {
     const state = force && dir?.getFileHandle ? 'granted' : await dirState(dir);
     if (state === 'none') return { ok: false, state, text: 'Kein Backup-Ordner gewählt: unter „Mehr → Sichern“ einmal einrichten, dann sichert die App automatisch.' };
     if (state !== 'granted') return { ok: false, state, text: 'Der Backup-Ordner braucht wieder deine Erlaubnis: „Erlaubnis geben und sichern“ tippen.' };
+    const from = new Date().toISOString(); // spätere Änderungen gehören ins nächste Backup
     const { blob, count, entries } = await buildBackup();
     let kept;
     try { kept = await keepForeign(dir); } catch (e) {
@@ -194,7 +211,7 @@ export async function autoBackup({ dir = null, force = false } = {}) {
     const w = await writeToDir(blob, AUTO_BACKUP_NAME, dir, { check: !force });
     if (!w.ok) return { ok: false, state: 'prompt', text: `Backup konnte nicht geschrieben werden (${w.error}): „Jetzt sichern“ tippen oder unter „Mehr“ ein Vollbackup herunterladen.` };
     const at = new Date().toISOString();
-    await store.setSetting('lastAutoBackup', { at, name: AUTO_BACKUP_NAME, how: 'Backup-Ordner', count, entries, size: blob.size });
+    await store.setSetting('lastAutoBackup', { at, from, name: AUTO_BACKUP_NAME, how: 'Backup-Ordner', count, entries, size: blob.size });
     await store.setSetting('lastFullBackup', at);
     return { ok: true, state, text: `Vollbackup aktualisiert: ${AUTO_BACKUP_NAME} (${count} Aufnahmen, ${entries} Einträge, ${(blob.size / 1048576).toFixed(1)} MB).${kept ? ` Das vorher vorhandene Backup liegt weiter im Ordner: ${kept}.` : ''}` };
   })();

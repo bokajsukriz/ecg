@@ -128,10 +128,14 @@ Stufen-Raster, die Heatmap „Empfundene Anstrengung (grob)“ (kognitiv, körpe
 ## Daten sichern
 
 - **Automatisches Vollbackup:** Unter „Mehr → Sichern“ einmal einen **Backup-Ordner** wählen (z. B. einen
-  synchronisierten Ordner). Danach schreibt die App nach jeder Messung sofort und nach Tagebuch-/Einstellungsänderungen höchstens alle 10 Minuten still ein
-  vollständiges Backup in immer dieselbe Datei `hrv-backup.zip` – sie wächst mit. Fragt der Browser nach einem
+  synchronisierten Ordner). Danach schreibt die App alle 3 Tage, sofern es Neues gibt, still ein vollständiges
+  Backup in immer dieselbe Datei `hrv-backup.zip` – sie wächst mit. Sie muss dafür geöffnet sein. Liegen die Daten noch nicht im geschützten Speicher
+  (siehe unten), sichert sie nach jeder Messung und nach Änderungen höchstens alle 10 Minuten. Fragt der Browser nach einem
   Neustart wieder nach der Erlaubnis, genügt ein Tipp auf „Jetzt sichern“.
 - **Vollbackup teilen** unter „Mehr“ schickt die Datei z. B. an Google Drive (Teilen braucht immer einen Tipp).
+- **Geschützter Speicher:** In Chrome ab 122 liegen die Daten in einem dauerhaften Storage Bucket (`ekg-daten`), den Chrome bei vollem Handy
+  stehen lässt. Der Umzug läuft beim Start von selbst, sobald Chrome dauerhaften Speicher zusagt (App installieren hilft) und kein anderes Fenster
+  der App offen ist; Stand unter „Mehr → Speicher“. Der Cache mit den Programmdateien ist nicht geschützt: Nach einer Räumung einmal mit Internet öffnen.
 - **Neu aufsetzen:** „Mehr → Backup einspielen“ → „Alles löschen und neu aufsetzen“ ersetzt alles durch den Stand des Backups.
   „Mehr → Speicher → Alle Daten löschen“ leert die App. Liegt im Backup-Ordner schon ein fremdes oder älteres `hrv-backup.zip`, wird es vor dem
   ersten Sichern als `hrv-backup_alt_<Datum>.zip` aufgehoben.

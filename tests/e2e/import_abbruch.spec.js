@@ -24,7 +24,7 @@ async function importAndHold(page) {
   await expect(page.locator('[data-view="welcome"]')).toBeVisible(); // erst dann hängt der Datei-Handler
   await page.setInputFiles('#welcome-file', ZIP);
   await page.click('#import-go');
-  await expect(page.locator('#banner')).toContainText(': 0 von');
+  await expect(page.locator('#import-body')).toContainText('Auswertung läuft');
   return errors;
 }
 
@@ -37,6 +37,7 @@ test('Backup während der Auswertung erneut eingespielt: kein Fehler, alles wird
   await expect.poll(async () => { const s = await state(page); return s.metas > 1 && s.analysed === s.metas; }, { timeout: 60000 }).toBe(true);
   expect((await state(page)).failed).toBe(0);
   await expect(page.locator('#banner')).toBeHidden();
+  await expect(page.locator('#job')).toBeHidden(); // auf der Importseite selbst nicht nötig
   // die zweite Vorschau bleibt bedienbar und bekommt nichts vom ersten Import angehängt
   await expect(page.locator('#import-body')).not.toContainText('Zum Verlauf');
   await page.click('#import-cancel');
@@ -48,11 +49,46 @@ test('Während der Auswertung zum Verlauf gewechselt: Fortschritt sichtbar, Verl
   const errors = await importAndHold(page);
   await page.click('nav [data-go="history"]');
   const before = await page.locator('#history').innerHTML();
-  await expect(page.locator('#banner')).toContainText('Werte Aufnahmen aus');
+  // schwebende Anzeige auf jeder Seite, ein Tipp führt zurück zum Import, „Zurück“ wieder zum Verlauf
+  for (const v of ['more', 'diary', 'history']) { await page.click(`nav [data-go="${v}"]`); await expect(page.locator('#job')).toContainText('Auswertung 0 von'); }
+  expect(await page.title()).toBe('0 % · EKG-Logger');
+  await page.click('#job');
+  await expect(page.locator('[data-view="import"]')).toBeVisible(); await expect(page.locator('#job')).toBeHidden();
+  await page.goBack();
+  await expect(page.locator('[data-view="history"]')).toBeVisible();
   await page.evaluate(() => window.__weiter());
-  await expect(page.locator('#banner')).toBeHidden({ timeout: 60000 });
+  await expect(page.locator('#job')).toContainText('Auswertung fertig', { timeout: 60000 });
+  expect(await page.title()).toBe('EKG-Logger');
   const s = await state(page);
   expect(s.analysed).toBe(s.metas);
   await expect.poll(() => page.locator('#history').innerHTML()).not.toBe(before);
   expect(errors).toEqual([]);
+});
+
+test('App mitten in der Auswertung geschlossen: nächster Start macht von selbst weiter', async ({ page, context }) => {
+  await importAndHold(page);
+  expect((await state(page)).analysed).toBe(0);
+  await page.close();
+  const p2 = await context.newPage();
+  await p2.goto('./');
+  await expect.poll(async () => { const s = await state(p2); return s.metas > 1 && s.analysed === s.metas && !s.failed; }, { timeout: 60000 }).toBe(true);
+});
+
+test('Während das Backup geprüft wird, die Seite gewechselt: Anzeige führt zurück zur Vorschau', async ({ page }) => {
+  await page.goto('./');
+  await page.click('#welcome-empty');
+  await page.click('nav [data-go="more"]');
+  await page.evaluate(() => { // Lesen der Datei anhalten
+    const read = File.prototype.arrayBuffer, gate = new Promise((r) => { window.__weiter = r; });
+    File.prototype.arrayBuffer = async function () { await gate; return read.call(this); };
+  });
+  await page.setInputFiles('#import-file', ZIP);
+  await expect(page.locator('#import-body')).toContainText('werden geprüft');
+  await page.click('nav [data-go="diary"]');
+  await expect(page.locator('#job')).toContainText('Backup prüfen');
+  await page.evaluate(() => window.__weiter());
+  await expect(page.locator('#job')).toContainText('Backup geprüft');
+  await page.click('#job');
+  await page.click('#import-go');
+  await expect(page.locator('#import-body')).toContainText('Zum Verlauf', { timeout: 60000 });
 });
