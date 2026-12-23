@@ -410,3 +410,14 @@ table.wk td { font-variant-numeric: tabular-nums; } table.wk.txt td { white-spac
 /* Einstellungen: Textfelder nicht breiter als das Handy */
 .setting, .setting label { min-width: 0; } .setting .line input { width: 0; }
 .setting .line input[type="checkbox"] { width: auto; }
+/* Schwebender Fortschritt von Import und Auswertung */
+.job { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 30; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 14px 6px 6px;
+  background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 3px 12px #0004; font-size: .88rem; font-weight: 500; }
+.job[hidden] { display: none; }
+.job svg { width: 38px; height: 38px; flex: none; transform: rotate(-90deg); }
+.job circle { fill: none; stroke: var(--line); stroke-width: 3.2; }
+#job-ring { stroke: var(--acc); stroke-dasharray: 100; stroke-dashoffset: 100; stroke-linecap: round; transition: stroke-dashoffset .3s; }
+.job b { position: absolute; left: 6px; width: 38px; text-align: center; font-size: .78rem; }
+.job.waiting #job-ring { stroke-dasharray: 25 75; stroke-dashoffset: 0 !important; transform-origin: center; animation: job-spin 1.2s linear infinite; }
+@keyframes job-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .job.waiting #job-ring { animation-duration: 6s; } }

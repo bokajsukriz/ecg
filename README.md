@@ -132,6 +132,9 @@ Stufen-Raster, die Heatmap „Empfundene Anstrengung (grob)“ (kognitiv, körpe
   vollständiges Backup in immer dieselbe Datei `hrv-backup.zip` – sie wächst mit. Fragt der Browser nach einem
   Neustart wieder nach der Erlaubnis, genügt ein Tipp auf „Jetzt sichern“.
 - **Vollbackup teilen** unter „Mehr“ schickt die Datei z. B. an Google Drive (Teilen braucht immer einen Tipp).
+- **Geschützter Speicher:** In Chrome ab 122 liegen die Daten in einem dauerhaften Storage Bucket (`ekg-daten`), den Chrome bei vollem Handy
+  stehen lässt. Der Umzug läuft beim Start von selbst, sobald Chrome dauerhaften Speicher zusagt (App installieren hilft) und kein anderes Fenster
+  der App offen ist; Stand unter „Mehr → Speicher“. Der Cache mit den Programmdateien ist nicht geschützt: Nach einer Räumung einmal mit Internet öffnen.
 - **Neu aufsetzen:** „Mehr → Backup einspielen“ → „Alles löschen und neu aufsetzen“ ersetzt alles durch den Stand des Backups.
   „Mehr → Speicher → Alle Daten löschen“ leert die App. Liegt im Backup-Ordner schon ein fremdes oder älteres `hrv-backup.zip`, wird es vor dem
   ersten Sichern als `hrv-backup_alt_<Datum>.zip` aufgehoben.

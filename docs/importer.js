@@ -55,7 +55,7 @@ export async function inspect(files, onProgress = () => {}) {
   const out = { recordings: [], entries: [], settings: null, prefs: null, errors: [], containers: 0, singles: 0, settingsOnly: 0 };
   let i = 0;
   for (const file of files) {
-    onProgress(++i, files.length, file.name);
+    onProgress(i++, files.length, file.name);
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (/\.json$/i.test(file.name)) { out.prefs = parseSettings(text(bytes)); out.settingsOnly++; continue; }
@@ -66,7 +66,9 @@ export async function inspect(files, onProgress = () => {}) {
         if (m.format !== 'hrv-backup') throw new Error(`${file.name}: unbekanntes Format ${m.format}`);
         if (m.format_version > 1) out.errors.push(`${file.name}: Formatversion ${m.format_version} ist neuer als diese App; unbekannte Teile werden übersprungen.`);
         out.containers++;
+        let k = 0;
         for (const r of m.recordings || []) {
+          onProgress(i - 1 + k++ / m.recordings.length, files.length, file.name);
           const f = z.get(r.file);
           if (!f) { out.errors.push(`${file.name}: ${r.file} fehlt`); continue; }
           try {
@@ -128,19 +130,16 @@ async function toRecords(r) {
 }
 const toEntry = ({ duplicate, ...clean }) => ({ ...clean, imported: new Date().toISOString() });
 
-/** Übernimmt nur neue Aufnahmen und Einträge; bestehende Daten werden nie überschrieben. */
+/** Übernimmt nur neue Aufnahmen und Einträge, ganz oder gar nicht; bestehende Daten werden nie überschrieben. */
 export async function apply(preview, { applySettings = false } = {}) {
+  const metas = [], blobs = [], entries = [];
   for (const r of preview.newRecordings) {
     if (await store.getMeta(r.study_id)) continue;
     const { blob, meta } = await toRecords(r);
-    await store.putBlob(blob);
-    await store.putMeta(meta);
+    blobs.push(blob); metas.push(meta);
   }
-  for (const e of preview.newEntries) {
-    if (await store.getEntry(e.entry_id)) continue;
-    await store.putEntry(toEntry(e));
-  }
-  if (applySettings && preview.settings) for (const [k, v] of Object.entries(preview.settings)) await store.setSetting(k, v);
+  for (const e of preview.newEntries) if (!(await store.getEntry(e.entry_id))) entries.push(toEntry(e));
+  await store.addAll({ metas, blobs, entries, settings: { ...(applySettings ? preview.settings : {}), welcomed: true } });
   return { recordings: preview.newRecordings.length, entries: preview.newEntries.length };
 }
 

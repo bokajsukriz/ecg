@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+### Geschützter Speicher, Einspielen ohne Abbruch (App 2.11.0)
+- **Geschützter Speicher:** Die Daten ziehen beim Start von selbst in einen dauerhaften Storage Bucket um (Chrome ab 122, wie in der Chor-App). Den nimmt
+  Chrome vom Aufräumen bei vollem Handy aus. Alles wird kopiert und verglichen, erst dann gilt der neue Ort; die alte Datenbank wird beim nächsten
+  Start gelöscht. Bei einem Fehler bleibt alles, wie es war. Stand und neuer Versuch unter „Mehr → Speicher“.
+- **Backup einspielen** schreibt alles in einem Zug: Wird die App dabei beendet, ist nichts halb eingespielt. Die Auswertung macht nach einem Abbruch
+  beim nächsten Start von selbst weiter. Der Bildschirm bleibt so lange an.
+- **Fortschritt** als kleine schwebende Anzeige auf jeder Seite statt als Balken oben; ein Tipp führt zurück. Der Prozentwert steht auch im Tab-Titel.
+- Service-Worker-Cache v91.
+
 ### Neu aufsetzen und alles löschen (App 2.10.0)
 - **Neu aufsetzen:** „Mehr → Backup einspielen“ bietet jetzt auch „Alles löschen und neu aufsetzen“. Danach gilt genau der Stand des Backups, samt
   Einstellungen. Vorher steht dort, was nicht im Backup enthalten ist. Ganz oder gar nicht: Reicht der Speicher nicht, bleibt alles, wie es war.

@@ -54,6 +54,7 @@ function showView(view) {
   for (const b of document.querySelectorAll('button.nav')) b.classList.toggle('active', b.dataset.go === view);
   document.querySelector('nav').hidden = view === 'measure' || view === 'welcome' || view === 'practice';
   window.scrollTo(0, 0);
+  drawJob();
 }
 async function go(view, arg) {
   if (rec && view !== 'measure') view = 'measure';
@@ -90,6 +91,7 @@ async function routeInner(my) {
     case 'result': if (arg) { await openResult(decodeURIComponent(arg)); return show('result'); } break;
     case 'entry': if (arg) { await openEntry(decodeURIComponent(arg)); return show('result'); } break;
     case 'welcome': return show('welcome');
+    case 'import': if (importSeq) return show('import'); break;
   }
   await renderHome();
   show('home');
@@ -1638,12 +1640,45 @@ $('hist-filter').onchange = async (e) => {
   if (e.target.id === 'f-summaries') { S.histSummaries = e.target.checked; await store.setSetting('histSummaries', S.histSummaries); renderHistory(); }
 };
 
-/** Fehlende oder veraltete Auswertungen nachholen. Läuft unabhängig von der offenen Seite; Fortschritt im Banner, danach Verlauf auffrischen */
-async function analyseMissing(progress = () => {}) {
-  const n = await analyzer.ensureAll((d, all) => {
-    if (all) banner(d < all ? `Werte Aufnahmen aus (Auswertung ${ANALYSIS_VERSION}): ${d} von ${all} …` : '');
-    progress(d, all);
-  });
+// Schwebende Fortschrittsanzeige: läuft Import oder Auswertung, ist sie auf jeder Seite zu sehen; ein Tipp führt zurück
+const jobs = { import: null, ana: null }; // { text, part (0–1 oder null), go, busy }
+let jobLock = null, anaSeq = 0;
+function setJob(kind, job) { jobs[kind] = job; drawJob(); keepAwake(); }
+function drawJob() {
+  const el = $('job'), j = jobs.import ?? jobs.ana, pct = j?.part != null ? Math.floor(100 * j.part) : null;
+  document.title = j?.busy && pct != null ? `${pct} % · EKG-Logger` : 'EKG-Logger'; // auch in der Tab-Übersicht von Chrome zu sehen
+  el.hidden = !j || !document.querySelector('[data-view="measure"]').hidden || (j.go === 'import' && !document.querySelector('[data-view="import"]').hidden);
+  if (!j) return;
+  $('job-ring').style.strokeDashoffset = String(100 - 100 * (j.part ?? 1));
+  el.classList.toggle('waiting', j.busy && j.part == null);
+  $('job-pct').textContent = j.busy ? (pct != null ? `${pct}` : '') : '✓';
+  $('job-text').textContent = j.text;
+}
+$('job').onclick = () => { const j = jobs.import ?? jobs.ana; if (!j) return; if (!j.busy && j.done) setJob(jobs.import ? 'import' : 'ana', null); go(j.go); };
+/** Solange etwas läuft, den Bildschirm anlassen: Android hält Seiten bei dunklem Bildschirm an */
+async function keepAwake() {
+  const want = !!(jobs.import?.busy || jobs.ana?.busy);
+  if (!want) { const l = jobLock; jobLock = null; (await l)?.release?.().catch(() => {}); return; }
+  if (!jobLock && document.visibilityState === 'visible') {
+    const mine = jobLock = navigator.wakeLock?.request('screen').catch(() => null) ?? null;
+    (await mine)?.addEventListener('release', () => { if (jobLock === mine) jobLock = null; });
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+
+/** Fehlende oder veraltete Auswertungen nachholen. Läuft unabhängig von der offenen Seite, danach Verlauf auffrischen */
+async function analyseMissing(progress = () => {}, target = 'history') {
+  const my = ++anaSeq, mine = (job) => { if (my === anaSeq) setJob('ana', job); };
+  let n = 0;
+  try {
+    n = await analyzer.ensureAll((d, all) => {
+      if (all) mine({ text: `Auswertung ${d} von ${all}`, part: d / all, go: target, busy: true });
+      progress(d, all);
+    });
+  } catch (e) { mine(null); throw e; }
+  const ready = n ? { text: 'Auswertung fertig', part: 1, go: target, busy: false, done: true } : null;
+  mine(ready);
+  if (ready) setTimeout(() => { if (jobs.ana === ready) setJob('ana', null); }, 6000);
   if (n && !document.querySelector('[data-view="history"]').hidden) await renderHistory();
 }
 
@@ -1652,12 +1687,14 @@ let importSeq = 0; // ein neuer Import übernimmt die Importseite; ein noch lauf
 async function startImport(files, { firstStart = false } = {}) {
   if (!files?.length) return;
   const my = ++importSeq, current = () => my === importSeq;
-  show('import');
+  go('import');
   const body = $('import-body'), prog = $('import-progress');
   body.innerHTML = '<p>Dateien werden geprüft …</p>'; prog.hidden = false; prog.value = 0;
   let pv;
-  try { pv = await importer.inspect([...files], (i, n) => { prog.value = i / n; }); }
-  catch (e) { if (current()) { body.innerHTML = `<p class="warn">${esc(e.message)}</p><button data-go="home">Zurück</button>`; prog.hidden = true; } return; }
+  const step = (text, part = null) => { if (current()) setJob('import', text ? { text, part, go: 'import', busy: true } : null); };
+  step('Backup prüfen', 0);
+  try { pv = await importer.inspect([...files], (i, n) => { if (current()) { prog.value = i / n; step('Backup prüfen', i / n); } }); }
+  catch (e) { if (current()) { step(null); body.innerHTML = `<p class="warn">${esc(e.message)}</p><button data-go="home">Zurück</button>`; prog.hidden = true; } return; }
   if (!current()) return;
   prog.hidden = true;
   const range = pv.range ? `${pv.range[0].toLocaleDateString('de-DE')} bis ${pv.range[1].toLocaleDateString('de-DE')}` : '–';
@@ -1683,7 +1720,9 @@ async function startImport(files, { firstStart = false } = {}) {
     <div class="btns"><button id="import-go"${pv.newRecordings.length + pv.newEntries.length ? '' : ' disabled'}>Aufnahmen und Einträge importieren</button><button id="import-cancel" class="secondary">Abbrechen</button></div>
     ${replaceBox}
     <div id="import-prefs"></div>`;
-  $('import-cancel').onclick = () => go(firstStart ? 'welcome' : 'more');
+  // auf einer anderen Seite: Anzeige führt zurück zur Vorschau
+  setJob('import', { text: 'Backup geprüft – weiter', part: 1, go: 'import', busy: false });
+  $('import-cancel').onclick = () => { step(null); go(firstStart ? 'welcome' : 'more'); };
   // Einstellungen getrennt bestätigen: Unterschiede alt → neu
   if (pv.prefs) {
     const cur = await prefs.load(), next = prefs.mergeSettings(cur, pv.prefs), d = prefs.diffSettings(cur, next);
@@ -1699,30 +1738,39 @@ async function startImport(files, { firstStart = false } = {}) {
     };
   }
   $('import-go').onclick = async () => {
-    $('import-go').disabled = true;
-    const res = await importer.apply(pv, { applySettings: firstStart });
-    await store.setSetting('welcomed', true);
+    for (const b of body.querySelectorAll('button')) b.disabled = true;
+    step('Wird eingespielt');
+    let res;
+    try { res = await importer.apply(pv, { applySettings: firstStart }); } catch (e) { return failed('Nicht eingespielt, es wurde nichts verändert.', e); }
     await finish(res);
   };
   if ($('import-replace')) $('import-replace').onclick = async () => {
     if (!confirm(`Alle Daten in der App löschen und dieses Backup neu einspielen?\n\n${lost}\n\nDas lässt sich nicht rückgängig machen.`)) return;
     for (const b of body.querySelectorAll('button')) b.disabled = true;
     cancelBackup(); analyzer.cancel();
+    step('Wird neu aufgesetzt');
     let res;
     try { res = await importer.replaceAll(pv); } catch (e) {
-      if (current()) body.innerHTML = `<p class="warn">Nicht neu aufgesetzt, deine bisherigen Daten sind unverändert.</p><p class="small">${esc(backup.errText(e))}${/quota/i.test(e?.name + e?.message) ? ' – Der Speicher reicht nicht. Bitte auf dem Handy Platz schaffen und nochmal versuchen.' : ''}</p><div class="btns"><button data-go="more">Zurück</button></div>`;
+      failed('Nicht neu aufgesetzt, deine bisherigen Daten sind unverändert.', e);
       return analyseMissing();
     }
     await finish(res);
   };
+  function failed(what, e) {
+    if (!current()) { banner(`${what} ${backup.errText(e)}`); return; }
+    step(null);
+    body.innerHTML = `<p class="warn">${what}</p><p class="small">${esc(backup.errText(e))}${/quota/i.test(e?.name + e?.message) ? ' – Der Speicher reicht nicht. Bitte auf dem Handy Platz schaffen und nochmal versuchen.' : ''}</p><div class="btns"><button data-go="${firstStart ? 'welcome' : 'more'}">Zurück</button></div>`;
+    if (document.querySelector('[data-view="import"]').hidden) banner(what);
+  }
   async function finish(res) {
     await loadSettings();
     const done = `<p>${res.recordings} Aufnahmen und ${res.entries} Einträge übernommen.`;
     if (current()) {
-      body.innerHTML = `${done} Auswertung läuft …</p><p class="small muted">Du kannst die App währenddessen weiter benutzen.</p>`;
+      step(null);
+      body.innerHTML = `${done} Auswertung läuft …</p><p class="small muted">Du kannst die App währenddessen weiter benutzen; der Fortschritt bleibt unten rechts zu sehen. Wird die App geschlossen, geht es beim nächsten Öffnen von selbst weiter.</p>`;
       prog.hidden = false; prog.value = 0;
     }
-    await analyseMissing((d, n) => { if (current()) prog.value = n ? d / n : 1; });
+    await analyseMissing((d, n) => { if (current()) prog.value = n ? d / n : 1; }, 'import');
     if (!current()) return;
     prog.hidden = true;
     body.innerHTML = `${done} Auswertung fertig.</p><div class="btns"><button data-go="history">Zum Verlauf</button><button data-go="home" class="secondary">Zur Startseite</button></div>`;
@@ -1750,9 +1798,13 @@ async function renderMore() {
   if (tryInfo && !tryInfo.ok && (!auto?.at || tryInfo.at > auto.at)) $('backup-status').textContent += ` Letzter Versuch ${new Date(tryInfo.at).toLocaleString('de-DE')} ohne Erfolg: ${tryInfo.text}`;
   let st = '';
   try {
-    const persisted = await navigator.storage?.persisted?.();
-    const est = await navigator.storage?.estimate?.();
-    st = `Dauerhafte Speicherung: ${persisted ? 'gewährt' : 'nicht gewährt (der Browser darf bei Platzmangel löschen; App installieren hilft)'}.`;
+    const { home, supported, problem, persisted, estimate: est } = await store.storageState();
+    const why = { zusage: 'Chrome hat ihn noch nicht zugesagt. App auf dem Startbildschirm installieren und ein paar Mal benutzen, dann klappt es von selbst.',
+      fenster: 'Die App ist noch in einem anderen Fenster oder Tab offen. Dort schließen und neu öffnen.', voll: 'Der Platz auf dem Handy reicht nicht für den Umzug.' }[problem] || 'Der Umzug hat nicht geklappt.';
+    st = home === 'bucket' ? 'Geschützter Speicher: an. Chrome lässt die Daten auch bei vollem Handy stehen. Gegen ein verlorenes Handy oder gelöschte Website-Daten hilft nur ein Backup.'
+      : supported ? `Geschützter Speicher: noch nicht. ${why} Deine Daten sind unverändert da, wo sie waren.`
+      : `Geschützter Speicher: in diesem Browser nicht möglich (Chrome ab Version 122). Dauerhafte Speicherung: ${persisted ? 'gewährt' : 'nicht gewährt (der Browser darf bei Platzmangel löschen; App installieren hilft)'}.`;
+    $('move-retry').hidden = home === 'bucket' || !supported;
     if (est) st += ` Belegt: ${(est.usage / 1048576).toFixed(1)} MB von etwa ${(est.quota / 1073741824).toFixed(1)} GB.`;
   } catch { /* egal */ }
   const metas = await store.allMeta(), entries = await store.allEntries();
@@ -1959,6 +2011,7 @@ $('reanalyse').onclick = async () => {
   p.hidden = true; banner(`${metas.length} Aufnahmen neu ausgewertet.`);
 };
 
+$('move-retry').onclick = () => { store.retryMove(); location.reload(); }; // der Umzug läuft beim Start, bevor etwas anderes schreibt
 $('wipe').onclick = async () => {
   const [metas, entries, last] = await Promise.all([store.allMeta(), store.allEntries(), store.getSetting('lastFullBackup')]);
   if (!confirm(`Alle Daten in der App löschen?\n\n${metas.length} Aufnahmen, ${entries.length} Einträge und alle Einstellungen werden gelöscht, auch der Papierkorb.\n\n` +
