@@ -139,7 +139,7 @@ Fehlende Spalten gelten ebenfalls als unbekannt (ältere Dateien haben z. B. die
 ## Regeln für den Import
 
 1. Vorschau vor dem Import: Anzahl Aufnahmen und Einträge, Zeitraum, Duplikate.
-2. Duplikate über `study_id` bzw. `entry_id` erkennen und überspringen; nie bestehende Daten überschreiben.
+2. Duplikate über `study_id` bzw. `entry_id` erkennen (Tageseinträge auch über den Kalendertag). Rohdaten nie ersetzen; Angaben einzeln abgleichen, nach Vorschau überschreiben oder nur ergänzen. Leere Felder löschen nichts.
 3. Prüfsumme (`sha256`) kontrollieren; fehlerhafte Einträge melden, den Rest importieren.
 4. Aufnahmen nach dem Import im Web Worker auswerten, mit Fortschrittsanzeige.
 5. Einträge ohne Rohdaten im Verlauf sichtbar, aber anders markiert (z. B. hohler Punkt mit Herkunft

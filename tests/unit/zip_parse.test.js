@@ -39,6 +39,8 @@ describe('ZIP', () => {
 describe('Einlesen', () => {
   it('CSV mit Kommentaren und Anführungszeichen', () => {
     expect(splitCsvLine('a,"b,c","d""e"')).toEqual(['a', 'b,c', 'd"e']);
+    const n = parseCsv('id,note,z\n1,"a ""b"",\n\n# c",5\r\n2,x,6\n3,"offen,7\n4,y,8\n', { comment: null });
+    expect(n.rows).toEqual([['1', 'a "b",\n\n# c', '5'], ['2', 'x', '6'], ['3', 'offen,7'], ['4', 'y', '8']]);
     const t = parseCsv('# Kommentar\nx,y\n1,2\n\n3,4\n');
     expect(t.header).toEqual(['x', 'y']); expect(t.rows.length).toBe(2);
   });

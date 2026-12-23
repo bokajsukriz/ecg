@@ -15,7 +15,8 @@ Testdaten (siehe „Datenschutz im Repository“).
 
 **Erster Start:** „Backup einspielen“ (ZIP im Format `hrv-backup` aus `IMPORT_FORMAT.md`, einzelne
 Aufnahme-ZIPs oder `summaries.csv`; Mehrfachauswahl) oder „Leer starten“. Vor dem Import zeigt die App, was neu
-ist und was schon vorhanden ist; vorhandene Daten werden nie überschrieben.
+ist und was schon vorhanden ist. Vorhandene Einträge werden Angabe für Angabe abgeglichen (jede Frage, Beschwerde, Aktivität, Notiz einzeln): Die Vorschau
+zeigt „bisher → neu“, das Backup überschreibt Abweichendes oder ergänzt ohne Häkchen nur Leeres. Leere Felder im Backup löschen nichts.
 
 **Messen (2 Tipps):** Messmodus wählen (er bleibt mit seinen Optionen gespeichert) → „Messung starten“. Beim
 ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt direkt.

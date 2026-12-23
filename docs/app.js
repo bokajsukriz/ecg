@@ -1692,6 +1692,16 @@ async function analyseMissing(progress = () => {}, target = 'history') {
 }
 
 // ---------- Import
+/** Vorschau: was sich an schon Vorhandenem ändert, je Angabe bisher → neu */
+function mergeBox(merges) {
+  if (!merges.length) return '';
+  const kind = { rec: 'Messung', event: 'Belastung', week: 'Wochenfragebogen', summary: 'Eintrag' }, n = merges.reduce((a, m) => a + m.changes.length, 0);
+  const when = (m) => new Date(m.datetime).toLocaleString('de-DE', m.kind === 'day' || m.kind === 'week' ? { dateStyle: 'short' } : { dateStyle: 'short', timeStyle: 'short' });
+  return `<details class="merge"${n <= 15 ? ' open' : ''}><summary>${n} ${n === 1 ? 'Angabe ist' : 'Angaben sind'} im Backup anders (bisher → neu)</summary>
+    <ul class="small">${merges.map((m) => `<li><b>${when(m)}${kind[m.kind] ? ` · ${kind[m.kind]}` : ''}</b>${m.changes.map((c) => `<br>${esc(c.label)}: ${esc(c.from)} → ${esc(c.to)}`).join('')}</li>`).join('')}</ul></details>
+    <label class="check"><input id="import-overwrite" type="checkbox" checked> <span>Vorhandene Angaben mit denen aus dem Backup überschreiben. Ohne Häkchen wird nur ergänzt, was bisher leer ist.</span></label>`;
+}
+
 let importSeq = 0; // ein neuer Import übernimmt die Importseite; ein noch laufender rechnet weiter, schreibt aber nichts mehr hinein
 async function startImport(files, { firstStart = false } = {}) {
   if (!files?.length) return;
@@ -1721,12 +1731,13 @@ async function startImport(files, { firstStart = false } = {}) {
       : '<p class="small warn">Mit dieser Datei nicht möglich: Sie ist leer oder nicht vollständig lesbar.</p>'}`;
   }
   body.innerHTML = `<table>
-    <tr><td>Aufnahmen mit Rohdaten</td><td class=n>${pv.recordings.length}</td><td>davon neu ${pv.newRecordings.length}${dupR ? `, ${dupR} schon vorhanden (werden übersprungen)` : ''}</td></tr>
+    <tr><td>Aufnahmen mit Rohdaten</td><td class=n>${pv.recordings.length}</td><td>davon neu ${pv.newRecordings.length}${dupR ? `, ${dupR} schon vorhanden` : ''}</td></tr>
     <tr><td>Einträge ohne Rohdaten</td><td class=n>${pv.entries.length}</td><td>davon neu ${pv.newEntries.length}${dupE ? `, ${dupE} schon vorhanden` : ''}</td></tr>
     <tr><td>Zeitraum</td><td colspan=2>${range}</td></tr></table>
     ${pv.errors.length ? `<p class="warn">Probleme (diese Teile werden nicht übernommen):</p><ul class="small">${pv.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
-    <p class="small muted">Bestehende Daten werden nie überschrieben. Nach dem Import werden alle neuen Aufnahmen ausgewertet.</p>
-    <div class="btns"><button id="import-go"${pv.newRecordings.length + pv.newEntries.length ? '' : ' disabled'}>Aufnahmen und Einträge importieren</button><button id="import-cancel" class="secondary">Abbrechen</button></div>
+    ${mergeBox(pv.merges)}
+    <p class="small muted">${pv.merges.length ? 'Alles andere bleibt, wie es ist.' : 'Vorhandenes bleibt, wie es ist.'} Nach dem Import werden alle neuen Aufnahmen ausgewertet.</p>
+    <div class="btns"><button id="import-go"${pv.newRecordings.length + pv.newEntries.length + pv.merges.length ? '' : ' disabled'}>Aufnahmen und Einträge importieren</button><button id="import-cancel" class="secondary">Abbrechen</button></div>
     ${replaceBox}
     <div id="import-prefs"></div>`;
   // auf einer anderen Seite: Anzeige führt zurück zur Vorschau
@@ -1747,10 +1758,11 @@ async function startImport(files, { firstStart = false } = {}) {
     };
   }
   $('import-go').onclick = async () => {
+    const overwrite = $('import-overwrite')?.checked ?? true;
     for (const b of body.querySelectorAll('button')) b.disabled = true;
     step('Wird eingespielt');
     let res;
-    try { res = await importer.apply(pv, { applySettings: firstStart }); } catch (e) { return failed('Nicht eingespielt, es wurde nichts verändert.', e); }
+    try { res = await importer.apply(pv, { applySettings: firstStart, overwrite }); } catch (e) { return failed('Nicht eingespielt, es wurde nichts verändert.', e); }
     await finish(res);
   };
   if ($('import-replace')) $('import-replace').onclick = async () => {
@@ -1773,7 +1785,7 @@ async function startImport(files, { firstStart = false } = {}) {
   }
   async function finish(res) {
     await loadSettings();
-    const done = `<p>${res.recordings} Aufnahmen und ${res.entries} Einträge übernommen.`;
+    const done = `<p>${res.recordings} Aufnahmen und ${res.entries} Einträge übernommen${res.merged ? `, ${res.merged} schon vorhandene abgeglichen` : ''}.`;
     if (current()) {
       step(null);
       body.innerHTML = `${done} Auswertung läuft …</p><p class="small muted">Du kannst die App währenddessen weiter benutzen; der Fortschritt bleibt unten rechts zu sehen. Wird die App geschlossen, geht es beim nächsten Öffnen von selbst weiter.</p>`;
