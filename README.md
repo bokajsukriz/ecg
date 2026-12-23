@@ -132,6 +132,9 @@ Stufen-Raster, die Heatmap „Empfundene Anstrengung (grob)“ (kognitiv, körpe
   vollständiges Backup in immer dieselbe Datei `hrv-backup.zip` – sie wächst mit. Fragt der Browser nach einem
   Neustart wieder nach der Erlaubnis, genügt ein Tipp auf „Jetzt sichern“.
 - **Vollbackup teilen** unter „Mehr“ schickt die Datei z. B. an Google Drive (Teilen braucht immer einen Tipp).
+- **Neu aufsetzen:** „Mehr → Backup einspielen“ → „Alles löschen und neu aufsetzen“ ersetzt alles durch den Stand des Backups.
+  „Mehr → Speicher → Alle Daten löschen“ leert die App. Liegt im Backup-Ordner schon ein fremdes oder älteres `hrv-backup.zip`, wird es vor dem
+  ersten Sichern als `hrv-backup_alt_<Datum>.zip` aufgehoben.
 - Gelöschte Messungen liegen 30 Tage im Papierkorb.
 - **Achtung:** „Website-Daten löschen“ im Browser oder Deinstallieren mit Daten entfernt alle Messungen.
 

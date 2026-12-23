@@ -2,6 +2,20 @@
 
 ## Unveröffentlicht
 
+### Neu aufsetzen und alles löschen (App 2.10.0)
+- **Neu aufsetzen:** „Mehr → Backup einspielen“ bietet jetzt auch „Alles löschen und neu aufsetzen“. Danach gilt genau der Stand des Backups, samt
+  Einstellungen. Vorher steht dort, was nicht im Backup enthalten ist. Ganz oder gar nicht: Reicht der Speicher nicht, bleibt alles, wie es war.
+- **Alle Daten löschen** unter „Mehr → Speicher“, mit doppelter Rückfrage. Backup-Dateien bleiben erhalten.
+- **Fehler behoben:** Nach einem Datenverlust überschrieb „Backup-Ordner wählen“ ein dort vorhandenes `hrv-backup.zip` sofort mit dem (leeren)
+  neuen Stand. Es bleibt jetzt als `hrv-backup_alt_<Datum>.zip` im Ordner.
+- Service-Worker-Cache v90.
+
+### Import: Auswertung läuft beim Wegklicken weiter (App 2.9.1)
+- **Fehler behoben:** Wurde ein Backup eingespielt und während der Auswertung noch einmal ausgewählt, erschien „Cannot set properties of null
+  (setting 'textContent')“ und die restlichen Aufnahmen blieben bis zum nächsten App-Start ohne Auswertung.
+- Der Fortschritt steht oben auf jeder Seite; ein offener Verlauf wird danach aufgefrischt.
+- Service-Worker-Cache v89.
+
 ### Mittlere Befunde der medizinischen Prüfung (App 2.9.0, Auswertung 3.9.0)
 - **Pausen und Serien:** Pausen ab 2 s werden im EKG nachgesehen und mit Zeitpunkt genannt, statt als Erkennungsfehler zu gelten; plötzliche Serien
   schneller Schläge ebenso (`doku/RHYTHMUS.md`). Neue Spalten `pausen`, `laengste_pause_s`, `schnelle_serien` hinten in `verlauf.csv`

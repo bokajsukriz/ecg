@@ -1586,6 +1586,7 @@ async function scheduleBackup() {
   clearTimeout(backupTimer);
   backupTimer = setTimeout(runPendingBackup, backup.backupDelay(last));
 }
+function cancelBackup() { clearTimeout(backupTimer); backupPending = false; }
 /** Ausstehendes Backup starten; nie während einer Messung (dann in 1 min erneut versuchen, nach der Messung sichert ohnehin afterRecording) */
 function runPendingBackup() {
   clearTimeout(backupTimer);
@@ -1637,18 +1638,42 @@ $('hist-filter').onchange = async (e) => {
   if (e.target.id === 'f-summaries') { S.histSummaries = e.target.checked; await store.setSetting('histSummaries', S.histSummaries); renderHistory(); }
 };
 
+/** Fehlende oder veraltete Auswertungen nachholen. Läuft unabhängig von der offenen Seite; Fortschritt im Banner, danach Verlauf auffrischen */
+async function analyseMissing(progress = () => {}) {
+  const n = await analyzer.ensureAll((d, all) => {
+    if (all) banner(d < all ? `Werte Aufnahmen aus (Auswertung ${ANALYSIS_VERSION}): ${d} von ${all} …` : '');
+    progress(d, all);
+  });
+  if (n && !document.querySelector('[data-view="history"]').hidden) await renderHistory();
+}
+
 // ---------- Import
+let importSeq = 0; // ein neuer Import übernimmt die Importseite; ein noch laufender rechnet weiter, schreibt aber nichts mehr hinein
 async function startImport(files, { firstStart = false } = {}) {
   if (!files?.length) return;
+  const my = ++importSeq, current = () => my === importSeq;
   show('import');
   const body = $('import-body'), prog = $('import-progress');
   body.innerHTML = '<p>Dateien werden geprüft …</p>'; prog.hidden = false; prog.value = 0;
   let pv;
   try { pv = await importer.inspect([...files], (i, n) => { prog.value = i / n; }); }
-  catch (e) { body.innerHTML = `<p class="warn">${esc(e.message)}</p><button data-go="home">Zurück</button>`; prog.hidden = true; return; }
+  catch (e) { if (current()) { body.innerHTML = `<p class="warn">${esc(e.message)}</p><button data-go="home">Zurück</button>`; prog.hidden = true; } return; }
+  if (!current()) return;
   prog.hidden = true;
   const range = pv.range ? `${pv.range[0].toLocaleDateString('de-DE')} bis ${pv.range[1].toLocaleDateString('de-DE')}` : '–';
   const dupR = pv.recordings.length - pv.newRecordings.length, dupE = pv.entries.length - pv.newEntries.length;
+  let replaceBox = '', lost = '';
+  if (!firstStart && pv.containers) {
+    const ids = new Set(pv.recordings.map((r) => r.study_id)), eids = new Set(pv.entries.map((e) => e.entry_id));
+    const [metas, entries] = await Promise.all([store.allMeta(), store.allEntries()]);
+    if (!current()) return;
+    const lr = metas.filter((m) => !m.deleted_at && !ids.has(String(m.id))).length, le = entries.filter((e) => !e.deleted_at && !eids.has(e.entry_id)).length;
+    lost = lr + le ? `Nicht in diesem Backup und danach weg: ${lr} Aufnahmen, ${le} Einträge.` : 'Alle Aufnahmen und Einträge der App sind in diesem Backup enthalten.';
+    replaceBox = `<h3>Neu aufsetzen</h3>
+    <p class="small">Löscht alles in der App und stellt genau den Stand dieses Backups wieder her, auch die Einstellungen. Änderungen seit diesem Backup gehen verloren.</p>
+    ${importer.canReplace(pv) ? `<p class="small${lr + le ? ' warn' : ' muted'}">${lost}</p><div class="btns"><button id="import-replace" class="secondary">Alles löschen und neu aufsetzen</button></div>`
+      : '<p class="small warn">Mit dieser Datei nicht möglich: Sie ist leer oder nicht vollständig lesbar.</p>'}`;
+  }
   body.innerHTML = `<table>
     <tr><td>Aufnahmen mit Rohdaten</td><td class=n>${pv.recordings.length}</td><td>davon neu ${pv.newRecordings.length}${dupR ? `, ${dupR} schon vorhanden (werden übersprungen)` : ''}</td></tr>
     <tr><td>Einträge ohne Rohdaten</td><td class=n>${pv.entries.length}</td><td>davon neu ${pv.newEntries.length}${dupE ? `, ${dupE} schon vorhanden` : ''}</td></tr>
@@ -1656,11 +1681,13 @@ async function startImport(files, { firstStart = false } = {}) {
     ${pv.errors.length ? `<p class="warn">Probleme (diese Teile werden nicht übernommen):</p><ul class="small">${pv.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
     <p class="small muted">Bestehende Daten werden nie überschrieben. Nach dem Import werden alle neuen Aufnahmen ausgewertet.</p>
     <div class="btns"><button id="import-go"${pv.newRecordings.length + pv.newEntries.length ? '' : ' disabled'}>Aufnahmen und Einträge importieren</button><button id="import-cancel" class="secondary">Abbrechen</button></div>
+    ${replaceBox}
     <div id="import-prefs"></div>`;
   $('import-cancel').onclick = () => go(firstStart ? 'welcome' : 'more');
   // Einstellungen getrennt bestätigen: Unterschiede alt → neu
   if (pv.prefs) {
     const cur = await prefs.load(), next = prefs.mergeSettings(cur, pv.prefs), d = prefs.diffSettings(cur, next);
+    if (!current()) return;
     const sv = (v) => (v == null ? 'leer' : typeof v === 'boolean' ? (v ? 'an' : 'aus') : esc(String(v)));
     $('import-prefs').innerHTML = `<h3>Persönliche Einstellungen</h3>${d.length
       ? `<table><tr><th>Einstellung</th><th>bisher</th><th>neu</th></tr>${d.map((x) => `<tr><td>${esc(x.label)}</td><td>${sv(x.from)}</td><td>${sv(x.to)}</td></tr>`).join('')}</table>
@@ -1675,13 +1702,31 @@ async function startImport(files, { firstStart = false } = {}) {
     $('import-go').disabled = true;
     const res = await importer.apply(pv, { applySettings: firstStart });
     await store.setSetting('welcomed', true);
-    await loadSettings();
-    body.innerHTML = `<p>${res.recordings} Aufnahmen und ${res.entries} Einträge übernommen. Auswertung läuft …</p><p id="import-ana" class="small"></p>`;
-    prog.hidden = false; prog.value = 0;
-    await analyzer.ensureAll((d, n) => { prog.value = n ? d / n : 1; $('import-ana').textContent = `${d} von ${n} ausgewertet`; });
-    prog.hidden = true;
-    body.innerHTML += '<div class="btns"><button data-go="history">Zum Verlauf</button><button data-go="home" class="secondary">Zur Startseite</button></div>';
+    await finish(res);
   };
+  if ($('import-replace')) $('import-replace').onclick = async () => {
+    if (!confirm(`Alle Daten in der App löschen und dieses Backup neu einspielen?\n\n${lost}\n\nDas lässt sich nicht rückgängig machen.`)) return;
+    for (const b of body.querySelectorAll('button')) b.disabled = true;
+    cancelBackup(); analyzer.cancel();
+    let res;
+    try { res = await importer.replaceAll(pv); } catch (e) {
+      if (current()) body.innerHTML = `<p class="warn">Nicht neu aufgesetzt, deine bisherigen Daten sind unverändert.</p><p class="small">${esc(backup.errText(e))}${/quota/i.test(e?.name + e?.message) ? ' – Der Speicher reicht nicht. Bitte auf dem Handy Platz schaffen und nochmal versuchen.' : ''}</p><div class="btns"><button data-go="more">Zurück</button></div>`;
+      return analyseMissing();
+    }
+    await finish(res);
+  };
+  async function finish(res) {
+    await loadSettings();
+    const done = `<p>${res.recordings} Aufnahmen und ${res.entries} Einträge übernommen.`;
+    if (current()) {
+      body.innerHTML = `${done} Auswertung läuft …</p><p class="small muted">Du kannst die App währenddessen weiter benutzen.</p>`;
+      prog.hidden = false; prog.value = 0;
+    }
+    await analyseMissing((d, n) => { if (current()) prog.value = n ? d / n : 1; });
+    if (!current()) return;
+    prog.hidden = true;
+    body.innerHTML = `${done} Auswertung fertig.</p><div class="btns"><button data-go="history">Zum Verlauf</button><button data-go="home" class="secondary">Zur Startseite</button></div>`;
+  }
 }
 $('welcome-file').onchange = (e) => startImport(e.target.files, { firstStart: true });
 $('import-file').onchange = (e) => startImport(e.target.files);
@@ -1867,6 +1912,8 @@ $('full-backup').onclick = () => fullBackup(true).catch((e) => log(e.message));
 $('backup-dir').onclick = async () => {
   try {
     const h = await window.showDirectoryPicker({ id: 'hrv-backup', mode: 'readwrite' });
+    const old = await store.getSetting('backupDir');
+    if (!(await old?.isSameEntry?.(h))) await store.setSetting('lastAutoBackup', null); // anderer Ordner: ein dort vorhandenes Backup aufheben
     await store.setSetting('backupDir', h);
     await backupNow();
   } catch (e) { if (e.name !== 'AbortError') log(e.message); }
@@ -1910,6 +1957,16 @@ $('reanalyse').onclick = async () => {
   let i = 0;
   for (const m of metas) { await analyzer.analyse(m).catch(() => {}); p.value = ++i / metas.length; }
   p.hidden = true; banner(`${metas.length} Aufnahmen neu ausgewertet.`);
+};
+
+$('wipe').onclick = async () => {
+  const [metas, entries, last] = await Promise.all([store.allMeta(), store.allEntries(), store.getSetting('lastFullBackup')]);
+  if (!confirm(`Alle Daten in der App löschen?\n\n${metas.length} Aufnahmen, ${entries.length} Einträge und alle Einstellungen werden gelöscht, auch der Papierkorb.\n\n` +
+    `Letztes Backup im Backup-Ordner: ${last ? new Date(last).toLocaleString('de-DE') : 'keines bekannt'}. Backup-Dateien bleiben erhalten.`)) return;
+  if (!confirm('Wirklich endgültig löschen? Ohne Backup sind die Messungen verloren.')) return;
+  cancelBackup(); analyzer.cancel();
+  try { await store.wipeAll(); } catch (e) { banner('Nicht gelöscht: ' + backup.errText(e)); return; }
+  location.replace(location.pathname + location.search); // frisch starten, nichts Altes bleibt im Speicher der Seite
 };
 
 // ---------- Papierkorb
@@ -1971,9 +2028,7 @@ store.onNotice((m) => banner(m));
   // gemerkten Gurt erst danach abfragen: getDevices() kann auf manchen Geräten lange dauern
   PolarH10.remembered().then((known) => { if (known) handlers.status(`Gurt bekannt: ${known.name}. „Messung starten“ verbindet direkt.`); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
-  // fehlende oder veraltete Auswertungen im Hintergrund nachholen
-  analyzer.ensureAll((d, n) => { if (n) banner(d < n ? `Werte Aufnahmen aus (Auswertung ${ANALYSIS_VERSION}): ${d} von ${n} …` : ''); })
-    .catch((e) => console.warn(e));
+  analyseMissing().catch((e) => console.warn(e));
 })();
 
 window.__ekg = { get rec() { return rec; }, get practice() { return practice; }, get dev() { return dev; }, stopRecording, store, recordingZipBytes, analyzer, backup, importer, estimateFs, fmt };

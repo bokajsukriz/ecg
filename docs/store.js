@@ -95,6 +95,30 @@ export async function deleteRec(id) {
   await tx('recordings', 'readwrite', (s) => s.delete(id));
 }
 
+// ---- alles löschen oder ersetzen: eine einzige Transaktion, also ganz oder gar nicht (z. B. wenn der Speicher nicht reicht)
+const DATA_STORES = ['recordings', 'chunks', 'blobs', 'analyses', 'entries'];
+async function txAll(fn) {
+  const d = await db(), names = [...DATA_STORES, 'settings'];
+  return new Promise((res, rej) => {
+    const t = d.transaction(names, 'readwrite');
+    t.oncomplete = () => res();
+    t.onerror = () => rej(t.error);
+    t.onabort = () => rej(t.error ?? new Error('Transaktion abgebrochen'));
+    fn(Object.fromEntries(names.map((n) => [n, t.objectStore(n)])));
+  });
+}
+/** Alles löschen, auch Einstellungen und den gemerkten Backup-Ordner */
+export const wipeAll = () => txAll((s) => { for (const o of Object.values(s)) o.clear(); });
+/** Messungen und Einträge vollständig ersetzen; Einstellungen: genannte Schlüssel setzen bzw. entfernen, übrige bleiben */
+export const replaceAll = ({ metas, blobs, entries, settings = {}, dropSettings = [] }) => txAll((s) => {
+  for (const n of DATA_STORES) s[n].clear();
+  for (const m of metas) s.recordings.put(m);
+  for (const b of blobs) s.blobs.put(b);
+  for (const e of entries) s.entries.put(e);
+  for (const k of dropSettings) s.settings.delete(k);
+  for (const [key, value] of Object.entries(settings)) s.settings.put({ key, value });
+});
+
 export async function isEmpty() {
   const [r, e] = await Promise.all([tx('recordings', 'readonly', (s) => s.count()), tx('entries', 'readonly', (s) => s.count())]);
   return r === 0 && e === 0;
