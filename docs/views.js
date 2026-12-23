@@ -248,7 +248,8 @@ export function historyTabHtml(tab, rows, { lage = '', includeSummaries = true, 
   const filter = `<div class="card filter">
     <div class="seg" role="radiogroup" aria-label="Zeitraum">${HIST_RANGES.map(([v, l]) => `<button type="button" role="radio" data-hrange="${v}" aria-checked="${range === v}">${l}</button>`).join('')}</div>
     ${lagen.length ? `<div class="seg" role="radiogroup" aria-label="Lage">${lagen.map(([v, l]) => `<button type="button" role="radio" data-hlage="${v}" aria-checked="${lage === v}">${l}</button>`).join('')}</div>` : ''}
-    <label class="check"><input type="checkbox" id="f-summaries"${includeSummaries ? ' checked' : ''}> Einträge ohne Rohdaten zeigen</label></div>`;
+    <label class="check"><input type="checkbox" id="f-summaries"${includeSummaries ? ' checked' : ''}> Einträge ohne Rohdaten zeigen</label>
+    ${tab === 'ruhe' ? '<div class="btns"><button type="button" class="secondary" data-go="manual">Messung nachtragen</button></div>' : ''}</div>`;
   const sel = rows.filter((r) => (rowMode(r) === tab && (!lage || tab !== 'ruhe' || r.lage === lage) && (includeSummaries || r.rohdaten === 1)) || r.kind === 'day');
   return { filter, body: historyHtml(sel, rows, { includeSummaries, standChart: tab === 'morgen', range, width, now }) };
 }

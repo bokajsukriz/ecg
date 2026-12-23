@@ -46,7 +46,7 @@ const breathMin = () => (S.breathMin ?? pv('breathing.duration_min'));
 const TRASH_DAYS = 30;
 
 // ---------- Navigation
-const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues', 'practice', 'week'];
+const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues', 'practice', 'week', 'manual'];
 let routeSeq = 0; // spätere Ansichtswechsel (auch der Import) gewinnen gegen noch laufende Aufbauten
 function show(view) { routeSeq++; showView(view); }
 function showView(view) {
@@ -86,6 +86,7 @@ async function routeInner(my) {
     case 'settings': await renderSettings(); return show('settings');
     case 'week': if (/^\d{4}-\d\d-\d\d$/.test(arg || '')) { await renderWeek(mondayOf(arg)); return show('week'); } break;
     case 'dayvalues': await renderDayValues(); return show('dayvalues');
+    case 'manual': await renderManual(arg ? decodeURIComponent(arg) : null); return show('manual');
     case 'practice': if (practice) return show('practice'); break;
     case 'diary': diaryEdit = false; await renderDiary(arg ? decodeURIComponent(arg) : today()); return show('diary');
     case 'result': if (arg) { await openResult(decodeURIComponent(arg)); return show('result'); } break;
@@ -1421,13 +1422,41 @@ async function openEntry(id) {
     <table>${f('source', 'Herkunft')}${f('quality', 'Qualität')}${f('protocol', 'Protokoll')}${f('posture', 'Lage')}${f('context', 'Kontext')}${f('hr_bpm', 'Puls', ' /min')}${f('rmssd_ms', 'RMSSD', ' ms')}${f('sdnn_ms', 'SDNN', ' ms')}
     ${f('lf_ms2', 'LF', ' ms²')}${f('hf_ms2', 'HF', ' ms²')}${f('lf_hf', 'LF/HF')}${f('stressindex', 'Stressindex')}${f('extra_beats', 'Extraschläge')}${f('stand_rise_bpm', 'Anstieg im Stehtest', ' /min')}${f('garmin_night_hrv_ms', 'Garmin-Nacht-HRV', ' ms')}${f('steps', 'Schritte')}${f('garmin_stress', 'Stress (Garmin)')}${f('wellbeing_0_10', 'Befinden')}${f('note', 'Notiz')}</table>
     <p class="small muted">Einträge ohne Rohdaten werden im Verlauf hohl dargestellt und standardmäßig nicht in den persönlichen Normalbereich eingerechnet.</p>
-    <div class="btns"><button data-act="delete" class="secondary">Löschen</button></div></div>`;
+    <div class="btns">${id.startsWith(MANUAL) ? '<button data-act="edit">Ändern</button>' : ''}<button data-act="delete" class="secondary">Löschen</button></div></div>`;
   $('result').onclick = async (ev) => {
-    if (ev.target.closest('[data-act]')?.dataset.act !== 'delete') return;
+    const act = ev.target.closest('[data-act]')?.dataset.act;
+    if (act === 'edit') return go('manual', id);
+    if (act !== 'delete') return;
     if (!confirm('Eintrag in den Papierkorb verschieben?')) return;
     e.deleted_at = new Date().toISOString(); await store.putEntry(e); await go('home');
   };
 }
+
+// ---------- Ruhemessung ohne Aufnahme nachtragen: Eintrag ohne Rohdaten
+const MANUAL = 'manuell-';
+let manualEdit = null;
+async function renderManual(id) {
+  const e = manualEdit = (id && await store.getEntry(id)) || null, d = e ? new Date(e.datetime) : new Date();
+  $('mn-title').textContent = e ? 'Nachgetragene Messung ändern' : 'Ruhemessung nachtragen';
+  $('mn-date').value = dateKey(d); $('mn-date').max = today();
+  $('mn-time').value = e ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : '';
+  $('mn-hr').value = e?.hr_bpm ?? ''; $('mn-rmssd').value = e?.rmssd_ms ?? ''; $('mn-note').value = e?.note ?? '';
+  $('mn-posture').value = e?.posture || S.restPosture; $('mn-status').textContent = '';
+}
+$('mn-form').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const n = (i) => (i.value === '' ? null : Number(i.value)), hr = n($('mn-hr')), rmssd = n($('mn-rmssd')), when = new Date(`${$('mn-date').value}T${$('mn-time').value}`);
+  const problem = hr === null && rmssd === null ? 'Bitte Puls oder RMSSD eintragen.' : !(when <= Date.now()) ? 'Der Zeitpunkt liegt in der Zukunft.' : '';
+  $('mn-status').textContent = problem; if (problem) return;
+  const id = manualEdit?.entry_id || MANUAL + crypto.randomUUID();
+  try {
+    await store.putEntry({ ...(manualEdit || {}), entry_id: id, kind: 'summary', datetime: when.toISOString(), source: 'nachgetragen', quality: 'von Hand eingetragen, nicht nachgerechnet', protocol: 'ruhe',
+      posture: $('mn-posture').value, context: autoContext(when.getHours()), hr_bpm: hr, rmssd_ms: rmssd, note: $('mn-note').value.trim() || null });
+    if (!S.histSummaries) { S.histSummaries = true; await store.setSetting('histSummaries', true); } // sonst wäre der Eintrag im Verlauf nicht zu sehen
+    scheduleBackup();
+    await go('entry', id);
+  } catch (e) { showError(e); }
+};
 
 // ---------- Tagebuch: ein Eintrag je Tag (Aktivitäten, Symptome, Befinden, Notiz), durch die Tage wischen
 const pad2 = (n) => String(n).padStart(2, '0');

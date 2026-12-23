@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Ruhemessung nachtragen (App 2.13.0)
+- Fehlt eine Aufnahme, lassen sich Puls und RMSSD von Hand nachtragen („Verlauf → Ruhe → Messung nachtragen“ oder unter „Mehr“) und später ändern.
+  Der Eintrag ist im Verlauf ein hohler Punkt und zählt ohne Rohdaten nicht für üblichen Bereich und Tageshinweis. Er ist in jedem Backup enthalten.
+- Service-Worker-Cache v94.
+
 ### Update prüfen nennt den Grund (App 2.12.1)
 - „Noch kein Service Worker registriert“ half nicht weiter, wenn das Einrichten der Offline-Version scheiterte (z. B. Speicher voll, Datei blockiert).
   „Update prüfen“ versucht es jetzt selbst noch einmal und nennt sonst den Grund. Eingerichtet wird gleich beim Öffnen, auch wenn der Start hakt.
