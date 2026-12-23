@@ -1637,15 +1637,27 @@ $('hist-filter').onchange = async (e) => {
   if (e.target.id === 'f-summaries') { S.histSummaries = e.target.checked; await store.setSetting('histSummaries', S.histSummaries); renderHistory(); }
 };
 
+/** Fehlende oder veraltete Auswertungen nachholen. Läuft unabhängig von der offenen Seite; Fortschritt im Banner, danach Verlauf auffrischen */
+async function analyseMissing(progress = () => {}) {
+  const n = await analyzer.ensureAll((d, all) => {
+    if (all) banner(d < all ? `Werte Aufnahmen aus (Auswertung ${ANALYSIS_VERSION}): ${d} von ${all} …` : '');
+    progress(d, all);
+  });
+  if (n && !document.querySelector('[data-view="history"]').hidden) await renderHistory();
+}
+
 // ---------- Import
+let importSeq = 0; // ein neuer Import übernimmt die Importseite; ein noch laufender rechnet weiter, schreibt aber nichts mehr hinein
 async function startImport(files, { firstStart = false } = {}) {
   if (!files?.length) return;
+  const my = ++importSeq, current = () => my === importSeq;
   show('import');
   const body = $('import-body'), prog = $('import-progress');
   body.innerHTML = '<p>Dateien werden geprüft …</p>'; prog.hidden = false; prog.value = 0;
   let pv;
   try { pv = await importer.inspect([...files], (i, n) => { prog.value = i / n; }); }
-  catch (e) { body.innerHTML = `<p class="warn">${esc(e.message)}</p><button data-go="home">Zurück</button>`; prog.hidden = true; return; }
+  catch (e) { if (current()) { body.innerHTML = `<p class="warn">${esc(e.message)}</p><button data-go="home">Zurück</button>`; prog.hidden = true; } return; }
+  if (!current()) return;
   prog.hidden = true;
   const range = pv.range ? `${pv.range[0].toLocaleDateString('de-DE')} bis ${pv.range[1].toLocaleDateString('de-DE')}` : '–';
   const dupR = pv.recordings.length - pv.newRecordings.length, dupE = pv.entries.length - pv.newEntries.length;
@@ -1661,6 +1673,7 @@ async function startImport(files, { firstStart = false } = {}) {
   // Einstellungen getrennt bestätigen: Unterschiede alt → neu
   if (pv.prefs) {
     const cur = await prefs.load(), next = prefs.mergeSettings(cur, pv.prefs), d = prefs.diffSettings(cur, next);
+    if (!current()) return;
     const sv = (v) => (v == null ? 'leer' : typeof v === 'boolean' ? (v ? 'an' : 'aus') : esc(String(v)));
     $('import-prefs').innerHTML = `<h3>Persönliche Einstellungen</h3>${d.length
       ? `<table><tr><th>Einstellung</th><th>bisher</th><th>neu</th></tr>${d.map((x) => `<tr><td>${esc(x.label)}</td><td>${sv(x.from)}</td><td>${sv(x.to)}</td></tr>`).join('')}</table>
@@ -1676,11 +1689,15 @@ async function startImport(files, { firstStart = false } = {}) {
     const res = await importer.apply(pv, { applySettings: firstStart });
     await store.setSetting('welcomed', true);
     await loadSettings();
-    body.innerHTML = `<p>${res.recordings} Aufnahmen und ${res.entries} Einträge übernommen. Auswertung läuft …</p><p id="import-ana" class="small"></p>`;
-    prog.hidden = false; prog.value = 0;
-    await analyzer.ensureAll((d, n) => { prog.value = n ? d / n : 1; $('import-ana').textContent = `${d} von ${n} ausgewertet`; });
+    const done = `<p>${res.recordings} Aufnahmen und ${res.entries} Einträge übernommen.`;
+    if (current()) {
+      body.innerHTML = `${done} Auswertung läuft …</p><p class="small muted">Du kannst die App währenddessen weiter benutzen.</p>`;
+      prog.hidden = false; prog.value = 0;
+    }
+    await analyseMissing((d, n) => { if (current()) prog.value = n ? d / n : 1; });
+    if (!current()) return;
     prog.hidden = true;
-    body.innerHTML += '<div class="btns"><button data-go="history">Zum Verlauf</button><button data-go="home" class="secondary">Zur Startseite</button></div>';
+    body.innerHTML = `${done} Auswertung fertig.</p><div class="btns"><button data-go="history">Zum Verlauf</button><button data-go="home" class="secondary">Zur Startseite</button></div>`;
   };
 }
 $('welcome-file').onchange = (e) => startImport(e.target.files, { firstStart: true });
@@ -1971,9 +1988,7 @@ store.onNotice((m) => banner(m));
   // gemerkten Gurt erst danach abfragen: getDevices() kann auf manchen Geräten lange dauern
   PolarH10.remembered().then((known) => { if (known) handlers.status(`Gurt bekannt: ${known.name}. „Messung starten“ verbindet direkt.`); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js');
-  // fehlende oder veraltete Auswertungen im Hintergrund nachholen
-  analyzer.ensureAll((d, n) => { if (n) banner(d < n ? `Werte Aufnahmen aus (Auswertung ${ANALYSIS_VERSION}): ${d} von ${n} …` : ''); })
-    .catch((e) => console.warn(e));
+  analyseMissing().catch((e) => console.warn(e));
 })();
 
 window.__ekg = { get rec() { return rec; }, get practice() { return practice; }, get dev() { return dev; }, stopRecording, store, recordingZipBytes, analyzer, backup, importer, estimateFs, fmt };

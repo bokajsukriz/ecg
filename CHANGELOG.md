@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Import: Auswertung läuft beim Wegklicken weiter (App 2.9.1)
+- **Fehler behoben:** Wurde ein Backup eingespielt und während der Auswertung noch einmal ausgewählt, erschien „Cannot set properties of null
+  (setting 'textContent')“ und die restlichen Aufnahmen blieben bis zum nächsten App-Start ohne Auswertung.
+- Der Fortschritt steht oben auf jeder Seite; ein offener Verlauf wird danach aufgefrischt.
+- Service-Worker-Cache v89.
+
 ### Mittlere Befunde der medizinischen Prüfung (App 2.9.0, Auswertung 3.9.0)
 - **Pausen und Serien:** Pausen ab 2 s werden im EKG nachgesehen und mit Zeitpunkt genannt, statt als Erkennungsfehler zu gelten; plötzliche Serien
   schneller Schläge ebenso (`doku/RHYTHMUS.md`). Neue Spalten `pausen`, `laengste_pause_s`, `schnelle_serien` hinten in `verlauf.csv`
