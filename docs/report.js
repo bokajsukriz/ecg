@@ -8,8 +8,8 @@ import { setChartWidth, hrChart, spectrumChart, poincareChart, medianChart, rsaC
 import { normalRange, counted, normalRangeText, modeLabel, isWalkRow, walkRows, isRestProtocol, rowMode, withStandRef } from './history.js';
 import { REC_STANDING_MSG } from './analysis/walk.js';
 import { APP, APP_VERSION } from './recfiles.js';
-import { recoveryVsRest, ECTO_NOTE } from './views.js';
-import { restKpis, KPI_CSS, USUAL_NOTE, MORE_NOTE } from './kpi.js';
+import { recoveryVsRest, ECTO_NOTE, pastLine, PAST_NOTE } from './views.js';
+import { restKpis, KPI_CSS, USUAL_NOTE, SI_NOTE, MORE_NOTE } from './kpi.js';
 
 const CSS = `:root{color-scheme:light}body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#191919;background:#fff;max-width:780px;margin:0 auto;padding:20px 16px 48px;line-height:1.5}
 h1{font-size:21px;margin:0 0 2px}h2{font-size:16px;margin:30px 0 6px;padding-top:12px;border-top:1px solid #e6e6e6}
@@ -40,7 +40,8 @@ export function buildReport(a, rows, meta = {}) {
   const [y, mo, d] = row.datum.split('-');
   const datum = `${d}.${mo}.${y}`;
   const breath = row.atmung_min;
-  const tiles = [['Puls', fmt(td.puls), 'Schläge/min'], ['RMSSD', fmt(td.rmssd), 'ms, bereinigt'], ['Atmung', fmt(breath, 1), 'Züge/min, aus EKG'],
+  const wk = pastLine(rows, a, meta);
+  const tiles = [['Puls', fmt(td.puls), 'Schläge/min', wk('puls', td.puls)], ['RMSSD', fmt(td.rmssd), 'ms, bereinigt', wk('rmssd', td.rmssd, { log: true })], ['Atmung', fmt(breath, 1), 'Züge/min, aus EKG', wk('atmung_min', breath, { dec: 1 })],
     ['Extraschläge', String(row.extraschlaege), 'in dieser Messung'], ['PNS-Index', signed(a.pns, 1), 'abgeleiteter Index, 0 = Mittel'],
     ['SNS-Index', signed(a.sns, 1), 'Aktivierung, 0 = Mittel (umstritten)'], ['Stressindex', fmt(bv.si), 'nach Baevsky'], ['DFA α1', fmt(a.dfa, 2), 'Muster der Schlagfolge, Ruhe um 1']];
   const flaggedIdx = [{ label: 'Extraschlag', idx: a.art.ectopic }, { label: 'Erkennungsfehler', idx: [...a.art.missed, ...a.art.extra].sort((p, q) => p - q), color: '#888' }];
@@ -62,8 +63,8 @@ export function buildReport(a, rows, meta = {}) {
 <h1>HRV-Bericht</h1>
 <div class="sub">${datum} · ${row.uhrzeit} Uhr · ${esc(modeLabel({ ...row, protocol: row.protokoll }))} · ${esc(row.lage)} · ${esc(String(row.kontext).replace('ue', 'ü'))}${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
 <p class="warn">Kein Medizinprodukt, keine Diagnose.</p>
-${K ? `<div class="kpis">${K.main.join('')}</div>${a.rhythm?.irregular ? '' : `<p class="small">${USUAL_NOTE}</p>`}${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}`
-    : `<div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>`}
+${K ? `<div class="kpis">${K.main.join('')}</div>${a.rhythm?.irregular ? '' : `<p class="small">${SI_NOTE}</p><p class="small">${USUAL_NOTE}</p>`}${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}`
+    : `<div class="tiles">${tiles.map(([k, v, u, w]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div>${w ? `<div class="u">${w}</div>` : ''}</div>`).join('')}</div><p class="small">${PAST_NOTE}</p>`}
 ${hints.length ? `<h2>Hinweise</h2><ul>${hints.join('')}</ul>` : ''}
 ${nr && !nr.missing && !a.rhythm?.irregular ? `<p class="small">${esc(normalRangeText(nr))}</p>` : ''}${restOk ? '' : `<p class="small">${NOT_REST}</p>`}
 <h2>Puls während der Messung</h2>${hrChart({ t: a.plot.hr.t, hr: a.plot.hr.hr, marks: flaggedIdx, standAt: a.stand_at, settle: a.window[0] })}
@@ -174,10 +175,11 @@ export function buildWalkReport(a, rows, meta = {}) {
   const row = a.row, W = a.walk;
   const [y, mo, d] = row.datum.split('-');
   const datum = `${d}.${mo}.${y}`;
-  const tiles = [['Gehdauer', fmt(W.walk_s / 60, 1), 'Minuten'], ['Puls Hauptabschnitt', fmt(W.hr_steady), W.steady_start_s ? `/min, Mittel ab ${fmtDur(W.steady_start_s)}` : '/min, Mittel der ganzen Gehzeit'],
-    ['Puls Spitze', fmt(W.hr_peak10), W.hr_peak10_unsure ? 'höchstes 10-s-Mittel, unsicher' : 'höchstes 10-s-Mittel'],
+  const wk = pastLine(rows, a, meta);
+  const tiles = [['Gehdauer', fmtDur(W.walk_s), 'min:s', wk('gehen_dauer_s', W.walk_s, { dur: true })], ['Puls Hauptabschnitt', fmt(W.hr_steady), W.steady_start_s ? `/min, Mittel ab ${fmtDur(W.steady_start_s)}` : '/min, Mittel der ganzen Gehzeit', wk('gehen_puls_gleichmaessig', W.hr_steady)],
+    ['Puls Spitze', fmt(W.hr_peak10), W.hr_peak10_unsure ? 'höchstes 10-s-Mittel, unsicher' : 'höchstes 10-s-Mittel', wk('gehen_puls_spitze', W.hr_peak10)],
     ['Über der Grenze', W.hr_limit ? fmt((W.time_above_s || 0) / 60, 1) : '–', W.hr_limit ? `Minuten über ${Math.round(W.hr_limit)}` : 'keine Grenze eingestellt'],
-    ['DFA α1', fmt(W.alpha_median, 2), 'Median, gleichmäßiger Abschnitt'], ['Erholung 1 min', fmt(W.hrr60), '/min Pulsabfall']];
+    ['DFA α1', fmt(W.alpha_median, 2), 'Median, gleichmäßiger Abschnitt', wk('gehen_dfa_a1_median', W.alpha_median, { dec: 2 })], ['Erholung 1 min', fmt(W.hrr60), '/min Pulsabfall', wk('erholung_60s', W.hrr60)]];
   const route = row.strecke || '';
   const same = walkRows(rows, route);
   const trend = same.length >= 2 ? `<h2>Verlauf${route ? ' – ' + esc(route) : ''}</h2><p class="expl">${WALK_TREND_NOTE}</p>${walkTrendCharts(same, { highlight: a.id, h: 120 })}` : '';
@@ -186,7 +188,8 @@ export function buildWalkReport(a, rows, meta = {}) {
 <h1>Geh-Bericht</h1>
 <div class="sub">${datum} · ${row.uhrzeit} Uhr${route ? ' · ' + esc(route) : ''}${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
 <p class="warn">Kein Medizinprodukt, keine Diagnose.</p>
-<div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>
+<div class="tiles">${tiles.map(([k, v, u, w]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div>${w ? `<div class="u">${w}</div>` : ''}</div>`).join('')}</div>
+<p class="small">${PAST_NOTE}</p>
 <h2>Auf einen Blick</h2><ul>${[...withStandRef(a.msgs, rows, Date.parse(meta.started || meta.study_datetime || row.datum), REC_STANDING_MSG), ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
 ${a.row.extraschlaege > 0 ? `<p class="small">${ECTO_NOTE}</p>` : ''}
 ${recoveryVsRest(W, row, rows, Date.parse(meta.started || row.datum))}
@@ -210,14 +213,16 @@ export function buildActivityReport(a, rows, meta = {}) {
   const [y, mo, d] = row.datum.split('-');
   const datum = `${d}.${mo}.${y}`;
   const label = modeLabel({ ...row, protocol: row.protokoll });
-  const tiles = [['Dauer', fmt(W.walk_s / 60, 1), 'Minuten'], ['Puls', fmt(row.puls), 'Mittel'], ['Puls Spitze', fmt(W.hr_peak10), W.hr_peak10_unsure ? 'höchstes 10-s-Mittel, unsicher' : 'höchstes 10-s-Mittel'],
+  const wk = pastLine(rows, a, meta);
+  const tiles = [['Dauer', fmtDur(W.walk_s), 'min:s', wk('aktiv_dauer_s', W.walk_s, { dur: true })], ['Puls', fmt(row.puls), 'Mittel', wk('puls', row.puls)], ['Puls Spitze', fmt(W.hr_peak10), W.hr_peak10_unsure ? 'höchstes 10-s-Mittel, unsicher' : 'höchstes 10-s-Mittel', wk('aktiv_puls_spitze', W.hr_peak10)],
     ['Über der Grenze', W.hr_limit ? fmt((W.time_above_s || 0) / 60, 1) : '–', W.hr_limit ? `Minuten über ${Math.round(W.hr_limit)}` : 'keine Grenze eingestellt']];
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(label)} ${datum} ${row.uhrzeit}</title><style>${CSS}</style></head><body>
 <h1>${esc(label)}</h1>
 <div class="sub">${datum} · ${row.uhrzeit} Uhr${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
 <p class="warn">Kein Medizinprodukt, keine Diagnose.</p>
-<div class="tiles">${tiles.map(([k, v, u]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div></div>`).join('')}</div>
+<div class="tiles">${tiles.map(([k, v, u, w]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div>${w ? `<div class="u">${w}</div>` : ''}</div>`).join('')}</div>
+<p class="small">${PAST_NOTE}</p>
 <h2>Auf einen Blick</h2><ul>${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
 ${a.row.extraschlaege > 0 ? `<p class="small">${ECTO_NOTE}</p>` : ''}
 <p class="small">${NOT_REST}</p>

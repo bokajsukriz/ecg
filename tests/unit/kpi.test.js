@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { compare, usualRange, sparkline, kpiTile, standRise, restKpis, riseZones } from '../../docs/kpi.js';
-import { recentValues } from '../../docs/history.js';
+import { compare, usualRange, sparkline, kpiTile, standRise, restKpis, riseZones, liveKpis, livePast, pastText } from '../../docs/kpi.js';
+import { pastValues } from '../../docs/history.js';
 
 const DAY = 86400000;
 const T0 = Date.parse('2027-03-20T07:00:00Z');
@@ -11,9 +11,9 @@ describe('Ergebnis-Kacheln (kpi.js)', () => {
     const prior = [40, 42, 44, 41, 43]; // Mittel 42, SD 1,58 → 42 ± 2,776 · 1,58 · √1,2 = 37,2 bis 46,8
     const [lo, hi] = usualRange(prior);
     expect(lo).toBeCloseTo(37.19, 1); expect(hi).toBeCloseTo(46.81, 1);
-    expect(compare(prior, 50)).toMatchObject({ mean: 42, delta: 8, word: 'höher' });
+    expect(compare(prior, 50)).toMatchObject({ mean: 42, n: 5, delta: 8, word: 'höher' });
     expect(compare(prior, 46).word).toBe('im Rahmen'); expect(compare(prior, 36).word).toBe('niedriger');
-    expect(Object.keys(compare(prior, 50))).toEqual(['mean', 'delta', 'range', 'word']);
+    expect(Object.keys(compare(prior, 50))).toEqual(['mean', 'n', 'delta', 'range', 'word']);
     expect(compare([], 50)).toBeNull();
     // unter 5 Werten kein Urteil
     expect(compare([40, 42, 44, 41], 90)).toMatchObject({ range: null, word: null });
@@ -39,20 +39,33 @@ describe('Ergebnis-Kacheln (kpi.js)', () => {
     expect(svg).not.toMatch(/style=/); // CSP: keine Inline-Styles
     expect(sparkline({ prior: [], v: 5, m: 5 })).toBe('');
     const t = kpiTile({ label: 'RMSSD', v: 90, text: '90', unit: 'ms', prior: [40, 43, 38, 41, 45], log: true, big: true });
-    expect(t).toContain('kpi big'); expect(t).toContain('>höher<'); expect(t).toMatch(/Ø 41 · Schwankung 3\d bis \d\d/); expect(t).toContain('kpi-band');
+    expect(t).toContain('kpi big'); expect(t).toContain('>+49<'); expect(t).toMatch(/Ø 41 \(5×\) · Schwankung 3\d bis \d\d/); expect(t).toContain('kpi-band');
     expect(t + svg).not.toMatch(/[↑↓→]|good|bad|günstig/);
-    expect(kpiTile({ label: 'Puls', v: 62, text: '62', prior: [60, 61] })).toContain('erst 2 von 5 Werten');
+    expect(kpiTile({ label: 'Puls', v: 62, text: '62', prior: [60, 61] })).toContain('Schwankung ab 5 Werten');
     const none = kpiTile({ label: 'Puls', v: 62, text: '62', prior: [] });
     expect(none).toContain('noch kein Vergleich'); expect(none).not.toContain('kpi-spark');
-    expect(kpiTile({ label: 'Puls', v: 63, text: '63', prior: [60, 60], live: true })).toContain('>+3<');
+    expect(kpiTile({ label: 'Puls', v: 63, text: '63', prior: [60, 60], series: [62, 64] })).toContain('>+3<');
   });
 
-  it('restKpis: oben nur Puls und RMSSD, der Rest eingeklappt; Pulsabfall im Stehen gilt nicht als gut', () => {
-    const cur = rec(0, { atmung_min: 12 }), rows = [cur, ...[1, 2, 3, 4, 5].map((i) => rec(i, { anstieg_10min: 20 + i }))];
+  it('restKpis: oben Puls, RMSSD, Baevsky mit Zonen und PNS, der Rest eingeklappt; Pulsabfall im Stehen gilt nicht als gut', () => {
+    const cur = rec(0, { atmung_min: 12 }), rows = [cur, ...[1, 2, 3, 4, 5].map((i) => rec(i, { anstieg_10min: 20 + i, stressindex: 100 + i }))];
     const K = restKpis({ a: { td: { rmssd: 40, puls: 60 }, row: cur, bv: { si: 300 }, pns: -3, dfa: 1, stand: { anstieg_10min: -5 } }, rows, cur });
-    expect(K.main.join('').match(/kpi-k">[^<]+/g)).toEqual(['kpi-k">Puls', 'kpi-k">RMSSD']);
-    expect(K.more.join('')).toContain('Stressindex'); expect(K.more.join('')).toContain('PNS-Index');
-    expect(K.stand).toContain('niedriger'); expect(JSON.stringify(K)).not.toMatch(/good|bad|z-ok|[↑↓→]/);
+    expect(K.main.join('').match(/kpi-k">[^<]+/g)).toEqual(['kpi-k">Puls', 'kpi-k">RMSSD', 'kpi-k">Baevsky-Index', 'kpi-k">PNS-Index']);
+    for (const z of ['z-lo', 'z-ok', 'z-hi']) expect(K.main[2]).toContain(z);
+    expect(K.main.slice(0, 2).join('')).not.toContain('kpi-zone');
+    expect(K.more.join('')).not.toMatch(/Baevsky|PNS/);
+    expect(K.stand).toContain('>−28<'); expect(K.stand).not.toContain('z-ok'); expect(JSON.stringify(K)).not.toMatch(/good|bad|[↑↓→]/);
+  });
+
+  it('liveKpis: Stressindex mit Zonen, unsicheres Fenster gekennzeichnet', () => {
+    const D = (unsure) => ({ T: 320, s: { si: [[300, 120], [310, 125], [320, 130, unsure ? 1 : 0]] }, isUnsure: () => unsure });
+    const ok = liveKpis(D(false), ['si']);
+    expect(ok).toContain('id="lv-si">130<'); expect(ok).toContain('z-ok'); expect(ok).toContain('noch kein Vergleich'); expect(ok).toContain('kpi-spark');
+    // Ø und Plus/Minus aus früheren Messungen, nicht aus den letzten 5 min
+    const cmp = liveKpis(D(false), ['si'], { past: { si: [100, 110] } });
+    expect(cmp).toContain('Ø 105 (2×)'); expect(cmp).toContain('>+25<');
+    expect(liveKpis(D(true), ['si'])).toContain('unsicher (Störungen)');
+    expect(liveKpis(null, ['si'], { first: { si: 300 } })).toContain('noch 300 s');
   });
 
   it('standRise: erster vorhandener Anstieg (10, 5, 3, 1 min)', () => {
@@ -60,11 +73,28 @@ describe('Ergebnis-Kacheln (kpi.js)', () => {
     expect(standRise(null)).toBeNull();
   });
 
-  it('recentValues: gleiche Art, ohne die Messung selbst, ohne Demo und unsichere, nach Zeit sortiert', () => {
+  it('pastValues: alle früheren Messungen derselben Art, ohne die Messung selbst, spätere, Demo und unsichere', () => {
     const cur = rec(0);
-    const rows = [cur, rec(1), rec(2), rec(3, { demo: true }), rec(4, { qualitaet_unsicher: 1 }), rec(5, { lage: 'sitzend' }), rec(40), rec(6, { modus: 'ruhe' })];
-    expect(recentValues(rows, cur, 'rmssd')).toEqual([42, 41]);
-    expect(recentValues(rows, cur, 'rmssd', { n: 1 })).toEqual([41]);
+    const rows = [cur, rec(1), rec(2), rec(3, { demo: true }), rec(4, { qualitaet_unsicher: 1 }), rec(5, { lage: 'sitzend' }), rec(400), rec(6, { modus: 'ruhe' }), rec(-1), rec(7, { rohdaten: 0 })];
+    expect(pastValues(rows, cur, 'rmssd')).toEqual([440, 45, 42, 41]);
+  });
+  it('pastValues: Gehen, übrige Aktivitäten und Atemübungen je Muster getrennt; livePast nutzt die Geh-Spalten', () => {
+    const act = (i, extra) => rec(i, { modus: 'aktivitaet', lage: 'aktiv', protocol: 'aktivitaet', aktivitaet: 'haushalt', ...extra });
+    const walk = (i, extra) => act(i, { protocol: 'gehen', lage: 'gehend', aktivitaet: 'spaziergang', puls: 1, gehen_puls_gleichmaessig: 90 + i, gehen_dfa_a1_median: 0.9, ...extra });
+    const br = (i, m) => rec(i, { modus: 'atemuebung', protocol: 'uebung', atemuebung: m, puls: 50 + i });
+    const rows = [act(1, { puls: 80 }), act(2, { puls: 90, aktivitaet: 'arztbesuch' }), walk(3), walk(4), br(5, 'a'), br(6, 'b')];
+    expect(pastValues(rows, act(0), 'puls')).toEqual([90, 80]);
+    expect(pastValues(rows, br(0, 'a'), 'puls')).toEqual([55]);
+    expect(livePast(rows, { id: 'x', modus: 'aktivitaet', protocol: 'gehen', time: Infinity })).toMatchObject({ hr: [94, 93], alpha: [0.9, 0.9] });
+  });
+  it('pastValues: Ruhe im Stehen getrennt von Ruhe im Liegen und Sitzen', () => {
+    const r = (i, lage) => rec(i, { modus: 'ruhe', lage, puls: 60 + i }), rows = [r(1, 'liegend'), r(2, 'stehend'), r(3, 'sitzend'), r(4, '')];
+    expect(pastValues(rows, r(0, 'liegend'), 'puls')).toEqual([64, 63, 61]); expect(pastValues(rows, r(0, 'stehend'), 'puls')).toEqual([62]);
+    expect(livePast(rows, { modus: 'ruhe', lage: 'liegend', time: Infinity }).hr).toEqual([64, 63, 61]);
+  });
+  it('pastText: Ø, Anzahl und Abstand; Differenz passt zu den gerundeten Werten', () => {
+    expect(pastText([90, 95], 98)).toBe('Ø 92 (2×) · +6'); expect(pastText([600, 660], 600, { dur: true })).toBe('Ø 10:30 (2×) · −0:30');
+    expect(pastText([], 98)).toBe('noch kein Vergleich');
   });
 });
 

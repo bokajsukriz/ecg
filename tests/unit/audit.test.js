@@ -74,18 +74,7 @@ describe('Audit: EDR-Atemfrequenz unter 6/min', () => {
   });
 });
 
-describe('Ergebniskarte: 7-Tage-Mittel und LF/HF bei langsamer Atmung', async () => {
-  const { weekMean } = await import('../../docs/history.js');
-  const DAY = 86400000, t0 = Date.parse('2027-01-10T07:00:00Z');
-  const row = (id, dDays, extra = {}) => ({ id, kind: 'rec', time: t0 - dDays * DAY, protocol: 'ruhe', lage: 'liegend', kontext: 'morgens', rohdaten: 1, puls: 60, rmssd: 40, ...extra });
-  it('Mittel der letzten 7 Tage: nur gleiche Art, ohne die Messung selbst, RMSSD geometrisch', () => {
-    const rows = [row('cur', 0, { rmssd: 99 }), row('a', 1, { rmssd: 20 }), row('b', 3, { rmssd: 80 }), row('alt', 8, { rmssd: 500 }),
-      row('sitz', 2, { lage: 'sitzend', rmssd: 500 }), row('demo', 2, { demo: true, rmssd: 500 }), row('unsicher', 2, { qualitaet_unsicher: 1, rmssd: 500 })];
-    const m = weekMean(rows, rows[0], 'rmssd', { log: true });
-    expect(m.n).toBe(2); expect(m.v).toBeCloseTo(40, 9);       // √(20·80)
-    expect(weekMean(rows, rows[0], 'puls').v).toBe(60);
-    expect(weekMean([rows[0]], rows[0], 'rmssd')).toBeNull();
-  });
+describe('Ergebniskarte: LF/HF bei langsamer Atmung', async () => {
   it('Atmung unter 9/min: LF/HF und n.u.-Anteile werden nicht ausgegeben', async () => {
     const fs = await import('node:fs');
     const { parseRecordingZip } = await import('../../docs/analysis/parse.js');

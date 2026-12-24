@@ -87,9 +87,9 @@ Live-Anzeigen. Jedes Feld mit Hilfetext und „Voreinstellung“; die Voreinstel
 Pulsgrenze aus, Bezugswerte leer). Die Seite zeigt, welcher Bezug gerade gilt. Export als `settings.json`,
 Import mit Vergleich alt → neu. Persönliche Werte stehen nur im Browser-Speicher und in Backups.
 
-**Ergebnis:** direkt nach der Messung oben nur Puls und RMSSD mit eigenem Durchschnitt und eigener Schwankung (Bereich, in dem etwa 19 von 20
-Messungen liegen, wenn sich nichts geändert hat). Dazu nur „im Rahmen“, „höher“ oder „niedriger“, ohne Pfeile und Wertungsfarben, weil eine
-einzelne Messung nicht zeigt, ob es bergauf geht. Atmung, DFA α1, Stressindex, PNS- und SNS-Index stehen eingeklappt unter „Weitere Werte“. Dazu Klartext, aufklappbarer Erklärung der Werte und
+**Ergebnis:** direkt nach der Messung oben Puls, RMSSD, Stressindex nach Baevsky und PNS-Index mit dem Durchschnitt aller früheren Messungen derselben Art (Morgen, Ruhe, Ruhe im Stehen, Gehen, übrige Aktivitäten, Atemübung je Muster) und eigener Schwankung (Bereich, in dem etwa 19 von 20
+Messungen liegen, wenn sich nichts geändert hat). Dazu der Abstand zum Durchschnitt als Plus oder Minus, ohne Pfeile und Wertungsfarben, weil eine
+einzelne Messung nicht zeigt, ob es bergauf geht. Der Stressindex zeigt zusätzlich feste Zonen (grün 80–150, darüber orange, darunter grau). Atmung, DFA α1 und SNS-Index stehen eingeklappt unter „Weitere Werte“. Dazu Klartext, aufklappbarer Erklärung der Werte und
 deinem **üblichen Bereich** (ln RMSSD Mittel ± 1 SD; etwa jede dritte Messung liegt außerhalb).
 Bezug: je Tag die erste Messung aus den letzten 60 Tagen (bei seltenen Messungen die letzten 30 Tage mit Messung),
 in dieser Rangfolge: mindestens 5 Tage der eigenen Gruppe (Morgen gegen Morgen gleicher Lage, Ruhe gegen Ruhe gleicher

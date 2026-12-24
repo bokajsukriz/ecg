@@ -14,7 +14,7 @@ import { BREATH, BREATH_WORD, phaseAt as breathPhase, perMin, bowl, setCustomBre
 import * as prefs from './prefs.js';
 import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
 import { buildReport, reportName } from './report.js';
-import { liveKpis } from './kpi.js';
+import { liveKpis, livePast, pastText } from './kpi.js';
 import { setChartWidth } from './charts.js';
 import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
@@ -79,7 +79,7 @@ async function routeInner(my) {
   if (rec) return show('measure');
   if (view !== 'practice' && practice) stopPractice();
   switch (view) {
-    case 'live': renderLive(); return show('live');
+    case 'live': loadLivePast(); renderLive(); return show('live');
     case 'history': await renderHistory(); return show('history');
     case 'more': await renderMore(); return show('more');
     case 'trash': await renderTrash(); return show('trash');
@@ -282,14 +282,22 @@ function renderLive() {
   syncDash('lv-', LIVE_CFG);
   liveTick();
 }
+// Frühere gleichartige Messungen für Ø und Plus/Minus im Live-Bild: 'lv-' wie Ruhe, 'ms-' nach der laufenden Messung
+const past = { 'lv-': {}, 'ms-': {} };
+async function loadPast(p, cur) {
+  past[p] = {};
+  try { const { rows } = await loadRows(); if (p === 'lv-' || rec?.meta.id === cur.id) past[p] = livePast(rows, cur); } catch { /* ohne Vergleich weiter messen */ }
+}
+const loadLivePast = () => loadPast('lv-', { id: null, modus: 'ruhe', lage: S.liveLage, time: Infinity });
 const liveVisible = () => !document.querySelector('[data-view="live"]').hidden;
 /** Kacheln und Verlauf eines Live-Bildes (p = 'lv-' oder 'ms-') aus den laufenden Werten füllen */
 function paintDash(p, cfg, st, hrLine = null) {
   const D = dash, set = (id, t) => { const e = document.getElementById(p + id); if (e) e.textContent = t; };
   const cls = (id, c) => { const e = document.getElementById(p + id); if (e) e.className = c; };
-  if (!D) { if (cfg.kpis.length && $(`${p}hero`)) $(`${p}hero`).innerHTML = liveKpis(null, cfg.kpis, { p, lastHr: lastHrBpm }); return; }
+  if (!D) { if (cfg.kpis.length && $(`${p}hero`)) $(`${p}hero`).innerHTML = liveKpis(null, cfg.kpis, { p, lastHr: lastHrBpm, past: past[p] }); return; }
   const T = D.T, thr = D.o.alphaThreshold;
-  if (cfg.kpis.length && $(`${p}hero`)) $(`${p}hero`).innerHTML = liveKpis(D, cfg.kpis, { p, thr, lastHr: lastHrBpm, first: { rmssd: DASH.rmssdFirst, alpha: DASH.alphaFirst, si: DASH.siFirst, hr: DASH.hrFirst } });
+  if (cfg.kpis.length && $(`${p}hero`)) $(`${p}hero`).innerHTML = liveKpis(D, cfg.kpis, { p, thr, lastHr: lastHrBpm, first: { rmssd: DASH.rmssdFirst, alpha: DASH.alphaFirst, si: DASH.siFirst, hr: DASH.hrFirst },
+    past: p === 'ms-' && rec?.meta.standAt != null ? {} : past[p] }); // im Stehen kein Vergleich: Der Ø stammt aus dem Liegen
   if (st.chart === 'ecg') { ecgTick(p); set('leg-l', LV_DESC.ecg); set('leg-r', '25 mm/s'); return; }
   const k = st.chart, pts = D.points(k, st.range), first = D.s[k].find((x) => x[1] != null)?.[0] ?? T;
   const T0 = Math.max(T - st.range, Math.min(first, T - 30));
@@ -342,7 +350,7 @@ document.addEventListener('click', async (e) => {
   }
 });
 $('lv-alarm').onchange = async () => { S.liveAlarm = $('lv-alarm').checked; await store.setSetting('liveAlarm', S.liveAlarm); dash?.set(liveOpts()); if (S.liveAlarm) navigator.vibrate?.(40); };
-$('lv-lage').onchange = async () => { S.liveLage = $('lv-lage').value; await store.setSetting('liveLage', S.liveLage); };
+$('lv-lage').onchange = async () => { S.liveLage = $('lv-lage').value; loadLivePast(); await store.setSetting('liveLage', S.liveLage); };
 $('lv-connect').onclick = async () => {
   unlockAudio();
   if (!dev) { if (DEMO) await connectDemo(); else if (!(await connectReal())) return; }
@@ -506,6 +514,8 @@ async function startRecording() {
   document.body.classList.add('recording');
   const live = !!rec.walk;
   msSetup(protocol);
+  $('walk-past').hidden = true;
+  loadPast('ms-', { id: rec.meta.id, modus: mode, protocol, lage: ctx.posture, atemuebung: rec.meta.breathing, time: Infinity });
   $('live').hidden = live ? false : S.blind; $('toggle-live').textContent = $('live').hidden ? 'Live anzeigen' : 'Live ausblenden';
   $('toggle-live').hidden = live;
   msTick();
@@ -640,6 +650,9 @@ async function tickWalk(el) {
   $('progress').value = total ? Math.min(1, el / total) : 0; $('progress').hidden = !total;
   const h = hr10(), lim = rec.meta.hrLimit;
   $('walk-hr').textContent = h ? Math.round(h) : '–';
+  const ph = past['ms-'].hr, pa = past['ms-'].alpha, wp = $('walk-past');
+  wp.hidden = !ph?.length || w.endEl != null; // in der Erholung passt der Ø des Gehens nicht
+  if (!wp.hidden) { const mean = (x) => x.reduce((s, y) => s + y, 0) / x.length; wp.textContent = (h ? `Puls ${pastText(ph, h)}` : '') + (pa?.length && pv('display.live_alpha1_walk') ? `${h ? ' · ' : ''}DFA α1 Ø ${f2(mean(pa))}` : ''); }
   const over = !!(lim && h && h > lim && w.endEl == null);
   $('walk-hr').classList.toggle('over', over);
   if (limitAlertStep(w.lim, el, over, w.limOpts)) { navigator.vibrate?.(250); addMarker('alarm_puls'); }

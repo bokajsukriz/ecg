@@ -6,7 +6,7 @@ import { parseRecordingZip } from '../../docs/analysis/parse.js';
 import { analyseRecording, restPulseMsg } from '../../docs/analysis/auswertung.js';
 import { buildReport } from '../../docs/report.js';
 import { resultHtml } from '../../docs/views.js';
-import { refUsable, recentValues, dayHintFor, verlaufCsv } from '../../docs/history.js';
+import { refUsable, pastValues, dayHintFor, verlaufCsv } from '../../docs/history.js';
 import { hrvStart, setCompareFrom } from '../../docs/start.js';
 import { compareStart, weekSeries } from '../../docs/weekly.js';
 import { addDays } from '../../docs/survey.js';
@@ -40,7 +40,7 @@ describe('Rhythmusprüfung', () => {
     expect(a.row.rhythmus_unregelmaessig).toBe(1); expect(a.msgs[0]).toBe(RHYTHM_MSG); expect(a.msgs.join(' ')).not.toMatch(/gesunder Erwachsener/);
     const row = { ...a.row, id: 'x', kind: 'rec', protocol: 'ruhe', time: Date.parse('2027-01-20T07:00:00Z'), qualitaet_unsicher: 0 };
     expect(refUsable(row)).toBe(false); expect(dayHintFor([row], row)).toMatchObject({ unsure: true });
-    expect(recentValues([row], { ...row, id: 'y', time: row.time + 1e8 }, 'rmssd')).toEqual([]);
+    expect(pastValues([row], { ...row, id: 'y', time: row.time + 1e8 }, 'rmssd')).toEqual([]);
     expect(verlaufCsv([row]).split('\n')[0]).toMatch(/,rhythmus_unregelmaessig,pausen,laengste_pause_s,schnelle_serien$/);
     const meta = { id: 'x', started: '2027-01-20T07:00:00Z', protocol: 'ruhe', duration: 300 };
     const h = resultHtml({ a, meta, rows: [row] });

@@ -109,9 +109,9 @@ describe('EKG-Anzeige', () => {
 });
 
 describe('dashConfig (Live-Bild in der Messung)', () => {
-  it('Stressindex ohne Kachel, als Reiter nur in Ruhe, nicht beim Gehen, bei Aktivität, Stehtest oder Atemübung', async () => {
+  it('Stressindex als Kachel und Reiter nur in Ruhe, nicht beim Gehen, bei Aktivität, Stehtest oder Atemübung', async () => {
     const { dashConfig } = await import('../../docs/livedash.js');
-    for (const p of ['ruhe', 'frei']) { expect(dashConfig(p).kpis).toEqual(['hr', 'rmssd', 'alpha']); expect(dashConfig(p).tabs).toContain('si'); }
+    for (const p of ['ruhe', 'frei']) { expect(dashConfig(p).kpis).toEqual(['hr', 'rmssd', 'alpha', 'si']); expect(dashConfig(p).tabs).toContain('si'); }
     for (const p of ['gehen', 'aktivitaet', 'stehtest', 'uebung']) {
       const c = dashConfig(p);
       expect(c.kpis).not.toContain('si');

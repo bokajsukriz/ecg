@@ -1,6 +1,6 @@
 // Nachgetragene Messung (z. B. Elite HRV): mit counts wie eine eigene Aufnahme, ohne nur sichtbar
 import { describe, it, expect } from 'vitest';
-import { buildRows, referenceFor, dayHintFor, lnWeek, weekMean, restMeanFor, refUsable } from '../../docs/history.js';
+import { buildRows, referenceFor, dayHintFor, lnWeek, pastValues, restMeanFor, refUsable } from '../../docs/history.js';
 import { summaryMarkdown } from '../../docs/backup.js';
 import { historyTabHtml } from '../../docs/views.js';
 
@@ -15,7 +15,7 @@ describe('nachgetragene Messung', () => {
     expect(referenceFor(mixed, last(mixed))).toEqual(referenceFor(real, last(real)));
     expect(referenceFor(mixed, last(mixed)).n).toBe(5);
     expect(lnWeek(mixed, last(mixed))).toEqual(lnWeek(real, last(real)));
-    expect(weekMean(mixed, last(mixed), 'puls')).toEqual({ v: 60, n: 5 });
+    expect(pastValues(mixed, last(mixed), 'puls')).toEqual([60, 60, 60, 60, 60]);
     expect(restMeanFor(mixed, 'liegend', Infinity)).toMatchObject({ n: 3, puls: 60 });
   });
   it('bekommt selbst einen Tageshinweis', () => {
