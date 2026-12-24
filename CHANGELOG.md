@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+### Durchschnitt aller früheren gleichartigen Messungen (App 2.15.0)
+- **Ø und Plus/Minus** beziehen sich überall auf **alle** früheren Messungen derselben Art, nicht mehr auf 7 oder 30 Tage und live nicht mehr auf die
+  letzten 5 Minuten. Arten: Morgen, Ruhe, Gehen, übrige Aktivitäten, Atemübung je Muster. Lage und Tageszeit trennen nicht mehr. In Klammern steht die
+  Zahl der Messungen. Demo und unsichere Messungen zählen nicht.
+- Die Kacheln zeigen den Abstand zum Ø (z. B. „+4“) statt „im Rahmen“, „höher“, „niedriger“; die übliche Schwankung bleibt darunter stehen.
+- Neu mit Ø und Plus/Minus: Ergebnis und Bericht von Gehen und Aktivitäten, der Puls während des Gehens. Im Stehtest entfällt der Live-Vergleich ab dem Aufstehen.
+- Der **PNS-Index** steht wieder oben, neben dem Baevsky-Index.
+- Service-Worker-Cache v96.
+
 ### Stressindex wieder oben, mit Farbzonen (App 2.14.0)
 - Der **Stressindex nach Baevsky** steht nach Ruhe- und Morgenmessung und Stehtest wieder direkt bei Puls und RMSSD statt unter „Weitere Werte“, auch im Bericht.
   Hinter der Verlaufslinie liegen wieder die Zonen: grün = klassischer Ruhebereich 80–150, orange = darüber, grau = darunter.

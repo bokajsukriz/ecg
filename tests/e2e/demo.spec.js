@@ -871,6 +871,39 @@ test('Live-Bild in der Messung: Ruhe mit Stressindex, Reiter und Zeitraum', asyn
   await page.screenshot({ path: 'test-results/live-messung-ruhe.png', fullPage: true });
 });
 
+test('Ø und Plus/Minus aus allen früheren gleichartigen Messungen: live, im Ergebnis und beim Gehen', async ({ page }) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await emptyStart(page, '?demo&speed=40');
+  await page.evaluate(async () => {
+    const put = (id, days, o) => window.__ekg.store.putEntry({ entry_id: id, kind: 'summary', datetime: new Date(Date.now() - days * 86400000).toISOString(), source: 'Test', counts: 1, ...o });
+    const rest = { protocol: 'ruhe', mode: 'ruhe', context: 'morgens', rmssd_ms: 40, stressindex: 100 };
+    await put('a', 200, { ...rest, posture: 'liegend', hr_bpm: 50 }); await put('b', 3, { ...rest, posture: 'sitzend', hr_bpm: 60 });
+    await put('m', 2, { ...rest, mode: 'morgen', posture: 'liegend', hr_bpm: 99 });
+    for (const i of [1, 2, 3]) await put('w' + i, i, { protocol: 'gehen', mode: 'aktivitaet', posture: 'gehend', walk_hr_steady_bpm: 90 });
+  });
+  await page.click('[data-mode="ruhe"]'); await opt(page, 'restMin', '5');
+  await page.click('#start'); await page.click('#toggle-live');
+  await expect(page.locator('#ms-hero .kpi').first()).toContainText('Ø 55 (2×)', { timeout: 20000 });
+  await expect(page.locator('#ms-hero .kpi').first().locator('.kpi-d')).toHaveText(/^([+−]\d+|0)$/);
+  await expect(page.locator('#ms-si')).toHaveText(/^\d+$/, { timeout: 40000 });
+  await page.screenshot({ path: 'test-results/live-durchschnitt.png', fullPage: true });
+  await expect(page.locator('[data-view="result"] .kpis').first()).toBeVisible({ timeout: 60000 });
+  const top = page.locator('#result .tiles.kpis');
+  await expect(top.locator('.kpi-k')).toHaveText(['Puls', 'RMSSD', 'Baevsky-Index', 'PNS-Index']);
+  await expect(top.locator('.kpi').first()).toContainText('Ø 55 (2×)');
+  await expect(top.locator('.kpi').nth(2)).toContainText('Ø 100 (2×)');
+  await page.screenshot({ path: 'test-results/ergebnis-durchschnitt.png', fullPage: true });
+  // Gehen: eigene Gruppe
+  await page.click('nav [data-go="home"]');
+  await page.click('[data-mode="aktivitaet"]'); await opt(page, 'activity', 'spaziergang'); await opt(page, 'walkMin', '10');
+  await page.click('#start');
+  await expect(page.locator('#walk-past')).toContainText('Ø 90 (3×)', { timeout: 20000 });
+  await page.screenshot({ path: 'test-results/gehen-durchschnitt.png' });
+  await expect(page.locator('#result')).toContainText('Ø 90 (3×)', { timeout: 60000 });
+  await page.screenshot({ path: 'test-results/ergebnis-gehen-durchschnitt.png' });
+  expect(errors).toEqual([]);
+});
+
 test('Live-Bild beim Gehen: Puls mit Pulsgrenze und α1, kein Stressindex, kein RMSSD', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40');
   await page.click('[data-mode="aktivitaet"]');

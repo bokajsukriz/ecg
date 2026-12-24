@@ -265,32 +265,16 @@ export function mean7(rows, key, { log = false } = {}) {
     return { time: r.time, v: back(w.reduce((a, b) => a + b, 0) / w.length) };
   });
 }
+/** Vergleichsgruppe: Morgen, Ruhe, Gehen, übrige Aktivitäten, Atemübung je Muster (Gehen hat andere Kennzahlen als die übrigen) */
+const groupOf = (r) => { const m = rowMode(r); return isWalkRow(r) ? 'gehen' : m === 'atemuebung' ? `${m}:${r.atemuebung || ''}` : m; };
 /**
- * Mittel der letzten 7 Tage vor dieser Messung für die Ergebniskarte: gleiche Art (Messmodus, Lage; bei Ruhe auch gleiche
- * Tageszeit, bei Atemübung gleiches Muster), nur Aufnahmen und mitzählende Einträge, ohne Demo und ohne unsichere Messungen, die
- * Messung selbst ausgenommen. log: geometrisches Mittel (RMSSD). Ergebnis { v, n } oder null.
+ * Alle früheren Werte einer Spalte aus derselben Vergleichsgruppe, unabhängig von Alter, Lage und Tageszeit, nach Zeit sortiert:
+ * Aufnahmen und mitzählende Einträge, ohne Demo und unsichere Messungen, die Messung selbst ausgenommen. Gibt Zahlen zurück.
  */
-export function weekMean(rows, cur, key, { log = false } = {}) {
-  const m = rowMode(cur);
-  const vals = rows.filter((r) => r.id !== cur.id && counted(r) && !r.demo && !unsureRow(r)
-    && r.time < cur.time && r.time > cur.time - 7 * DAY && rowMode(r) === m && r.lage === cur.lage && !isWalkRow(r)
-    && (m === 'atemuebung' ? r.atemuebung === cur.atemuebung : m === 'ruhe' ? r.kontext === cur.kontext : true)
-    && Number.isFinite(r[key]) && (!log || r[key] > 0)).map((r) => (log ? Math.log(r[key]) : r[key]));
-  if (!vals.length) return null;
-  const mu = vals.reduce((a, b) => a + b, 0) / vals.length;
-  return { v: log ? Math.exp(mu) : mu, n: vals.length };
-}
-/**
- * Frühere Werte einer Spalte für die Verlaufslinie der Ergebnis-Kacheln: gleiche Art wie bei weekMean (Messmodus, Lage,
- * bei Ruhe gleiche Tageszeit, bei Atemübung gleiches Muster), Rohdaten, ohne Demo und unsichere Messungen, die Messung
- * selbst ausgenommen; die letzten n Messungen der letzten `days` Tage, nach Zeit sortiert. Gibt Zahlen zurück.
- */
-export function recentValues(rows, cur, key, { n = 14, days = 30 } = {}) {
-  const m = rowMode(cur);
-  return rows.filter((r) => r.id !== cur.id && counted(r) && !r.demo && !unsureRow(r)
-    && r.time < cur.time && r.time > cur.time - days * DAY && rowMode(r) === m && r.lage === cur.lage && !isWalkRow(r)
-    && (m === 'atemuebung' ? r.atemuebung === cur.atemuebung : m === 'ruhe' ? r.kontext === cur.kontext : true)
-    && Number.isFinite(r[key])).sort((x, y) => x.time - y.time).slice(-n).map((r) => r[key]);
+export function pastValues(rows, cur, key) {
+  const g = groupOf(cur);
+  return rows.filter((r) => r.kind !== 'day' && r.id !== cur.id && counted(r) && !r.demo && !unsureRow(r) && r.time < cur.time && groupOf(r) === g && Number.isFinite(r[key]))
+    .sort((x, y) => x.time - y.time).map((r) => r[key]);
 }
 /**
  * Mittel der `days` Kalendertage bis einschließlich `end` (JJJJ-MM-TT), ein Wert je Tag (Tagebuch vor Angaben zu einer Messung).
