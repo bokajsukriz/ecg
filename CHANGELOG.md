@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### Ruhe im Stehen getrennt (App 2.15.1)
+- Ruhemessungen im Stehen haben einen eigenen Durchschnitt und zählen nicht in den der Ruhe (liegend oder sitzend), auch im Live-Bild.
+- Service-Worker-Cache v97.
+
 ### Durchschnitt aller früheren gleichartigen Messungen (App 2.15.0)
 - **Ø und Plus/Minus** beziehen sich überall auf **alle** früheren Messungen derselben Art, nicht mehr auf 7 oder 30 Tage und live nicht mehr auf die
   letzten 5 Minuten. Arten: Morgen, Ruhe, Gehen, übrige Aktivitäten, Atemübung je Muster. Lage und Tageszeit trennen nicht mehr. In Klammern steht die

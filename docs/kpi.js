@@ -128,7 +128,7 @@ export function liveKpis(D, kpis, { p = 'lv-', thr = 0.75, lastHr = null, first 
   return out.join('');
 }
 
-/** Frühere Werte für die Live-Kacheln und die Gehanzeige; cur: { modus, protocol, atemuebung, time } der laufenden Messung */
+/** Frühere Werte für die Live-Kacheln und die Gehanzeige; cur: { modus, protocol, lage, atemuebung, time } der laufenden Messung */
 export function livePast(rows, cur) {
   const walk = cur.protocol === 'gehen', p = (k) => pastValues(rows, cur, k);
   return { hr: p(walk ? 'gehen_puls_gleichmaessig' : 'puls'), rmssd: p('rmssd'), alpha: p(walk ? 'gehen_dfa_a1_median' : 'dfa_a1'), si: p('stressindex') };
@@ -164,7 +164,7 @@ export function restKpis({ a, rows, cur }) {
     prior: prior(`anstieg_${rise[0]}min`), zones: riseZones(a.lean?.limit ?? POTS_HINT), ext: [0, 40], signedMean: true, wide: true }) : '';
   return { main, more, stand };
 }
-export const USUAL_NOTE = 'Ø: Durchschnitt aller früheren Messungen derselben Art (Morgen oder Ruhe), ohne diese; in Klammern ihre Zahl. Plus und Minus: Abstand dieser Messung dazu. „Schwankung“: Darin liegen etwa 19 von 20 einzelnen Messungen, wenn sich nichts geändert hat (ab 5 früheren Werten). Plus und Minus sind keine Wertung: Ob es bergauf geht, zeigt nur der Verlauf über Wochen.';
+export const USUAL_NOTE = 'Ø: Durchschnitt aller früheren Messungen derselben Art (Morgen, Ruhe, Ruhe im Stehen), ohne diese; in Klammern ihre Zahl. Plus und Minus: Abstand dieser Messung dazu. „Schwankung“: Darin liegen etwa 19 von 20 einzelnen Messungen, wenn sich nichts geändert hat (ab 5 früheren Werten). Plus und Minus sind keine Wertung: Ob es bergauf geht, zeigt nur der Verlauf über Wochen.';
 export const SI_NOTE = 'Farben beim Baevsky-Index (Stressindex): grün = klassischer Ruhebereich nach Baevsky (80–150), orange = darüber, grau = darunter. Ein grober Anhalt, keine Diagnose: Feste Normwerte für moderne Messungen gibt es nicht.';
 export const MORE_NOTE = 'Stressindex und PNS-Index werden fast nur aus Puls und Herzschlag-Schwankung berechnet. Zeigen sie in dieselbe Richtung wie Puls und RMSSD, ist das keine zusätzliche Bestätigung.';
 

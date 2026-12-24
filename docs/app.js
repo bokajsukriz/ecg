@@ -79,7 +79,7 @@ async function routeInner(my) {
   if (rec) return show('measure');
   if (view !== 'practice' && practice) stopPractice();
   switch (view) {
-    case 'live': loadPast('lv-', { id: null, modus: 'ruhe', time: Infinity }); renderLive(); return show('live');
+    case 'live': loadLivePast(); renderLive(); return show('live');
     case 'history': await renderHistory(); return show('history');
     case 'more': await renderMore(); return show('more');
     case 'trash': await renderTrash(); return show('trash');
@@ -288,6 +288,7 @@ async function loadPast(p, cur) {
   past[p] = {};
   try { const { rows } = await loadRows(); if (p === 'lv-' || rec?.meta.id === cur.id) past[p] = livePast(rows, cur); } catch { /* ohne Vergleich weiter messen */ }
 }
+const loadLivePast = () => loadPast('lv-', { id: null, modus: 'ruhe', lage: S.liveLage, time: Infinity });
 const liveVisible = () => !document.querySelector('[data-view="live"]').hidden;
 /** Kacheln und Verlauf eines Live-Bildes (p = 'lv-' oder 'ms-') aus den laufenden Werten füllen */
 function paintDash(p, cfg, st, hrLine = null) {
@@ -349,7 +350,7 @@ document.addEventListener('click', async (e) => {
   }
 });
 $('lv-alarm').onchange = async () => { S.liveAlarm = $('lv-alarm').checked; await store.setSetting('liveAlarm', S.liveAlarm); dash?.set(liveOpts()); if (S.liveAlarm) navigator.vibrate?.(40); };
-$('lv-lage').onchange = async () => { S.liveLage = $('lv-lage').value; await store.setSetting('liveLage', S.liveLage); };
+$('lv-lage').onchange = async () => { S.liveLage = $('lv-lage').value; loadLivePast(); await store.setSetting('liveLage', S.liveLage); };
 $('lv-connect').onclick = async () => {
   unlockAudio();
   if (!dev) { if (DEMO) await connectDemo(); else if (!(await connectReal())) return; }
@@ -514,7 +515,7 @@ async function startRecording() {
   const live = !!rec.walk;
   msSetup(protocol);
   $('walk-past').hidden = true;
-  loadPast('ms-', { id: rec.meta.id, modus: mode, protocol, atemuebung: rec.meta.breathing, time: Infinity });
+  loadPast('ms-', { id: rec.meta.id, modus: mode, protocol, lage: ctx.posture, atemuebung: rec.meta.breathing, time: Infinity });
   $('live').hidden = live ? false : S.blind; $('toggle-live').textContent = $('live').hidden ? 'Live anzeigen' : 'Live ausblenden';
   $('toggle-live').hidden = live;
   msTick();

@@ -87,6 +87,11 @@ describe('Ergebnis-Kacheln (kpi.js)', () => {
     expect(pastValues(rows, br(0, 'a'), 'puls')).toEqual([55]);
     expect(livePast(rows, { id: 'x', modus: 'aktivitaet', protocol: 'gehen', time: Infinity })).toMatchObject({ hr: [94, 93], alpha: [0.9, 0.9] });
   });
+  it('pastValues: Ruhe im Stehen getrennt von Ruhe im Liegen und Sitzen', () => {
+    const r = (i, lage) => rec(i, { modus: 'ruhe', lage, puls: 60 + i }), rows = [r(1, 'liegend'), r(2, 'stehend'), r(3, 'sitzend'), r(4, '')];
+    expect(pastValues(rows, r(0, 'liegend'), 'puls')).toEqual([64, 63, 61]); expect(pastValues(rows, r(0, 'stehend'), 'puls')).toEqual([62]);
+    expect(livePast(rows, { modus: 'ruhe', lage: 'liegend', time: Infinity }).hr).toEqual([64, 63, 61]);
+  });
   it('pastText: Ø, Anzahl und Abstand; Differenz passt zu den gerundeten Werten', () => {
     expect(pastText([90, 95], 98)).toBe('Ø 92 (2×) · +6'); expect(pastText([600, 660], 600, { dur: true })).toBe('Ø 10:30 (2×) · −0:30');
     expect(pastText([], 98)).toBe('noch kein Vergleich');

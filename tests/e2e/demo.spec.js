@@ -878,10 +878,11 @@ test('Ø und Plus/Minus aus allen früheren gleichartigen Messungen: live, im Er
     const put = (id, days, o) => window.__ekg.store.putEntry({ entry_id: id, kind: 'summary', datetime: new Date(Date.now() - days * 86400000).toISOString(), source: 'Test', counts: 1, ...o });
     const rest = { protocol: 'ruhe', mode: 'ruhe', context: 'morgens', rmssd_ms: 40, stressindex: 100 };
     await put('a', 200, { ...rest, posture: 'liegend', hr_bpm: 50 }); await put('b', 3, { ...rest, posture: 'sitzend', hr_bpm: 60 });
+    await put('s', 4, { ...rest, posture: 'stehend', hr_bpm: 95 });
     await put('m', 2, { ...rest, mode: 'morgen', posture: 'liegend', hr_bpm: 99 });
     for (const i of [1, 2, 3]) await put('w' + i, i, { protocol: 'gehen', mode: 'aktivitaet', posture: 'gehend', walk_hr_steady_bpm: 90 });
   });
-  await page.click('[data-mode="ruhe"]'); await opt(page, 'restMin', '5');
+  await page.click('[data-mode="ruhe"]'); await opt(page, 'restPosture', 'liegend'); await opt(page, 'restMin', '5');
   await page.click('#start'); await page.click('#toggle-live');
   await expect(page.locator('#ms-hero .kpi').first()).toContainText('Ø 55 (2×)', { timeout: 20000 });
   await expect(page.locator('#ms-hero .kpi').first().locator('.kpi-d')).toHaveText(/^([+−]\d+|0)$/);

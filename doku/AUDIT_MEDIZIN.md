@@ -20,7 +20,7 @@ Stand der Prüfung: Dezember 2026, App 2.5.0, Auswertung 3.6.0. Die Befunde unte
 > Zu H4: Einzelne Messungen werden nicht mehr bewertet, nur mit der eigenen Schwankung verglichen. *Rechnung:* Bei gleichbleibendem
 > Zustand melden 5–7 % der Tage „höher“ oder „niedriger“, vorher 64–73 % einen Pfeil.
 > Zu M10: Ab App 2.14.0 steht der Stressindex auf Wunsch des Nutzers wieder oben, mit den festen Zonen nach Baevsky, ab 2.15.0 auch der PNS-Index.
-> Der Vergleich nutzt ab 2.15.0 alle früheren Messungen derselben Art, ohne Trennung nach Lage und Tageszeit.
+> Der Vergleich nutzt ab 2.15.0 alle früheren Messungen derselben Art, ohne Trennung nach Tageszeit; Ruhe im Stehen zählt für sich (2.15.1).
 > Zu H3: [RHYTHMUS.md](RHYTHMUS.md). Zu H5: Der feste Start sind die ersten 4 Wochen mit genug Einträgen. *Rechnung:* Ohne echte
 > Änderung meldet der Vergleich je nach Abhängigkeit der Tage bei 1–10 % (Puls, RMSSD) und 1–12 % (Beschwerden) einen Unterschied.
 

@@ -265,10 +265,10 @@ export function mean7(rows, key, { log = false } = {}) {
     return { time: r.time, v: back(w.reduce((a, b) => a + b, 0) / w.length) };
   });
 }
-/** Vergleichsgruppe: Morgen, Ruhe, Gehen, übrige Aktivitäten, Atemübung je Muster (Gehen hat andere Kennzahlen als die übrigen) */
-const groupOf = (r) => { const m = rowMode(r); return isWalkRow(r) ? 'gehen' : m === 'atemuebung' ? `${m}:${r.atemuebung || ''}` : m; };
+/** Vergleichsgruppe: Morgen, Ruhe (liegend/sitzend), Ruhe im Stehen, Gehen, übrige Aktivitäten, Atemübung je Muster (Gehen hat andere Kennzahlen als die übrigen) */
+const groupOf = (r) => { const m = rowMode(r); return isWalkRow(r) ? 'gehen' : m === 'atemuebung' ? `${m}:${r.atemuebung || ''}` : m === 'ruhe' && r.lage === 'stehend' ? 'ruhe:stehend' : m; };
 /**
- * Alle früheren Werte einer Spalte aus derselben Vergleichsgruppe, unabhängig von Alter, Lage und Tageszeit, nach Zeit sortiert:
+ * Alle früheren Werte einer Spalte aus derselben Vergleichsgruppe, unabhängig von Alter und Tageszeit, nach Zeit sortiert:
  * Aufnahmen und mitzählende Einträge, ohne Demo und unsichere Messungen, die Messung selbst ausgenommen. Gibt Zahlen zurück.
  */
 export function pastValues(rows, cur, key) {
