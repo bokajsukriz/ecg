@@ -7,6 +7,8 @@
 - Rückmeldungen wie „Backup erstellt“ erscheinen über der Seite und verschwinden nach 4 bis 10 s von selbst, Tippen blendet sie sofort aus.
   Fehler und Hinweise, auf die man reagieren muss, bleiben bis zum Schließen stehen.
 - Auch das automatische Backup meldet sich mit „Backup erstellt“, wenn die App offen ist und keine Messung läuft.
+- Streifen der Android-Navigation unter dem Menü: Pflaume statt Rot. Chrome nimmt dafür nur `theme_color` aus dem Manifest und übernimmt die Änderung bei der
+  installierten App erst später (frühestens nach einem Tag, App geschlossen, am Ladegerät und im WLAN); sofort geht es mit neu Installieren.
 - Service-Worker-Cache v101.
 
 ### Neues Aussehen „Sonnenaufgang“ (App 3.0.0)
