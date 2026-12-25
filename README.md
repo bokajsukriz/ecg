@@ -20,6 +20,7 @@ zeigt „bisher → neu“, das Backup überschreibt Abweichendes oder ergänzt 
 
 **Messen (2 Tipps):** Messmodus wählen (er bleibt mit seinen Optionen gespeichert) → „Messung starten“. Beim
 ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt direkt.
+Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (z. B. nach Nutzung in einer anderen App).
 
 | Modus | Ablauf |
 |---|---|
