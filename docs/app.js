@@ -104,7 +104,18 @@ async function routeInner(my) {
 window.addEventListener('popstate', () => route());
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
 
-function banner(msg) { const b = $('banner'); b.hidden = !msg; b.textContent = msg || ''; }
+/** Fehler und Hinweise, auf die man reagieren muss: Einblendung bleibt bis zum Schließen */
+function banner(msg) { $('banner').hidden = !msg; $('banner-text').textContent = msg || ''; if (msg) hideToast(); }
+$('banner-close').onclick = () => banner('');
+/** Rückmeldung als Einblendung, verschwindet von selbst (Tippen blendet sofort aus); stay = bleibt bis zur nächsten Meldung */
+let toastTimer = null;
+function hideToast() { clearTimeout(toastTimer); $('toast').hidden = true; }
+function toast(msg, { stay = false } = {}) {
+  clearTimeout(toastTimer);
+  $('toast').textContent = msg; $('toast').hidden = false;
+  if (!stay) toastTimer = setTimeout(hideToast, Math.min(10000, Math.max(4000, msg.length * 60))); // längere Texte bleiben länger lesbar
+}
+$('toast').onclick = hideToast;
 function log(msg) { banner(msg); console.warn(msg); }
 
 // ---------- Geräte-Ereignisse
@@ -1123,7 +1134,7 @@ async function stopRecording(reason, { discard = false } = {}) {
     r.meta.deleted_at = new Date().toISOString();
     try { await store.putMeta(r.meta); } catch (e) { showError(e); }
     await go('home');
-    banner('Messung verworfen. Sie liegt 30 Tage im Papierkorb (Mehr → Papierkorb).');
+    toast('Messung verworfen. Sie liegt 30 Tage im Papierkorb (Mehr → Papierkorb).');
     return;
   }
   await afterRecording(r.meta);
@@ -1142,7 +1153,7 @@ async function afterRecording(meta) {
     backupPending = false; clearTimeout(backupTimer); // das Backup nach der Messung erledigt ein ausstehendes mit
     let b;
     try { b = await backup.autoBackup(); } catch (e) { b = { ok: false, state: 'prompt', text: 'Automatisches Backup fehlgeschlagen: ' + e.message }; }
-    if (!b.ok) banner(b.text);
+    if (!b.ok) banner(b.text); else if (!measuring()) toast('Backup erstellt');
     if (location.hash.startsWith('#result/' + encodeURIComponent(meta.id))) await openResult(meta.id, { fresh: true, backupInfo: b });
   }
 }
@@ -1393,7 +1404,7 @@ async function openResult(id, { fresh = false, backupInfo = '' } = {}) {
 
 async function offerShare(blob, name) {
   const res = await backup.shareOrDownload(blob, name);
-  if (res === 'heruntergeladen') banner(`„${name}“ wurde heruntergeladen.`);
+  if (res === 'heruntergeladen') toast(`„${name}“ wurde heruntergeladen.`);
 }
 
 async function openEntry(id) {
@@ -1611,7 +1622,7 @@ async function renderWeek(monday) {
     if (!n) { $('week-status').textContent = 'Noch keine Antwort gewählt.'; return; }
     if (n < W_FIELDS.length && !el.dataset.partial) { el.dataset.partial = '1'; $('week-status').textContent = `${W_FIELDS.length - n} von ${W_FIELDS.length} Zeilen sind noch offen. Nochmal „Speichern“ tippen, um sie leer zu lassen.`; return; }
     await store.putEntry({ entry_id: id, kind: 'week', datetime: new Date(monday + 'T12:00:00').toISOString(), source: 'EKG-Logger (Wochenfragebogen)', quality: 'eigene Angabe', week_start: monday, answered_at: new Date().toISOString(), ...v });
-    scheduleBackup(); await back(); banner(''); $('diary-saved').textContent = `Wochenfragebogen ${weekLabel(monday)} gespeichert`;
+    scheduleBackup(); await back(); banner(''); toast(`Wochenfragebogen ${weekLabel(monday)} gespeichert`);
   };
   delete el.dataset.partial;
 }
@@ -1654,7 +1665,7 @@ function runPendingBackup() {
   clearTimeout(backupTimer);
   if (measuring()) { backupTimer = setTimeout(runPendingBackup, 60000); return; }
   backupPending = false;
-  backup.autoBackup().catch(() => {});
+  backup.autoBackup().then((b) => { if (b.ok && !measuring() && document.visibilityState === 'visible') toast('Backup erstellt'); }).catch(() => {});
 }
 // Seite geht in den Hintergrund oder wird geschlossen: ausstehendes Backup sofort starten (best effort)
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') runPendingBackup(); });
@@ -1893,6 +1904,7 @@ $('welcome-empty').onclick = async () => { await store.setSetting('welcomed', tr
 
 // ---------- Mehr
 async function renderMore() {
+  showTheme();
   $('set-settle').value = S.settle; $('set-blind').checked = !!S.blind; $('set-autobackup').checked = !!S.autoBackup;
   const ds = await backup.dirState();
   $('backup-dir').hidden = !('showDirectoryPicker' in window);
@@ -1925,6 +1937,8 @@ async function renderMore() {
   $('storage-info').textContent = st;
 }
 $('set-settle').onchange = async () => { S.settle = Math.max(0, Math.min(120, Math.round(+$('set-settle').value || 0))); $('set-settle').value = S.settle; await store.setSetting('settle', S.settle); };
+const showTheme = () => { for (const b of $('theme').children) b.setAttribute('aria-checked', String(b.dataset.themeVal === window.ekgTheme.get())); };
+$('theme').onclick = (e) => { const b = e.target.closest('[data-theme-val]'); if (b) { window.ekgTheme.set(b.dataset.themeVal); showTheme(); } };
 $('set-blind').onchange = async () => { S.blind = $('set-blind').checked; await store.setSetting('blind', S.blind); };
 /** Eine Faustregel als Hilfe, nicht vorgewählt. Die 55-%-Regel entfiel: Sie traf die gemessene Schwelle bei ME/CFS nicht (doku/AUDIT_MEDIZIN.md, M9) */
 async function renderHrRules() {
@@ -2060,18 +2074,18 @@ $('settings-file').onchange = async (e) => {
     const d = prefs.diffSettings(P, next);
     if (!d.length) { $('settings-status').textContent = 'Die Datei enthält dieselben Einstellungen.'; return; }
     if (!confirm('Einstellungen übernehmen?\n\n' + d.map((x) => `${x.label}: ${x.from ?? 'leer'} → ${x.to ?? 'leer'}`).join('\n'))) return;
-    P = await prefs.save(next); applyPrefs(); await renderSettings(); scheduleBackup();
+    P = await prefs.save(next); applyPrefs(); await renderSettings(); scheduleBackup(); toast('Einstellungen übernommen');
   } catch (err) { $('settings-status').textContent = 'Nicht übernommen: ' + err.message; }
 };
 $('set-autobackup').onchange = async () => { S.autoBackup = $('set-autobackup').checked; await store.setSetting('autoBackup', S.autoBackup); };
 $('chat-n').onchange = async () => { S.chatN = +$('chat-n').value; await store.setSetting('chatN', S.chatN); };
 
 async function fullBackup(share) {
-  banner('Vollbackup wird erstellt …');
+  banner(''); toast('Vollbackup wird erstellt …', { stay: true });
   const { blob, count, entries } = await backup.buildBackup();
   const name = backup.fullBackupName();
   if (share) await offerShare(blob, name); else backup.download(blob, name);
-  banner(`Vollbackup mit ${count} Aufnahmen und ${entries} Einträgen (${(blob.size / 1048576).toFixed(1)} MB) erstellt.`);
+  toast(`Vollbackup mit ${count} Aufnahmen und ${entries} Einträgen (${(blob.size / 1048576).toFixed(1)} MB) erstellt.`);
   renderMore();
 }
 $('full-backup').onclick = () => fullBackup(true).catch((e) => log(e.message));
@@ -2091,9 +2105,9 @@ async function backupNow() {
   // und den echten Fehler zeigen, statt vorab per queryPermission zu urteilen (das meldete trotz Zusage „Erlaubnis fehlt“).
   const dir = await backup.requestDir();
   if (!dir) { banner('Ohne Erlaubnis kann die App nicht in den Ordner schreiben. Unter „Mehr → Sichern“ den Ordner neu wählen.'); return; }
-  banner('Vollbackup wird geschrieben …');
+  banner(''); toast('Vollbackup wird geschrieben …', { stay: true });
   const b = await backup.autoBackup({ dir, force: true });
-  banner(b.text);
+  (b.ok ? toast : banner)(b.text);
 }
 $('backup-now').onclick = () => backupNow().then(renderMore).catch((e) => log(e.message));
 /** „Nächstes automatisches Backup ab 26. Dezember.“ */
@@ -2126,7 +2140,7 @@ $('reanalyse').onclick = async () => {
   const metas = (await store.allMeta()).filter((m) => !m.deleted_at && m.status !== 'recording');
   let i = 0;
   for (const m of metas) { await analyzer.analyse(m).catch(() => {}); p.value = ++i / metas.length; }
-  p.hidden = true; banner(`${metas.length} Aufnahmen neu ausgewertet.`);
+  p.hidden = true; toast(`${metas.length} Aufnahmen neu ausgewertet.`);
 };
 
 $('move-retry').onclick = () => { store.retryMove(); location.reload(); }; // der Umzug läuft beim Start, bevor etwas anderes schreibt
