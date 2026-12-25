@@ -5,7 +5,7 @@ import * as analyzer from './analyzer.js';
 import * as importer from './importer.js';
 import * as backup from './backup.js';
 import { icon } from './icons.js';
-import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, referenceFor, dayHintFor, setReferenceSettings, isRestProtocol, setActCats, actCat } from './history.js';
+import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, referenceFor, setReferenceSettings, isRestProtocol, setActCats, actCat } from './history.js';
 import { resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips } from './views.js';
 import { setCompareFrom } from './start.js';
 import { setStartMark } from './charts.js';
@@ -1314,14 +1314,6 @@ async function renderHome() {
   const rows = all.filter((r) => r.kind !== 'day').reverse().slice(0, 5);
   $('recent-card').hidden = !rows.length;
   htData = { days: overviewDays(all, today()), rows: all }; drawHomeTrend();
-  // Tageshinweis der letzten Ruhemessung (Morgen/Ruhe), ruhig dargestellt, mit Datum
-  let hint = null;
-  for (let i = all.length - 1; i >= 0 && !hint; i--) if (!all[i].error) hint = dayHintFor(all, all[i]);
-  $('day-hint').hidden = !hint;
-  if (hint) {
-    const [y, mo, d] = hint.datum.split('-');
-    $('day-hint').innerHTML = `<h2 class="ih">${icon('plant')}Tageshinweis vom ${d}.${mo}.${y}</h2><p>${esc(hint.text)}</p><p class="small">Kein Medizinprodukt, keine Diagnose.</p>`;
-  }
   $('recent').innerHTML = rows.map((r) => listItem(r, metas.find((m) => m.id === r.id))).join('');
   // abends an die Abendabfrage, von Sonntag bis Dienstag an den Wochenfragebogen erinnern (nur auf der Startseite, ohne Benachrichtigung)
   const now = new Date(), td = today(), asks = [], wk = surveyWeek(td);

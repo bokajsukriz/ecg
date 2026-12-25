@@ -115,7 +115,6 @@ button.link { background: none; color: var(--acc); padding: 0 4px; text-decorati
 
 .stale { opacity: .4; }
 .day-hint { color: var(--fg); }
-.day-hint .small { color: var(--mut); }
 .setting { display: grid; gap: 4px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .setting .line { display: flex; gap: 8px; align-items: center; }
 .setting .line input, .setting .line select { flex: 1; }
@@ -431,7 +430,6 @@ body:has(header.menu):not([data-page="measure"], [data-page="practice"], [data-p
 .status .pi { width: 20px; height: 20px; vertical-align: -5px; color: var(--mut); }
 .ask { display: flex; align-items: center; gap: 12px; background: var(--t-yellow); border-radius: 22px; padding: 10px 16px; font-weight: 700; margin: 12px 0; } .ask .pi { width: 28px; height: 28px; }
 .ask button.link { min-height: 32px; font-weight: 800; }
-.card.day-hint { background: var(--t-mint); box-shadow: none; } .card.day-hint .small { color: var(--fg); }
 .hint { border-left: 0; background: var(--soft); border-radius: 16px; padding: 10px 14px; color: var(--fg); }
 .list li.rec { border-bottom: 0; padding: 6px 0; } .list li.rec .open { display: flex; align-items: center; gap: 12px; font-weight: 500; min-width: 0; border-radius: 16px; }
 .tile-ic { display: flex; padding: 9px; border-radius: 16px; background: var(--soft); flex: none; } .tile-ic .pi { width: 28px; height: 28px; }
