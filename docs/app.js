@@ -5,7 +5,7 @@ import * as analyzer from './analyzer.js';
 import * as importer from './importer.js';
 import * as backup from './backup.js';
 import { icon } from './icons.js';
-import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, ACTIVITIES, referenceFor, dayHintFor, setReferenceSettings, isRestProtocol, setActCats, actCat } from './history.js';
+import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, referenceFor, dayHintFor, setReferenceSettings, isRestProtocol, setActCats, actCat } from './history.js';
 import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips } from './views.js';
 import { setCompareFrom } from './start.js';
 import { setStartMark } from './charts.js';
@@ -34,18 +34,18 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
 const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
-  mode: 'morgen', morningStand: false, standMin: 10, restPosture: 'liegend', restMin: 5,
-  activity: 'spaziergang', walkMin: 0, recoveryPosture: 'stehend', hrLimit: null, age: null, routes: [], route: '',
-  breath: '4-6', breathMin: null, sound: true, breathVibrate: false, histTab: 'ueberblick', ovSpan: 14, histLage: '', histSummaries: true, histRange: '91', endSound: true,
+  mode: 'morgen', morningStand: false, hrLimit: null, age: null,
+  sound: true, histTab: 'ueberblick', ovSpan: 14, histLage: '', histSummaries: true, histRange: '91',
   customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveChart: 'hr', liveRange: 300, liveAlarm: false, liveLage: 'liegend' };
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
 const RECOVERY_S = 125; // Erholung nach dem Stehenbleiben, danach automatisches Ende
-const S = { ...DEFAULTS };
+/** Seit 3.0 fest statt wählbar. Nicht in DEFAULTS: früher gespeicherte Werte gelten damit nicht mehr */
+const FIXED = { restPosture: 'liegend', restMin: 5, route: 'TT', recoveryPosture: 'stehend', breath: 'seufzen', breathMin: 5 };
+const S = { ...DEFAULTS, ...FIXED };
 let P = prefs.emptySettings(); // persönliche Einstellungen (settings.json)
 const pv = (path) => prefs.eff(P, path);
 const hrLimit = () => (Number(pv('walk.hr_limit_bpm')) > 0 ? Number(pv('walk.hr_limit_bpm')) : null);
-const breathMin = () => (S.breathMin ?? pv('breathing.duration_min'));
 const TRASH_DAYS = 30;
 
 // ---------- Navigation
@@ -420,7 +420,7 @@ const VERB = { liegend: 'liegen', sitzend: 'sitzen', stehend: 'stehen' };
 /** Protokoll in study_meta (kompatibel zu kardio_report.py) */
 function protocolOf(mode) {
   if (mode === 'morgen') return S.morningStand ? 'stehtest' : 'ruhe';
-  if (mode === 'aktivitaet') return S.activity === 'spaziergang' ? 'gehen' : 'aktivitaet';
+  if (mode === 'aktivitaet') return 'gehen';
   if (mode === 'atemuebung') return 'uebung';
   return Number(S.restMin) ? 'ruhe' : 'frei'; // Ruhe ohne feste Dauer = früheres „Frei“: nicht im Ruhe-Verlauf
 }
@@ -432,27 +432,25 @@ function plan(mode) {
     case 'morgen': return [...settleP, { key: 'lie', dur: LIE_S, label: 'Liegend messen' },
       ...(S.morningStand ? [{ key: 'stand', dur: STAND_S, label: 'Ruhig stehen, an die Wand lehnen', stand: true }] : [])];
     case 'aktivitaet':
-      if (S.activity === 'spaziergang') return [{ key: 'walk', dur: (Number(S.walkMin) || 0) * 60, label: 'Gehen', walk: true },
-        { key: 'recovery', dur: RECOVERY_S, label: `Erholung – ruhig ${S.recoveryPosture === 'sitzend' ? 'sitzen' : 'stehen'}` }];
-      return [{ key: 'activity', dur: 0, label: ACTIVITIES[S.activity] || 'Aktivität', activity: true }];
+      return [{ key: 'walk', dur: 0, label: 'Gehen', walk: true },
+        { key: 'recovery', dur: RECOVERY_S, label: 'Erholung – ruhig stehen' }];
     case 'atemuebung': {
       const base = Math.round((Number(pv('breathing.baseline_min')) || 0) * 60);
       return [...(base ? [{ key: 'baseline', dur: base, label: 'Normal atmen – Ausgangswert' }] : []),
-        { key: 'measure', dur: (Number(breathMin()) || 0) * 60, label: BREATH[S.breath].title, pacer: true }];
+        { key: 'measure', dur: S.breathMin * 60, label: BREATH[S.breath].title, pacer: true }];
     }
     default: return [...settleP, { key: 'measure', dur: (Number(S.restMin) || 0) * 60, label: `Messung – ruhig ${VERB[posture] || 'liegen'}` }];
   }
 }
 function planText(mode) {
   const p = plan(mode), total = p.reduce((a, x) => a + x.dur, 0);
-  if (mode === 'aktivitaet' && S.activity === 'spaziergang') return `Gehen ${p[0].dur ? fmtDur(p[0].dur) + ' min' : 'bis „Stehen bleiben“'} + Erholung 2 min · sofort losgehen`;
-  if (mode === 'aktivitaet') return 'Läuft bis „Fertig“ · Puls sichtbar, Pulsgrenze und Taschenmodus wie beim Spaziergang';
+  if (mode === 'aktivitaet') return `Spaziergang ${S.route} · bis „Stehen bleiben“, dann 2 min ruhig stehen · sofort losgehen`;
   if (mode === 'atemuebung') {
     const m = p.at(-1), b = p.length > 1 ? `${fmtDur(p[0].dur)} min normal atmen, dann ` : '';
-    return `${b}${BREATH[S.breath].title} (${perMin(S.breath).toFixed(1).replace('.', ',')} Atemzüge/min) · ${m.dur ? fmtDur(m.dur) + ' min' : 'offen'}${S.sound ? ' · mit Klangschale' : ''} · nicht in den Ruhe-Trends`;
+    return `${b}${BREATH[S.breath].title} (${perMin(S.breath).toFixed(1).replace('.', ',')} Atemzüge/min) · ${m.dur ? fmtDur(m.dur) + ' min' : 'offen'}${S.sound ? ' · mit Klangschale' : ' · mit Vibration'} · liegend · nicht in den Ruhe-Trends`;
   }
   const parts = p.map((x) => `${x.key === 'settle' ? 'Einschwingen' : x.key === 'lie' ? 'liegend' : x.key === 'stand' ? 'stehend' : 'Messung'} ${x.dur ? fmtDur(x.dur) : 'offen'}`);
-  return `${parts.join(' + ')}${total && p.length > 1 && p.every((x) => x.dur) ? ` = ${fmtDur(total)} min` : ''}${mode === 'morgen' ? ' · liegend, morgens' : ''}`;
+  return `${parts.join(' + ')}${total && p.length > 1 && p.every((x) => x.dur) ? ` = ${fmtDur(total)} min` : ''}${mode === 'morgen' ? ' · liegend, morgens' : mode === 'ruhe' ? ' · liegend' : ''}`;
 }
 
 // ---------- Aufnahme
@@ -496,19 +494,11 @@ async function startRecording() {
   const planned = phases.every((p) => p.dur) ? phases.reduce((a, p) => a + p.dur, 0) : 0;
   const now = new Date();
   const ctx = readCtx($('ctx-form'), 'home');
-  const walk = protocol === 'gehen', activity = protocol === 'aktivitaet';
+  const walk = protocol === 'gehen';
   if (mode === 'morgen') { ctx.posture = 'liegend'; ctx.context ||= 'morgens'; }
   else if (mode === 'ruhe' || mode === 'atemuebung') ctx.posture = S.restPosture;
-  else if (activity) ctx.posture = 'aktiv';
   ctx.context ||= autoContext(now.getHours()); // Tageszeit immer speichern
-  if (walk) {
-    ctx.posture = 'gehend';
-    const route = ($('route')?.value ?? S.route ?? '').trim();
-    if (route) ctx.route = route;
-    S.route = route;
-    S.routes = [route, ...S.routes.filter((r) => r !== route)].filter(Boolean).slice(0, 6);
-    await store.setSetting('routes', S.routes); await store.setSetting('route', S.route);
-  }
+  if (walk) { ctx.posture = 'gehend'; ctx.route = S.route; }
   // Der Stehtest ist kein Dauerprogramm: nach jedem Test wieder „nur liegend“
   if (protocol === 'stehtest') { if (standBefore?.length) ctx.stand_symptoms_before = standBefore; S.morningStand = false; await store.setSetting('morningStand', false); }
   standBefore = null;
@@ -521,12 +511,12 @@ async function startRecording() {
       note: ctx.note || '', samples: 0, rrCount: 0, gaps: 0, missingSamples: 0, duplicates: 0,
       disconnects: 0, reconnects: 0, markers: 0, duration: 0, battery: $('battery').textContent.replace(/^· /, ''), warnings: [],
       protocol, mode, settle: ['settle', 'baseline'].includes(phases[0]?.key) ? phases[0].dur : 0, standAt: null, background: [], patch: ctx, demo: !!dev.isDemo,
-      ...(mode === 'aktivitaet' ? { activity: S.activity, hrLimit: hrLimit() } : {}),
+      ...(mode === 'aktivitaet' ? { activity: 'spaziergang', hrLimit: hrLimit() } : {}),
       ...(mode === 'atemuebung' ? { breathing: S.breath, pacerInhale: inhaleExhale(S.breath).inhale, pacerExhale: inhaleExhale(S.breath).exhale, pacerStart: null } : {}),
-      ...((walk || activity) && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
+      ...(walk && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
       ...(walk ? { walkEnd: null, recoveryPosture: S.recoveryPosture, plannedWalk: phases[0].dur || null } : {}),
     },
-    walk: walk || activity ? { endEl: null, lim: { since: null, last: -Infinity }, limOpts: { delayS: Number(pv('walk.hr_limit_delay_s')) || 0, gapS: 60 * (Number(pv('walk.hr_limit_gap_min')) || 1) }, recent: [], activity } : null,
+    walk: walk ? { endEl: null, lim: { since: null, last: -Infinity }, limOpts: { delayS: Number(pv('walk.hr_limit_delay_s')) || 0, gapS: 60 * (Number(pv('walk.hr_limit_gap_min')) || 1) }, recent: [] } : null,
     breath: mode === 'atemuebung' ? { key: S.breath, last: null } : null,
     bp: protocol === 'stehtest' ? bpSetup(phases) : null,
     sw: protocol === 'stehtest' && dev.hasAcc ? swSetup(phases) : null,
@@ -546,14 +536,14 @@ async function startRecording() {
   $('pacer').hidden = !rec.breath; $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = phases[0].key === 'baseline' ? 'normal atmen' : 'gleich geht es los';
   $('breath-hint').hidden = !rec.breath;
   startLive({ protocol, mode });
-  $('sound-toggle').hidden = !rec.breath; $('sound-toggle').textContent = S.sound ? 'Klang aus' : 'Klang an';
+  $('sound-toggle').hidden = !rec.breath; showSound();
   $('skip-settle').hidden = phases[0]?.key !== 'settle';
   $('walk-panel').hidden = !live; $('walk-stop').hidden = false; $('walk-pause').hidden = !live; $('pocket-pause').hidden = !live;
   if (rec.walk) { rec.walk.paused = false; pauseUi(); } $('walk-hr').textContent = '–'; $('walk-hr').classList.remove('over');
-  $('walk-stop').textContent = activity ? 'Fertig' : 'Stehen bleiben';
-  $('pocket-stop-txt').textContent = `${activity ? 'Fertig' : 'Stehen bleiben'}: 2 s halten`;
+  $('walk-stop').textContent = 'Stehen bleiben';
+  $('pocket-stop-txt').textContent = 'Stehen bleiben: 2 s halten';
   $('walk-limit').textContent = live ? (rec.meta.hrLimit ? `Pulsgrenze ${rec.meta.hrLimit}/min` : 'Keine Pulsgrenze eingestellt') + (ctx.route ? ` · ${ctx.route}` : '') : '';
-  if (walk || activity) dev.notify?.('walk-start');
+  if (walk) dev.notify?.('walk-start');
   alertMsg(''); $('stand-safe').hidden = true; $('stand-signal').hidden = true; $('stand-wait').hidden = true; $('bp-panel').hidden = !rec.bp; $('bp-entry').hidden = true; $('bp-list').innerHTML = ''; $('bp-open').hidden = !rec.bp;
   await go('measure');
   rec.timer = setInterval(tickRecording, 200);
@@ -654,12 +644,10 @@ function hr10() {
   return sel.reduce((a, [, h]) => a + h, 0) / sel.length;
 }
 async function tickWalk(el) {
-  const w = rec.walk, walkDur = rec.phases[0].dur;
+  const w = rec.walk;
   let label, left;
-  if (w.activity) { label = rec.phases[0].label; left = null; }
-  else if (w.endEl == null) {
-    if (walkDur && strapS() >= walkDur) { walkStop(true); return; }
-    label = 'Gehen'; left = walkDur ? walkDur - el : null;
+  if (w.endEl == null) {
+    label = 'Gehen'; left = null;
   } else {
     left = Math.max(0, RECOVERY_S - (el - w.endEl));
     if (strapS() - w.endEl >= RECOVERY_S) { endSignal(); await stopRecording('completed'); return; }
@@ -670,7 +658,7 @@ async function tickWalk(el) {
   const cd = left != null ? fmtDur(Math.ceil(left)) : fmtDur(el);
   $('countdown').textContent = cd;
   $('pocket-info').textContent = `${label} · ${cd}${w.strap ? ' · Gurt prüfen' : ''}`;
-  const total = walkDur ? walkDur + RECOVERY_S : (w.endEl != null ? w.endEl + RECOVERY_S : 0);
+  const total = w.endEl != null ? w.endEl + RECOVERY_S : 0;
   $('progress').value = total ? Math.min(1, el / total) : 0; $('progress').hidden = !total;
   const h = hr10(), lim = rec.meta.hrLimit;
   $('walk-hr').textContent = h ? Math.round(h) : '–';
@@ -698,17 +686,15 @@ function pauseUi() {
   $('walk-pause').classList.toggle('active', p);
   $('pocket-pause-txt').textContent = `${p ? 'Weiter' : 'Pause'}: 2 s halten`;
 }
-function walkStop(auto) {
+function walkStop() {
   if (!rec?.walk || rec.walk.endEl != null) return;
-  walkPause(false); // eine laufende Pause endet mit dem Stehenbleiben bzw. „Fertig“
-  if (rec.walk.activity) { navigator.vibrate?.(150); stopRecording('completed'); return; }
+  walkPause(false); // eine laufende Pause endet mit dem Stehenbleiben
   rec.walk.endEl = strapNow();
   rec.meta.walkEnd = rrAxisNow();
   addMarker('Stehen bleiben');
   rec.live?.postMessage({ type: 'set', opts: { walkEnd: rec.meta.walkEnd } });
   dev?.notify?.('walk-stop');
-  navigator.vibrate?.(auto ? [500, 200, 500, 200, 500] : 150);
-  if (auto) beep();
+  navigator.vibrate?.(150);
   $('walk-stop').hidden = true; $('walk-pause').hidden = true; $('pocket-pause').hidden = true;
   $('walk-hr').classList.remove('over');
 }
@@ -1037,17 +1023,13 @@ function pacer(t) {
   const ph = breathPhase(b.key, t), id = `${ph.cycle}-${ph.i}`;
   if (id === b.last) return;
   b.last = id;
-  if (S.breathVibrate) navigator.vibrate?.(30);
   const dot = $('pacer-dot');
   dot.style.transitionDuration = `${ph.dur / (rec.speed || 1)}s`;
   dot.className = `pacer-dot ${ph.kind}`;
   $('pacer-txt').textContent = BREATH_WORD[ph.kind];
-  if (S.sound) bowl(audio, ph.kind);
+  breathCue(ph.kind);
 }
-$('sound-toggle').onclick = async () => {
-  S.sound = !S.sound; $('sound-toggle').textContent = S.sound ? 'Klang aus' : 'Klang an';
-  await store.setSetting('sound', S.sound);
-};
+$('sound-toggle').onclick = toggleSound;
 /** Einschwingen überspringen: Phase endet jetzt, das Auswertefenster beginnt ab hier */
 $('skip-settle').onclick = () => {
   if (!rec || rec.phases[0]?.key !== 'settle') return;
@@ -1081,7 +1063,7 @@ function unlockAudio() {
   try { audio ??= new AudioContext(); audio.resume?.(); } catch { /* ohne Ton */ }
 }
 function beep() {
-  if (!audio) return;
+  if (!S.sound || !audio) return;
   try {
     for (let k = 0; k < 3; k++) {
       const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + k * 0.45;
@@ -1091,10 +1073,23 @@ function beep() {
   } catch { /* egal */ }
 }
 
+/** Atemwechsel: mit Ton die Klangschale, ohne Ton Vibration (ein: lang, weiter ein: kurz, aus: zweimal) */
+const BREATH_BUZZ = { in: 180, top: 60, out: [70, 90, 70] };
+function breathCue(kind) { if (S.sound) bowl(audio, kind); else navigator.vibrate?.(BREATH_BUZZ[kind]); }
+/** Ton an/aus gilt überall (Startseite, Messung, Üben) */
+async function toggleSound() { S.sound = !S.sound; showSound(); await store.setSetting('sound', S.sound); }
+function showSound() {
+  for (const id of ['sound-toggle', 'pr-sound']) $(id).textContent = S.sound ? 'Ton aus' : 'Ton an';
+  const b = $('sound-main'); b.setAttribute('aria-checked', String(S.sound));
+  b.innerHTML = `${icon(S.sound ? 'speaker-high' : 'speaker-slash')}<span><b>${S.sound ? 'Ton an' : 'Ton aus'}</b><br><span class="small">${S.sound ? 'Klangschale und Signaltöne' : 'Vibration statt Ton, auch beim Atmen'}</span></span><i class="knob"></i>`;
+  $('protocol-info').textContent = planText(S.mode);
+}
+$('sound-main').onclick = toggleSound;
+
 /** Ende einer Messung mit fester Dauer: drei aufsteigende Töne (anders als das Aufsteh-Signal) und Vibration */
 function endSignal() {
   navigator.vibrate?.([200, 100, 200, 100, 400]);
-  if (!S.endSound || !audio) return;
+  if (!S.sound || !audio) return;
   try {
     audio.resume?.();
     [523.25, 659.25, 783.99].forEach((f, k) => {
@@ -1111,7 +1106,7 @@ async function stopRecording(reason, { discard = false } = {}) {
   closeStop();
   const r = rec; clearInterval(r.timer);
   r.live?.terminate(); r.live = null;
-  if (r.walk && !r.walk.activity && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // vorzeitig beendet: Gehen endet hier, keine Erholung
+  if (r.walk && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // vorzeitig beendet: Gehen endet hier, keine Erholung
   pocket(false);
   while (r.flushing) await new Promise((res) => setTimeout(res, 50));
   r.meta.fsEst = estimateFs(r.reg); r.fs = r.meta.fsEst || r.fs;
@@ -1190,7 +1185,7 @@ $('mark').onclick = () => {
   addMarker('Markierung');
   navigator.vibrate?.(60);
 };
-$('walk-stop').onclick = () => walkStop(false);
+$('walk-stop').onclick = walkStop;
 $('walk-pause').onclick = () => walkPause();
 
 // Taschenmodus: schwarzer Vollbild-Overlay, Bedienung nur per 2-s-Druck
@@ -1203,7 +1198,7 @@ function holdZone(el, action) {
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, cancel);
 }
 holdZone($('pocket-unlock'), () => pocket(false));
-holdZone($('pocket-stop'), () => walkStop(false));
+holdZone($('pocket-stop'), walkStop);
 holdZone($('pocket-pause'), () => walkPause());
 $('pocket').addEventListener('contextmenu', (e) => e.preventDefault());
 $('pocket').addEventListener('click', (e) => e.preventDefault());
@@ -1239,13 +1234,13 @@ window.addEventListener('beforeunload', (e) => { if (rec) { e.preventDefault(); 
 let practice = null;
 function startPractice() {
   unlockAudio(); requestWakeLock();
-  const key = S.breath, dur = (Number(breathMin()) || 0) * 60;
+  const key = S.breath, dur = S.breathMin * 60;
   practice = { key, dur, t0: performance.now(), last: null, timer: null, done: false };
   $('pr-title').textContent = `${BREATH[key].title} · ${perMin(key).toFixed(1).replace('.', ',')} Atemzüge/min · ${dur ? fmtDur(dur) + ' min' : 'offen'}`;
   $('pr-run').hidden = false; $('pr-end').hidden = true;
   $('pr-progress').hidden = !dur; $('pr-progress').value = 0;
   $('pr-dot').className = 'pacer-dot'; $('pr-txt').textContent = 'gleich geht es los';
-  $('pr-sound').textContent = S.sound ? 'Klang aus' : 'Klang an';
+  showSound();
   practice.timer = setInterval(practiceTick, 100);
   practiceTick();
   return go('practice');
@@ -1260,12 +1255,11 @@ function practiceTick() {
   const ph = breathPhase(p.key, t), id = `${ph.cycle}-${ph.i}`;
   if (id === p.last) return;
   p.last = id;
-  if (S.breathVibrate) navigator.vibrate?.(30);
   const dot = $('pr-dot');
   dot.style.transitionDuration = `${Math.max(0.3, ph.left)}s`;
   dot.className = `pacer-dot ${ph.kind}`;
   $('pr-txt').textContent = BREATH_WORD[ph.kind];
-  if (S.sound) bowl(audio, ph.kind);
+  breathCue(ph.kind);
 }
 function finishPractice(auto) {
   const p = practice;
@@ -1287,46 +1281,22 @@ $('practice-start').onclick = () => startPractice().catch(showError);
 $('pr-stop').onclick = () => finishPractice(false);
 $('pr-again').onclick = () => { stopPractice(); startPractice().catch(showError); };
 $('pr-back').onclick = () => { stopPractice(); go('home'); };
-$('pr-sound').onclick = async () => {
-  S.sound = !S.sound; $('pr-sound').textContent = S.sound ? 'Klang aus' : 'Klang an';
-  await store.setSetting('sound', S.sound);
-};
+$('pr-sound').onclick = toggleSound;
 
 // ---------- Startseite
 /** Auswahlknöpfe statt Dropdowns: data-set = Einstellung, data-val = Wert */
 const segBtns = (key, opts, cur) => `<div class="seg" role="radiogroup">${opts.map(([v, l]) =>
   `<button type="button" role="radio" data-set="${key}" data-val="${esc(String(v))}" aria-checked="${String(cur) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
 const optRow = (label, html) => `<div class="opt"><span class="small muted">${label}</span>${html}</div>`;
-const NUM_KEYS = new Set(['standMin', 'restMin', 'walkMin', 'breathMin']), BOOL_KEYS = new Set(['morningStand', 'sound', 'breathVibrate', 'endSound']);
 function renderOpts() {
   const m = S.mode;
   let h = '';
   if (m === 'morgen') {
     h += optRow('Aufstehen', segBtns('morningStand', [[false, 'nur liegend'], [true, 'mit Stehtest']], S.morningStand));
     if (S.morningStand) h += `<p class="small muted">Stehtest: nur zur Abklärung, nicht regelmäßig. 5 min liegend, dann immer 10 min Stehen (Schulterblätter an die Wand lehnen). Nach den 5 min startet das Stehen, sobald der Gurt Bewegung meldet; leg die Blutdruckmanschette schon vor dem Hinlegen an und lass sie dran, sonst steigt der Liegepuls durchs Hantieren. Blutdruck wird empfohlen: liegend zu Beginn und am Ende, im Stehen nach 1, 3, 5, 7 und 10 min. Nach dem Messen „Gemessen“ tippen (setzt einen Marker), dann den Wert eintragen; alles kann ausgelassen werden.</p>`;
-  } else if (m === 'ruhe') {
-    h += optRow('Lage', segBtns('restPosture', [['liegend', 'liegend'], ['sitzend', 'sitzend'], ['stehend', 'stehend']], S.restPosture));
-    h += optRow('Dauer', segBtns('restMin', [[3, '3'], [5, '5'], [10, '10'], [15, '15'], [0, 'offen']], S.restMin));
   } else if (m === 'aktivitaet') {
-    h += optRow('Art', segBtns('activity', Object.entries(ACTIVITIES), S.activity));
-    if (S.activity === 'spaziergang') {
-      h += optRow('Gehdauer', segBtns('walkMin', [[0, 'offen'], [5, '5'], [10, '10'], [15, '15'], [20, '20']], S.walkMin));
-      h += optRow('Erholung danach', segBtns('recoveryPosture', [['stehend', 'stehend'], ['sitzend', 'sitzend']], S.recoveryPosture));
-      h += `<div class="opt"><span class="small muted">Strecke (optional)</span><input id="route" type="text" maxlength="40" placeholder="z. B. Runde A" autocomplete="off" value="${esc(S.route || '')}">
-        <div id="route-chips" class="chips">${S.routes.map((r) => `<button type="button" data-route="${esc(r)}" aria-pressed="${r === S.route}">${esc(r)}</button>`).join('')}</div></div>`;
-    }
-    h += `<p class="small muted">${hrLimit() ? `Pulsgrenze ${hrLimit()}/min` : 'Keine Pulsgrenze'} (unter „Mehr → Einstellungen“). Puls ist sichtbar; Taschenmodus während der Messung.</p>
-      <p class="small muted">Mach nur, was du ohnehin vorhattest. Aufhören bei Brustschmerz, starker Atemnot, Schwindel oder Schwarzwerden. Brustschmerz, Ohnmacht, starke Atemnot: 112.</p>`;
-  } else {
-    h += optRow('Übung', segBtns('breath', Object.entries(BREATH).map(([k, b]) => [k, k === 'eigen' ? 'Eigen ' + b.label : b.label]), S.breath));
-    h += optRow('Minuten', segBtns('breathMin', [[3, '3'], [5, '5'], [10, '10'], [15, '15'], [20, '20'], [0, 'offen']], breathMin()));
-    h += optRow('Lage', segBtns('restPosture', [['liegend', 'liegend'], ['sitzend', 'sitzend']], S.restPosture === 'stehend' ? 'sitzend' : S.restPosture));
-    h += optRow('Klangschale', segBtns('sound', [[true, 'an'], [false, 'aus']], S.sound));
-    h += optRow('Vibration', segBtns('breathVibrate', [[true, 'an'], [false, 'aus']], S.breathVibrate));
+    h += `<p class="small muted">${hrLimit() ? `Pulsgrenze ${hrLimit()}/min` : 'Keine Pulsgrenze'} (unter „Mehr → Einstellungen“).<br>Mach nur, was du ohnehin vorhattest. Aufhören bei Brustschmerz, starker Atemnot, Schwindel oder Schwarzwerden. Brustschmerz, Ohnmacht, starke Atemnot: 112.</p>`;
   }
-  // Ton am Ende nur, wenn die Messung von selbst endet (feste Dauer bzw. Erholung nach dem Gehen)
-  const endsByItself = m === 'morgen' || (m === 'ruhe' && S.restMin > 0) || (m === 'aktivitaet' && S.activity === 'spaziergang') || (m === 'atemuebung' && breathMin() > 0);
-  if (endsByItself) h += optRow('Ton am Ende', segBtns('endSound', [[true, 'an'], [false, 'aus']], S.endSound));
   $('opts').innerHTML = h;
 }
 /** Gruß nach Tageszeit (nur Uhrzeit des Handys) */
@@ -1335,7 +1305,7 @@ async function renderHome() {
   $('greeting').textContent = greeting(new Date().getHours());
   for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-checked', String(b.dataset.mode === S.mode));
   renderOpts();
-  $('protocol-info').textContent = planText(S.mode);
+  showSound();
   $('practice-start').hidden = $('practice-info').hidden = S.mode !== 'atemuebung';
   if (!$('ctx-form').dataset.ready) { ctxForm($('ctx-form'), 'home', {}, { posture: false }); $('ctx-form').dataset.ready = '1'; }
   const [metas, analyses, entries] = await Promise.all([store.allMeta(), store.allAnalyses(), store.allEntries()]);
@@ -1367,19 +1337,10 @@ document.querySelector('#protocols').onclick = async (e) => {
   S.mode = b.dataset.mode; await store.setSetting('mode', S.mode); renderHome();
 };
 $('opts').onclick = async (e) => {
-  const r = e.target.closest('[data-route]');
-  if (r) { S.route = S.route === r.dataset.route ? '' : r.dataset.route; await store.setSetting('route', S.route); return renderHome(); }
   const b = e.target.closest('[data-set]'); if (!b) return;
-  const k = b.dataset.set, v = b.dataset.val;
-  S[k] = NUM_KEYS.has(k) ? Number(v) : BOOL_KEYS.has(k) ? v === 'true' : v;
-  await store.setSetting(k, S[k]);
+  S[b.dataset.set] = b.dataset.val === 'true'; // einzige Auswahl: Morgen mit oder ohne Stehtest
+  await store.setSetting(b.dataset.set, S[b.dataset.set]);
   renderHome();
-};
-// Getipptes sofort merken: ein Neuzeichnen der Startseite darf es nicht löschen
-$('opts').addEventListener('input', (e) => { if (e.target.id === 'route') S.route = e.target.value.trim(); });
-$('opts').onchange = async (e) => {
-  if (e.target.id !== 'route') return;
-  S.route = e.target.value.trim(); await store.setSetting('route', S.route); renderHome();
 };
 function openFromList(e) {
   const li = e.target.closest('[data-id]'); if (!li) return;
@@ -2005,6 +1966,7 @@ async function renderSettings() {
   P = await prefs.load();
   let h = '', grp = '';
   for (const f of prefs.FIELDS) {
+    if (f.retired) continue;
     const g = f.path.split('.')[0];
     if (g !== grp) { grp = g; h += `<h3>${GROUPS[g]}</h3>`; }
     const v = prefs.raw(P, f.path), id = 'pf-' + f.path.replace('.', '-');

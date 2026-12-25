@@ -137,7 +137,7 @@ test('Automatisches Backup: im geschützten Speicher erst am dritten Tag, dann b
     await store.setSetting('lastAutoBackup', { at, from: at, name: 'hrv-backup.zip', size: 1 });
   });
   const before = await lastAt();
-  await page.click('[data-mode="ruhe"]'); await page.click('[data-set="restMin"][data-val="3"]');
+  await page.click('[data-mode="ruhe"]');
   await page.click('#start');
   await expect(page.locator('#result')).toContainText('Nächstes automatisches Backup ab', { timeout: 60000 });
   await page.evaluate(() => dispatchEvent(new Event('pagehide'))); // Verlassen der App löst es auch nicht aus

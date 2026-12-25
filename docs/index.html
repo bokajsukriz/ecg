@@ -61,10 +61,11 @@
         <button data-mode="atemuebung" role="radio"><svg class="pi" aria-hidden="true"><use href="icons.svg#wind"/></svg>Atemübung</button>
       </div>
       <div id="opts" class="opts"></div>
+      <button id="sound-main" class="sound" role="switch" aria-checked="true" aria-label="Ton"></button>
       <p id="protocol-info" class="small muted"></p>
       <button id="start" class="big"><svg class="pi" aria-hidden="true"><use href="icons.svg#play"/></svg>Messung starten</button>
       <button id="practice-start" class="secondary" hidden>Nur üben, ohne Gurt</button>
-      <p id="practice-info" class="small muted" hidden>Nur Taktgeber mit Klangschale: kein Gurt nötig, nichts wird gespeichert.</p>
+      <p id="practice-info" class="small muted" hidden>Nur Taktgeber: kein Gurt nötig, nichts wird gespeichert.</p>
       <p class="small status"><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="status" role="status" aria-live="polite">Nicht verbunden</span> <span id="battery"></span> <span id="contact"></span>
         <button id="disconnect" class="link" hidden>trennen</button></p>
       <p id="nobt" class="warn" hidden>Dieser Browser kann kein Web Bluetooth (z. B. iOS, Firefox). Bitte Chrome auf Android verwenden.</p>
@@ -171,7 +172,7 @@
       </div>
       <p id="breath-hint" class="small muted" hidden>Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.</p>
       <div id="pacer" class="pacer" hidden><div class="pacer-dot" id="pacer-dot"></div><span id="pacer-txt">ein</span></div>
-      <button id="sound-toggle" class="secondary small-btn" hidden>Klang aus</button>
+      <button id="sound-toggle" class="secondary small-btn" hidden>Ton aus</button>
       <div id="alert" role="alert" class="alert" hidden></div>
       <div id="live" hidden><div id="ms-dash"></div></div>
       <p class="small muted"><span id="recinfo"></span></p>
@@ -193,7 +194,7 @@
         <progress id="pr-progress" max="1" value="0"></progress>
         <p class="small muted">Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.</p>
         <div class="pacer"><div class="pacer-dot" id="pr-dot"></div><span id="pr-txt">gleich geht es los</span></div>
-        <div class="btns"><button id="pr-sound" class="secondary small-btn">Klang aus</button><button id="pr-stop" class="secondary">Beenden</button></div>
+        <div class="btns"><button id="pr-sound" class="secondary small-btn">Ton aus</button><button id="pr-stop" class="secondary">Beenden</button></div>
         <p class="small muted">Ohne Gurt: nichts wird gemessen oder gespeichert.</p>
       </div>
       <div id="pr-end" hidden>

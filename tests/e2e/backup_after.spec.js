@@ -21,7 +21,6 @@ async function setup(page, { grant }) {
     await window.__ekg.store.setSetting('backupDir', await root.getDirectoryHandle('backup', { create: true }));
   });
   await page.click('[data-mode="ruhe"]');
-  await page.click('[data-set="restMin"][data-val="3"]');
 }
 const files = (page) => page.evaluate(async () => {
   const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('backup');

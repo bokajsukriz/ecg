@@ -9,6 +9,11 @@
 - Verlauf: Messpunkte orange, üblicher Bereich gelb, Garmin-Nachtwerte violett. Einbrüche und Werte außerhalb der Skala beerenrot, damit sie sich von den Messpunkten abheben.
 - Sicherheitshinweise und Warnungen bleiben rot. Der HTML-Bericht zum Weitergeben ist unverändert.
 - Neues App-Icon. Auswertung, Daten und Backups sind unverändert.
+- **Messen entschlackt**, feste Vorgaben statt Auswahl: Morgen liegend oder mit Stehtest; Ruhe liegend, 5 min; Aktivität = Spaziergang auf der Strecke „TT“ mit offener
+  Dauer und 2 min Erholung im Stehen; Atemübung = zyklisches Seufzen, 5 min im Liegen (davor wie bisher der Ausgangswert ohne Takt).
+- **Ein Ton-Schalter** auf der Messen-Seite für Klangschale und alle Signaltöne. Ohne Ton zeigt Vibration das Ein-, Weiter-Ein- und Ausatmen an.
+- Frühere Messungen mit anderen Lagen, Dauern, Strecken und Übungen bleiben erhalten und im Verlauf sichtbar. „Eigener Takt“ und „Dauer“ der Atemübung sind aus den
+  Einstellungen verschwunden, ihre Werte bleiben in `settings.json`.
 - Service-Worker-Cache v100.
 
 ### Messstart nach Nutzung des Gurts in einer anderen App (App 2.16.1)

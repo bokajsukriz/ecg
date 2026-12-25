@@ -25,16 +25,16 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 | Modus | Ablauf |
 |---|---|
 | Morgen | liegend, Einschwingen (Standard 60 s) + 5 min; optional mit Stehtest zur Abklärung (nicht regelmäßig): vor dem Start Sicherheitsregeln und Beschwerden, danach Signal „Jetzt aufstehen“ (Vibration, Ton, Vollbild), 10 min stehen. „Ich muss mich hinlegen“ beendet sofort; ein Abbruch wegen Beschwerden gilt immer als auffällig |
-| Ruhe | Lage liegend/sitzend/stehend, Dauer 3/5/10/15 min oder offen |
-| Aktivität · Spaziergang | Start mit einem Tipp, sofort losgehen. Dauer offen/5/10/15/20 min; bei fester Dauer vibriert das Handy zum Stehenbleiben, sonst großer Knopf „Stehen bleiben“. Danach 2 min Erholung (stehend oder sitzend), automatisches Ende 125 s nach dem Marker |
-| Aktivität · Arztbesuch, Haushalt, Sonstiges | läuft einfach mit: Live-Puls, Pulsgrenze, Taschenmodus, Ende mit „Fertig“; ausgewertet werden Pulsverlauf, Mittel, Spitze (10-s-Mittel) und Zeit über der Grenze |
-| Atemübung | erst 1 min Ausgangswert ohne Takt, dann der Taktgeber: 4/6 (Resonanzatmung), 4/8, zyklisches Seufzen (2 s ein, 1 s weiter ein, 6 s aus) oder eigener Takt (3–6 s ein, 4–8 s aus); 3/5/10/15/20 min oder offen; Klangschale zum Ein-, Weiter-Ein- und Ausatmen (abschaltbar), Vibration optional. Live: RMSSD und Puls-Hub je Atemzug (Mittel der letzten 3) neben dem Ausgangswert |
+| Ruhe | liegend, Einschwingen + 5 min |
+| Aktivität | Spaziergang auf der Strecke „TT“: Start mit einem Tipp, sofort losgehen, Dauer offen. Großer Knopf „Stehen bleiben“, danach 2 min Erholung im Stehen, automatisches Ende 125 s nach dem Marker |
+| Atemübung | erst 1 min Ausgangswert ohne Takt, dann 5 min zyklisches Seufzen im Liegen (2 s ein, 1 s weiter ein, 6 s aus). Mit Ton Klangschale, ohne Ton Vibration beim Ein-, Weiter-Ein- und Ausatmen. Live: RMSSD und Puls-Hub je Atemzug (Mittel der letzten 3) neben dem Ausgangswert |
 
-- **Atemübung ohne Gurt:** Bei „Atemübung“ startet „Nur üben, ohne Gurt“ nur den Taktgeber (gleiche Übung, Dauer,
-  Klangschale, Vibration, Ton am Ende) nach der Uhr des Handys, ohne Bluetooth. Es wird nichts gemessen und nichts gespeichert;
+- **Atemübung ohne Gurt:** Bei „Atemübung“ startet „Nur üben, ohne Gurt“ nur den Taktgeber (gleiche Übung und Dauer,
+  Klangschale oder Vibration je nach Ton-Schalter) nach der Uhr des Handys, ohne Bluetooth. Es wird nichts gemessen und nichts gespeichert;
   am Ende steht nur, wie lange geübt wurde.
 - **Beenden:** „Beenden“ fragt „Speichern und auswerten“, „Verwerfen“ (in den Papierkorb, 30 Tage, ohne Auswertung und Backup)
   oder „Weiter messen“; bei fester Dauer als „Messung vorzeitig beenden?“ mit bisheriger Dauer.
+- Der **Ton-Schalter** auf der Messen-Seite gilt für Klangschale und alle Signaltöne. Vibrationen kommen unabhängig davon.
 - Das Einschwingen lässt sich während der Messung mit „Einschwingen überspringen“ abkürzen (wird in der Aufnahme vermerkt).
 - Blindmodus (Standard): Puls und EKG sind bei Morgen, Ruhe mit fester Dauer und Atemübung ausgeblendet.
 - **Live-RMSSD** (abschaltbar) bei Ruhe ohne feste Dauer und bei der Atemübung: alle 5 s über die letzte Minute,
@@ -60,8 +60,7 @@ und „frühestens alle … min wieder“ (1–5, Standard 1). **Pause / Weiter:
 `pause_end`); die Pause fällt aus dem Hauptabschnitt und aus α1. Ohne Knopf erkennt die Auswertung längere Pausen selbst
 (ab Minute 2 mindestens 30 s mehr als 12/min unter dem Median). **Gurt prüfen:** Ersetzt der Live-Filter in 60 s mehr
 als 5 % der Schläge (dreimal hintereinander), erscheint „Gurt prüfen (anfeuchten, Sitz)“. **Taschenmodus:** schwarzer
-Vollbild-Overlay mit Touch-Sperre, der Bildschirm bleibt an; Entsperren, Pause und Beenden per 2-s-Druck. Strecke beim
-Spaziergang optional, als Chips. Keine Ziele, keine Belohnung für längeres oder schnelleres Gehen.
+Vollbild-Overlay mit Touch-Sperre, der Bildschirm bleibt an; Entsperren, Pause und Beenden per 2-s-Druck. Keine Ziele, keine Belohnung für längeres oder schnelleres Gehen.
 
 **Tagebuch:** ein Tag pro Seite, mit Wischen (oder ‹ ›) durch die Tage, um auch vergangene Tage nachzutragen.
 **Abendabfrage** (am besten immer zur gleichen Zeit): Erschöpfung, Denkprobleme, Schwindel, Kopfschmerz, Muskelschmerz und
@@ -82,8 +81,7 @@ Tagebuch übernehmen, z. B. aus der Garmin-App abgetippt. Eine Zeile je Tag mit 
 `20. Dezember 19`; ohne Jahr das jüngste passende Datum bis heute). „Prüfen“ zeigt je Tag neu, ergänzen, schon vorhanden oder
 abweichend; abweichende vorhandene Werte bleiben, außer „ersetzen“ ist angehakt.
 
-**Persönliche Einstellungen** (unter „Mehr“): Alter, Pulsgrenze, α1-Hinweis und -Schwelle, eigener Atemtakt,
-Dauer und Ausgangswert der Atemübung, Startwert für Ruhe (Lage, Puls, ln RMSSD mit SD, Quelle), Nacht-HRV,
+**Persönliche Einstellungen** (unter „Mehr“): Alter, Pulsgrenze, α1-Hinweis und -Schwelle, Ausgangswert der Atemübung, Startwert für Ruhe (Lage, Puls, ln RMSSD mit SD, Quelle), Nacht-HRV,
 Live-Anzeigen. Jedes Feld mit Hilfetext und „Voreinstellung“; die Voreinstellungen sind neutral (Alter leer,
 Pulsgrenze aus, Bezugswerte leer). Die Seite zeigt, welcher Bezug gerade gilt. Export als `settings.json`,
 Import mit Vergleich alt → neu. Persönliche Werte stehen nur im Browser-Speicher und in Backups.
