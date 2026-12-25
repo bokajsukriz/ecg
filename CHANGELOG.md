@@ -2,6 +2,16 @@
 
 ## Unveröffentlicht
 
+### Überblick: alles auf einer Seite (App 2.16.0)
+- Neuer erster Reiter **„Verlauf → Überblick“**: Befinden, Einbruch, Beschwerden, Belastung, HRV nachts und morgens und Puls morgens auf einer gemeinsamen
+  Zeitachse (14 Tage, 4 Wochen, 3 Monate). Ein Tipp auf einen Tag zeigt die Einzelheiten. Darüber die letzten Werte als Kacheln, darunter die Tage rund um jeden Einbruch.
+- **Keine Bewertung einzelner Tage:** Rot steht nur für Einbrüche. Unbekannte Tage sind schraffiert und zählen nie als beschwerdefrei. Frühere Symptomstufen und
+  die 0–10-Werte der Abendabfrage bleiben getrennt.
+- Aussagen erst mit genug Daten: üblicher Bereich ab 14 Tagen, gemeinsamer Verlauf rund um Einbrüche ab 5 Einbrüchen, Häufigkeit nach belastenden Tagen ab 5
+  solchen Tagen und immer neben der Häufigkeit nach den übrigen. „Was noch mehr Daten braucht“ zeigt den Stand.
+- Neue Einstellung „Belastender Tag ab … Punkten“ (Voreinstellung 7).
+- Service-Worker-Cache v98.
+
 ### Garmin-Test (eigene Seite, App unverändert)
 - Neue Testseite `garmin-test.html` (nicht in der App verlinkt): prüft, ob sich die Garmin Personal API direkt aus dem Browser abfragen lässt und welche
   Daten (Schritte, Stress, Schlaf, HRV, Body Battery, Puls) ankommen. Speichert nichts; der kopierbare Bericht enthält nur Feldnamen, keine Werte.

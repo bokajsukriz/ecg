@@ -54,6 +54,7 @@ Versionen ohne diese Schlüssel bleiben gültig.
   "breathing": { "inhale_s": 4, "exhale_s": 6, "duration_min": 5, "baseline_min": 1 },
   "rest_reference": { "posture": null, "hr_bpm": null, "hr_sd": null, "ln_rmssd_mean": null, "ln_rmssd_sd": null, "n": null, "source": null },
   "night_hrv_reference": { "typical_ms": null, "low_ms": null },
+  "overview": { "load_threshold": null },
   "display": { "live_rmssd_free": true, "live_rmssd_exercise": true, "live_alpha1_walk": true }
 }
 ```

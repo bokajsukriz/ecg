@@ -35,6 +35,7 @@ test('Erster Start: Backup einspielen, auswerten, Verlauf zeigen', async ({ page
   await expect(page.locator('#import-body')).toContainText('Zum Verlauf', { timeout: 60000 });
   await page.click('#import-body [data-go="history"]');
   await expect(page.locator('[data-view="history"]')).toBeVisible();
+  await page.click('[data-tab="morgen"]'); // zuerst offen ist der Überblick
   await expect(page.locator('#history table tr').nth(1)).toBeVisible();
   // Original-ZIPs unverändert gespeichert, Auswertungen vorhanden
   const ms = await metas(page);

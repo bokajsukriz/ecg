@@ -47,7 +47,7 @@ test('Backup während der Auswertung erneut eingespielt: kein Fehler, alles wird
 
 test('Während der Auswertung zum Verlauf gewechselt: Fortschritt sichtbar, Verlauf danach vollständig', async ({ page }) => {
   const errors = await importAndHold(page);
-  await page.click('nav [data-go="history"]');
+  await page.click('nav [data-go="history"]'); await page.click('[data-tab="morgen"]'); await expect(page.locator('[data-tab="morgen"]')).toHaveAttribute('aria-selected', 'true');
   const before = await page.locator('#history').innerHTML();
   // schwebende Anzeige auf jeder Seite, ein Tipp führt zurück zum Import, „Zurück“ wieder zum Verlauf
   for (const v of ['more', 'diary', 'history']) { await page.click(`nav [data-go="${v}"]`); await expect(page.locator('#job')).toContainText('Auswertung 0 von'); }
