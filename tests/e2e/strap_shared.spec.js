@@ -6,14 +6,16 @@ function fakeStrap() {
   const F = window.__strap = { hr: false, ecg: false, connected: false, connects: 0, chooser: 0, chooserFails: false, reachable: true };
   class Char extends EventTarget {
     constructor(key) { super(); this.key = key; }
-    async startNotifications() { if (this.key) F[this.key] = true; }
+    // wie Chrome: Ist die Benachrichtigung aus seiner Sicht noch an, schreibt startNotifications() nichts
+    async startNotifications() { if (this.key && !this.on && !F.stuck) F[this.key] = true; this.on = true; }
+    async stopNotifications() { this.on = false; }
     async readValue() { return new DataView(new Uint8Array([90]).buffer); }
     async writeValueWithResponse(b) { setTimeout(() => cp.emit(new Uint8Array([0xf0, b[0], b[1], 0]))); }
     emit(u8) { this.value = new DataView(u8.buffer); this.dispatchEvent(new Event('characteristicvaluechanged')); }
   }
   const hr = new Char('hr'), data = new Char('ecg'), cp = new Char(), bat = new Char();
   const device = new EventTarget(); device.name = 'Polar H10 TEST';
-  F.drop = () => { F.connected = F.hr = F.ecg = false; device.dispatchEvent(new Event('gattserverdisconnected')); };
+  F.drop = () => { F.connected = F.hr = F.ecg = F.stuck = false; for (const c of [hr, data, cp]) c.on = false; device.dispatchEvent(new Event('gattserverdisconnected')); };
   F.mute = () => { F.hr = F.ecg = false; };
   const server = { getPrimaryService: async (s) => ({ getCharacteristic: async (c) => (s === 'battery_service' ? bat : s === 'heart_rate' ? hr : c.startsWith('fb005c81') ? cp : data) }) };
   device.gatt = {
@@ -64,4 +66,31 @@ test('Gurt erst weg, Auswahldialog leer, dann wieder da: Start klappt ohne Neust
   await strap(page, () => { window.__strap.reachable = true; });
   await measureOnce(page);
   await expect(page.locator('#ble-help')).toBeHidden();
+});
+
+const beats = (page) => page.evaluate(() => window.__ekg.rec?.meta.rrCount ?? 0);
+test('Laufende Messung: nur der Puls verstummt (Elite HRV beendet), App schaltet ihn wieder ein, EKG bleibt lückenlos', async ({ page }) => {
+  await page.click('[data-mode="ruhe"]');
+  await expect.poll(() => beats(page), { timeout: 15000 }).toBeGreaterThan(1);
+  await strap(page, () => { window.__strap.hr = false; });
+  await expect(page.locator('#alert')).toContainText('Kein Puls vom Gurt', { timeout: 9000 });
+  const n = await beats(page);
+  await expect.poll(() => beats(page), { timeout: 10000 }).toBeGreaterThan(n + 1);
+  await expect(page.locator('#alert')).toBeHidden();
+  const m = await page.evaluate(() => { const { disconnects, gaps, warnings } = window.__ekg.rec.meta; return { disconnects, gaps, warnings, connects: window.__strap.connects }; });
+  expect(m).toMatchObject({ disconnects: 0, gaps: 0, connects: 1 });
+  expect(m.warnings.join()).toContain('Kein Puls vom Gurt bei RR-Index');
+});
+
+test('Live: verstummter Gurt wird nicht als verbunden gezeigt; hilft der Neustart nicht, verbindet die App neu', async ({ page }) => {
+  await page.evaluate(() => { location.hash = 'live'; });
+  await expect(page.locator('#lv-strap')).toHaveClass(/on/);
+  await strap(page, () => { window.__strap.stuck = true; window.__strap.mute(); });
+  await expect(page.locator('#lv-msg')).toHaveText('Keine Daten vom Gurt', { timeout: 9000 });
+  await expect(page.locator('#lv-connect-box')).toBeVisible();
+  await expect(page.locator('#lv-main')).toHaveClass(/stale/);
+  await expect(page.locator('#lv-connect-box')).toBeHidden({ timeout: 15000 });
+  await expect(page.locator('#lv-main')).not.toHaveClass(/stale/);
+  await expect(page.locator('#lv-status')).toHaveText('Verbunden');
+  expect(await strap(page, () => window.__strap.connects)).toBe(2);
 });

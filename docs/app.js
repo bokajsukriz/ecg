@@ -122,18 +122,37 @@ function log(msg) { banner(msg); console.warn(msg); }
 
 // ---------- Geräte-Ereignisse
 function alertMsg(msg) { const a = $('alert'); a.hidden = !msg; a.textContent = msg || ''; }
+let stalled = null; // { hr, ecg }: Gurt verbunden, aber diese Datenströme schweigen
 let noContact = false; // Gurt meldet fehlenden Hautkontakt (Anzeige neben dem Bluetooth-Symbol)
 const handlers = {
   status: (t) => { $('status').textContent = t; $('lv-status').textContent = t; $('lv-msg').textContent = t; $('lv-msg').hidden = t === 'Gurt verbinden'; },
   battery: (b) => { $('lv-battery').textContent = ` · Akku ${b} %`; },
-  connected: () => setConnected(true),
+  connected: () => { stalled = null; setConnected(true); },
+  // Verbunden, aber stumm: ble.js holt die Daten selbst zurück. Bis dahin sind die gezeigten Werte veraltet.
+  stalled: ({ hr, ecg }) => {
+    const first = !stalled, hrNew = hr && !stalled?.hr;
+    stalled = { hr, ecg };
+    setConnected(false); liveTick();
+    if (hrNew) liveReconnected(); // Lücke in der RR-Achse
+    if (!rec) return;
+    // kein Verbindungsabbruch, daher nicht „ab RR-Index“ (rrGapCount ließe die Lücke sonst aus): Die Auswertung erkennt die RR-Lücke an der Ankunftszeit, die EKG-Lücke am Zeitstempel
+    if (hrNew) rec.meta.warnings.push(`Kein Puls vom Gurt bei RR-Index ${rec.rrIndex} / EKG-Sample ${rec.seq}: RR-Zeitachse (t_ms) ab hier nicht lückenlos`);
+    alertMsg(`${hr && ecg ? 'Keine Daten' : hr ? 'Kein Puls' : 'Kein EKG'} vom Gurt – wird neu gestartet …`);
+    if (first) navigator.vibrate?.([300, 100, 300]);
+  },
+  resumed: () => {
+    stalled = null;
+    setConnected(true); liveTick();
+    if (rec) alertMsg('');
+  },
   disconnected: () => {
     setConnected(false);
     if (rec) { rec.meta.disconnects++; alertMsg('Verbindung verloren – verbinde neu …'); navigator.vibrate?.([300, 100, 300]); }
   },
   reconnected: () => {
+    const marked = stalled?.hr; stalled = null; // Lücke schon beim Verstummen vermerkt
     setConnected(true);
-    liveReconnected();
+    if (!marked) liveReconnected();
     if (!rec) return;
     alertMsg('');
     rec.meta.reconnects++;
@@ -160,8 +179,8 @@ function setConnected(on) {
 
 let lastStrap = null; // zuletzt verbundener Gurt: nicht jeder Browser kann getDevices()
 const knownStrap = async () => (await PolarH10.remembered()) ?? lastStrap;
-/** Verbunden gemeldet, aber seit über 10 s keine Daten (oder Verbindung verloren) */
-const strapSilent = () => (dev?.silentMs?.() ?? 0) > 10000;
+/** Keine Daten: Gurt verstummt oder Verbindung verloren */
+const strapSilent = () => !!stalled || (dev?.silentMs?.() ?? 0) > 10000;
 /**
  * Vor jedem Start: Gurt verbunden UND liefert Daten? Sonst frisch verbinden. Nach einer Messung bleibt die App verbunden;
  * nutzt danach eine andere App (z. B. Elite HRV) den Gurt, ist diese Verbindung oft tot, ohne dass ein Abbruch gemeldet wird.
@@ -223,7 +242,7 @@ async function connectDemo() { dev = new DemoH10(handlers, demoOptions()); await
 
 /** Bluetooth-Knopf: verbinden oder trennen. Er steht nur auf Messen und Live, nie in der laufenden Messung. */
 const toggleStrap = () => once(async () => {
-  if (!dev) { unlockAudio(); await ensureStrap(); return; }
+  if (!dev || strapSilent()) { unlockAudio(); await ensureStrap(); return; }
   await dev.disconnect(); dev = null; lastStrap = null; liveReset(); setConnected(false); handlers.status('Gurt verbinden');
 });
 $('strap').onclick = toggleStrap;
@@ -360,7 +379,8 @@ function paintDash(p, cfg, st, { hrLine = null, own = {} } = {}) {
 const gapText = (n) => (n ? `${n} ${n === 1 ? 'Lücke' : 'Lücken'}` : 'keine Lücken');
 function liveTick() {
   if (!liveVisible()) return;
-  $('lv-connect-box').hidden = !!dev && !strapSilent(); $('lv-main').hidden = !dev;
+  const silent = strapSilent();
+  $('lv-connect-box').hidden = !!dev && !silent; $('lv-main').hidden = !dev; $('lv-main').classList.toggle('stale', silent);
   if (!dev) return;
   paintDash('lv-', LIVE_CFG, dashSt('lv-'));
   const D = dash; if (!D) return;

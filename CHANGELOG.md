@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+### Gurt verstummt trotz Verbindung (App 3.3.2)
+- Beendete eine andere App (z. B. Elite HRV) ihre Messung, konnte der Pulsstrom des Gurts stehen bleiben, ohne dass ein Abbruch gemeldet wurde: „Live“ zeigte weiter „Verbunden“
+  mit eingefrorenen Werten (nur das EKG lief), und in einer laufenden Messung fehlten ab da unbemerkt die Herzschläge.
+- Jetzt überwacht die App Puls und EKG getrennt, merkt das nach etwa 5 Sekunden, zeigt z. B. „Kein Puls vom Gurt“ und holt die Daten selbst zurück: erst startet sie die Datenströme neu, dann verbindet sie neu.
+- „Live“ blasst veraltete Werte so lange ab. In einer Messung erscheint ein Hinweis mit Vibration; die Lücke wird in der Aufnahme vermerkt.
+- Service-Worker-Cache v106.
+
 ### Startseite ohne Tageshinweis (App 3.3.1)
 - Die Karte „Tageshinweis“ auf der Startseite ist entfernt. Im Ergebnis einer Morgen- oder Ruhemessung steht der Hinweis weiterhin.
 - Service-Worker-Cache v105.

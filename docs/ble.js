@@ -63,14 +63,17 @@ const withTimeout = (p, ms) => {
   let t;
   return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error('Zeitüberschreitung')), ms); })]).finally(() => clearTimeout(t));
 };
+/** Ab so langer Stille (ms) gilt der Gurt als stumm; das EKG kommt etwa alle 0,6 s, der Puls jede Sekunde */
+export const STALL_MS = 5000;
 export const activePolar = () => ACTIVE;
 export class PolarH10 {
   constructor(handlers) {
     this.h = handlers; this.device = null; this.wantConnected = false; this._cpWaiters = [];
     this._ready = false; this._lastEcg = this._lastHr = 0; // Date.now() des letzten Pakets
+    this._stall = null; this._fails = 0; this._got = { hr: false, ecg: false };
     this._discEv = () => this._onDisconnect();
     // feste Handler, damit nach Reconnect keine doppelten Listener (→ doppelte RR-Werte) entstehen
-    this._hrEv = (e) => { if (ACTIVE !== this) return; this._lastHr = Date.now(); this.h.hr?.(parseHeartRate(toDV(e.target.value)), performance.now()); };
+    this._hrEv = (e) => { if (ACTIVE !== this) return; this._lastHr = Date.now(); this._got.hr = true; this.h.hr?.(parseHeartRate(toDV(e.target.value)), performance.now()); };
     this._cpEv = (e) => this._onCp(toDV(e.target.value));
     this._dataEv = (e) => {
       if (ACTIVE !== this) return;
@@ -78,7 +81,7 @@ export class PolarH10 {
       const dv = toDV(e.target.value);
       try {
         if (dv.getUint8(0) === 0x02) { const a = parseAccFrame(dv); if (a) this.h.acc?.(a, arr); return; }
-        const f = parseEcgFrame(dv); if (f) { this._lastEcg = Date.now(); this.h.ecg?.(f, arr); }
+        const f = parseEcgFrame(dv); if (f) { this._lastEcg = Date.now(); this._got.ecg = true; this.h.ecg?.(f, arr); }
       } catch (err) { this.h.error?.(err); }
     };
   }
@@ -105,7 +108,7 @@ export class PolarH10 {
    * belegt, wäre im Auswahldialog unsichtbar und erst nach einem Neustart der App wieder erreichbar.
    */
   abandon() {
-    this.wantConnected = false; this._ready = false;
+    this.wantConnected = false; this._ready = false; this._stopWatch();
     if (ACTIVE === this) ACTIVE = null;
     this.device?.removeEventListener('gattserverdisconnected', this._discEv);
     this._release();
@@ -129,6 +132,54 @@ export class PolarH10 {
       if (Date.now() >= end) return false;
       await sleep(100);
     }
+  }
+
+  _stopWatch() { clearInterval(this._watchTimer); this._watchTimer = null; this._stall = null; }
+  /**
+   * Läuft jede Sekunde, solange der Gurt verbunden ist: Verstummt er, ohne dass ein Abbruch gemeldet wird (z. B. weil Elite HRV
+   * seine Messung beendet: dann steht oft nur der Puls, das EKG läuft weiter), meldet sie das (stalled) und holt die Daten zurück: erst die Datenströme neu starten, dann neu
+   * verbinden. Hilft auch das nicht, werden die Abstände länger (bis 2 min). resumed: Daten kommen auf derselben Verbindung wieder.
+   */
+  async _watch() {
+    if (!this._ready || ACTIVE !== this || this._watching) return;
+    const silent = this.silentMs();
+    if (silent < 2000 && this._got.hr && this._got.ecg) {
+      this._fails = 0;
+      if (this._stall) { this._stall = null; this.h.status?.('Verbunden'); this.h.resumed?.(); }
+      return;
+    }
+    if (silent < STALL_MS) return;
+    this._watching = true;
+    try {
+      await sleep(1000); // nach einer Pause der Seite (Hintergrund) stehen Pakete noch in der Warteschlange
+      const mine = () => this._ready && ACTIVE === this;
+      if (!mine() || this.silentMs() < STALL_MS) return;
+      const now = Date.now(), hr = now - this._lastHr >= STALL_MS, ecg = now - this._lastEcg >= STALL_MS;
+      if (!this._stall || (hr && !this._stall.hr) || (ecg && !this._stall.ecg)) {
+        this._stall = { hr: hr || !!this._stall?.hr, ecg: ecg || !!this._stall?.ecg };
+        this.h.status?.(hr && ecg ? 'Keine Daten vom Gurt' : hr ? 'Kein Puls vom Gurt' : 'Kein EKG vom Gurt'); this.h.stalled?.(this._stall);
+      }
+      if (this.silentMs() < Math.min(STALL_MS * 2 ** this._fails, 120000)) return;
+      if (this.device.gatt.connected !== false) {
+        try { await withTimeout(this._restartStreams(hr, ecg), 8000); } catch { /* dann neu verbinden */ }
+        if (await this.delivering(3000)) return; // der nächste Durchlauf meldet resumed
+      }
+      if (!mine()) return;
+      this._fails++;
+      try { this.device.gatt.disconnect(); } catch { /* egal */ }
+      this._onDisconnect(); // falls der Browser das Trennen nicht meldet; sonst ohne Wirkung
+    } finally { this._watching = false; }
+  }
+  /** Verstummte Datenströme auf der bestehenden Verbindung neu einschalten. startNotifications() allein schreibt nichts, wenn der Browser sie noch für aktiv hält. */
+  async _restartStreams(hr, ecg) {
+    const again = async (c) => { await c.stopNotifications?.().catch(() => {}); await c.startNotifications(); };
+    if (hr) await again(this._hrc);
+    if (!ecg) return;
+    await again(this.cp); await again(this._data);
+    await this._cmd(STOP_ECG).catch(() => {});
+    const err = await this._cmd(START_ECG);
+    if (err !== 0 && err !== 6) throw new Error(`EKG-Start abgelehnt: ${PMD_ERRORS[err] ?? 'Fehler ' + err}`);
+    if (this.hasAcc) { await this._cmd(STOP_ACC).catch(() => {}); await this._cmd(START_ACC).catch(() => {}); }
   }
 
   /** Bereits erlaubter Gurt (ohne Auswahldialog), falls der Browser getDevices() kann. */
@@ -175,7 +226,8 @@ export class PolarH10 {
     } catch { this.hasAcc = false; }
     if (ACTIVE !== this) return; // inzwischen aufgegeben: keine Meldung „verbunden“
     if (this.device.gatt.connected === false) throw new Error('Verbindung beim Aufbau verloren');
-    this._lastEcg = this._lastHr = Date.now(); this._ready = true;
+    this._lastEcg = this._lastHr = Date.now(); this._got = { hr: false, ecg: false }; this._stall = null; this._ready = true;
+    this._watchTimer ??= setInterval(() => this._watch(), 1000);
     this.h.status?.('Verbunden');
     this.h.connected?.();
   }
@@ -214,7 +266,7 @@ export class PolarH10 {
   }
 
   async disconnect() {
-    this.wantConnected = false; this._ready = false;
+    this.wantConnected = false; this._ready = false; this._stopWatch();
     if (ACTIVE === this) ACTIVE = null;
     this.device?.removeEventListener('gattserverdisconnected', this._discEv);
     try { if (this.device?.gatt.connected) { await this._cmd(STOP_ACC).catch(() => {}); await this._cmd(STOP_ECG).catch(() => {}); this.device.gatt.disconnect(); } } catch { /* egal */ }
