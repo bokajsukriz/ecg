@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### Garmin-Test (eigene Seite, App unverändert)
+- Neue Testseite `garmin-test.html` (nicht in der App verlinkt): prüft, ob sich die Garmin Personal API direkt aus dem Browser abfragen lässt und welche
+  Daten (Schritte, Stress, Schlaf, HRV, Body Battery, Puls) ankommen. Speichert nichts; der kopierbare Bericht enthält nur Feldnamen, keine Werte.
+
 ### Ruhe im Stehen getrennt (App 2.15.1)
 - Ruhemessungen im Stehen haben einen eigenen Durchschnitt und zählen nicht in den der Ruhe (liegend oder sitzend), auch im Live-Bild.
 - Service-Worker-Cache v97.

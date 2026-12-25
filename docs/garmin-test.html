@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#b3261e">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<!-- Wie index.html, nur für diese Testseite gelockert: Verbindungen ausschließlich zur Garmin Personal API. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src https://personal.connectapi.garmin.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Garmin-Test – EKG-Logger</title>
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="garmin-test.js"></script>
+</head>
+<body>
+<header>
+  <div class="top"><a href="./" class="button secondary small-btn">← Zurück zur App</a></div>
+</header>
+<main>
+  <div class="card">
+    <h2>Garmin-Test</h2>
+    <p>Prüft, ob sich deine Garmin-Werte direkt aus dem Browser abrufen lassen und welche Daten dein Gerät liefert.
+      Die Seite ist ein Versuch: Sie speichert nichts und ändert nichts an der App oder deinen Messungen.</p>
+  </div>
+
+  <div class="card">
+    <h2>1. Zugang prüfen (ohne Schlüssel)</h2>
+    <p class="small">Fragt Garmin mit einem erfundenen Schlüssel an. Eine Ablehnung ist hier das gute Ergebnis: Dann darf der Browser die Antwort lesen.</p>
+    <div class="btns"><button id="check">Zugang prüfen</button></div>
+    <p id="check-result" class="note" role="status" hidden></p>
+  </div>
+
+  <div class="card">
+    <h2>2. Daten abrufen (mit deinem Schlüssel)</h2>
+    <p class="small">Den Schlüssel erzeugst du am besten mit kurzer Laufzeit in
+      <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">Garmin Connect (Web)</a>.
+      Er geht nur an Garmin, wird nicht gespeichert und nach dem Tippen auf „Daten abrufen“ aus dem Feld gelöscht. Falls der Browser anbietet, ihn als Passwort zu speichern: ablehnen.</p>
+    <div class="row">
+      <label class="grow">Persönlicher Schlüssel<input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label>Tag<input id="day" type="date"></label>
+    </div>
+    <p class="small muted">Abgerufen werden dieser Tag und die 6 Tage davor.</p>
+    <div class="btns"><button id="load">Daten abrufen</button></div>
+    <p id="status" class="note" role="status" hidden></p>
+  </div>
+
+  <div class="card" id="result" hidden>
+    <h2>Ergebnis</h2>
+    <div class="scroll"><table id="summary"></table></div>
+    <h3>Bericht zum Weitergeben</h3>
+    <p class="small">Enthält nur Feldnamen und Datentypen, <b>keine Werte</b> und keinen Schlüssel.</p>
+    <div class="btns"><button id="copy" class="secondary">Bericht kopieren</button></div>
+    <p id="copy-status" class="small muted" role="status"></p>
+    <textarea id="report" readonly rows="10" aria-label="Bericht"></textarea>
+    <h3>Antworten im Original</h3>
+    <p class="small">Mit deinen echten Werten, nur zum Ansehen auf diesem Gerät. Beim Schließen der Seite sind sie weg.</p>
+    <div id="raw"></div>
+  </div>
+</main>
+<footer>Kein Medizinprodukt, keine Diagnose.</footer>
+</body>
+</html>
