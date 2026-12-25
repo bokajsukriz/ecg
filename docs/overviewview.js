@@ -3,8 +3,8 @@
 // Ohne style-Attribute (CSP style-src 'self'): Maße als SVG-Attribute, alles andere über Klassen.
 import { fmt, esc } from './analysis/format.js';
 import { LEVELS } from './history.js';
-import { Q_ITEMS, EV_TYPES, EV_STRENGTH, evTypes } from './survey.js';
-import { BAND_MIN, EP_MIN, RATE_MIN, valuesOf, sum3, lastIndex, meanBefore, loadBefore, episodeCurve } from './overview.js';
+import { Q_ITEMS, addDays, EV_TYPES, EV_STRENGTH, evTypes } from './survey.js';
+import { BAND_MIN, EP_MIN, RATE_MIN, valuesOf, sum3, lastIndex, meanBefore, loadBefore, episodeCurve, wellbeing, breathDays } from './overview.js';
 
 export const OV_SPANS = [[14, '14 Tage'], [28, '4 Wochen'], [91, '3 Monate']];
 const OFFS = [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
@@ -235,4 +235,70 @@ export function overviewHtml(days, calc, { width = 360, span = 14, sel = days.le
       <svg id="ov-big" class="ov-svg ovs" tabindex="0" role="img" aria-label="Befinden, Beschwerden, Belastung, HRV und Morgenpuls je Tag. Mit den Pfeiltasten den Tag wechseln." viewBox="0 0 ${width} ${svg.height}">${svg.inner}</svg>
       <div id="ov-day" aria-live="polite">${dayHtml(days, sel, sp.n)}</div></div>
     ${afterHtml(days, calc, width)}${needHtml(calc)}<div class="card">${tableHtml(days)}${howHtml(calc.heavy)}</div>`;
+}
+
+// ------------------------------------------------------------------ Startseite: zwei Graphen, einer davon sichtbar
+const HOME_DAYS = 28, HOME_H = 150, HOME_R = 48; // Tage, Höhe, Platz für die Skala
+export const HOME_TABS = [['befinden', 'Befinden'], ['hrv', 'HRV']];
+/** Je Graph zwei Reihen: Schlüssel, Linienklasse, Farbfeld der Legende, Name, Einheit.
+ * join: Linie auch über Tage ohne Messung, mit Punkt je Messung; zwischen verschiedenen Atemmustern keine Linie */
+const HOME = {
+  befinden: { aria: 'Gesamtbefinden und Belastung', series: [['well', 'c-main thick', 'wb', 'Befinden', () => 'von 10'], ['load', 'c-load', 'load', 'Belastung', (v) => (v === 1 ? 'Punkt' : 'Punkte')]] },
+  hrv: { join: true, aria: 'HRV (RMSSD) am Morgen und bei der Atemübung', series: [['rmssd', 'c-morn', 'morn', 'Morgens', () => 'ms'], ['breath', 'c-morn dash', 'breath', 'Atemübung', () => 'ms']] },
+};
+const NO_DAY = { wb: null, q: null, crash: null, load: null, rmssd: null };
+/** Gezeigte Tage eines Graphen: { kind, A }. A: höchstens 4 Wochen ab dem ersten Wert darin; leer, solange es keine zwei Tage mit Werten gibt */
+export function homeTrend(kind, days, rows, today) {
+  const by = new Map(days.map((d) => [d.date, d])), breath = breathDays(rows), has = homeHas(kind);
+  const a = Array.from({ length: HOME_DAYS }, (_, i) => {
+    const date = addDays(today, i + 1 - HOME_DAYS), d = by.get(date) || { ...NO_DAY, date }, b = breath.get(date);
+    return { ...d, well: wellbeing(d), breath: b?.rmssd ?? null, pattern: b?.pattern ?? null };
+  });
+  return { kind, A: a.filter(has).length < 2 ? [] : a.slice(a.findIndex(has)) };
+}
+const homeHas = (kind) => (d) => HOME[kind].series.some(([k]) => d[k] !== null);
+export const homeTrendDay = ({ kind, A }) => A.findLastIndex(homeHas(kind));
+export const homeTrendGeom = (width, n) => ({ bw: (width - HOME_R) / n });
+/** Skala für RMSSD in ms: logarithmisch wie im übrigen Verlauf, damit Morgen- und Atemwerte trotz verschiedener Höhe lesbar sind */
+const MS_STEPS = [1, 2, 3, 5, 7, 10, 15, 20, 30, 40, 60, 80, 120, 160, 240, 320, 480];
+export function msScale(v) {
+  const lo = MS_STEPS.findLastIndex((x) => x < Math.min(...v)), hi = MS_STEPS.findIndex((x) => x > Math.max(...v)), i = Math.max(0, lo), j = hi < 0 ? MS_STEPS.length - 1 : hi;
+  const at = MS_STEPS.slice(i, j + 1), every = Math.ceil((at.length - 1) / 4);
+  return { lo: at[0], hi: at.at(-1), at: at.filter((_, k) => k % every === 0) };
+}
+/** Inhalt der Grafik */
+export function homeTrendSvg({ kind, A }, { width: W, sel }) {
+  const { join, series } = HOME[kind], { bw } = homeTrendGeom(W, A.length), X = (i) => (i + 0.5) * bw, top = 8, bot = HOME_H - 24, R = W - HOME_R;
+  let Ys, scale;
+  const line = (y) => `<line x1="0" x2="${R}" y1="${px(y)}" y2="${px(y)}" class="ov-grid"/>`, label = (y, t) => `<text x="${R + 6}" y="${px(y)}">${t}</text>`;
+  if (kind === 'hrv') {
+    const { lo, hi, at } = msScale([...valuesOf(A, 'rmssd'), ...valuesOf(A, 'breath')]), Y = (v) => bot - Math.log(v / lo) / Math.log(hi / lo) * (bot - top);
+    Ys = [Y, Y]; scale = at.map((v) => line(Y(v)) + label(Y(v) + 4, v)).join('');
+  } else { // Befinden 0 bis 10; Belastung ebenso, bei Tagen mit mehr als 10 Punkten liegt der höchste davon oben
+    const max = Math.max(10, ...valuesOf(A, 'load')), y = (m) => (v) => bot - v / m * (bot - top);
+    Ys = [y(10), y(max)]; scale = [0, 5, 10].map((v) => line(Ys[0](v))).join('') + label(top + 6, 'hoch') + label(bot + 3, 'niedrig');
+  }
+  const crash = A.map((d, i) => (d.crash === 1 ? `<rect x="${px(i * bw)}" y="${top}" width="${px(bw + 0.3)}" height="${bot - top}" class="ov-crashbg"/><rect x="${px(i * bw)}" y="${bot}" width="${px(bw + 0.3)}" height="5" class="ov-crash"/>` : '')).join('');
+  const step = [1, 2, 7, 14].find((x) => x * bw >= 44) || 14;
+  let dates = ''; for (let i = A.length - 1; i >= 0; i -= step) if (X(i) >= 16) dates += `<text x="${px(X(i))}" y="${HOME_H - 4}" text-anchor="middle">${dShort(A[i].date)}</text>`;
+  const curve = ([k, cls], j) => {
+    if (!join) return path(A.map((d) => d[k]), X, Ys[j], cls);
+    const p = A.map((d, i) => (d[k] === null ? null : [px(X(i)), px(Ys[j](d[k])), k === 'breath' ? d.pattern : ''])).filter(Boolean);
+    return `<path d="${p.map(([x, y, m], i) => `${i && p[i - 1][2] === m ? 'L' : 'M'}${x} ${y}`).join('')}" class="${cls} line"/>${p.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" class="${cls} pt"/>`).join('')}`;
+  };
+  const dot = ([k, cls], j) => (A[sel][k] === null ? '' : `<circle cx="${px(X(sel))}" cy="${px(Ys[j](A[sel][k]))}" r="5" class="${cls} solid ring"/>`);
+  const back = [1, 0]; // die erste Reihe liegt oben
+  return `${crash}${scale}${dates}<line x1="${px(X(sel))}" x2="${px(X(sel))}" y1="${top}" y2="${bot}" class="ht-sel"/>${back.map((j) => curve(series[j], j)).join('')}${back.map((j) => dot(series[j], j)).join('')}`;
+}
+/** Legende mit den Werten des gewählten Tages */
+export function homeTrendKey({ kind, A }, sel) {
+  const d = A[sel], val = (v) => (v === null ? '–' : fmt(v, kind === 'hrv' || Number.isInteger(v) ? 0 : 1));
+  return `<b class="ht-day">${dLong(d.date, 'short')}</b>${HOME[kind].series.map(([k, , sw, name, unit]) => `<div class="ht-v"><span><i class="${sw}"></i>${name}</span><b>${val(d[k])}</b>${d[k] === null ? '' : `<small>${unit(d[k])}</small>`}</div>`).join('')}
+    <div class="ht-v"><span><i class="crash"></i>Einbruch</span><b>${d.crash === 1 ? 'ja' : d.crash === 0 ? 'nein' : '–'}</b></div>`;
+}
+export function homeTrendHtml(t, { width, sel }) {
+  const seg = `<div class="seg" role="radiogroup" aria-label="Graph">${HOME_TABS.map(([k, l]) => `<button type="button" role="radio" data-ht="${k}" aria-checked="${k === t.kind}">${l}</button>`).join('')}</div>`;
+  if (!t.A.length) return `${seg}<p class="muted">Noch zu wenige Werte.</p>`;
+  return `${seg}<div id="ht-key" class="ht-key" aria-live="polite">${homeTrendKey(t, sel)}</div>
+    <svg id="ht-svg" class="ov-svg ovs" tabindex="0" role="img" aria-label="${HOME[t.kind].aria} je Tag, Einbrüche markiert. Mit den Pfeiltasten den Tag wechseln." viewBox="0 0 ${width} ${HOME_H}">${homeTrendSvg(t, { width, sel })}</svg>`;
 }

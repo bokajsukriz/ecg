@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+### Graph auf der Startseite: Befinden und Belastung oder HRV (App 3.3.0)
+- Unter den Messmodi zeigt ein Graph die letzten 4 Wochen mit zwei Linien. „Befinden“: Gesamtbefinden und Belastung. „HRV“: RMSSD am Morgen und bei der Atemübung. Die App merkt sich die Wahl. Einbrüche sind beerenrot markiert. Antippen oder Ziehen zeigt die Werte
+  eines Tages. Der Graph erscheint ab zwei Tagen mit Einträgen; fehlende Tage bleiben Lücken.
+- Gesamtbefinden (0 bis 10): Mittel aus „Befinden“ und umgedrehter Erschöpfung (10 minus Wert). Fehlt eines, zählt das andere allein. Die früheren Stufen leicht/mittel/schwer zählen nicht mit.
+- Belastung und Einbrüche kommen aus derselben Rechnung wie im Überblick. Hat ein gezeigter Tag mehr als 10 Punkte, liegt der höchste Tag oben im Graphen; angezeigt werden immer die Punkte.
+- HRV: je Tag die erste Messung; Morgenwerte wie im Überblick. Die Skala in ms ist logarithmisch, weil Atemübungen meist höher liegen. Atemübung gestrichelt; zwischen verschiedenen
+  Atemmustern wird keine Linie gezogen.
+- Service-Worker-Cache v104.
+
 ### Live-Anzeigen aufgeräumt, eine Farbe je Messwert, Start mit einem Tipp (App 3.2.0)
 - **Start:** Ruhe und Aktivität beginnen mit einem Tipp auf die Kachel. Morgen fragt vorher „Nur liegen“ oder „Mit Stehtest“, die Atemübung „Mit Gurt“ oder „Ohne Gurt“.
 - **Bluetooth-Knopf** neben dem Lautsprecher und im Reiter „Live“ zeigt den Zustand; Antippen verbindet oder trennt. In der laufenden Messung gibt es ihn nicht.

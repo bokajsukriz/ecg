@@ -61,3 +61,30 @@ test('Viele Daten: gemeinsamer Verlauf rund um Einbrüche, dunkel, breite Ansich
   await page.screenshot({ path: 'test-results/ueberblick-handy-dunkel.png', fullPage: true });
   expect(errors).toEqual([]);
 });
+
+test('Startseite: Graph Befinden oder HRV, Einbrüche markiert, Tag wählen, Wahl bleibt gespeichert', async ({ page }) => {
+  const errors = await open(page, 0, { width: 360, height: 1300 }), key = page.locator('#ht-key'), tab = (k) => page.locator(`[data-ht="${k}"]`);
+  await page.click('nav [data-go="home"]'); await expect(page.locator('#home-trend')).toBeHidden();
+  await fill(page, 119);
+  await page.evaluate(async () => { // Atemübungen als fertig ausgewertete Aufnahmen (erfunden)
+    const { addDays, dayOf } = await import('./survey.js'), { ANALYSIS_VERSION } = await import('./analysis/auswertung.js');
+    for (const a of [1, 3, 4, 7, 10, 14]) {
+      const k = addDays(dayOf(Date.now()), -a), id = 'atem-' + a, started = new Date(k + 'T09:00:00').toISOString();
+      await window.__ekg.store.putMeta({ id, started, status: 'complete', protocol: 'uebung', mode: 'atemuebung', breathing: 'seufzen', posture: 'liegend', duration: 300, planned: 300 });
+      await window.__ekg.store.putAnalysis({ id, analysis_version: ANALYSIS_VERSION, row: { modus: 'atemuebung', atemuebung: 'seufzen', protocol: 'uebung', rmssd: 70 + a * 2, puls: 58, rohdaten: 1 } });
+    }
+  });
+  await page.reload();
+  await expect(page.locator('#ht-svg')).toBeVisible(); await expect(page.locator('#home-trend .ov-crash')).toHaveCount(4); await expect(tab('befinden')).toHaveAttribute('aria-checked', 'true');
+  await expect(key).toContainText('Einbruchja'); await expect(key).toContainText('2,5'); // gestern: Befinden 3, Erschöpfung 8
+  await noOverflow(page); await page.locator('#home-trend').screenshot({ path: 'test-results/start-befinden.png' });
+  await page.locator('#ht-svg').focus(); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
+  await expect(key).toContainText('Einbruchnein'); await expect(key).toContainText('8Punkte');
+  await page.locator('#ht-svg').click({ position: { x: 3, y: 60 } }); await expect(key).toContainText('von 10');
+  await tab('hrv').click(); await expect(tab('hrv')).toHaveAttribute('aria-checked', 'true'); await expect(key).toContainText('Morgens42ms');
+  await page.keyboard.press('Tab'); await page.locator('#ht-svg').focus(); await page.keyboard.press('ArrowLeft'); await expect(key).toContainText('Atemübung72ms');
+  await noOverflow(page); await page.locator('#home-trend').screenshot({ path: 'test-results/start-hrv.png' });
+  await page.emulateMedia({ colorScheme: 'dark' }); await page.reload(); await expect(tab('hrv')).toHaveAttribute('aria-checked', 'true');
+  await page.setViewportSize({ width: 412, height: 1300 }); await noOverflow(page); await page.locator('#home-trend').screenshot({ path: 'test-results/start-hrv-dunkel.png' });
+  expect(errors).toEqual([]);
+});

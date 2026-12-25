@@ -10,7 +10,7 @@ import { resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, 
 import { setCompareFrom } from './start.js';
 import { setStartMark } from './charts.js';
 import { overviewDays, overviewCalc } from './overview.js';
-import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay } from './overviewview.js';
+import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay, homeTrend, HOME_TABS, homeTrendDay, homeTrendGeom, homeTrendSvg, homeTrendKey, homeTrendHtml } from './overviewview.js';
 import { eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
 import { Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel } from './survey.js';
 import { BREATH, BREATH_WORD, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
@@ -36,7 +36,7 @@ const params = new URLSearchParams(location.search);
 let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
 const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
   mode: 'morgen', morningStand: false, hrLimit: null, age: null,
-  sound: true, histTab: 'ueberblick', ovSpan: 14, histLage: '', histSummaries: true, histRange: '91',
+  sound: true, histTab: 'ueberblick', ovSpan: 14, homeTrend: 'befinden', histLage: '', histSummaries: true, histRange: '91',
   customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveChart: 'hr', liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true };
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
@@ -1313,6 +1313,7 @@ async function renderHome() {
   const all = buildRows(metas, analyses, entries);
   const rows = all.filter((r) => r.kind !== 'day').reverse().slice(0, 5);
   $('recent-card').hidden = !rows.length;
+  htData = { days: overviewDays(all, today()), rows: all }; drawHomeTrend();
   // Tageshinweis der letzten Ruhemessung (Morgen/Ruhe), ruhig dargestellt, mit Datum
   let hint = null;
   for (let i = all.length - 1; i >= 0 && !hint; i--) if (!all[i].error) hint = dayHintFor(all, all[i]);
@@ -1333,6 +1334,34 @@ async function renderHome() {
   $('backup-hint').textContent = st === 'none' ? 'Noch kein Backup-Ordner: unter „Mehr → Sichern“ einmal wählen, dann sichert die App automatisch.'
     : st === 'prompt' ? 'Der Backup-Ordner braucht wieder deine Erlaubnis: unter „Mehr → Sichern“ auf „Jetzt sichern“ tippen.' : 'Automatisches Sichern ist aus.';
 }
+// Graph auf der Startseite (Befinden oder HRV, die Wahl bleibt gespeichert): Antippen, Ziehen oder Pfeiltasten wählen den Tag
+let ht = null, htData = null; // { t, sel, width }; { days, rows }
+function drawHomeTrend() {
+  const all = HOME_TABS.map(([k]) => homeTrend(k, htData.days, htData.rows, today())), t = all.find((x) => x.kind === S.homeTrend) || all[0];
+  $('home-trend').hidden = !all.some((x) => x.A.length);
+  ht = { t, sel: homeTrendDay(t), width: cardW() };
+  $('home-trend').innerHTML = $('home-trend').hidden ? '' : homeTrendHtml(t, ht);
+}
+function pickTrendDay(i) {
+  const sel = Math.max(0, Math.min(ht.t.A.length - 1, i)); if (sel === ht.sel) return;
+  ht.sel = sel; $('ht-svg').innerHTML = homeTrendSvg(ht.t, ht); $('ht-key').innerHTML = homeTrendKey(ht.t, sel);
+}
+function pickTrendAt(e) {
+  const svg = e.target.closest?.('#ht-svg'); if (!svg || !ht) return;
+  const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * (ht.width / r.width);
+  pickTrendDay(Math.floor(x / homeTrendGeom(ht.width, ht.t.A.length).bw));
+}
+$('home-trend').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-ht]'); if (!b) return pickTrendAt(e);
+  S.homeTrend = b.dataset.ht; drawHomeTrend(); document.querySelector(`[data-ht="${S.homeTrend}"]`)?.focus({ preventScroll: true });
+  await store.setSetting('homeTrend', S.homeTrend);
+});
+$('home-trend').addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'mouse') pickTrendAt(e); });
+$('home-trend').addEventListener('keydown', (e) => {
+  const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (d && ht && e.target.id === 'ht-svg') { e.preventDefault(); pickTrendDay(ht.sel + d); }
+});
+addEventListener('resize', () => { if (ht && !document.querySelector('[data-view="home"]').hidden && cardW() !== ht.width) drawHomeTrend(); });
 document.querySelector('#protocols').onclick = async (e) => {
   const b = e.target.closest('[data-mode]'); if (!b) return;
   if (starting || rec) return; // Gurt wird gerade verbunden
