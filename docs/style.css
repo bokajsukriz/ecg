@@ -508,7 +508,7 @@ svg.chart.bp [stroke="#d9534f"] { stroke: var(--fg); } svg.chart.bp [fill="#d953
 @keyframes puff { from { opacity: 0; transform: scale(.3); } 25% { opacity: .9; } 80%, to { opacity: 0; transform: translate(104px, -6px) scale(1.7); } }
 /* Bluetooth-Knopf mit Zustand: verbindet, verbunden getönt, dann trennt ein Tipp */
 .strap { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 16px; border-radius: 18px; background: var(--soft); color: var(--fg); font-weight: 700; text-align: left; overflow-wrap: anywhere; } .strap .pi { width: 26px; height: 26px; }
-.strap.on { background: var(--t-mint); } .mhead .strap { padding: 8px 12px; font-size: .9rem; }
+.stale { opacity: .45; } .strap.on { background: var(--t-mint); } .mhead .strap { padding: 8px 12px; font-size: .9rem; }
 #setup-title { margin: 6px 0; } [data-view="setup"] .mhead { margin: 16px 0 14px; } #opts .seg button { min-height: 60px; font-size: 1.1rem; } #start { margin: 14px 0; }
 /* 3.3: Graph auf der Startseite, Farben wie im Überblick: Befinden Pflaume, Belastung Grau, RMSSD Flieder (Atemübung gestrichelt), Einbruch Beerenrot */
 :root { --ld-s: #858d99; } @media (prefers-color-scheme: dark) { :root { --ld-s: #929baa; } }
