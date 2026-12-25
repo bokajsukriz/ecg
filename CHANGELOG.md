@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+### Messstart nach Nutzung des Gurts in einer anderen App (App 2.16.1)
+- Wurde der Gurt zwischendurch mit einer anderen App (z. B. Elite HRV) benutzt, ließ sich erst nach einem Neustart wieder messen. Jetzt prüft die App vor
+  jedem Start, ob wirklich EKG und Puls ankommen, und verbindet sonst von selbst neu.
+- Abgebrochene Verbindungsversuche geben den Gurt frei. Nach einem erfolglosen Auswahldialog versucht der nächste Tipp wieder den direkten Weg.
+- Reiter „Live“: „Mit Gurt verbinden“ erscheint auch, wenn seit 10 s keine Daten mehr kommen.
+- Service-Worker-Cache v99.
+
 ### Überblick: alles auf einer Seite (App 2.16.0)
 - Neuer erster Reiter **„Verlauf → Überblick“**: Befinden, Einbruch, Beschwerden, Belastung, HRV nachts und morgens und Puls morgens auf einer gemeinsamen
   Zeitachse (14 Tage, 4 Wochen, 3 Monate). Ein Tipp auf einen Tag zeigt die Einzelheiten. Darüber die letzten Werte als Kacheln, darunter die Tage rund um jeden Einbruch.

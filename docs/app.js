@@ -141,29 +141,50 @@ const handlers = {
 };
 function setConnected(on) { $('disconnect').hidden = !on; $('lv-disconnect').hidden = !on; }
 
-async function connectReal() {
-  const d = new PolarH10(handlers);
-  if (!useChooser) {
-    const known = await PolarH10.remembered();
-    if (known) {
-      handlers.status(`Verbinde mit ${known.name} …`);
-      try {
-        await Promise.race([d.connect(known), new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung')), 8000))]);
-        dev = d; return true;
-      } catch {
-        d.abandon(); // kommt die Verbindung später doch zustande, liefert sie keine (doppelten) Daten
-        useChooser = true;
-        handlers.status('Gurt nicht erreichbar. Gurt anfeuchten, anlegen und erneut „Messung starten“ tippen, um ihn auszuwählen.');
-        return false;
-      }
-    }
+let lastStrap = null; // zuletzt verbundener Gurt: nicht jeder Browser kann getDevices()
+const knownStrap = async () => (await PolarH10.remembered()) ?? lastStrap;
+/** Verbunden gemeldet, aber seit über 10 s keine Daten (oder Verbindung verloren) */
+const strapSilent = () => (dev?.silentMs?.() ?? 0) > 10000;
+/**
+ * Vor jedem Start: Gurt verbunden UND liefert Daten? Sonst frisch verbinden. Nach einer Messung bleibt die App verbunden;
+ * nutzt danach eine andere App (z. B. Elite HRV) den Gurt, ist diese Verbindung oft tot, ohne dass ein Abbruch gemeldet wird.
+ */
+async function ensureStrap() {
+  if (DEMO) { if (!dev) await connectDemo(); return true; }
+  if (dev) {
+    if (await dev.delivering()) return true;
+    setConnected(false);
   }
-  try { await d.connect(); dev = d; useChooser = false; if ($('ble-help')) $('ble-help').hidden = true; return true; }
+  const running = !!dash;
+  if (!(await connectReal())) return false;
+  if (running) liveReconnected(); // Lücke im Live-Bild vermerken
+  return true;
+}
+async function connectReal() {
+  const known = useChooser ? null : await knownStrap();
+  if (known) {
+    handlers.status(`Verbinde mit ${known.name} …`);
+    // Android bricht den ersten Versuch nach fremder Nutzung manchmal sofort ab: dann einmal wiederholen
+    for (let i = 0; i < 2; i++) {
+      const d = new PolarH10(handlers), t = Date.now();
+      try { await d.connect(known, 8000); strapReady(d); return true; } catch { if (Date.now() - t > 4000) break; }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    useChooser = true;
+    handlers.status('Gurt nicht erreichbar. Gurt anfeuchten, anlegen und erneut „Messung starten“ tippen, um ihn auszuwählen.');
+    return false;
+  }
+  // Der Auswahldialog gilt nur für einen Tipp: Ist der Gurt noch mit einer anderen App verbunden, fehlt er in der Liste,
+  // der direkte Weg über den bekannten Gurt klappt aber.
+  useChooser = false;
+  const d = new PolarH10(handlers);
+  try { await d.connect(); strapReady(d); return true; }
   catch (e) { bleHelp(e); return false; }
 }
+function strapReady(d) { dev = d; lastStrap = d.device; useChooser = false; if ($('ble-help')) $('ble-help').hidden = true; }
 /** Verständliche Hilfe bei Bluetooth-Fehlern statt Browsertext */
 function bleHelp(e) {
-  const tips = '<ul><li>Gurt anfeuchten und anlegen: Er sendet nur mit Hautkontakt.</li><li>Bluetooth und Standort am Handy einschalten.</li><li>Andere Apps, die den Gurt nutzen (z. B. Polar Beat), schließen.</li></ul>';
+  const tips = '<ul><li>Gurt anfeuchten und anlegen: Er sendet nur mit Hautkontakt.</li><li>Bluetooth und Standort am Handy einschalten.</li><li>Andere Apps, die den Gurt nutzen (z. B. Elite HRV, Polar Beat), schließen.</li></ul>';
   const msg = !navigator.bluetooth ? '<b>Dieser Browser kann kein Bluetooth.</b> Bitte die App in Chrome auf Android öffnen.'
     : e.name === 'NotFoundError' ? `<b>Kein Gurt ausgewählt.</b> Steht der Polar H10 nicht in der Liste?${tips}Dann erneut „Messung starten“ tippen.`
     : e.name === 'NotAllowedError' || e.name === 'SecurityError' ? '<b>Bluetooth ist für diese Seite gesperrt.</b> In Chrome: Schloss-Symbol neben der Adresse → Berechtigungen → Bluetooth erlauben, dann erneut tippen.'
@@ -183,7 +204,7 @@ function demoOptions() {
 }
 async function connectDemo() { dev = new DemoH10(handlers, demoOptions()); await dev.connect(); }
 
-$('disconnect').onclick = async () => { await dev?.disconnect(); dev = null; liveReset(); setConnected(false); handlers.status('Getrennt'); };
+$('disconnect').onclick = async () => { await dev?.disconnect(); dev = null; lastStrap = null; liveReset(); setConnected(false); handlers.status('Getrennt'); };
 /**
  * Backup-Ordner-Erlaubnis aus dem Start-Tipp holen: Nach einem App-Neustart braucht Chrome (Android) für den Ordner wieder
  * eine Erlaubnis, und die gibt es nur aus einem Tipp. Ohne sie konnte das Backup am Ende der Messung nicht schreiben.
@@ -194,7 +215,7 @@ async function ensureBackupPermission() {
   try {
     if (!(await backup.backupState()).due) return; // heute wird nichts geschrieben
     if ((await backup.dirState()) !== 'prompt') return;
-    if (!dev && !DEMO && (useChooser || !(await PolarH10.remembered()))) return;
+    if ((!dev || strapSilent()) && !DEMO && (useChooser || !(await knownStrap()))) return;
     await backup.requestDir();
   } catch { /* Messung geht trotzdem */ }
 }
@@ -218,8 +239,10 @@ function askStand() {
     d.showModal();
   });
 }
-let standBefore = null;
-$('start').onclick = async () => {
+let standBefore = null, starting = false;
+/** Verbinden kann einige Sekunden dauern: weitere Tipps auf einen Startknopf solange ignorieren */
+async function once(fn) { if (starting || rec) return; starting = true; try { await fn(); } finally { starting = false; } }
+$('start').onclick = () => once(async () => {
   standBefore = null;
   if (S.mode === 'morgen' && S.morningStand) {
     const r = await askStand(); if (!r) return;
@@ -227,12 +250,9 @@ $('start').onclick = async () => {
   }
   unlockAudio();
   await ensureBackupPermission();
-  if (!dev) {
-    if (DEMO) await connectDemo();
-    else if (!(await connectReal())) return;
-  }
+  if (!(await ensureStrap())) return;
   await startRecording();
-};
+});
 
 
 // ---------- Live-Dashboard (Puls, RMSSD, α1, Stressindex, EKG; Zwischenspeicher für Capture)
@@ -309,7 +329,7 @@ function paintDash(p, cfg, st, hrLine = null) {
 }
 function liveTick() {
   if (!liveVisible()) return;
-  $('lv-connect-box').hidden = !!dev; $('lv-main').hidden = !dev;
+  $('lv-connect-box').hidden = !!dev && !strapSilent(); $('lv-main').hidden = !dev;
   if (!dev) return;
   paintDash('lv-', LIVE_CFG, dashSt('lv-'));
   const D = dash; if (!D) return;
@@ -353,21 +373,21 @@ document.addEventListener('click', async (e) => {
 });
 $('lv-alarm').onchange = async () => { S.liveAlarm = $('lv-alarm').checked; await store.setSetting('liveAlarm', S.liveAlarm); dash?.set(liveOpts()); if (S.liveAlarm) navigator.vibrate?.(40); };
 $('lv-lage').onchange = async () => { S.liveLage = $('lv-lage').value; loadLivePast(); await store.setSetting('liveLage', S.liveLage); };
-$('lv-connect').onclick = async () => {
+$('lv-connect').onclick = () => once(async () => {
   unlockAudio();
-  if (!dev) { if (DEMO) await connectDemo(); else if (!(await connectReal())) return; }
-  renderLive();
-};
+  if (await ensureStrap()) renderLive();
+});
 $('lv-disconnect').onclick = () => $('disconnect').onclick();
 /** Offene Aufnahme „Ruhe (offen)“ direkt aus dem Live-Bild, ohne Einschwingphase (die Person schaut schon zu) */
-$('lv-rec').onclick = async () => {
-  if (rec || !dev) return;
+$('lv-rec').onclick = () => once(async () => {
+  if (!dev) return;
   unlockAudio();
   await ensureBackupPermission();
+  if (!(await ensureStrap())) return;
   const keep = { mode: S.mode, restMin: S.restMin, settle: S.settle, restPosture: S.restPosture };
   Object.assign(S, { mode: 'ruhe', restMin: 0, settle: 0, restPosture: S.liveLage });
   try { await renderHome(); await startRecording(); } finally { Object.assign(S, keep); }
-};
+});
 /** Die letzten Minuten aus dem Zwischenspeicher als normale Aufnahme sichern („Ruhe (offen)“, Lage nachträglich änderbar) */
 $('lv-capture').onclick = async () => {
   if (rec || !cbuf) return;

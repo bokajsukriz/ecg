@@ -49,3 +49,29 @@ describe('Gurt: nur eine Verbindung liefert Daten', () => {
     expect(activePolar()).toBe(null);
   });
 });
+
+describe('Gurt nach Nutzung in einer anderen App', () => {
+  const handlers = { ecg() {}, hr() {}, status() {}, battery() {}, connected() {} };
+  it('erkennt „verbunden, aber stumm“; beide Ströme müssen laufen', async () => {
+    const { device, hr, data } = fakeDevice();
+    const d = new PolarH10(handlers); await d.connect(device);
+    expect(await d.delivering(0)).toBe(true);
+    d._lastEcg = d._lastHr = Date.now() - 60000;
+    expect(d.silentMs()).toBeGreaterThan(50000);
+    expect(await d.delivering(0)).toBe(false);
+    data.emit(ecgFrame(3000));
+    expect(await d.delivering(0)).toBe(false); // Puls fehlt noch
+    hr.emit([0x16, 62, 0xe8, 0x03]);
+    expect(await d.delivering(0)).toBe(true);
+    d.abandon();
+  });
+  it('hängender Verbindungsversuch gibt den Gurt frei', async () => {
+    const { device } = fakeDevice();
+    let released = 0;
+    device.gatt.connect = () => new Promise(() => {}); device.gatt.disconnect = () => released++;
+    const d = new PolarH10(handlers);
+    await expect(d.connect(device, 20)).rejects.toThrow('Zeitüberschreitung');
+    expect(released).toBeGreaterThan(0);
+    expect(activePolar()).toBe(null);
+  });
+});

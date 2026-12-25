@@ -58,12 +58,19 @@ const toDV = (v) => (v instanceof DataView ? v : new DataView(v.buffer ?? v));
  * Merkmalen des Gurts: jedes EKG-Paket und jeder RR-Wert kam doppelt (EKG-Anzeige mit Schlägen paarweise, RMSSD zu niedrig).
  */
 let ACTIVE = null;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const withTimeout = (p, ms) => {
+  let t;
+  return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error('Zeitüberschreitung')), ms); })]).finally(() => clearTimeout(t));
+};
 export const activePolar = () => ACTIVE;
 export class PolarH10 {
   constructor(handlers) {
     this.h = handlers; this.device = null; this.wantConnected = false; this._cpWaiters = [];
+    this._ready = false; this._lastEcg = this._lastHr = 0; // Date.now() des letzten Pakets
+    this._discEv = () => this._onDisconnect();
     // feste Handler, damit nach Reconnect keine doppelten Listener (→ doppelte RR-Werte) entstehen
-    this._hrEv = (e) => { if (ACTIVE === this) this.h.hr?.(parseHeartRate(toDV(e.target.value)), performance.now()); };
+    this._hrEv = (e) => { if (ACTIVE !== this) return; this._lastHr = Date.now(); this.h.hr?.(parseHeartRate(toDV(e.target.value)), performance.now()); };
     this._cpEv = (e) => this._onCp(toDV(e.target.value));
     this._dataEv = (e) => {
       if (ACTIVE !== this) return;
@@ -71,29 +78,57 @@ export class PolarH10 {
       const dv = toDV(e.target.value);
       try {
         if (dv.getUint8(0) === 0x02) { const a = parseAccFrame(dv); if (a) this.h.acc?.(a, arr); return; }
-        const f = parseEcgFrame(dv); if (f) this.h.ecg?.(f, arr);
+        const f = parseEcgFrame(dv); if (f) { this._lastEcg = Date.now(); this.h.ecg?.(f, arr); }
       } catch (err) { this.h.error?.(err); }
     };
   }
   get name() { return this.device?.name ?? '–'; }
 
-  async connect(device = null) {
+  /** timeoutMs zählt erst ab der Auswahl des Gurts. Bei jedem Fehler ist die Verbindung danach freigegeben. */
+  async connect(device = null, timeoutMs = 20000) {
     if (!navigator.bluetooth) throw new Error('Web Bluetooth wird von diesem Browser nicht unterstützt.');
     this.device = device ?? await navigator.bluetooth.requestDevice({
       filters: [{ namePrefix: 'Polar' }],
       optionalServices: [PMD_SERVICE, 'heart_rate', 'battery_service'],
     });
-    this.device.addEventListener('gattserverdisconnected', () => this._onDisconnect());
+    this.device.addEventListener('gattserverdisconnected', this._discEv);
     this.wantConnected = true;
-    if (ACTIVE && ACTIVE !== this) ACTIVE.abandon();
+    const old = ACTIVE;
     ACTIVE = this;
-    await this._setup();
+    try {
+      if (old && old !== this) { old.abandon(); await sleep(300); } // Android braucht zwischen Trennen und Verbinden einen Moment
+      await withTimeout(this._setup(), timeoutMs);
+    } catch (e) { this.abandon(); throw e; }
   }
-  /** Verbindungsversuch aufgeben (z. B. nach Zeitüberschreitung): liefert keine Daten mehr und verbindet nicht neu */
+  /**
+   * Verbindung aufgeben: liefert keine Daten mehr, verbindet nicht neu und gibt den Gurt frei. Ohne das Trennen bliebe er
+   * belegt, wäre im Auswahldialog unsichtbar und erst nach einem Neustart der App wieder erreichbar.
+   */
   abandon() {
-    this.wantConnected = false;
+    this.wantConnected = false; this._ready = false;
     if (ACTIVE === this) ACTIVE = null;
+    this.device?.removeEventListener('gattserverdisconnected', this._discEv);
+    this._release();
     for (const [c, ev] of [[this._hrc, this._hrEv], [this.cp, this._cpEv], [this._data, this._dataEv]]) try { c?.removeEventListener('characteristicvaluechanged', ev); } catch { /* egal */ }
+  }
+
+  /** GATT trennen, außer eine neuere Verbindung nutzt denselben Gurt schon */
+  _release() { if (!ACTIVE?._linked || ACTIVE.device !== this.device) try { this.device?.gatt.disconnect(); } catch { /* egal */ } }
+
+  /** Millisekunden seit dem letzten Paket (EKG oder Puls, je nachdem, was länger fehlt); Infinity ohne fertige Verbindung */
+  silentMs() { return this._ready ? Date.now() - Math.min(this._lastEcg, this._lastHr) : Infinity; }
+  /**
+   * Kommen wirklich EKG und Puls an? „Verbunden“ allein genügt nicht: Eine andere App am selben Handy teilt sich die
+   * Bluetooth-Verbindung und kann beim Beenden die Datenströme abschalten, ohne dass hier ein Abbruch gemeldet wird.
+   */
+  async delivering(waitMs = 2500) {
+    const end = Date.now() + waitMs;
+    for (;;) {
+      if (!this._ready || this.device?.gatt.connected === false) return false;
+      if (this.silentMs() < 2000) return true;
+      if (Date.now() >= end) return false;
+      await sleep(100);
+    }
   }
 
   /** Bereits erlaubter Gurt (ohne Auswahldialog), falls der Browser getDevices() kann. */
@@ -105,8 +140,11 @@ export class PolarH10 {
   }
 
   async _setup() {
+    this._ready = this._linked = false;
     this.h.status?.('Verbinde …');
     const server = await this.device.gatt.connect();
+    if (ACTIVE !== this) { this._release(); throw new Error('Verbindungsversuch aufgegeben'); }
+    this._linked = true;
     try {
       const bat = await (await server.getPrimaryService('battery_service')).getCharacteristic('battery_level');
       this.h.battery?.((await bat.readValue()).getUint8(0));
@@ -124,6 +162,7 @@ export class PolarH10 {
     data.removeEventListener('characteristicvaluechanged', this._dataEv);
     data.addEventListener('characteristicvaluechanged', this._dataEv);
     await data.startNotifications();
+    if (ACTIVE !== this) throw new Error('Verbindungsversuch aufgegeben');
     let err = await this._cmd(START_ECG);
     if (err === 6) { await this._cmd(STOP_ECG); err = await this._cmd(START_ECG); }
     if (err !== 0) throw new Error(`EKG-Start abgelehnt: ${PMD_ERRORS[err] ?? 'Fehler ' + err}`);
@@ -135,6 +174,8 @@ export class PolarH10 {
       this.hasAcc = a === 0;
     } catch { this.hasAcc = false; }
     if (ACTIVE !== this) return; // inzwischen aufgegeben: keine Meldung „verbunden“
+    if (this.device.gatt.connected === false) throw new Error('Verbindung beim Aufbau verloren');
+    this._lastEcg = this._lastHr = Date.now(); this._ready = true;
     this.h.status?.('Verbunden – EKG läuft');
     this.h.connected?.();
   }
@@ -158,7 +199,8 @@ export class PolarH10 {
   }
 
   async _onDisconnect() {
-    if (ACTIVE !== this) return;
+    if (ACTIVE !== this || !this._ready) return; // während des Aufbaus meldet _setup() den Fehler selbst
+    this._ready = false;
     this.h.disconnected?.();
     let attempt = 0;
     while (this.wantConnected && attempt < 20) {
@@ -166,14 +208,15 @@ export class PolarH10 {
       this.h.status?.(`Verbindung verloren – neuer Versuch ${attempt} …`);
       await new Promise((r) => setTimeout(r, Math.min(1000 * attempt, 5000)));
       if (!this.wantConnected || ACTIVE !== this) return;
-      try { await this._setup(); this.h.reconnected?.(); return; } catch (e) { /* weiter versuchen */ }
+      try { await withTimeout(this._setup(), 35000); this.h.reconnected?.(); return; } catch (e) { if (ACTIVE === this) try { this.device.gatt.disconnect(); } catch { /* weiter versuchen */ } }
     }
     if (this.wantConnected) this.h.status?.('Verbindung verloren.');
   }
 
   async disconnect() {
-    this.wantConnected = false;
+    this.wantConnected = false; this._ready = false;
     if (ACTIVE === this) ACTIVE = null;
+    this.device?.removeEventListener('gattserverdisconnected', this._discEv);
     try { if (this.device?.gatt.connected) { await this._cmd(STOP_ACC).catch(() => {}); await this._cmd(STOP_ECG).catch(() => {}); this.device.gatt.disconnect(); } } catch { /* egal */ }
     this.h.status?.('Getrennt');
   }
