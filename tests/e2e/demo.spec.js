@@ -780,7 +780,7 @@ test('Speicher voll: deutliche Meldung, nichts verworfen, Messung endet trotzdem
   expect(cs.reduce((a, c) => a + c[1], 0)).toBe(m.rrCount);
 });
 
-test('Live-Dashboard: Werte, große Kachel wechseln, Alarm, Capture als Aufnahme', async ({ page }) => {
+test('Live-Dashboard: vier Kurven, Zeitraum wechseln, Alarm, Capture als Aufnahme', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await emptyStart(page, '?demo&speed=40');
@@ -794,15 +794,14 @@ test('Live-Dashboard: Werte, große Kachel wechseln, Alarm, Capture als Aufnahme
   await expect(page.locator('#lv-rm')).toHaveText(/^\d+$/, { timeout: 30000 });
   await expect(page.locator('#lv-al')).toHaveText(/^\d,\d\d$/, { timeout: 40000 });
   await expect(page.locator('#lv-si')).toHaveText(/^\d+$/, { timeout: 40000 });
-  // Verlauf umschalten: jeder Tab zeichnet ein Diagramm
-  for (const c of ['rmssd', 'alpha', 'si', 'ecg', 'hr']) {
-    await page.locator(`#lv-tiles [data-c="${c}"]:not(.big)`).click();
-    await expect(page.locator('#lv-tiles .mt.big')).toHaveAttribute('data-c', c);
-    await expect(page.locator('#lv-tiles .mt.big .mt-c svg path').first()).toBeAttached({ timeout: 40000 }); // Stressindex erst nach 5 min
-  }
-  // große Kachel antippen: nächster Zeitraum
-  await page.click('#lv-tiles .m-hr'); await expect(page.locator('#lv-tiles .m-hr .mt-r')).toHaveText('letzte 15 min');
+  // alle vier Kurven gleichzeitig, kein EKG
+  await expect(page.locator('#lv-tiles .mt-k')).toHaveText(['Puls', 'RMSSD', 'α1', 'Stress']);
+  await expect(page.locator('#lv-tiles .mt-c svg .lc-line')).toHaveCount(4, { timeout: 40000 }); // Stressindex erst nach 5 min
+  // beliebige Kachel antippen: nächster Zeitraum für alle, bleibt gespeichert
+  await expect(page.locator('#lv-tiles .m-hr .mt-r')).toHaveText('letzte 5 min');
+  await page.click('#lv-tiles .m-alpha'); await expect(page.locator('#lv-tiles .m-hr .mt-r')).toHaveText('letzte 15 min');
   await page.click('#lv-tiles .m-hr'); await expect(page.locator('#lv-tiles .m-hr .mt-r')).toHaveText('alles');
+  expect(await page.evaluate(() => window.__ekg.store.getSetting('liveRange'))).toBe(1800);
   // Alarm bleibt erhalten
   await page.click('#lv-alarm'); await expect(page.locator('#lv-alarm')).toHaveAttribute('aria-checked', 'true');
   expect(await page.evaluate(() => window.__ekg.store.getSetting('liveAlarm'))).toBe(true);

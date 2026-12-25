@@ -1,6 +1,6 @@
 // Live-Dashboard: Reihen, Alarm, Zwischenspeicher für Capture. Nur synthetische Folgen.
 import { describe, it, expect } from 'vitest';
-import { LiveDash, CaptureBuffer, EcgRing, showPeaks, DASH } from '../../docs/livedash.js';
+import { LiveDash, CaptureBuffer, DASH } from '../../docs/livedash.js';
 import { baevsky } from '../../docs/analysis/hrv.js';
 
 function seq(n, { hr = 70, amp = 30, f = 0.2, seed = 3 } = {}) {
@@ -99,15 +99,6 @@ describe('CaptureBuffer', () => {
   });
 });
 
-describe('EKG-Anzeige', () => {
-  it('Ring und R-Zacken', () => {
-    const r = new EcgRing(8), fs = 130; const x = [];
-    for (let i = 0; i < 8 * fs; i++) x.push((i % 104 === 50 ? 1500 : 0) + 20 * Math.sin(i / 9)); // Zacke alle 0,8 s
-    r.push(x);
-    const p = showPeaks(r.snapshot(), fs); expect(p.length).toBeGreaterThanOrEqual(8); expect(p.length).toBeLessThanOrEqual(10);
-  });
-});
-
 describe('dashConfig (Live-Bild in der Messung)', () => {
   it('Stressindex nur in Ruhe, nicht beim Gehen, bei Aktivität, Stehtest oder Atemübung', async () => {
     const { dashConfig } = await import('../../docs/livedash.js');
@@ -116,7 +107,11 @@ describe('dashConfig (Live-Bild in der Messung)', () => {
       expect(dashConfig(p).tiles).not.toContain('si');
     }
   });
-  it('Gehen: Puls mit Pulsgrenze und α1, ohne RMSSD und EKG; die Zeit steht zwischen den Kacheln', async () => {
+  it('Reiter „Live“: vier Kurven gleichzeitig, kein EKG', async () => {
+    const { dashConfig } = await import('../../docs/livedash.js');
+    expect(dashConfig('live')).toMatchObject({ tiles: ['hr', 'rmssd', 'alpha', 'si'], all: true });
+  });
+  it('Gehen: Puls mit Pulsgrenze und α1, ohne RMSSD; die Zeit steht zwischen den Kacheln', async () => {
     const { dashConfig } = await import('../../docs/livedash.js');
     const c = dashConfig('gehen');
     expect(c).toEqual({ tiles: ['hr', 'alpha'], time: true, hrLine: true });

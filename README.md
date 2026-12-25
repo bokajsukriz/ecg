@@ -46,7 +46,8 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 - Hinweise bei Kontaktverlust, Verbindungsabbruch, stummem Gurt (verbunden, aber keine Daten; die App startet ihn selbst neu) und wenn die App in den Hintergrund geht (wird in der Aufnahme vermerkt).
 - **Start:** Ruhe und Aktivität beginnen mit einem Tipp. Morgen (nur liegen oder mit Stehtest) und Atemübung (mit oder ohne Gurt) fragen vorher einmal nach.
   Der Bluetooth-Knopf neben dem Lautsprecher zeigt, ob der Gurt verbunden ist, und verbindet oder trennt ihn.
-- **Live-Kacheln:** eine Kachel ist groß und zeigt ihre Kurve; kleine Kachel antippen macht sie groß, große antippen wechselt den Zeitraum (5 min, 15 min, alles).
+- **Reiter „Live“:** Puls, RMSSD, α1 und Stressindex gleichzeitig, jeder mit Kurve auf gemeinsamer Zeitachse; Antippen wechselt den Zeitraum.
+- **Kacheln in der laufenden Messung:** eine Kachel ist groß und zeigt ihre Kurve; kleine Kachel antippen macht sie groß, große antippen wechselt den Zeitraum (5 min, 15 min, alles).
   Jeder Messwert hat in allen Ansichten dieselbe Farbe (`metricCls` in `docs/kpi.js`).
 - **Atembild:** Monstera oder Panda im Atemtakt, Antippen wechselt.
 - Angaben zu Befinden, Symptomen und Notizen gehören ins Tagebuch. Früher an Messungen gespeicherte Angaben bleiben erhalten und stehen im Ergebnis.

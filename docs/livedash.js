@@ -17,17 +17,17 @@ export const DASH = {
 
 /**
  * Welche Werte und Verläufe die Live-Anzeige je Messart zeigt (protocol wie in app.js: ruhe, frei, stehtest, uebung, gehen,
- * aktivitaet; live = Reiter „Live“). tiles: Kacheln, time: Zeitkachel steht zwischen ihnen, hrLine: Pulsgrenze als Linie im Pulsverlauf.
- * EKG nur im Reiter „Live“. Stressindex nur in Ruhe: Baevsky gilt für ruhende Kurzzeitmessungen in gleichbleibender Lage; beim Gehen, in der
+ * aktivitaet; live = Reiter „Live“). tiles: Kacheln, time: Zeitkachel steht zwischen ihnen, hrLine: Pulsgrenze als Linie im Pulsverlauf,
+ * all: alle Kacheln zeigen ihre Kurve gleichzeitig. Stressindex nur in Ruhe: Baevsky gilt für ruhende Kurzzeitmessungen in gleichbleibender Lage; beim Gehen, in der
  * Erholung, beim Wechsel Liegen→Stehen und bei getaktetem Atmen ist das 5-min-Fenster nicht vergleichbar.
- * RMSSD und EKG beim Gehen weggelassen: Bewegung stört beides, und es wird dort nicht gedeutet.
+ * RMSSD beim Gehen weggelassen: Bewegung stört ihn, und er wird dort nicht gedeutet.
  */
 export function dashConfig(protocol) {
   switch (protocol) {
     case 'gehen': case 'aktivitaet': return { tiles: ['hr', 'alpha'], time: true, hrLine: true };
     case 'uebung': return { tiles: [], time: false, hrLine: false }; // eigene Kacheln unter dem Atembild
     case 'stehtest': return { tiles: ['hr', 'rmssd'], time: false, hrLine: false };
-    case 'live': return { tiles: ['hr', 'rmssd', 'alpha', 'si', 'ecg'], time: false, hrLine: false };
+    case 'live': return { tiles: ['hr', 'rmssd', 'alpha', 'si'], time: false, hrLine: false, all: true };
     default: return { tiles: ['hr', 'rmssd', 'alpha', 'si'], time: false, hrLine: false };
   }
 }
@@ -210,24 +210,4 @@ export class CaptureBuffer {
   }
 }
 
-/** Letzte Sekunden des EKGs für die Anzeige (Hochpass ≈ 0,5 Hz, nur Anzeige), in mV */
-export class EcgRing {
-  constructor(sec = 8, fs = 130) { this.n = Math.round(sec * fs); this.buf = new Float32Array(this.n).fill(NaN); this.pos = 0; this.x = 0; this.y = 0; }
-  push(samples) {
-    for (const v of samples) { const y = 0.976 * (this.y + v - this.x); this.x = v; this.y = y; this.buf[this.pos] = y / 1000; this.pos = (this.pos + 1) % this.n; }
-  }
-  /** geordnet: ältester Wert zuerst */
-  snapshot() { const o = new Float32Array(this.n); for (let i = 0; i < this.n; i++) o[i] = this.buf[(this.pos + i) % this.n]; return o; }
-}
-
-/** R-Zacken in einem angezeigten Ausschnitt (nur zur Darstellung): lokale Maxima über 60 % des größten Wertes, 0,3 s Abstand */
-export function showPeaks(sig, fs = 130) {
-  let mx = 0; for (const v of sig) if (Number.isFinite(v) && v > mx) mx = v;
-  if (mx <= 0.3) return [];
-  const thr = 0.6 * mx, gap = Math.round(0.3 * fs), out = [];
-  for (let i = 1; i < sig.length - 1; i++) {
-    if (sig[i] >= thr && sig[i] >= sig[i - 1] && sig[i] > sig[i + 1] && (!out.length || i - out.at(-1) > gap)) out.push(i);
-  }
-  return out;
-}
 export { LIVE };

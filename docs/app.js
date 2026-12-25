@@ -21,12 +21,12 @@ import { liveVals, livePast, pastText } from './kpi.js';
 import { setChartWidth } from './charts.js';
 import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
-import { LiveDash, CaptureBuffer, EcgRing, showPeaks, DASH, dashConfig } from './livedash.js';
+import { LiveDash, CaptureBuffer, DASH, dashConfig } from './livedash.js';
 import { limitAlertStep } from './live.js';
 import { StandDetector } from './motion.js';
 import { BP_PLAN, BP_MIN, STAND_S, LIE_S } from './analysis/orthostase.js';
 const BP_GRACE_S = 180; // so lange darf der Stehtest nach den 10 min für die letzte Blutdruck-Eingabe weiterlaufen
-import { lineChartSvg, ecgSvg, ecgLineSvg, dashHtml, RANGES } from './liveview.js';
+import { lineChartSvg, dashHtml, RANGES } from './liveview.js';
 import { BREATH_ART } from './pacerart.js';
 /** Innenbreite einer Karte in CSS-Pixeln: Grafiken werden in dieser Breite gezeichnet */
 const cardW = () => Math.max(260, Math.min(720, (document.querySelector('main')?.clientWidth || 400) - 56));
@@ -37,7 +37,7 @@ let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
 const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
   mode: 'morgen', morningStand: false, hrLimit: null, age: null,
   sound: true, histTab: 'ueberblick', ovSpan: 14, homeTrend: 'befinden', histLage: '', histSummaries: true, histRange: '91',
-  customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveChart: 'hr', liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true };
+  customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true };
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
 const RECOVERY_S = 125; // Erholung nach dem Stehenbleiben, danach automatisches Ende
@@ -301,9 +301,8 @@ const begin = () => once(async () => {
 });
 
 
-// ---------- Live-Dashboard (Puls, RMSSD, α1, Stressindex, EKG; Zwischenspeicher für Capture)
+// ---------- Live-Dashboard (Puls, RMSSD, α1, Stressindex; Zwischenspeicher für Capture)
 let dash = null, cbuf = null, liveSkip = true, lastHrBpm = null, liveStart = 0, alertTimer = null;
-const ecgRingLive = new EcgRing(8);
 function ensureLive() {
   if (dash) return;
   dash = new LiveDash(liveOpts()); cbuf = new CaptureBuffer(); liveSkip = true; liveStart = Date.now(); lastHrBpm = null;
@@ -312,7 +311,7 @@ function liveOpts() { return { alarm: !!S.liveAlarm, hrLimit: hrLimit(), alphaTh
 function liveReset() { dash = null; cbuf = null; liveSkip = true; lastHrBpm = null; }
 function liveReconnected() { if (!dash) return; dash.gap(); cbuf.reconnected(); liveSkip = true; }
 let lastLiveEcgTs = null;
-function liveEcg(f, arrival) { if (f.ts === lastLiveEcgTs) return; lastLiveEcgTs = f.ts; ensureLive(); ecgRingLive.push(f.samples); cbuf.addEcg(f, arrival); }
+function liveEcg(f, arrival) { if (f.ts === lastLiveEcgTs) return; lastLiveEcgTs = f.ts; ensureLive(); cbuf.addEcg(f, arrival); }
 function liveHr(m, arrival) {
   ensureLive();
   cbuf.addRr(m, arrival);
@@ -330,16 +329,16 @@ function liveAlarm(e) {
 }
 const LIVE_CFG = dashConfig('live');
 $('lv-dash').innerHTML = dashHtml('lv-', LIVE_CFG);
-// Große Kachel und Zeitraum: Reiter „Live“ (gespeichert) und laufende Messung (nur für diese Messung)
+// Reiter „Live“: ein Zeitraum für alle Kurven (gespeichert); laufende Messung: große Kachel und Zeitraum (nur für diese Messung)
 let msCfg = null, msSt = { chart: 'hr', range: 300 };
-const dashSt = (p) => (p === 'lv-' ? { chart: S.liveChart, range: S.liveRange } : msSt);
+const dashSt = (p) => (p === 'lv-' ? { chart: null, range: S.liveRange } : msSt);
 const rangeOf = (st) => RANGES.find(([r]) => r === +st.range) || RANGES[0];
 function syncDash(p) {
-  const st = dashSt(p);
+  const st = dashSt(p), all = p === 'lv-';
   for (const b of $(`${p}tiles`).querySelectorAll('.mt[data-c]')) {
     const on = b.dataset.c === st.chart;
-    b.classList.toggle('big', on); b.setAttribute('aria-pressed', String(on));
-    b.querySelector('.mt-r').textContent = !on ? '' : st.chart === 'ecg' ? 'letzte 8 s' : rangeOf(st)[1];
+    if (!all) { b.classList.toggle('big', on); b.setAttribute('aria-pressed', String(on)); }
+    b.querySelector('.mt-r').textContent = on || (all && b.dataset.c === LIVE_CFG.tiles[0]) ? rangeOf(st)[1] : '';
     b.querySelector('.mt-c').innerHTML = '';
   }
 }
@@ -361,19 +360,21 @@ const liveVisible = () => !document.querySelector('[data-view="live"]').hidden;
 const CURVE_SPAN = { hr: 10, rmssd: 10, alpha: 0.2, si: 20 };
 /** Kacheln eines Live-Bildes (p = 'lv-' oder 'ms-') füllen; own: eigene Werte und Punkte der laufenden Messung statt der des Dashboards */
 function paintDash(p, cfg, st, { hrLine = null, own = {} } = {}) {
-  const D = dash, thr = liveOpts().alphaThreshold, box = $(`${p}tiles`), keys = cfg.tiles.filter((k) => k !== 'ecg');
+  const D = dash, thr = liveOpts().alphaThreshold, box = $(`${p}tiles`), keys = cfg.tiles, range = rangeOf(st)[0];
   if (!box) return;
   const vals = liveVals(D, keys, { thr, lastHr: lastHrBpm, first: { rmssd: DASH.rmssdFirst, alpha: DASH.alphaFirst, si: DASH.siFirst },
     past: p === 'ms-' && rec?.meta.standAt != null ? {} : past[p] }); // im Stehen kein Vergleich: Der Ø stammt aus dem Liegen
+  // gemeinsame Zeitachse für alle Kurven des Reiters „Live“: Beginn beim ersten Wert überhaupt
+  const t0All = cfg.all && D ? Math.min(D.T, ...keys.map((k) => D.points(k, range).find((x) => x[1] != null)?.[0] ?? D.T)) : 0;
   for (const k of keys) {
-    const v = { ...vals[k], ...own[k] }, el = box.querySelector(`[data-c="${k}"]`), big = k === st.chart;
+    const v = { ...vals[k], ...own[k] }, el = box.querySelector(`[data-c="${k}"]`), big = cfg.all || k === st.chart;
     el.querySelector('.mt-v b').textContent = v.text;
     el.querySelector('.mt-n').textContent = [v.note, big ? v.past : ''].filter(Boolean).join(' · ');
     el.classList.toggle('stale', !!v.stale); el.classList.toggle('over', !!v.over);
     if (!big || !D) continue;
-    const range = rangeOf(st)[0], pts = v.pts || D.points(k, range), T = v.pts ? pts.at(-1)?.[0] ?? 0 : D.T, first = pts.find((x) => x[1] != null)?.[0] ?? T;
+    const pts = v.pts || D.points(k, range), T = v.pts ? pts.at(-1)?.[0] ?? 0 : D.T, first = cfg.all ? t0All : pts.find((x) => x[1] != null)?.[0] ?? T;
     const T0 = Math.max(T - range, Math.min(first, T - 30));
-    el.querySelector('.mt-c').innerHTML = lineChartSvg(pts, T0, T, { thr: k === 'alpha' ? thr : k === 'hr' ? hrLine : null, w: cardW(), h: 170, span: CURVE_SPAN[k] });
+    el.querySelector('.mt-c').innerHTML = lineChartSvg(pts, T0, T, { thr: k === 'alpha' ? thr : k === 'hr' ? hrLine : null, w: cardW(), h: !cfg.all ? 170 : k === keys.at(-1) ? 88 : 75, axis: !cfg.all || k === keys.at(-1), span: CURVE_SPAN[k] });
   }
 }
 const gapText = (n) => (n ? `${n} ${n === 1 ? 'Lücke' : 'Lücken'}` : 'keine Lücken');
@@ -405,19 +406,14 @@ function msSetup(protocol) {
 const showLiveBtn = () => { $('toggle-live').innerHTML = $('live').hidden ? `${icon('eye')} Werte anzeigen` : `${icon('eye-slash')} Werte ausblenden`; };
 setInterval(liveTick, 1000);
 setInterval(msTick, 1000);
-setInterval(() => {
-  if (!liveVisible() || !dev || !dash) return;
-  const sig = ecgRingLive.snapshot(), big = S.liveChart === 'ecg';
-  $('lv-tiles').querySelector('.m-ecg .mt-c').innerHTML = big ? ecgSvg(sig, showPeaks(sig), { w: cardW(), sec: 8 }) : ecgLineSvg(sig, { w: cardW() });
-}, 250);
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('.mt[data-c]'); if (!b) return;
   const p = b.parentElement.dataset.p, st = { ...dashSt(p) };
-  // kleine Kachel: wird groß; große Kachel: nächster Zeitraum
-  if (st.chart !== b.dataset.c) st.chart = b.dataset.c; else st.range = RANGES[(RANGES.indexOf(rangeOf(st)) + 1) % RANGES.length][0];
+  // kleine Kachel: wird groß; große Kachel oder Reiter „Live“: nächster Zeitraum
+  if (p !== 'lv-' && st.chart !== b.dataset.c) st.chart = b.dataset.c; else st.range = RANGES[(RANGES.indexOf(rangeOf(st)) + 1) % RANGES.length][0];
   if (p === 'lv-') {
-    S.liveChart = st.chart; S.liveRange = st.range; renderLive();
-    await store.setSetting('liveChart', S.liveChart); await store.setSetting('liveRange', S.liveRange);
+    S.liveRange = st.range; renderLive();
+    await store.setSetting('liveRange', S.liveRange);
   } else { msSt = st; syncDash('ms-'); msTick(); }
 });
 $('lv-alarm').onclick = async () => {
