@@ -821,6 +821,19 @@ test('Live-Dashboard: vier Kurven, Zeitraum wechseln, Alarm, Capture als Aufnahm
   expect(errors).toEqual([]);
 });
 
+test('Live: Bewegung blasst RMSSD und Stressindex ab, Puls und α1 nicht, danach wird alles wieder gültig', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=40&moveAt=400');
+  await page.click('nav [data-go="live"]'); await page.click('#lv-connect');
+  await expect(page.locator('#lv-q')).toContainText('ruhig', { timeout: 10000 });
+  await expect(page.locator('#lv-tiles .m-si')).toHaveClass(/stale/, { timeout: 30000 });
+  await expect(page.locator('#lv-tiles .m-si .mt-n')).toContainText('unsicher (Bewegung)');
+  await expect(page.locator('#lv-tiles .m-hr')).not.toHaveClass(/stale/); await expect(page.locator('#lv-tiles .m-alpha')).not.toHaveClass(/stale/);
+  await expect(page.locator('#lv-tiles .m-rmssd')).not.toHaveClass(/stale/); // 1 min nach der Bewegung wieder gültig, Stressindex noch nicht
+  await expect(page.locator('#lv-tiles .m-si')).toHaveClass(/stale/);
+  await expect(page.locator('#lv-tiles .m-rmssd .lc-line.off')).toBeAttached();
+  await expect(page.locator('#lv-tiles .m-si')).not.toHaveClass(/stale/, { timeout: 15000 });
+});
+
 test('Live-Bild in der Messung: Ruhe mit Stressindex, große Kachel und Zeitraum', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40');
   await page.click('[data-mode="ruhe"]');

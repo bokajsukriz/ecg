@@ -19,7 +19,7 @@ function fakeDevice() {
   const device = new EventTarget();
   device.name = 'Polar H10 TEST';
   device.gatt = { connected: true, connect: async () => ({ getPrimaryService: async (s) => services[s === 'heart_rate' || s === 'battery_service' ? s : 'pmd'] }), disconnect() {} };
-  return { device, hr, data };
+  return { device, hr, data, cp };
 }
 // EKG-Rahmen: Typ 0, Zeitstempel (8 Byte), Frametyp 0, 3 Samples
 const ecgFrame = (ts) => { const b = new Uint8Array(19); new DataView(b.buffer).setBigUint64(1, BigInt(ts), true); return [...b]; };
@@ -63,6 +63,19 @@ describe('Gurt nach Nutzung in einer anderen App', () => {
     expect(await d.delivering(0)).toBe(false); // Puls fehlt noch
     hr.emit([0x16, 62, 0xe8, 0x03]);
     expect(await d.delivering(0)).toBe(true);
+    d.abandon();
+  });
+  it('nur der Beschleunigungssensor schweigt: nur er wird neu gestartet, höchstens einmal pro Minute, ohne Meldung', async () => {
+    const { device, hr, data, cp } = fakeDevice(), sent = [], events = [];
+    const d = new PolarH10({ ...handlers, stalled: () => events.push('stalled'), resumed: () => events.push('resumed') }); await d.connect(device);
+    data.emit(ecgFrame(4000)); hr.emit([0x16, 62, 0xe8, 0x03]);
+    const w = cp.onWrite; cp.onWrite = (b) => { sent.push([b[0], b[1]]); w(b); };
+    await d._watch(); expect(sent).toEqual([]);
+    d._lastAcc = Date.now() - 20000;
+    await d._watch(); expect(sent).toEqual([[3, 2], [2, 2]]);
+    await d._watch(); expect(sent).toHaveLength(2);
+    // lehnt der Gurt ab oder antwortet nicht, bleiben Puls und EKG verbunden
+    expect(events).toEqual([]); expect(await d.delivering(0)).toBe(true);
     d.abandon();
   });
   it('hängender Verbindungsversuch gibt den Gurt frei', async () => {

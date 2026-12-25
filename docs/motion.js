@@ -1,4 +1,4 @@
-// Aufstehen erkennen aus dem Beschleunigungssensor des Brustgurts (Lage des Rumpfes zur Schwerkraft).
+// Beschleunigungssensor des Brustgurts: Aufstehen im Stehtest (Lage des Rumpfes zur Schwerkraft) und Bewegung in „Live“.
 // Reine Rechnung ohne Browser-Bezug. Der Gurt sitzt am Rumpf: Liegen → Stehen dreht ihn um etwa 90° gegenüber der Schwerkraft.
 // Die Achsen des Gurts werden nicht vorausgesetzt: verglichen wird nur der Winkel zur Lage vor dem Aufstehen.
 export const MOTION = { fs: 25, blockS: 0.5, refS: 20, deg: 45, holdS: 3, startDeg: 12 };
@@ -49,4 +49,27 @@ export class StandDetector {
   get triggered() { return !!this.hit; }
   /** Sekunden zwischen Beginn der Bewegung und dem letzten Sample */
   onsetAgo() { return this.hit ? Math.max(0, this.t - this.hit.t0) : null; }
+}
+
+/**
+ * Bewegung ja/nein je Sekunde: Streuung der Beschleunigung um ihr Sekundenmittel, über alle drei Achsen (mG). Die Schwerkraft fällt damit
+ * heraus, ein Lagewechsel zählt trotzdem mit. mG ist eine Annahme, nicht an echten Gurtdaten geprüft: Atmung und Herzstoß sollen klar darunter
+ * liegen, Gehen und Aufstehen klar darüber.
+ */
+export const ACTIVITY = { fs: 25, mG: 50 };
+export class MotionMeter {
+  constructor(o = {}) { this.o = { ...ACTIVITY, ...o }; this.buf = []; this.level = null; }
+  /** samples: [x, y, z] in mG → je voller Sekunde true (Bewegung) oder false */
+  push(samples) {
+    const out = [], n = this.o.fs;
+    for (const s of samples) {
+      this.buf.push(s);
+      if (this.buf.length < n) continue;
+      let v = 0;
+      for (let a = 0; a < 3; a++) { const m = this.buf.reduce((q, x) => q + x[a], 0) / n; v += this.buf.reduce((q, x) => q + (x[a] - m) ** 2, 0) / n; }
+      this.level = Math.sqrt(v); this.buf = [];
+      out.push(this.level >= this.o.mG);
+    }
+    return out;
+  }
 }

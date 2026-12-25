@@ -47,6 +47,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 - **Start:** Ruhe und Aktivität beginnen mit einem Tipp. Morgen (nur liegen oder mit Stehtest) und Atemübung (mit oder ohne Gurt) fragen vorher einmal nach.
   Der Bluetooth-Knopf neben dem Lautsprecher zeigt, ob der Gurt verbunden ist, und verbindet oder trennt ihn.
 - **Reiter „Live“:** Puls, RMSSD, α1 und Stressindex gleichzeitig, jeder mit Kurve auf gemeinsamer Zeitachse; Antippen wechselt den Zeitraum.
+  Bei Bewegung (Beschleunigungssensor des Gurts) sind RMSSD und Stressindex abgeblasst, bis die Bewegung aus ihrem Zeitfenster gefallen ist (1 bzw. 5 min).
 - **Kacheln in der laufenden Messung:** eine Kachel ist groß und zeigt ihre Kurve; kleine Kachel antippen macht sie groß, große antippen wechselt den Zeitraum (5 min, 15 min, alles).
   Jeder Messwert hat in allen Ansichten dieselbe Farbe (`metricCls` in `docs/kpi.js`).
 - **Atembild:** Monstera oder Panda im Atemtakt, Antippen wechselt.
@@ -219,7 +220,7 @@ Kein Build-Schritt: statische ES-Module in `docs/`. Bei jeder Änderung an ausge
 
 Demo ohne Gurt (nur für Entwicklung und Tests): `?demo` in der Adresse. Weitere URL-Parameter: `&speed=40` (Zeitraffer),
 `?demo=pac,pvc,slow,contact,drop` (Vorhof-/Kammer-Extraschläge, langsame Atmung, Kontaktverlust, Paketverluste),
-`?demoDrop=15`.
+`?demoDrop=15`, `&moveAt=400` (20 s Bewegung ab Sekunde 400).
 
 ## Datenschutz im Repository
 

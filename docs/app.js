@@ -23,7 +23,7 @@ import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
 import { LiveDash, CaptureBuffer, DASH, dashConfig } from './livedash.js';
 import { limitAlertStep } from './live.js';
-import { StandDetector } from './motion.js';
+import { StandDetector, MotionMeter } from './motion.js';
 import { BP_PLAN, BP_MIN, STAND_S, LIE_S } from './analysis/orthostase.js';
 const BP_GRACE_S = 180; // so lange darf der Stehtest nach den 10 min für die letzte Blutdruck-Eingabe weiterlaufen
 import { lineChartSvg, dashHtml, RANGES } from './liveview.js';
@@ -160,7 +160,7 @@ const handlers = {
   },
   error: (e) => log(e.message),
   ecg: (f, arrival) => { liveEcg(f, arrival); if (rec) recordEcg(f, arrival); },
-  acc: (f) => { if (rec?.sw && !rec.sw.done) rec.sw.det.push(f.samples); },
+  acc: (f) => { if (rec?.sw && !rec.sw.done) rec.sw.det.push(f.samples); liveAcc(f); },
   hr: (m, arrival) => {
     const lost = m.contactSupported && !m.contactDetected;
     if (!rec && lost !== noContact) { noContact = lost; handlers.status(lost ? 'Kein Hautkontakt' : DEMO ? 'Demo verbunden' : 'Verbunden'); }
@@ -233,6 +233,7 @@ function demoOptions() {
   const p = (params.get('demo') || '').split(',');
   const o = Object.fromEntries(['pac', 'pvc', 'slow', 'contact', 'drop', 'stall'].map((k) => [k, p.includes(k)]));
   return {
+    moveAt: params.has('moveAt') ? +params.get('moveAt') : null,
     standAfter: params.has('standAfter') ? +params.get('standAfter') : null,
     dropFrameEvery: +params.get('demoDrop') || 0, speed: Math.max(1, +params.get('speed') || 1),
     pac: !!o.pac, pvc: !!o.pvc, slowBreath: !!o.slow, contactLoss: o.contact ? 40 : null, disconnectAt: o.drop ? 50 : null, stall: !!o.stall,
@@ -308,8 +309,15 @@ function ensureLive() {
   dash = new LiveDash(liveOpts()); cbuf = new CaptureBuffer(); liveSkip = true; liveStart = Date.now(); lastHrBpm = null;
 }
 function liveOpts() { return { alarm: !!S.liveAlarm, hrLimit: hrLimit(), alphaThreshold: Number(pv('walk.alpha1_threshold')) || 0.75 }; }
-function liveReset() { dash = null; cbuf = null; liveSkip = true; lastHrBpm = null; }
+function liveReset() { dash = null; cbuf = null; liveSkip = true; lastHrBpm = null; meter = new MotionMeter(); accAt = 0; moving = false; }
 function liveReconnected() { if (!dash) return; dash.gap(); cbuf.reconnected(); liveSkip = true; }
+let meter = new MotionMeter(), accAt = 0, moving = false; // accAt: letztes Paket des Beschleunigungssensors (Date.now())
+function liveAcc(f) {
+  if (!dash) return;
+  accAt = Date.now();
+  for (const m of meter.push(f.samples)) { moving = m; dash.motion(m); }
+}
+const motionText = () => (Date.now() - accAt > 5000 ? 'ohne Bewegungssensor' : moving ? 'in Bewegung' : 'ruhig');
 let lastLiveEcgTs = null;
 function liveEcg(f, arrival) { if (f.ts === lastLiveEcgTs) return; lastLiveEcgTs = f.ts; ensureLive(); cbuf.addEcg(f, arrival); }
 function liveHr(m, arrival) {
@@ -386,7 +394,7 @@ function liveTick() {
   paintDash('lv-', LIVE_CFG, dashSt('lv-'));
   const D = dash; if (!D) return;
   const q = D.quality(), sec = cbuf.seconds(), few = sec < DASH.captureMinS;
-  $('lv-q').textContent = `Vorläufige Werte${q.n ? ` · ${q.pct.toFixed(1).replace('.', ',')} % korrigiert` : ''} · ${gapText(D.gaps)} · seit ${fmtDur(Math.round((Date.now() - liveStart) / 1000))}`;
+  $('lv-q').textContent = `Vorläufige Werte${q.n ? ` · ${q.pct.toFixed(1).replace('.', ',')} % korrigiert` : ''} · ${motionText()} · ${gapText(D.gaps)} · seit ${fmtDur(Math.round((Date.now() - liveStart) / 1000))}`;
   $('lv-capture').disabled = few; $('lv-capture').textContent = few ? 'Sichern ab 1 min' : `${Math.floor(sec / 60)} min sichern`;
 }
 /** Live-Bild in der laufenden Messung (hinter „Werte anzeigen“; beim Gehen immer sichtbar) */

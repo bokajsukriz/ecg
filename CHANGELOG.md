@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+### Live erkennt Bewegung (App 3.4.0)
+- „Live“ wertet den Beschleunigungssensor des Gurts aus (bisher nur im Stehtest genutzt). RMSSD und Stressindex werden bei Bewegung wie bei schlechtem Signal abgeblasst,
+  mit dem Hinweis „unsicher (Bewegung)“, und bleiben es, bis die Bewegung aus ihrem Zeitfenster gefallen ist (RMSSD 1 min, Stressindex 5 min). Betroffene Abschnitte der Kurven sind grau.
+- Puls und α1 bleiben: Der Puls des Gurts ist auch beim Gehen zuverlässig, α1 ist für Belastung gedacht. Beide werden weiter ausgeblasst, wenn das Signal selbst gestört ist.
+- Unter den Kurven steht „ruhig“, „in Bewegung“ oder „ohne Bewegungssensor“. Dasselbe gilt für die Live-Werte in einer laufenden Messung. Gespeicherte Ergebnisse ändern sich nicht.
+- Schweigt nur der Bewegungssensor, startet die App nur ihn neu; Puls und EKG laufen unberührt weiter.
+- Die Schwellen (`ACTIVITY` in `docs/motion.js`, `moveS` in `docs/livedash.js`) sind Annahmen und noch nicht an echten Gurtdaten geprüft.
+- Service-Worker-Cache v108.
+
 ### Live: vier Kurven gleichzeitig, ohne EKG (App 3.3.3)
 - Der Reiter „Live“ zeigt Puls, RMSSD, α1 und Stressindex untereinander, jeden mit eigener Kurve und gemeinsamer Zeitachse. Antippen wechselt den Zeitraum für alle (5 min, 15 min, alles).
 - Die EKG-Anzeige ist entfernt. Aufgezeichnet wird das EKG weiterhin, auch bei „Aufnahme“ und „Sichern“.
