@@ -1008,7 +1008,7 @@ test('Tagebuch: Farbampel statt Text, Art der Aktivit√§t (Icon), eigene Aktivit√
   // Stufen wechseln nur die Farbe: Text und Breite bleiben gleich
   const w0 = (await chip('Haushalt').boundingBox()).width;
   await expect(chip('Haushalt')).toHaveAttribute('data-level', '0');
-  for (const [lvl, rgb] of [[1, 'rgb(101, 135, 108)'], [2, 'rgb(176, 130, 67)'], [3, 'rgb(164, 86, 86)']]) {
+  for (const [lvl, rgb] of [[1, 'rgb(165, 223, 192)'], [2, 'rgb(255, 207, 87)'], [3, 'rgb(255, 143, 102)']]) {
     await chip('Haushalt').click();
     await expect(chip('Haushalt')).toHaveAttribute('data-level', String(lvl));
     await expect(chip('Haushalt')).toHaveCSS('background-color', rgb);

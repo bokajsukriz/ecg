@@ -4,6 +4,7 @@ import { recordingZipBytes, exportName, APP_VERSION, PATCH_KEYS, STAND_PATCH_KEY
 import * as analyzer from './analyzer.js';
 import * as importer from './importer.js';
 import * as backup from './backup.js';
+import { icon } from './icons.js';
 import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, ACTIVITIES, referenceFor, dayHintFor, setReferenceSettings, isRestProtocol, setActCats, actCat } from './history.js';
 import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips } from './views.js';
 import { setCompareFrom } from './start.js';
@@ -54,7 +55,8 @@ function show(view) { routeSeq++; showView(view); }
 function showView(view) {
   for (const v of VIEWS) document.querySelector(`[data-view="${v}"]`).hidden = v !== view;
   for (const b of document.querySelectorAll('button.nav')) b.classList.toggle('active', b.dataset.go === view);
-  document.querySelector('nav').hidden = view === 'measure' || view === 'welcome' || view === 'practice';
+  document.querySelector('header.menu').hidden = document.querySelector('nav').hidden = view === 'measure' || view === 'welcome' || view === 'practice';
+  document.body.dataset.page = view; // Lage der Sonne und Platz für das Menü (style.css)
   window.scrollTo(0, 0);
   drawJob();
 }
@@ -1327,7 +1329,10 @@ function renderOpts() {
   if (endsByItself) h += optRow('Ton am Ende', segBtns('endSound', [[true, 'an'], [false, 'aus']], S.endSound));
   $('opts').innerHTML = h;
 }
+/** Gruß nach Tageszeit (nur Uhrzeit des Handys) */
+const greeting = (h) => (h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Guten Tag' : 'Guten Abend');
 async function renderHome() {
+  $('greeting').textContent = greeting(new Date().getHours());
   for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-checked', String(b.dataset.mode === S.mode));
   renderOpts();
   $('protocol-info').textContent = planText(S.mode);
@@ -1343,14 +1348,14 @@ async function renderHome() {
   $('day-hint').hidden = !hint;
   if (hint) {
     const [y, mo, d] = hint.datum.split('-');
-    $('day-hint').innerHTML = `<h2>Tageshinweis vom ${d}.${mo}.${y}</h2><p>${esc(hint.text)}</p><p class="small">Kein Medizinprodukt, keine Diagnose.</p>`;
+    $('day-hint').innerHTML = `<h2 class="ih">${icon('plant')}Tageshinweis vom ${d}.${mo}.${y}</h2><p>${esc(hint.text)}</p><p class="small">Kein Medizinprodukt, keine Diagnose.</p>`;
   }
   $('recent').innerHTML = rows.map((r) => listItem(r, metas.find((m) => m.id === r.id))).join('');
   // abends an die Abendabfrage, von Sonntag bis Dienstag an den Wochenfragebogen erinnern (nur auf der Startseite, ohne Benachrichtigung)
   const now = new Date(), td = today(), asks = [], wk = surveyWeek(td);
   if (now.getHours() >= 17 && !qAnswered(entries.find((e) => e.kind === 'day' && !e.deleted_at && dateKey(new Date(e.datetime)) === td))) asks.push(`<button type="button" class="link" data-go="diary">Abendabfrage ausfüllen</button>`);
   if ([0, 1, 2].includes(now.getDay()) && entries.some((e) => e.kind === 'day' && !e.deleted_at && qAnswered(e)) && !weeksOf(entries).some((w) => w.week_start === wk)) asks.push(`<button type="button" class="link" data-week="${wk}">Wochenfragebogen ausfüllen</button>`);
-  $('ask-hint').hidden = !asks.length || !(metas.length + entries.length); $('ask-hint').innerHTML = `Noch offen: ${asks.join(' · ')}`;
+  $('ask-hint').hidden = !asks.length || !(metas.length + entries.length); $('ask-hint').innerHTML = `${icon('pencil-simple-line')}<span>Noch offen: ${asks.join(' · ')}</span>`;
   const st = S.autoBackup ? await backup.dirState() : 'off';
   const hasData = metas.length + entries.length > 0, plan = await backup.backupState();
   $('backup-hint').hidden = !hasData || st === 'granted' || (st === 'prompt' && plan.calm && !(plan.due && plan.pending));

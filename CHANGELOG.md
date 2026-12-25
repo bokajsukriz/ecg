@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+### Neues Aussehen „Sonnenaufgang“ (App 3.0.0)
+- Warme Farben (Gelb, Orange, Pflaume) statt Rot, Schrift Nunito und Icons von Phosphor (MIT), hell und dunkel. Alles liegt in der App, nichts wird nachgeladen.
+- **Menü unten** mit Icons. Messmodi als farbige Kacheln; dieselben Farben und Icons kennzeichnen die Messungen in den Listen.
+- Tagebuch: Icons an Fragen, Aktivitäten und Uhrwerten. Stufen jetzt Mintgrün (leicht), Gelb (mittel), Koralle (schwer).
+- Verlauf: Messpunkte orange, üblicher Bereich gelb, Garmin-Nachtwerte violett. Einbrüche und Werte außerhalb der Skala beerenrot, damit sie sich von den Messpunkten abheben.
+- Sicherheitshinweise und Warnungen bleiben rot. Der HTML-Bericht zum Weitergeben ist unverändert.
+- Neues App-Icon. Auswertung, Daten und Backups sind unverändert.
+- Service-Worker-Cache v100.
+
 ### Messstart nach Nutzung des Gurts in einer anderen App (App 2.16.1)
 - Wurde der Gurt zwischendurch mit einer anderen App (z. B. Elite HRV) benutzt, ließ sich erst nach einem Neustart wieder messen. Jetzt prüft die App vor
   jedem Start, ob wirklich EKG und Puls ankommen, und verbindet sonst von selbst neu.

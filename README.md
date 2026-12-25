@@ -120,7 +120,7 @@ Wochen mit mindestens 10 Messtagen, für die Beschwerden die ersten 4 ausgefüll
 neuen Medikament o. Ä. lässt sich unter „Mehr → Einstellungen“ ein neuer Start setzen.
 
 **Verlauf → Überblick** (erster Reiter): alles zusammen auf einer Zeitachse (Befinden, Einbruch und Beschwerden, Belastung, HRV nachts
-und morgens, Puls morgens), dazu die letzten Werte als Kacheln, die Tage rund um jeden Einbruch und eine Tabelle aller Tage. Ein Tipp auf einen Tag zeigt die Einzelheiten. Rot steht
+und morgens, Puls morgens), dazu die letzten Werte als Kacheln, die Tage rund um jeden Einbruch und eine Tabelle aller Tage. Ein Tipp auf einen Tag zeigt die Einzelheiten. Beerenrot steht
 nur für Einbrüche; einzelne Werte werden nicht bewertet, unbekannte Tage sind schraffiert. Einen gemeinsamen Verlauf rund um Einbrüche gibt es ab 5 Einbrüchen, den
 üblichen Bereich ab 14 Tagen (morgens ohne Einbruchstage und die 3 Tage danach). Ab wie vielen Punkten ein Tag als belastend zählt (7), steht in den Einstellungen.
 
@@ -180,6 +180,11 @@ und einen teilbaren Bericht ohne Rohdaten. Der Vergleich nutzt dieselbe Logik un
 Pyodide bringt andere Paketversionen mit als `tools/requirements-reference.txt`; kleine Unterschiede sind möglich und stehen im Bericht.
 
 Nicht ausgewertet: QT-Zeit, ST-Strecke, „Emotionen“ und ähnliche Profile.
+
+## Gestaltung
+
+Farben stehen als Variablen oben in `docs/style.css` (hell und dunkel). Icons kommen aus dem Sprite `docs/icons.svg`, die Zuordnung steht in
+`docs/icons.js`. Lizenzen von Icons und Schrift: `docs/LICENSES-ICONS.md`.
 
 ## Formate
 

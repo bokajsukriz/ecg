@@ -1,5 +1,6 @@
 // Darstellung der Fragen: Abendabfrage, Belastungsereignisse und Wochenfragebogen im Tagebuch, „Woche für Woche“ im Verlauf.
 // Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc(). Keine Farben für gut oder schlecht.
+import { icon, Q_ICON } from './icons.js';
 import { esc, fmt } from './analysis/format.js';
 import { Q_ITEMS, Q_YESNO, LOADS, Q_NUM_FIELDS, W_ITEMS, W_QUESTION, W_NOTE, NA, EV_TYPES, EV_STRENGTH, EV_WORSE, evTypes, evOpen, weekLabel, wText, addDays, dayOf } from './survey.js';
 import { compareFrom, startNote } from './start.js';
@@ -13,11 +14,11 @@ export function eveningHtml(e) {
   return `<div class="q-block${short ? ' short' : ''}" id="q-block">
     <p class="small muted">Am besten jeden Abend zur gleichen Zeit, z. B. um 19 Uhr. 0 = gar nicht, 10 = so stark wie vorstellbar. Nochmal tippen löscht die Antwort.</p>
     <button type="button" id="q-short" class="secondary small-btn" aria-pressed="${short}">Schlechter Tag: nur Erschöpfung</button>
-    ${Q_ITEMS.map((q, i) => `<div class="q-row${i ? ' q-more' : ''}"><span class="q-l" id="ql-${q.f}">${q.label}</span>
+    ${Q_ITEMS.map((q, i) => `<div class="q-row${i ? ' q-more' : ''}"><span class="q-l" id="ql-${q.f}">${icon(Q_ICON[q.f])}${q.label}</span>
       <div class="seg wb" role="radiogroup" aria-labelledby="ql-${q.f}">${pick('q', q.f, Array.from({ length: 11 }, (_, n) => [n, String(n)]), e?.[q.f])}</div></div>`).join('')}
-    ${Q_YESNO.map((q) => `<div class="q-row q-more"><span class="q-l" id="ql-${q.f}">${q.label}${q.help ? ` <span class="muted">${q.help}</span>` : ''}</span>
+    ${Q_YESNO.map((q) => `<div class="q-row q-more"><span class="q-l" id="ql-${q.f}">${icon(Q_ICON[q.f])}${q.label}${q.help ? ` <span class="muted">${q.help}</span>` : ''}</span>
       <div class="seg" role="radiogroup" aria-labelledby="ql-${q.f}">${pick('q', q.f, [[0, 'nein'], [1, 'ja']], e?.[q.f])}</div></div>`).join('')}
-    <div class="q-row q-more"><span class="q-l" id="ql-load">Belastung heute?</span>
+    <div class="q-row q-more"><span class="q-l" id="ql-load">${icon(Q_ICON.q_load)}Belastung heute?</span>
       <div class="seg" role="radiogroup" aria-labelledby="ql-load">${pick('q', 'q_load', Object.entries(LOADS), e?.q_load)}</div></div></div>`;
 }
 /** Antworten der Abendabfrage aus dem Dokument (ohne q_time, das setzt die App bei einer Änderung) */
