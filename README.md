@@ -18,7 +18,7 @@ Aufnahme-ZIPs oder `summaries.csv`; Mehrfachauswahl) oder „Leer starten“. Vo
 ist und was schon vorhanden ist. Vorhandene Einträge werden Angabe für Angabe abgeglichen (jede Frage, Beschwerde, Aktivität, Notiz einzeln): Die Vorschau
 zeigt „bisher → neu“, das Backup überschreibt Abweichendes oder ergänzt ohne Häkchen nur Leeres. Leere Felder im Backup löschen nichts.
 
-**Messen (2 Tipps):** Messmodus wählen (er bleibt mit seinen Optionen gespeichert) → „Messung starten“. Beim
+**Messen:** Messmodus antippen, Ruhe und Aktivität starten sofort, Morgen und Atemübung nach einer Rückfrage. Beim
 ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt direkt.
 Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (z. B. nach Nutzung in einer anderen App).
 
@@ -29,23 +29,27 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 | Aktivität | Spaziergang auf der Strecke „TT“: Start mit einem Tipp, sofort losgehen, Dauer offen. Großer Knopf „Stehen bleiben“, danach 2 min Erholung im Stehen, automatisches Ende 125 s nach dem Marker |
 | Atemübung | erst 1 min Ausgangswert ohne Takt, dann 5 min zyklisches Seufzen im Liegen (2 s ein, 1 s weiter ein, 6 s aus). Mit Ton Klangschale, ohne Ton Vibration beim Ein-, Weiter-Ein- und Ausatmen. Live: RMSSD und Puls-Hub je Atemzug (Mittel der letzten 3) neben dem Ausgangswert |
 
-- **Atemübung ohne Gurt:** Bei „Atemübung“ startet „Ohne Gurt üben“ nur den Taktgeber (gleiche Übung und Dauer,
+- **Atemübung ohne Gurt:** Mit der Auswahl „Ohne Gurt“ startet nur der Taktgeber (gleiche Übung und Dauer,
   Klangschale oder Vibration je nach Ton-Schalter) nach der Uhr des Handys, ohne Bluetooth. Es wird nichts gemessen und nichts gespeichert;
   am Ende steht nur, wie lange geübt wurde.
 - **Beenden:** „Beenden“ fragt „Speichern und auswerten“, „Verwerfen“ (in den Papierkorb, 30 Tage, ohne Auswertung und Backup)
   oder „Weiter messen“; bei fester Dauer als „Messung vorzeitig beenden?“ mit bisheriger Dauer.
-- Unter „Messung starten“ stehen in einer Zeile der **Ton-Schalter** (Lautsprecher) und je nach Modus Liegen/Stehtest oder „Ohne Gurt üben“. Der Ton-Schalter gilt für Klangschale und alle Signaltöne. Vibrationen kommen unabhängig davon.
+- Der **Ton-Schalter** (Lautsprecher) unter den Kacheln gilt für Klangschale und alle Signaltöne. Vibrationen kommen unabhängig davon.
 - Das Einschwingen lässt sich während der Messung mit „Einschwingen überspringen“ abkürzen (wird in der Aufnahme vermerkt).
 - **Darstellung** („Mehr → Einstellungen“): automatisch wie das Handy, hell oder dunkel. Rückmeldungen erscheinen als Einblendung und verschwinden von selbst, Fehler bleiben bis zum Schließen.
 - Blindmodus (Standard): Puls und EKG sind bei Morgen, Ruhe mit fester Dauer und Atemübung ausgeblendet.
 - **Live-RMSSD** (abschaltbar) bei Ruhe ohne feste Dauer und bei der Atemübung: alle 5 s über die letzte Minute,
-  groß als Zahl mit kleinem 5-min-Verlauf und dem ersten Wert, ohne Farben. Nach drei ungültigen Minuten (mehr als
+  als Kachel mit dem ersten Wert, ohne Farben für gut oder schlecht. Nach drei ungültigen Minuten (mehr als
   5 % ersetzte Schläge) erscheint „Gurt prüfen (anfeuchten, Sitz)“.
 - **Zeitbasis ist die Gurtzeit:** Dauern und Markierungen richten sich nach den Daten des Gurts, nicht nach dem
   Timer der Seite, den Android im Hintergrund drosselt. Geschätzte Markierungen werden als unsicher vermerkt.
 - Hinweise bei Kontaktverlust, Verbindungsabbruch und wenn die App in den Hintergrund geht (wird in der Aufnahme vermerkt).
-- „Angaben zur Messung (optional)“: Tageszeit (sonst automatisch), Befinden, Symptome, Mahlzeit, Koffein, Notiz.
-  Alles lässt sich auch später in der Einzelansicht ergänzen.
+- **Start:** Ruhe und Aktivität beginnen mit einem Tipp. Morgen (nur liegen oder mit Stehtest) und Atemübung (mit oder ohne Gurt) fragen vorher einmal nach.
+  Der Bluetooth-Knopf neben dem Lautsprecher zeigt, ob der Gurt verbunden ist, und verbindet oder trennt ihn.
+- **Live-Kacheln:** eine Kachel ist groß und zeigt ihre Kurve; kleine Kachel antippen macht sie groß, große antippen wechselt den Zeitraum (5 min, 15 min, alles).
+  Jeder Messwert hat in allen Ansichten dieselbe Farbe (`metricCls` in `docs/kpi.js`).
+- **Atembild:** Monstera oder Panda im Atemtakt, Antippen wechselt.
+- Angaben zu Befinden, Symptomen und Notizen gehören ins Tagebuch. Früher an Messungen gespeicherte Angaben bleiben erhalten und stehen im Ergebnis.
 - Ältere Aufnahmen der früheren Messarten „Stehtest“, „Frei“ und „Gehen“ bleiben erhalten und erscheinen unter
   Morgen, Ruhe bzw. Aktivität.
 

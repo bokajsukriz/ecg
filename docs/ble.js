@@ -176,7 +176,7 @@ export class PolarH10 {
     if (ACTIVE !== this) return; // inzwischen aufgegeben: keine Meldung „verbunden“
     if (this.device.gatt.connected === false) throw new Error('Verbindung beim Aufbau verloren');
     this._lastEcg = this._lastHr = Date.now(); this._ready = true;
-    this.h.status?.('Verbunden – EKG läuft');
+    this.h.status?.('Verbunden');
     this.h.connected?.();
   }
 
@@ -218,7 +218,7 @@ export class PolarH10 {
     if (ACTIVE === this) ACTIVE = null;
     this.device?.removeEventListener('gattserverdisconnected', this._discEv);
     try { if (this.device?.gatt.connected) { await this._cmd(STOP_ACC).catch(() => {}); await this._cmd(STOP_ECG).catch(() => {}); this.device.gatt.disconnect(); } } catch { /* egal */ }
-    this.h.status?.('Getrennt');
+    this.h.status?.('Gurt verbinden');
   }
 }
 
@@ -248,7 +248,7 @@ export class DemoH10 {
     this.hr0 = 62; this.standAt = null; this.nextPac = 45; this.nextPvc = 70; this.down = false;
     this.h.battery?.(87);
     this.timer = setInterval(() => this._tick(), 100);
-    this.h.status?.('Demo verbunden – simuliertes EKG');
+    this.h.status?.('Demo verbunden');
     this.h.connected?.();
   }
   notify(ev) {
@@ -349,7 +349,7 @@ export class DemoH10 {
       this.down = false;
       // Daten während der Pause gehen verloren
       this.k = Math.floor(now * this.fsTrue); this.lastHr = now;
-      this.h.status?.('Demo verbunden – simuliertes EKG'); this.h.reconnected?.();
+      this.h.status?.('Demo verbunden'); this.h.reconnected?.();
     }
     this._acc(now);
     while ((this.k + 72) / this.fsTrue <= now) {
@@ -394,5 +394,5 @@ export class DemoH10 {
     this.accK += n;
     this.h.acc?.(parseAccFrame(buf), performance.now());
   }
-  async disconnect() { clearInterval(this.timer); this.h.status?.('Demo getrennt'); }
+  async disconnect() { clearInterval(this.timer); this.h.status?.('Gurt verbinden'); }
 }

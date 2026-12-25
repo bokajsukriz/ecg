@@ -20,7 +20,6 @@ async function setup(page, { grant }) {
     const root = await navigator.storage.getDirectory();
     await window.__ekg.store.setSetting('backupDir', await root.getDirectoryHandle('backup', { create: true }));
   });
-  await page.click('[data-mode="ruhe"]');
 }
 const files = (page) => page.evaluate(async () => {
   const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('backup');
@@ -30,7 +29,7 @@ const files = (page) => page.evaluate(async () => {
 
 test('Backup nach der Messung: Erlaubnis wird beim Start-Tipp geholt, danach wird geschrieben', async ({ page }) => {
   await setup(page, { grant: true });
-  await page.click('#start');
+  await page.click('[data-mode="ruhe"]');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   await expect(page.locator('#result')).toContainText('Vollbackup aktualisiert: hrv-backup.zip', { timeout: 15000 });
   const perm = await page.evaluate(() => window.__perm);
@@ -40,7 +39,7 @@ test('Backup nach der Messung: Erlaubnis wird beim Start-Tipp geholt, danach wir
 
 test('Backup nach der Messung ohne Erlaubnis: deutliche Meldung oben und Knopf, nichts still verschluckt', async ({ page }) => {
   await setup(page, { grant: false });
-  await page.click('#start');
+  await page.click('[data-mode="ruhe"]');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   await expect(page.locator('#banner')).toContainText('braucht wieder deine Erlaubnis', { timeout: 15000 });
   await expect(page.locator('#result [data-act="backup-now"]')).toBeVisible();

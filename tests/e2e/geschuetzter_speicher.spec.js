@@ -138,7 +138,6 @@ test('Automatisches Backup: im geschützten Speicher erst am dritten Tag, dann b
   });
   const before = await lastAt();
   await page.click('[data-mode="ruhe"]');
-  await page.click('#start');
   await expect(page.locator('#result')).toContainText('Nächstes automatisches Backup ab', { timeout: 60000 });
   await page.evaluate(() => dispatchEvent(new Event('pagehide'))); // Verlassen der App löst es auch nicht aus
   await page.waitForTimeout(500);

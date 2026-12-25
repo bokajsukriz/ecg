@@ -74,58 +74,45 @@ const SPARK_N = 14;
 /**
  * Eine Kachel. spec: { label, v, text (angezeigter Wert), unit, dec (Nachkommastellen von Ø und Bereich), prior, zones, ext, log, big }
  * prior: alle früheren gleichartigen Messungen; daraus Ø, Schwankung und Plus/Minus. Die Linie zeigt die letzten SPARK_N.
- * series: stattdessen diese Werte als Linie (Live-Bild: letzte 5 min); Ø und Plus/Minus kommen trotzdem aus prior.
  */
 export function kpiTile(spec) {
   const { label, v, text, unit = '', dec = 0, prior = [], zones = null, ext = null, log = false, big = false, wide = false, signedMean = false,
-    series = null, vid = null, cls = '', foot = '', empty = 'noch kein Vergleich' } = spec;
+    empty = 'noch kein Vergleich' } = spec, cls = metricCls(label);
   const c = compare(prior, v, { log, dec });
   const fm = (x) => (signedMean ? signed(x, dec) : fmt(x, dec));
-  const chip = c ? `<span class="kpi-d" title="${esc(`gegenüber deinem Ø aus ${c.n} früheren Messungen${c.word && !series ? `, ${c.word}` : ''}`)}">${signed(c.delta, dec)}</span>` : '';
-  const line = series ?? (c ? prior.slice(-SPARK_N) : []);
-  const spark = line.length && Number.isFinite(v) ? sparkline({ prior: line, v, m: c?.mean, band: series ? null : c?.range, zones, ext, h: big ? 52 : 36, w: wide ? 340 : 160,
-    label: `${label}: ${series ? 'letzte 5 Minuten, jetzt' : `Verlauf der letzten ${line.length + 1} Messungen, heute`} ${text}${c ? `, Ø ${fm(c.mean)}` : ''}` }) : '';
-  const avg = c ? `Ø ${fm(c.mean)} (${c.n}×)${series ? '' : c.range ? ` · Schwankung ${fm(c.range[0])} bis ${fm(c.range[1])}` : ` · Schwankung ab ${MIN_PRIOR} Werten`}` : `<span class="muted">${esc(empty)}</span>`;
-  const m = [avg, foot].filter(Boolean).join(' · ');
+  const chip = c ? `<span class="kpi-d" title="${esc(`gegenüber deinem Ø aus ${c.n} früheren Messungen${c.word ? `, ${c.word}` : ''}`)}">${signed(c.delta, dec)}</span>` : '';
+  const line = c ? prior.slice(-SPARK_N) : [];
+  const spark = line.length && Number.isFinite(v) ? sparkline({ prior: line, v, m: c?.mean, band: c?.range, zones, ext, h: big ? 52 : 36, w: wide ? 340 : 160,
+    label: `${label}: Verlauf der letzten ${line.length + 1} Messungen, heute ${text}${c ? `, Ø ${fm(c.mean)}` : ''}` }) : '';
+  const avg = c ? `Ø ${fm(c.mean)} (${c.n}×)${c.range ? ` · Schwankung ${fm(c.range[0])} bis ${fm(c.range[1])}` : ` · Schwankung ab ${MIN_PRIOR} Werten`}` : `<span class="muted">${esc(empty)}</span>`;
   return `<div class="kpi${big ? ' big' : ''}${cls ? ' ' + cls : ''}"><div class="kpi-h"><span class="kpi-k">${esc(label)}</span>${chip}</div>
-    <div class="kpi-v"><b${vid ? ` id="${vid}"` : ''}>${text}</b>${unit ? ` <span>${esc(unit)}</span>` : ''}</div>${spark}
-    <div class="kpi-m">${m}</div></div>`;
+    <div class="kpi-v"><b>${text}</b>${unit ? ` <span>${esc(unit)}</span>` : ''}</div>${spark}
+    <div class="kpi-m">${avg}</div></div>`;
 }
 
 /**
- * Live-Kacheln im Stil der Ergebnisseite: Wert, Ø aller früheren gleichartigen Messungen und Plus/Minus dazu, Verlaufslinie der letzten 5 min.
- * past: { hr, rmssd, alpha, si } → frühere Werte (livePast), ohne sie kein Vergleich.
- * D: LiveDash, kpis: welche Kacheln (hr, rmssd, alpha, si), p: Präfix der Kennungen, lastHr: Puls vor der ersten Auswertung.
+ * Werte der Live-Kacheln: je Messwert { text, note, past, stale }. note = Hinweis zum Zustand (auch auf der kleinen Kachel),
+ * past = Ø aller früheren gleichartigen Messungen und Abstand dazu (nur auf der großen).
+ * D: LiveDash, keys: hr, rmssd, alpha, si; lastHr: Puls vor der ersten Auswertung; first: ab wann es Werte gibt (s); past: frühere Werte (livePast).
  */
-export function liveKpis(D, kpis, { p = 'lv-', thr = 0.75, lastHr = null, first = {}, past = {} } = {}) {
-  const WIN = 300, i0 = (x) => fmt(x, 0), f2 = (x) => fmt(x, 2);
-  const series = (k) => (D ? D.s[k].filter(([t, x]) => x != null && t > D.T - WIN).map(([, x]) => x) : []);
-  const wait = (k) => `sammelt … noch ${Math.max(0, Math.ceil((first[k] ?? 0) - (D ? D.T : 0)))} s`;
-  // Mindestspanne der Verlaufslinie um das Mittel der letzten 5 min, damit kleine Schwankungen nicht wie große aussehen
-  const span = (s, f) => { if (s.length < 2) return null; const m = s.reduce((a, b) => a + b, 0) / s.length; return f(m); };
-  const tile = (k, spec) => {
-    const s = series(k), v = s.at(-1);
-    return kpiTile({ ...spec, ext: spec.ext ?? (spec.span ? span(s, spec.span) : null), vid: p + spec.id, v, prior: past[k] || [], series: s.slice(0, -1), text: Number.isFinite(v) ? spec.f(v) : (spec.fallback ?? '–'),
-      empty: Number.isFinite(v) ? 'noch kein Vergleich' : spec.waitText ?? wait(k) });
-  };
-  const out = [];
-  if (kpis.includes('hr')) {
-    const hm = D?.range('hr', WIN);
-    out.push(tile('hr', { id: 'hr', label: 'Puls', unit: '/min', f: i0, big: true, span: (m) => [m - 5, m + 5], fallback: lastHr ?? '–', waitText: 'sammelt …',
-      foot: hm && series('hr').length > 1 ? `5 min: ${i0(hm.min)}–${i0(hm.max)}` : '' }));
+export function liveVals(D, keys, { thr = 0.75, lastHr = null, first = {}, past = {} } = {}) {
+  const out = {};
+  for (const k of keys) {
+    const cur = D?.s[k].at(-1), last = D ? D.s[k].findLast((x) => x[1] != null) : null, v = last && last[0] > D.T - 300 ? last[1] : null, dec = k === 'alpha' ? 2 : 0;
+    const o = out[k] = { text: v != null ? fmt(v, dec) : k === 'hr' && lastHr ? String(lastHr) : '–', note: '', past: '', stale: false };
+    if (v == null) { if (k !== 'hr') o.note = `noch ${Math.max(0, Math.ceil((first[k] ?? 0) - (D ? D.T : 0)))} s`; }
+    else if (k === 'si' ? D.isUnsure('si') : cur[1] == null) { o.note = 'unsicher (Störungen)'; o.stale = true; }
+    else if (k === 'alpha' && v < thr) o.note = `unter ${fmt(thr, 2)}`;
+    if (v != null && past[k]?.length) o.past = pastText(past[k], v, { log: k === 'rmssd', dec });
   }
-  if (kpis.includes('rmssd')) out.push(tile('rmssd', { id: 'rm', label: 'RMSSD', unit: 'ms', f: i0, log: true, big: true, span: (m) => [m * 0.8, m * 1.2] }));
-  if (kpis.includes('alpha')) {
-    const al = D?.s.alpha.at(-1), ok = al && al[1] != null;
-    out.push(tile('alpha', { id: 'al', label: 'DFA α1', f: f2, dec: 2, big: true,
-      cls: [kpis.includes('si') ? '' : 'span2', ok && al[1] < thr ? 'below' : ''].filter(Boolean).join(' '), waitText: al && al[1] == null ? 'ungültig (Störungen)' : undefined,
-      foot: ok ? `${al[1] < thr ? 'unter' : 'über'} der Schwelle ${f2(thr)}` : '' }));
-  }
-  if (kpis.includes('si')) {
-    const unsure = D?.isUnsure('si');
-    out.push(tile('si', { ...SI_TILE, id: 'si', f: i0, big: true, cls: unsure ? 'unsure' : '', foot: unsure && series('si').length ? 'unsicher (Störungen)' : '' }));
-  }
-  return out.join('');
+  return out;
+}
+
+/** Feste Farbe je Messwert in allen Ansichten: Beschriftung → Klasse „m-…“ (style.css), '' ohne eigene Farbe */
+export function metricCls(label) {
+  const m = /^Puls-Hub/.test(label) ? 'hub' : /^(Puls|Spitze|Erholung (in )?1 min|Anstieg)/.test(label) ? 'hr' : /^RMSSD/.test(label) ? 'rmssd'
+    : /α1/.test(label) ? 'alpha' : /^(Baevsky|Stressindex)/.test(label) ? 'si' : /^EKG/.test(label) ? 'ecg' : '';
+  return m ? `m-${m}` : '';
 }
 
 /** Frühere Werte für die Live-Kacheln und die Gehanzeige; cur: { modus, protocol, lage, atemuebung, time } der laufenden Messung */

@@ -59,25 +59,16 @@
     <h1 class="page" id="greeting">Hallo</h1>
     <p class="page-sub">Was möchtest du messen?</p>
     <div class="start">
-      <div class="modes" id="protocols" role="radiogroup" aria-label="Messmodus">
-        <button data-mode="morgen" role="radio"><svg class="pi" aria-hidden="true"><use href="icons.svg#sun-horizon"/></svg>Morgen</button>
-        <button data-mode="ruhe" role="radio"><svg class="pi" aria-hidden="true"><use href="icons.svg#couch"/></svg>Ruhe</button>
-        <button data-mode="aktivitaet" role="radio"><svg class="pi" aria-hidden="true"><use href="icons.svg#sneaker-move"/></svg>Aktivität</button>
-        <button data-mode="atemuebung" role="radio"><svg class="pi" aria-hidden="true"><use href="icons.svg#wind"/></svg>Atemübung</button>
+      <div class="modes" id="protocols">
+        <button data-mode="morgen"><svg class="pi" aria-hidden="true"><use href="icons.svg#sun-horizon"/></svg>Morgen</button>
+        <button data-mode="ruhe"><svg class="pi" aria-hidden="true"><use href="icons.svg#couch"/></svg>Ruhe</button>
+        <button data-mode="aktivitaet"><svg class="pi" aria-hidden="true"><use href="icons.svg#sneaker-move"/></svg>Aktivität</button>
+        <button data-mode="atemuebung"><svg class="pi" aria-hidden="true"><use href="icons.svg#wind"/></svg>Atemübung</button>
       </div>
-      <button id="start" class="big"><svg class="pi" aria-hidden="true"><use href="icons.svg#play"/></svg>Messung starten</button>
-      <div class="ctl">
-        <button id="sound-main" class="sound" role="switch" aria-checked="true" aria-label="Ton"></button>
-        <div id="opts" hidden></div>
-        <button id="practice-start" class="secondary" hidden>Ohne Gurt üben</button>
-      </div>
-      <p class="small status"><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="status" role="status" aria-live="polite">Nicht verbunden</span> <span id="battery"></span> <span id="contact"></span>
-        <button id="disconnect" class="link" hidden>trennen</button></p>
-      <p id="nobt" class="warn" hidden>Dieser Browser kann kein Web Bluetooth (z. B. iOS, Firefox). Bitte Chrome auf Android verwenden.</p>
-      <details id="ctx-details">
-        <summary>Angaben zur Messung (optional)</summary>
-        <div id="ctx-form" class="ctx"></div>
-      </details>
+      <div id="home-slot"><div id="ctl">
+        <div class="ctl"><button id="sound-main" class="sound" role="switch" aria-checked="true" aria-label="Ton"></button><button id="strap" class="strap"><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="status" role="status" aria-live="polite">Gurt verbinden</span></button></div>
+        <p id="nobt" class="warn" hidden>Dieser Browser kann kein Web Bluetooth (z. B. iOS, Firefox). Bitte Chrome auf Android verwenden.</p>
+      </div></div>
     </div>
     <p id="ask-hint" class="ask" hidden></p>
     <p id="backup-hint" class="hint" hidden></p>
@@ -88,122 +79,104 @@
     </div>
   </section>
 
+  <!-- Zwischenansicht: Auswahl vor Morgen und Atemübung -->
+  <section data-view="setup" hidden>
+    <div class="mhead"><h1 id="setup-title" class="page"></h1><button class="sound" data-go="home" aria-label="Zurück"><svg class="pi" aria-hidden="true"><use href="icons.svg#x"/></svg></button></div>
+    <div id="opts"></div>
+    <button id="start" class="big"><svg class="pi" aria-hidden="true"><use href="icons.svg#play"/></svg>Starten</button>
+    <div id="setup-slot"></div>
+  </section>
+
   <!-- Live-Dashboard -->
   <section data-view="live" hidden>
-    <h1 class="page">Live</h1>
-    <p class="small status"><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="lv-status" role="status">Nicht verbunden</span> <span id="lv-battery"></span> <span id="lv-contact"></span>
-      <button id="lv-disconnect" class="link" hidden>trennen</button></p>
+    <div class="mhead"><h1 class="page">Live</h1><button id="lv-strap" class="strap" hidden><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="lv-status" role="status"></span></button><button id="lv-alarm" class="sound" role="switch" aria-checked="false" aria-label="Alarm mit Vibration"><svg class="pi" aria-hidden="true"><use href="icons.svg#bell-slash"/></svg></button></div>
     <div id="lv-connect-box" class="card">
-      <p class="small">Live zeigt Puls, RMSSD, DFA α1, Stressindex und EKG, ohne zu speichern. Gurt anfeuchten und anlegen.</p>
+      <p class="small">Live zeigt deine Werte, ohne zu speichern. Gurt anfeuchten und anlegen.</p>
+      <p id="lv-msg" class="small" role="status" hidden></p>
       <button id="lv-connect" class="big">Mit Gurt verbinden</button>
     </div>
     <div id="lv-main" hidden>
-      <div id="lv-dash"></div>
       <div id="lv-alert" role="alert" class="alert" hidden></div>
-      <div class="card">
-        <div class="lv-q"><div><b id="lv-q1">–</b>Schläge korrigiert</div><div><b id="lv-q2">0</b>Lücken</div><div><b id="lv-q3">0:00</b>Live seit</div></div>
-        <label class="check"><input id="lv-alarm" type="checkbox"> <span>Alarm mit Vibration</span></label>
-        <p class="small muted">Vibriert, wenn der Puls über der Pulsgrenze liegt (10-s-Mittel) oder DFA α1 in zwei Fenstern unter der Schwelle. <span id="lv-alarm-info"></span></p>
-        <p class="small muted">Live-Werte sind vorläufig (schneller Fehlerfilter). Der Bericht nach einer Aufnahme rechnet mit der vollständigen Korrektur. Nichts wird gespeichert, solange keine Aufnahme läuft und „Capture“ nicht gedrückt wird.</p>
-        <label class="lv-lage">Lage für Aufnahme und Capture
-          <select id="lv-lage"><option value="liegend">liegend</option><option value="sitzend">sitzend</option><option value="stehend">stehend</option></select></label>
-        <div class="lv-rec">
-          <button id="lv-rec" class="big">Aufnahme starten</button>
-          <button id="lv-capture" class="big secondary">Capture<br><span class="small">letzte <span id="lv-cap-min">0:00</span> min speichern</span></button>
-        </div>
-        <div class="lv-buf"><div class="bar"><i id="lv-bufbar"></i></div><span>Zwischenspeicher im Gerät: <span id="lv-buf-txt">0:00</span> von 15:00 min (RR und EKG)</span></div>
+      <div id="lv-dash"></div>
+      <div class="lv-rec">
+        <button id="lv-rec" class="big">Aufnahme</button>
+        <button id="lv-capture" class="big secondary">Sichern ab 1 min</button>
       </div>
+      <label class="lv-lage">Lage für Aufnahme und Sichern
+        <select id="lv-lage"><option value="liegend">liegend</option><option value="sitzend">sitzend</option><option value="stehend">stehend</option></select></label>
+      <p class="small muted center"><span id="lv-q"></span><span id="lv-battery"></span></p>
     </div>
   </section>
 
   <!-- Messung läuft -->
   <section data-view="measure" hidden>
-    <div class="card measure">
-      <p class="fg-hint">App im Vordergrund lassen. Der Bildschirm bleibt an.</p>
-      <div id="phase" class="phase">–</div>
-      <div id="countdown" class="countdown">–</div>
-      <progress id="progress" max="1" value="0"></progress>
-      <button id="skip-settle" class="secondary" hidden>Einschwingen überspringen</button>
-      <div id="stand-safe" class="stand-safe" hidden>
-        <p>Sofort hinlegen bei Schwindel, Schwarzwerden, Übelkeit, Schweißausbruch oder Sehstörung. Nicht durchhalten.</p>
-        <button id="stand-abort" class="big">Ich muss mich hinlegen</button>
-      </div>
-      <div id="stand-signal" class="stand-signal" hidden>Jetzt aufstehen</div>
-      <div id="stand-wait" class="stand-wait" hidden>
-        <b>Die 5 Minuten Liegen sind um.</b> Der Stehtest startet von selbst, sobald du aufstehst (Bewegungssensor im Gurt). Die Blutdruckmanschette bleibt am Arm.
-        <p class="small warn" id="stand-wait-warn" hidden>Der Gurt meldet keine Bewegung. Bitte „Jetzt aufgestanden“ tippen.</p>
-        <button id="stand-now" class="secondary">Jetzt aufgestanden</button>
-      </div>
-      <div id="bp-panel" class="bp-panel" hidden>
-        <div class="bp-title">Blutdruck</div>
-        <p id="bp-next" class="small muted"></p>
-        <ul id="bp-list" class="bp-list"></ul>
-        <div id="bp-entry" class="bp-entry" hidden>
-          <div class="bp-title">Jetzt messen: <b id="bp-label"></b></div>
-          <div id="bp-step1">
-            <p class="small muted">Arm auf Herzhöhe, nicht sprechen. Ist die Messung fertig, „Gemessen“ tippen (setzt den Marker).</p>
-            <div class="btns"><button id="bp-done" class="big">Gemessen</button><button id="bp-skip" class="secondary">Auslassen</button></div>
-          </div>
-          <div id="bp-step2" hidden>
-            <p class="small muted">Marker gesetzt. Beide Walzen mit dem Finger hoch oder runter ziehen.</p>
-            <div class="bp-pick">
-              <div class="wh-col"><span class="small muted">oben</span><div id="bp-sys" class="wh" tabindex="0" role="spinbutton" aria-label="Systolisch"></div></div>
-              <span class="bp-slash">/</span>
-              <div class="wh-col"><span class="small muted">unten</span><div id="bp-dia" class="wh" tabindex="0" role="spinbutton" aria-label="Diastolisch"></div></div>
-            </div>
-            <div class="btns"><button id="bp-save" class="big">Speichern</button><button id="bp-drop" class="secondary">Verwerfen</button></div>
-          </div>
-        </div>
-      </div>
-      <div id="walk-panel" hidden>
-        <div class="walk-hr"><span id="walk-hr">–</span><span class="muted"> /min</span></div>
-        <p id="walk-past" class="small muted" hidden></p>
-        <div id="lv-alpha" class="lv-alpha" hidden>
-          <div class="small muted">DFA α1 <span id="lv-alpha-thr"></span></div>
-          <div><span id="lv-alpha-val" class="alpha-big">–</span></div>
-          <div id="lv-alpha-state" class="alpha-state">sammelt …</div>
-        </div>
-        <p id="walk-strap" class="warn" hidden>Gurt prüfen (anfeuchten, Sitz)</p>
-        <p id="walk-limit" class="small muted"></p>
-        <p class="small muted">Aufhören bei Brustschmerz, starker Atemnot, Schwindel oder Schwarzwerden. Brustschmerz, Ohnmacht, starke Atemnot: 112.</p>
-        <button id="walk-stop" class="big">Stehen bleiben</button>
-        <button id="walk-pause" class="secondary">Pause</button>
-        <button id="pocket-on" class="secondary">Taschenmodus</button>
-      </div>
-      <div id="live-vals" class="live-vals" hidden>
-        <div id="lv-rmssd-box"><div class="small muted">RMSSD live (ms)</div><div><span id="lv-rmssd" class="big">–</span> <span id="lv-spark" class="spark"></span></div>
-          <div class="small muted"><span id="lv-first"></span> <span id="lv-note"></span></div></div>
-        <div id="lv-hub-box"><div class="small muted">Puls-Hub je Atemzug (/min, Mittel der letzten 3)</div><div><span id="lv-hub" class="big">–</span> <span id="lv-hub-base" class="small muted"></span></div></div>
-      </div>
-      <p id="breath-hint" class="small muted" hidden>Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.</p>
-      <div id="pacer" class="pacer" hidden><div class="pacer-dot" id="pacer-dot"></div><span id="pacer-txt">ein</span></div>
-      <button id="sound-toggle" class="secondary small-btn" hidden>Ton aus</button>
+    <div class="measure">
+      <div class="mhead"><h1 id="ms-title" class="page">Messung</h1><button id="sound-toggle" class="sound" role="switch"></button><button id="mark" class="sound" aria-label="Markierung setzen"><svg class="pi" aria-hidden="true"><use href="icons.svg#flag"/></svg></button></div>
       <div id="alert" role="alert" class="alert" hidden></div>
-      <div id="live" hidden><div id="ms-dash"></div></div>
-      <p class="small muted"><span id="recinfo"></span></p>
-      <div class="btns">
-        <button id="toggle-live" class="secondary small-btn">Live anzeigen</button>
-        <button id="bp-open" class="secondary small-btn" hidden>Blutdruck</button>
-        <button id="mark" class="secondary small-btn">Markierung</button>
-        <button id="stop" class="secondary">Beenden</button>
+      <div id="time-slot"><div id="time-tile" class="mt m-time"><span id="phase" class="mt-k">–</span><b id="countdown" class="mt-v">–</b><progress id="progress" max="1" value="0"></progress></div></div>
+      <button id="skip-settle" class="secondary" hidden>Einschwingen überspringen</button>
+    <div id="stand-safe" class="stand-safe" hidden>
+      <p>Sofort hinlegen bei Schwindel, Schwarzwerden, Übelkeit, Schweißausbruch oder Sehstörung. Nicht durchhalten.</p>
+      <button id="stand-abort" class="big">Ich muss mich hinlegen</button>
+    </div>
+    <div id="stand-signal" class="stand-signal" hidden>Jetzt aufstehen</div>
+    <div id="stand-wait" class="stand-wait" hidden>
+      <b>Die 5 Minuten Liegen sind um.</b> Der Stehtest startet von selbst, sobald du aufstehst (Bewegungssensor im Gurt). Die Blutdruckmanschette bleibt am Arm.
+      <p class="small warn" id="stand-wait-warn" hidden>Der Gurt meldet keine Bewegung. Bitte „Jetzt aufgestanden“ tippen.</p>
+      <button id="stand-now" class="secondary">Jetzt aufgestanden</button>
+    </div>
+    <div id="bp-panel" class="bp-panel" hidden>
+      <div class="bp-title">Blutdruck</div>
+      <p id="bp-next" class="small muted"></p>
+      <ul id="bp-list" class="bp-list"></ul>
+      <div id="bp-entry" class="bp-entry" hidden>
+        <div class="bp-title">Jetzt messen: <b id="bp-label"></b></div>
+        <div id="bp-step1">
+          <p class="small muted">Arm auf Herzhöhe, nicht sprechen. Ist die Messung fertig, „Gemessen“ tippen (setzt den Marker).</p>
+          <div class="btns"><button id="bp-done" class="big">Gemessen</button><button id="bp-skip" class="secondary">Auslassen</button></div>
+        </div>
+        <div id="bp-step2" hidden>
+          <p class="small muted">Marker gesetzt. Beide Walzen mit dem Finger hoch oder runter ziehen.</p>
+          <div class="bp-pick">
+            <div class="wh-col"><span class="small muted">oben</span><div id="bp-sys" class="wh" tabindex="0" role="spinbutton" aria-label="Systolisch"></div></div>
+            <span class="bp-slash">/</span>
+            <div class="wh-col"><span class="small muted">unten</span><div id="bp-dia" class="wh" tabindex="0" role="spinbutton" aria-label="Diastolisch"></div></div>
+          </div>
+          <div class="btns"><button id="bp-save" class="big">Speichern</button><button id="bp-drop" class="secondary">Verwerfen</button></div>
+        </div>
       </div>
+    </div>
+      <button type="button" id="pacer" class="pacer" aria-label="Atembild wechseln" hidden><span class="pacer-dot" id="pacer-dot"></span><span id="pacer-txt">ein</span></button>
+      <div id="live-vals" class="mts" hidden>
+        <div id="lv-rmssd-box" class="mt m-rmssd"><span class="mt-k">RMSSD</span><span class="mt-v"><b id="lv-rmssd">–</b> <span>ms</span></span><span class="mt-n"><span id="lv-first"></span> <span id="lv-note"></span></span></div>
+        <div id="lv-hub-box" class="mt m-hub"><span class="mt-k">Puls-Hub</span><span class="mt-v"><b id="lv-hub">–</b> <span>/min</span></span><span class="mt-n" id="lv-hub-base"></span></div>
+      </div>
+      <div id="live" hidden><div id="ms-dash"></div></div>
+      <button id="toggle-live" class="secondary">Werte anzeigen</button>
+      <p id="breath-hint" class="small muted" hidden>Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.</p>
+      <div id="walk-panel" hidden>
+        <p id="walk-strap" class="warn" hidden>Gurt prüfen (anfeuchten, Sitz)</p>
+        <p class="small muted"><span id="walk-limit"></span><br>Aufhören bei Brustschmerz, starker Atemnot, Schwindel oder Schwarzwerden. Brustschmerz, Ohnmacht, starke Atemnot: 112.</p>
+        <button id="walk-stop" class="big">Stehen bleiben</button>
+        <div class="lv-rec"><button id="walk-pause" class="secondary">Pause</button><button id="pocket-on" class="secondary"><svg class="pi" aria-hidden="true"><use href="icons.svg#lock"/></svg> Tasche</button></div>
+      </div>
+      <div class="lv-rec"><button id="bp-open" class="secondary" hidden>Blutdruck</button><button id="stop" class="secondary">Beenden</button></div>
+      <p class="small muted">App offen lassen<span id="recinfo"></span></p>
     </div>
   </section>
 
   <!-- Atemübung ohne Gurt: nur Taktgeber, nichts wird gespeichert -->
   <section data-view="practice" hidden>
-    <div class="card measure">
-      <p id="pr-title" class="small muted"></p>
+    <div class="measure">
+      <div class="mhead"><h1 class="page">Atemübung</h1><button id="pr-sound" class="sound" role="switch"></button></div>
       <div id="pr-run">
-        <div id="pr-time" class="countdown">–</div>
-        <progress id="pr-progress" max="1" value="0"></progress>
-        <p class="small muted">Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.</p>
-        <div class="pacer"><div class="pacer-dot" id="pr-dot"></div><span id="pr-txt">gleich geht es los</span></div>
-        <div class="btns"><button id="pr-sound" class="secondary small-btn">Ton aus</button><button id="pr-stop" class="secondary">Beenden</button></div>
-        <p class="small muted">Ohne Gurt: nichts wird gemessen oder gespeichert.</p>
+        <div class="mt m-time"><span id="pr-title" class="mt-k"></span><b id="pr-time" class="mt-v">–</b><progress id="pr-progress" max="1" value="0"></progress></div>
+        <button type="button" id="pr-pacer" class="pacer" aria-label="Atembild wechseln"><span class="pacer-dot" id="pr-dot"></span><span id="pr-txt">gleich geht es los</span></button>
+        <p class="small muted">Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen. Ohne Gurt wird nichts gespeichert.</p>
+        <div class="lv-rec"><button id="pr-stop" class="secondary">Beenden</button></div>
       </div>
       <div id="pr-end" hidden>
-        <div class="phase">Fertig</div>
+        <h2>Fertig</h2>
         <p id="pr-summary"></p>
         <div class="btns"><button id="pr-again" class="secondary">Noch einmal</button><button id="pr-back">Zurück</button></div>
       </div>

@@ -65,7 +65,7 @@ function tilesHtml(days, calc) {
   const am = (r) => () => `${r.lo != null ? range(r) : r.all ? `bisher im Schnitt ${fmt(r.mean)} (${r.all} ${r.all === 1 ? 'Tag' : 'Tage'})` : 'erster Wert'}, Brustgurt`;
   const ex = (d) => d.q?.[0] ?? null, wb = (d) => d.wb;
   return `<div class="ov-tiles">${tile('Erschöpfung', ex, 'von 10', avg(ex), 'c-sym')}${tile('Befinden', wb, 'von 10', avg(wb), 'c-sym')}${tile('Belastung', (d, i) => sum3(days, i), 'Punkte', () => 'Summe über 3 Tage', 'c-sym')}
-    ${tile('HRV nachts', (d) => d.night, 'ms', () => (calc.night.lo != null ? range(calc.night) + ', Garmin' : 'Garmin'), 'c-night')}${tile('HRV morgens', (d) => d.rmssd, 'ms', am(calc.rmssd), 'c-morn')}${tile('Puls morgens', (d) => d.pulse, '/min', am(calc.pulse), 'c-morn')}</div>`;
+    ${tile('HRV nachts', (d) => d.night, 'ms', () => (calc.night.lo != null ? range(calc.night) + ', Garmin' : 'Garmin'), 'c-night')}${tile('HRV morgens', (d) => d.rmssd, 'ms', am(calc.rmssd), 'c-morn')}${tile('Puls morgens', (d) => d.pulse, '/min', am(calc.pulse), 'c-pulse')}</div>`;
 }
 
 // ------------------------------------------------------------------ Zeitachse
@@ -107,7 +107,7 @@ export function timelineSvg(days, calc, { width: W, span, sel }) {
     for (const t of at) s += `<line x1="${L}" x2="${W - R}" y1="${px(Y(t))}" y2="${px(Y(t))}" class="ov-grid"/><text x="${W - R + 5}" y="${px(Y(t) + 4)}">${t}</text>`;
     return Y;
   };
-  const dots = (key, Y) => { const r = Math.min(4, Math.max(2.2, bw / 2)); A.forEach((d, i) => { if (d[key] != null) s += `<circle cx="${px(X(i))}" cy="${px(Y(d[key]))}" r="${px(r)}" class="c-morn solid${r > 3 ? ' ring' : ''}"/>`; }); };
+  const dots = (key, Y) => { const r = Math.min(4, Math.max(2.2, bw / 2)); A.forEach((d, i) => { if (d[key] != null) s += `<circle cx="${px(X(i))}" cy="${px(Y(d[key]))}" r="${px(r)}" class="${key === 'pulse' ? 'c-pulse' : 'c-morn'} solid${r > 3 ? ' ring' : ''}"/>`; }); };
 
   const step = [1, 2, 7, 14, 28].find((x) => x * bw >= 44) || 28;
   for (let i = n - 1; i >= 0; i -= step) s += `<text x="${px(X(i))}" y="12" text-anchor="middle">${dShort(A[i].date)}</text>`;

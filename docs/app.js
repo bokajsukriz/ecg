@@ -1,12 +1,12 @@
 import { PolarH10, DemoH10, ECG_FS } from './ble.js';
 import * as store from './store.js';
-import { recordingZipBytes, exportName, APP_VERSION, PATCH_KEYS, STAND_PATCH_KEYS, effectiveContext } from './recfiles.js';
+import { recordingZipBytes, exportName, APP_VERSION, effectiveContext } from './recfiles.js';
 import * as analyzer from './analyzer.js';
 import * as importer from './importer.js';
 import * as backup from './backup.js';
 import { icon } from './icons.js';
 import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, referenceFor, dayHintFor, setReferenceSettings, isRestProtocol, setActCats, actCat } from './history.js';
-import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips } from './views.js';
+import { resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips } from './views.js';
 import { setCompareFrom } from './start.js';
 import { setStartMark } from './charts.js';
 import { overviewDays, overviewCalc } from './overview.js';
@@ -17,7 +17,7 @@ import { BREATH, BREATH_WORD, phaseAt as breathPhase, bowl, setCustomBreath, inh
 import * as prefs from './prefs.js';
 import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
 import { buildReport, reportName } from './report.js';
-import { liveKpis, livePast, pastText } from './kpi.js';
+import { liveVals, livePast, pastText } from './kpi.js';
 import { setChartWidth } from './charts.js';
 import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
@@ -26,7 +26,8 @@ import { limitAlertStep } from './live.js';
 import { StandDetector } from './motion.js';
 import { BP_PLAN, BP_MIN, STAND_S, LIE_S } from './analysis/orthostase.js';
 const BP_GRACE_S = 180; // so lange darf der Stehtest nach den 10 min für die letzte Blutdruck-Eingabe weiterlaufen
-import { lineChartSvg, ecgSvg, dashHtml } from './liveview.js';
+import { lineChartSvg, ecgSvg, ecgLineSvg, dashHtml, RANGES } from './liveview.js';
+import { BREATH_ART } from './pacerart.js';
 /** Innenbreite einer Karte in CSS-Pixeln: Grafiken werden in dieser Breite gezeichnet */
 const cardW = () => Math.max(260, Math.min(720, (document.querySelector('main')?.clientWidth || 400) - 56));
 
@@ -36,7 +37,7 @@ let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
 const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
   mode: 'morgen', morningStand: false, hrLimit: null, age: null,
   sound: true, histTab: 'ueberblick', ovSpan: 14, histLage: '', histSummaries: true, histRange: '91',
-  customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveChart: 'hr', liveRange: 300, liveAlarm: false, liveLage: 'liegend' };
+  customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveChart: 'hr', liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true };
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
 const RECOVERY_S = 125; // Erholung nach dem Stehenbleiben, danach automatisches Ende
@@ -49,12 +50,12 @@ const hrLimit = () => (Number(pv('walk.hr_limit_bpm')) > 0 ? Number(pv('walk.hr_
 const TRASH_DAYS = 30;
 
 // ---------- Navigation
-const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues', 'practice', 'week', 'manual'];
+const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues', 'practice', 'setup', 'week', 'manual'];
 let routeSeq = 0; // spätere Ansichtswechsel (auch der Import) gewinnen gegen noch laufende Aufbauten
 function show(view) { routeSeq++; showView(view); }
 function showView(view) {
   for (const v of VIEWS) document.querySelector(`[data-view="${v}"]`).hidden = v !== view;
-  for (const b of document.querySelectorAll('button.nav')) b.classList.toggle('active', b.dataset.go === view);
+  for (const b of document.querySelectorAll('button.nav')) b.classList.toggle('active', b.dataset.go === (view === 'setup' ? 'home' : view));
   document.querySelector('header.menu').hidden = document.querySelector('nav').hidden = view === 'measure' || view === 'welcome' || view === 'practice';
   document.body.dataset.page = view; // Lage der Sonne und Platz für das Menü (style.css)
   window.scrollTo(0, 0);
@@ -91,6 +92,7 @@ async function routeInner(my) {
     case 'week': if (/^\d{4}-\d\d-\d\d$/.test(arg || '')) { await renderWeek(mondayOf(arg)); return show('week'); } break;
     case 'dayvalues': await renderDayValues(); return show('dayvalues');
     case 'manual': await renderManual(arg ? decodeURIComponent(arg) : null); return show('manual');
+    case 'setup': if (SETUP[arg]) { renderSetup(arg); return show('setup'); } break;
     case 'practice': if (practice) return show('practice'); break;
     case 'diary': diaryEdit = false; await renderDiary(arg ? decodeURIComponent(arg) : today()); return show('diary');
     case 'result': if (arg) { await openResult(decodeURIComponent(arg)); return show('result'); } break;
@@ -120,9 +122,10 @@ function log(msg) { banner(msg); console.warn(msg); }
 
 // ---------- Geräte-Ereignisse
 function alertMsg(msg) { const a = $('alert'); a.hidden = !msg; a.textContent = msg || ''; }
+let noContact = false; // Gurt meldet fehlenden Hautkontakt (Anzeige neben dem Bluetooth-Symbol)
 const handlers = {
-  status: (t) => { $('status').textContent = t; $('lv-status').textContent = t; },
-  battery: (b) => { $('battery').textContent = `· Akku ${b} %`; $('lv-battery').textContent = `· Akku ${b} %`; },
+  status: (t) => { $('status').textContent = t; $('lv-status').textContent = t; $('lv-msg').textContent = t; $('lv-msg').hidden = t === 'Gurt verbinden'; },
+  battery: (b) => { $('lv-battery').textContent = ` · Akku ${b} %`; },
   connected: () => setConnected(true),
   disconnected: () => {
     setConnected(false);
@@ -141,9 +144,7 @@ const handlers = {
   acc: (f) => { if (rec?.sw && !rec.sw.done) rec.sw.det.push(f.samples); },
   hr: (m, arrival) => {
     const lost = m.contactSupported && !m.contactDetected;
-    $('contact').textContent = m.contactSupported ? (lost ? '· kein Hautkontakt!' : '· Hautkontakt ✓') : '';
-    $('contact').className = lost ? 'warn' : '';
-    $('lv-contact').textContent = $('contact').textContent; $('lv-contact').className = $('contact').className;
+    if (!rec && lost !== noContact) { noContact = lost; handlers.status(lost ? 'Kein Hautkontakt' : DEMO ? 'Demo verbunden' : 'Verbunden'); }
     liveHr(m, arrival);
     if (rec) {
       recordHr(m, arrival);
@@ -152,7 +153,10 @@ const handlers = {
     }
   },
 };
-function setConnected(on) { $('disconnect').hidden = !on; $('lv-disconnect').hidden = !on; }
+function setConnected(on) {
+  noContact = false; $('lv-strap').hidden = !on;
+  for (const id of ['strap', 'lv-strap']) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-label', on ? 'Gurt verbunden, antippen zum Trennen' : 'Gurt verbinden'); }
+}
 
 let lastStrap = null; // zuletzt verbundener Gurt: nicht jeder Browser kann getDevices()
 const knownStrap = async () => (await PolarH10.remembered()) ?? lastStrap;
@@ -184,7 +188,7 @@ async function connectReal() {
       await new Promise((r) => setTimeout(r, 500));
     }
     useChooser = true;
-    handlers.status('Gurt nicht erreichbar. Gurt anfeuchten, anlegen und erneut „Messung starten“ tippen, um ihn auszuwählen.');
+    handlers.status('Gurt nicht erreichbar. Gurt anfeuchten, anlegen und erneut tippen, um ihn auszuwählen.');
     return false;
   }
   // Der Auswahldialog gilt nur für einen Tipp: Ist der Gurt noch mit einer anderen App verbunden, fehlt er in der Liste,
@@ -199,11 +203,11 @@ function strapReady(d) { dev = d; lastStrap = d.device; useChooser = false; if (
 function bleHelp(e) {
   const tips = '<ul><li>Gurt anfeuchten und anlegen: Er sendet nur mit Hautkontakt.</li><li>Bluetooth und Standort am Handy einschalten.</li><li>Andere Apps, die den Gurt nutzen (z. B. Elite HRV, Polar Beat), schließen.</li></ul>';
   const msg = !navigator.bluetooth ? '<b>Dieser Browser kann kein Bluetooth.</b> Bitte die App in Chrome auf Android öffnen.'
-    : e.name === 'NotFoundError' ? `<b>Kein Gurt ausgewählt.</b> Steht der Polar H10 nicht in der Liste?${tips}Dann erneut „Messung starten“ tippen.`
+    : e.name === 'NotFoundError' ? `<b>Kein Gurt ausgewählt.</b> Steht der Polar H10 nicht in der Liste?${tips}Dann erneut tippen.`
     : e.name === 'NotAllowedError' || e.name === 'SecurityError' ? '<b>Bluetooth ist für diese Seite gesperrt.</b> In Chrome: Schloss-Symbol neben der Adresse → Berechtigungen → Bluetooth erlauben, dann erneut tippen.'
     : `<b>Verbindung fehlgeschlagen.</b>${tips}<span class="small muted">Technische Meldung: ${esc(e.message)}</span>`;
   handlers.status(e.name === 'NotFoundError' ? 'Kein Gurt ausgewählt.' : 'Verbindung fehlgeschlagen.');
-  let box = $('ble-help'); if (!box) { box = document.createElement('div'); box.id = 'ble-help'; box.className = 'ble-help'; box.setAttribute('role', 'alert'); $('status').closest('p').after(box); }
+  let box = $('ble-help'); if (!box) { box = document.createElement('div'); box.id = 'ble-help'; box.className = 'ble-help'; box.setAttribute('role', 'alert'); $('nobt').before(box); }
   box.innerHTML = msg; box.hidden = false;
 }
 function demoOptions() {
@@ -217,7 +221,12 @@ function demoOptions() {
 }
 async function connectDemo() { dev = new DemoH10(handlers, demoOptions()); await dev.connect(); }
 
-$('disconnect').onclick = async () => { await dev?.disconnect(); dev = null; lastStrap = null; liveReset(); setConnected(false); handlers.status('Getrennt'); };
+/** Bluetooth-Knopf: verbinden oder trennen. Er steht nur auf Messen und Live, nie in der laufenden Messung. */
+const toggleStrap = () => once(async () => {
+  if (!dev) { unlockAudio(); await ensureStrap(); return; }
+  await dev.disconnect(); dev = null; lastStrap = null; liveReset(); setConnected(false); handlers.status('Gurt verbinden');
+});
+$('strap').onclick = toggleStrap;
 /**
  * Backup-Ordner-Erlaubnis aus dem Start-Tipp holen: Nach einem App-Neustart braucht Chrome (Android) für den Ordner wieder
  * eine Erlaubnis, und die gibt es nur aus einem Tipp. Ohne sie konnte das Backup am Ende der Messung nicht schreiben.
@@ -255,7 +264,12 @@ function askStand() {
 let standBefore = null, starting = false;
 /** Verbinden kann einige Sekunden dauern: weitere Tipps auf einen Startknopf solange ignorieren */
 async function once(fn) { if (starting || rec) return; starting = true; try { await fn(); } finally { starting = false; } }
-$('start').onclick = () => once(async () => {
+$('start').onclick = () => {
+  if (S.mode === 'atemuebung' && !S.breathStrap) return startPractice().catch(showError);
+  return begin();
+};
+/** Messung im gewählten Modus starten: Regeln vor dem Stehtest, Gurt verbinden, aufnehmen */
+const begin = () => once(async () => {
   standBefore = null;
   if (S.mode === 'morgen' && S.morningStand) {
     const r = await askStand(); if (!r) return;
@@ -295,26 +309,26 @@ function liveAlarm(e) {
   else { navigator.vibrate?.([90, 110, 90, 110, 90]); a.textContent = `DFA α1 ${f2(e.value)} unter der Schwelle ${f2(liveOpts().alphaThreshold)}`; }
   a.hidden = false; clearTimeout(alertTimer); alertTimer = setTimeout(() => { a.hidden = true; }, 20000);
 }
-const LV_DESC = { hr: 'Puls, 10-s-Mittel', rmssd: 'RMSSD, Fenster 60 s, alle 5 s', alpha: 'DFA α1, Fenster 2 min, alle 20 s', si: 'Stressindex nach Baevsky, Fenster 5 min, alle 10 s', ecg: 'Roh-EKG 130 Hz, letzte 8 s' };
-const LV_UNIT = { hr: '/min', rmssd: 'ms', alpha: '', si: '' };
-const fInt = (v) => (v == null || !Number.isFinite(v) ? '–' : String(Math.round(v)));
-const LIVE_CFG = dashConfig('ruhe');
+const LIVE_CFG = dashConfig('live');
 $('lv-dash').innerHTML = dashHtml('lv-', LIVE_CFG);
-// Zustand der Verlaufsanzeigen: Reiter „Live“ (gespeichert) und laufende Messung (nur für diese Messung)
+// Große Kachel und Zeitraum: Reiter „Live“ (gespeichert) und laufende Messung (nur für diese Messung)
 let msCfg = null, msSt = { chart: 'hr', range: 300 };
 const dashSt = (p) => (p === 'lv-' ? { chart: S.liveChart, range: S.liveRange } : msSt);
-function syncDash(p, cfg) {
+const rangeOf = (st) => RANGES.find(([r]) => r === +st.range) || RANGES[0];
+function syncDash(p) {
   const st = dashSt(p);
-  for (const b of document.querySelectorAll(`#${p}tabs button`)) b.classList.toggle('on', b.dataset.c === st.chart);
-  for (const b of document.querySelectorAll(`#${p}range button`)) b.classList.toggle('on', +b.dataset.r === +st.range);
-  $(`${p}range`).hidden = st.chart === 'ecg';
+  for (const b of $(`${p}tiles`).querySelectorAll('.mt[data-c]')) {
+    const on = b.dataset.c === st.chart;
+    b.classList.toggle('big', on); b.setAttribute('aria-pressed', String(on));
+    b.querySelector('.mt-r').textContent = !on ? '' : st.chart === 'ecg' ? 'letzte 8 s' : rangeOf(st)[1];
+    b.querySelector('.mt-c').innerHTML = '';
+  }
 }
+function showAlarm() { const b = $('lv-alarm'); b.setAttribute('aria-checked', String(!!S.liveAlarm)); b.innerHTML = icon(S.liveAlarm ? 'bell' : 'bell-slash'); }
 function renderLive() {
-  const d = $('lv-alarm'); d.checked = !!S.liveAlarm;
+  showAlarm();
   $('lv-lage').value = S.liveLage;
-  const o = liveOpts();
-  $('lv-alarm-info').textContent = (o.hrLimit ? `Pulsgrenze ${o.hrLimit}/min` : 'Pulsgrenze nicht gesetzt (Mehr → Persönliche Einstellungen)') + `, α1-Schwelle ${f2(o.alphaThreshold)}.`;
-  syncDash('lv-', LIVE_CFG);
+  syncDash('lv-');
   liveTick();
 }
 // Frühere gleichartige Messungen für Ø und Plus/Minus im Live-Bild: 'lv-' wie Ruhe, 'ms-' nach der laufenden Messung
@@ -325,72 +339,79 @@ async function loadPast(p, cur) {
 }
 const loadLivePast = () => loadPast('lv-', { id: null, modus: 'ruhe', lage: S.liveLage, time: Infinity });
 const liveVisible = () => !document.querySelector('[data-view="live"]').hidden;
-/** Kacheln und Verlauf eines Live-Bildes (p = 'lv-' oder 'ms-') aus den laufenden Werten füllen */
-function paintDash(p, cfg, st, hrLine = null) {
-  const D = dash, set = (id, t) => { const e = document.getElementById(p + id); if (e) e.textContent = t; };
-  const cls = (id, c) => { const e = document.getElementById(p + id); if (e) e.className = c; };
-  if (!D) { if (cfg.kpis.length && $(`${p}hero`)) $(`${p}hero`).innerHTML = liveKpis(null, cfg.kpis, { p, lastHr: lastHrBpm, past: past[p] }); return; }
-  const T = D.T, thr = D.o.alphaThreshold;
-  if (cfg.kpis.length && $(`${p}hero`)) $(`${p}hero`).innerHTML = liveKpis(D, cfg.kpis, { p, thr, lastHr: lastHrBpm, first: { rmssd: DASH.rmssdFirst, alpha: DASH.alphaFirst, si: DASH.siFirst, hr: DASH.hrFirst },
+const CURVE_SPAN = { hr: 10, rmssd: 10, alpha: 0.2, si: 20 };
+/** Kacheln eines Live-Bildes (p = 'lv-' oder 'ms-') füllen; own: eigene Werte und Punkte der laufenden Messung statt der des Dashboards */
+function paintDash(p, cfg, st, { hrLine = null, own = {} } = {}) {
+  const D = dash, thr = liveOpts().alphaThreshold, box = $(`${p}tiles`), keys = cfg.tiles.filter((k) => k !== 'ecg');
+  if (!box) return;
+  const vals = liveVals(D, keys, { thr, lastHr: lastHrBpm, first: { rmssd: DASH.rmssdFirst, alpha: DASH.alphaFirst, si: DASH.siFirst },
     past: p === 'ms-' && rec?.meta.standAt != null ? {} : past[p] }); // im Stehen kein Vergleich: Der Ø stammt aus dem Liegen
-  if (st.chart === 'ecg') { ecgTick(p); set('leg-l', LV_DESC.ecg); set('leg-r', '25 mm/s'); return; }
-  const k = st.chart, pts = D.points(k, st.range), first = D.s[k].find((x) => x[1] != null)?.[0] ?? T;
-  const T0 = Math.max(T - st.range, Math.min(first, T - 30));
-  $(`${p}chart`).innerHTML = lineChartSvg(pts, T0, T, { cls: k, thr: k === 'alpha' ? thr : k === 'hr' ? hrLine : null, w: cardW() });
-  set('leg-l', LV_DESC[k] + (k === 'hr' && hrLine ? `, Pulsgrenze ${hrLine}` : ''));
-  const r = D.range(k, st.range); set('leg-r', r ? `min ${k === 'alpha' ? f2(r.min) : fInt(r.min)} · max ${k === 'alpha' ? f2(r.max) : fInt(r.max)} ${LV_UNIT[k]}` : '');
+  for (const k of keys) {
+    const v = { ...vals[k], ...own[k] }, el = box.querySelector(`[data-c="${k}"]`), big = k === st.chart;
+    el.querySelector('.mt-v b').textContent = v.text;
+    el.querySelector('.mt-n').textContent = [v.note, big ? v.past : ''].filter(Boolean).join(' · ');
+    el.classList.toggle('stale', !!v.stale); el.classList.toggle('over', !!v.over);
+    if (!big || !D) continue;
+    const range = rangeOf(st)[0], pts = v.pts || D.points(k, range), T = v.pts ? pts.at(-1)?.[0] ?? 0 : D.T, first = pts.find((x) => x[1] != null)?.[0] ?? T;
+    const T0 = Math.max(T - range, Math.min(first, T - 30));
+    el.querySelector('.mt-c').innerHTML = lineChartSvg(pts, T0, T, { thr: k === 'alpha' ? thr : k === 'hr' ? hrLine : null, w: cardW(), h: 170, span: CURVE_SPAN[k] });
+  }
 }
+const gapText = (n) => (n ? `${n} ${n === 1 ? 'Lücke' : 'Lücken'}` : 'keine Lücken');
 function liveTick() {
   if (!liveVisible()) return;
   $('lv-connect-box').hidden = !!dev && !strapSilent(); $('lv-main').hidden = !dev;
   if (!dev) return;
   paintDash('lv-', LIVE_CFG, dashSt('lv-'));
   const D = dash; if (!D) return;
-  const set = (id, t) => { $(id).textContent = t; };
-  const q = D.quality(); set('lv-q1', q.n ? `${q.pct.toFixed(1).replace('.', ',')} %` : '–'); set('lv-q2', D.gaps); set('lv-q3', fmtDur(Math.round((Date.now() - liveStart) / 1000)));
-  const sec = cbuf.seconds();
-  set('lv-cap-min', fmtDur(Math.floor(sec))); set('lv-buf-txt', fmtDur(Math.floor(sec))); $('lv-bufbar').style.width = `${Math.min(100, (sec / DASH.bufferS) * 100)}%`;
-  $('lv-capture').disabled = sec < DASH.captureMinS; $('lv-capture').title = sec < DASH.captureMinS ? 'Mindestens 1 min nötig' : '';
+  const q = D.quality(), sec = cbuf.seconds(), few = sec < DASH.captureMinS;
+  $('lv-q').textContent = `Vorläufige Werte${q.n ? ` · ${q.pct.toFixed(1).replace('.', ',')} % korrigiert` : ''} · ${gapText(D.gaps)} · seit ${fmtDur(Math.round((Date.now() - liveStart) / 1000))}`;
+  $('lv-capture').disabled = few; $('lv-capture').textContent = few ? 'Sichern ab 1 min' : `${Math.floor(sec / 60)} min sichern`;
 }
-/** Live-Bild in der laufenden Messung (hinter „Live anzeigen“; beim Gehen immer sichtbar) */
-const msVisible = () => !!(rec && msCfg && !$('live').hidden);
-function msTick() { if (msVisible()) paintDash('ms-', msCfg, msSt, msCfg.hrLine ? rec.meta.hrLimit || hrLimit() : null); }
+/** Live-Bild in der laufenden Messung (hinter „Werte anzeigen“; beim Gehen immer sichtbar) */
+const msVisible = () => !!(rec && msCfg?.tiles.length && !$('live').hidden);
+function msTick() {
+  if (!msVisible()) return;
+  paintDash('ms-', msCfg, msSt, { hrLine: msCfg.hrLine ? rec.meta.hrLimit || hrLimit() : null, own: rec.walk?.own });
+}
 function msSetup(protocol) {
   msCfg = dashConfig(protocol); msSt = { chart: 'hr', range: 300 };
-  $('ms-dash').innerHTML = dashHtml('ms-', msCfg, { flat: true });
-  syncDash('ms-', msCfg);
+  if (protocol === 'gehen' && !pv('display.live_alpha1_walk')) msCfg.tiles = ['hr'];
+  $('time-slot').append($('time-tile')); // aus dem alten Raster holen, bevor es ersetzt wird
+  $('ms-dash').innerHTML = dashHtml('ms-', msCfg);
+  if (msCfg.time) $('ms-tiles').prepend($('time-tile'));
+  syncDash('ms-');
 }
-function ecgTick(p = 'lv-') {
-  const sig = ecgRingLive.snapshot();
-  $(`${p}chart`).innerHTML = ecgSvg(sig, showPeaks(sig), { w: cardW(), sec: 8 });
-}
+const showLiveBtn = () => { $('toggle-live').innerHTML = $('live').hidden ? `${icon('eye')} Werte anzeigen` : `${icon('eye-slash')} Werte ausblenden`; };
 setInterval(liveTick, 1000);
 setInterval(msTick, 1000);
 setInterval(() => {
-  if (liveVisible() && S.liveChart === 'ecg' && dev) ecgTick('lv-');
-  if (msVisible() && msSt.chart === 'ecg') ecgTick('ms-');
+  if (!liveVisible() || !dev || !dash) return;
+  const sig = ecgRingLive.snapshot(), big = S.liveChart === 'ecg';
+  $('lv-tiles').querySelector('.m-ecg .mt-c').innerHTML = big ? ecgSvg(sig, showPeaks(sig), { w: cardW(), sec: 8 }) : ecgLineSvg(sig, { w: cardW() });
 }, 250);
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('.lv-tabs button'), r = e.target.closest('.lv-range button');
-  const b = t || r; if (!b) return;
-  const p = b.parentElement.dataset.p;
+  const b = e.target.closest('.mt[data-c]'); if (!b) return;
+  const p = b.parentElement.dataset.p, st = { ...dashSt(p) };
+  // kleine Kachel: wird groß; große Kachel: nächster Zeitraum
+  if (st.chart !== b.dataset.c) st.chart = b.dataset.c; else st.range = RANGES[(RANGES.indexOf(rangeOf(st)) + 1) % RANGES.length][0];
   if (p === 'lv-') {
-    if (t) { S.liveChart = t.dataset.c; await store.setSetting('liveChart', S.liveChart); }
-    if (r) { S.liveRange = +r.dataset.r; await store.setSetting('liveRange', S.liveRange); }
-    renderLive();
-  } else {
-    if (t) msSt.chart = t.dataset.c;
-    if (r) msSt.range = +r.dataset.r;
-    syncDash('ms-', msCfg); msTick();
-  }
+    S.liveChart = st.chart; S.liveRange = st.range; renderLive();
+    await store.setSetting('liveChart', S.liveChart); await store.setSetting('liveRange', S.liveRange);
+  } else { msSt = st; syncDash('ms-'); msTick(); }
 });
-$('lv-alarm').onchange = async () => { S.liveAlarm = $('lv-alarm').checked; await store.setSetting('liveAlarm', S.liveAlarm); dash?.set(liveOpts()); if (S.liveAlarm) navigator.vibrate?.(40); };
+$('lv-alarm').onclick = async () => {
+  S.liveAlarm = !S.liveAlarm; showAlarm(); dash?.set(liveOpts());
+  const o = liveOpts();
+  if (S.liveAlarm) { navigator.vibrate?.(40); toast(`Alarm an: vibriert ${o.hrLimit ? `bei Puls über ${o.hrLimit}/min und ` : ''}bei α1 unter ${f2(o.alphaThreshold)}.${o.hrLimit ? '' : ' Eine Pulsgrenze ist nicht gesetzt.'}`); } else toast('Alarm aus');
+  await store.setSetting('liveAlarm', S.liveAlarm);
+};
 $('lv-lage').onchange = async () => { S.liveLage = $('lv-lage').value; loadLivePast(); await store.setSetting('liveLage', S.liveLage); };
 $('lv-connect').onclick = () => once(async () => {
   unlockAudio();
   if (await ensureStrap()) renderLive();
 });
-$('lv-disconnect').onclick = () => $('disconnect').onclick();
+$('lv-strap').onclick = async () => { await toggleStrap(); liveTick(); };
 /** Offene Aufnahme „Ruhe (offen)“ direkt aus dem Live-Bild, ohne Einschwingphase (die Person schaut schon zu) */
 $('lv-rec').onclick = () => once(async () => {
   if (!dev) return;
@@ -412,7 +433,7 @@ $('lv-capture').onclick = async () => {
     id: crypto.randomUUID(), started: new Date(now.getTime() - snap.seconds * 1000).toISOString(), planned: 0, status: 'completed',
     device: dev?.name || '', appVersion: APP_VERSION, note: '', samples: snap.samples, rrCount: snap.rr.length, gaps: snap.gaps,
     missingSamples: snap.missingSamples, duplicates: 0, disconnects: snap.reconnects, reconnects: snap.reconnects, markers: 0,
-    duration: snap.seconds, wallDuration: snap.seconds, battery: $('battery').textContent.replace(/^· /, ''),
+    duration: snap.seconds, wallDuration: snap.seconds, battery: $('lv-battery').textContent.replace(/^ · /, ''),
     warnings: [`Capture aus dem Live-Zwischenspeicher (${fmtDur(Math.round(snap.seconds))} min); keine Einschwingphase`, ...snap.warnings],
     protocol: 'frei', mode: 'ruhe', settle: 0, standAt: null, background: [], demo: !!dev?.isDemo, fsEst: snap.fsEst, capture: true,
     patch: { posture: S.liveLage, context: autoContext(now.getHours()) },
@@ -421,7 +442,7 @@ $('lv-capture').onclick = async () => {
   try {
     await store.putMeta(meta);
     await store.putChunk({ recId: meta.id, n: 0, frames: snap.frames, rr: snap.rr, markers: [] });
-  } catch (err) { banner(`Capture konnte nicht gespeichert werden: ${err.message}`); return; }
+  } catch (err) { banner(`Sichern ist fehlgeschlagen: ${err.message}`); return; }
   navigator.vibrate?.(60);
   await afterRecording(meta);
 };
@@ -494,7 +515,7 @@ async function startRecording() {
   const phases = plan(mode);
   const planned = phases.every((p) => p.dur) ? phases.reduce((a, p) => a + p.dur, 0) : 0;
   const now = new Date();
-  const ctx = readCtx($('ctx-form'), 'home');
+  const ctx = {};
   const walk = protocol === 'gehen';
   if (mode === 'morgen') { ctx.posture = 'liegend'; ctx.context ||= 'morgens'; }
   else if (mode === 'ruhe' || mode === 'atemuebung') ctx.posture = S.restPosture;
@@ -509,8 +530,8 @@ async function startRecording() {
     reg: { n: 0, sx: 0, sy: 0, sxx: 0, sxy: 0, ts0: null },
     meta: {
       id: crypto.randomUUID(), started: now.toISOString(), planned, status: 'recording', device: dev.name, appVersion: APP_VERSION,
-      note: ctx.note || '', samples: 0, rrCount: 0, gaps: 0, missingSamples: 0, duplicates: 0,
-      disconnects: 0, reconnects: 0, markers: 0, duration: 0, battery: $('battery').textContent.replace(/^· /, ''), warnings: [],
+      note: '', samples: 0, rrCount: 0, gaps: 0, missingSamples: 0, duplicates: 0,
+      disconnects: 0, reconnects: 0, markers: 0, duration: 0, battery: $('lv-battery').textContent.replace(/^ · /, ''), warnings: [],
       protocol, mode, settle: ['settle', 'baseline'].includes(phases[0]?.key) ? phases[0].dur : 0, standAt: null, background: [], patch: ctx, demo: !!dev.isDemo,
       ...(mode === 'aktivitaet' ? { activity: 'spaziergang', hrLimit: hrLimit() } : {}),
       ...(mode === 'atemuebung' ? { breathing: S.breath, pacerInhale: inhaleExhale(S.breath).inhale, pacerExhale: inhaleExhale(S.breath).exhale, pacerStart: null } : {}),
@@ -524,23 +545,22 @@ async function startRecording() {
   };
   if (rec.bp) rec.bp.last = await lastBp();
   await store.putMeta(rec.meta);
-  $('ctx-form').dataset.ready = ''; // nach der Messung leer mit gemerkter Lage neu aufbauen
   await requestWakeLock();
   document.body.classList.add('recording');
   const live = !!rec.walk;
   msSetup(protocol);
-  $('walk-past').hidden = true;
   loadPast('ms-', { id: rec.meta.id, modus: mode, protocol, lage: ctx.posture, atemuebung: rec.meta.breathing, time: Infinity });
-  $('live').hidden = live ? false : S.blind; $('toggle-live').textContent = $('live').hidden ? 'Live anzeigen' : 'Live ausblenden';
-  $('toggle-live').hidden = live;
+  $('live').hidden = live ? false : S.blind || !msCfg.tiles.length; showLiveBtn();
+  $('toggle-live').hidden = live || !msCfg.tiles.length;
+  $('ms-title').textContent = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: 'Spaziergang', atemuebung: 'Atemübung' }[mode] || 'Messung';
   msTick();
-  $('pacer').hidden = !rec.breath; $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = phases[0].key === 'baseline' ? 'normal atmen' : 'gleich geht es los';
+  $('pacer').hidden = !rec.breath; showArt(); $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = phases[0].key === 'baseline' ? 'normal atmen' : 'gleich geht es los';
   $('breath-hint').hidden = !rec.breath;
   startLive({ protocol, mode });
-  $('sound-toggle').hidden = !rec.breath; showSound();
+  $('sound-toggle').hidden = live; showSound();
   $('skip-settle').hidden = phases[0]?.key !== 'settle';
   $('walk-panel').hidden = !live; $('walk-stop').hidden = false; $('walk-pause').hidden = !live; $('pocket-pause').hidden = !live;
-  if (rec.walk) { rec.walk.paused = false; pauseUi(); } $('walk-hr').textContent = '–'; $('walk-hr').classList.remove('over');
+  if (rec.walk) { rec.walk.paused = false; pauseUi(); }
   $('walk-stop').textContent = 'Stehen bleiben';
   $('pocket-stop-txt').textContent = 'Stehen bleiben: 2 s halten';
   $('walk-limit').textContent = live ? (rec.meta.hrLimit ? `Pulsgrenze ${rec.meta.hrLimit}/min` : 'Keine Pulsgrenze eingestellt') + (ctx.route ? ` · ${ctx.route}` : '') : '';
@@ -662,12 +682,10 @@ async function tickWalk(el) {
   const total = w.endEl != null ? w.endEl + RECOVERY_S : 0;
   $('progress').value = total ? Math.min(1, el / total) : 0; $('progress').hidden = !total;
   const h = hr10(), lim = rec.meta.hrLimit;
-  $('walk-hr').textContent = h ? Math.round(h) : '–';
-  const ph = past['ms-'].hr, pa = past['ms-'].alpha, wp = $('walk-past');
-  wp.hidden = !ph?.length || w.endEl != null; // in der Erholung passt der Ø des Gehens nicht
-  if (!wp.hidden) { const mean = (x) => x.reduce((s, y) => s + y, 0) / x.length; wp.textContent = (h ? `Puls ${pastText(ph, h)}` : '') + (pa?.length && pv('display.live_alpha1_walk') ? `${h ? ' · ' : ''}DFA α1 Ø ${f2(mean(pa))}` : ''); }
   const over = !!(lim && h && h > lim && w.endEl == null);
-  $('walk-hr').classList.toggle('over', over);
+  // Puls und α1 beim Gehen kommen aus der Aufnahme selbst (α1 endet mit dem Stehenbleiben); in der Erholung passt der Ø des Gehens nicht
+  const ph = past['ms-'].hr;
+  w.own = { hr: { text: h ? String(Math.round(h)) : '–', over, note: over ? 'über der Pulsgrenze' : '', past: h && ph?.length && w.endEl == null ? pastText(ph, h) : '' }, alpha: w.alpha };
   if (limitAlertStep(w.lim, el, over, w.limOpts)) { navigator.vibrate?.(250); addMarker('alarm_puls'); }
 }
 /** Pause unterwegs: Marker pause_start / pause_end; gesetzte Pausen haben in der Auswertung Vorrang vor der automatischen Erkennung */
@@ -697,16 +715,16 @@ function walkStop() {
   dev?.notify?.('walk-stop');
   navigator.vibrate?.(150);
   $('walk-stop').hidden = true; $('walk-pause').hidden = true; $('pocket-pause').hidden = true;
-  $('walk-hr').classList.remove('over');
 }
 
+const showRecInfo = () => { $('recinfo').textContent = ` · ${rec.meta.rrCount} Herzschläge · ${gapText(rec.meta.gaps)}`; };
 async function tickRecording() {
   if (!rec) return;
   const el = strapNow();
   if (rec.walk) {
     await tickWalk(el);
     if (!rec) return;
-    $('recinfo').textContent = `${fmtDur(el)} · ${rec.meta.rrCount} Herzschläge · Lücken ${rec.meta.gaps}`;
+    showRecInfo();
     return flushIfDue();
   }
   if (rec.sw && !rec.sw.done && standWait(el)) return flushIfDue();
@@ -717,7 +735,7 @@ async function tickRecording() {
     if (b && strapS() < pl + BP_GRACE_S && (b.open?.measured || b.open?.min >= 10 || b.items.some((x) => x.state === 'wait' && x.due <= pl))) {
       if (!rec.endHold) { rec.endHold = true; endSignal(); $('phase').textContent = 'Test fertig – Blutdruck noch eintragen'; $('progress').value = 1; }
       $('countdown').textContent = '0:00';
-      $('recinfo').textContent = `${fmtDur(el)} · ${rec.meta.rrCount} Herzschläge · Lücken ${rec.meta.gaps}`;
+      showRecInfo();
       bpTick(el);
       return flushIfDue();
     }
@@ -734,7 +752,7 @@ async function tickRecording() {
   }
   $('countdown').textContent = ph.left != null ? fmtDur(Math.ceil(ph.left)) : fmtDur(el);
   $('progress').value = rec.meta.planned ? Math.min(1, el / rec.meta.planned) : 0; $('progress').hidden = !rec.meta.planned;
-  $('recinfo').textContent = `${fmtDur(el)}${rec.meta.planned ? ' / ' + fmtDur(rec.meta.planned) : ''} · ${rec.meta.rrCount} Herzschläge · Lücken ${rec.meta.gaps}`;
+  showRecInfo();
   $('skip-settle').hidden = ph.p.key !== 'settle';
   if (ph.p.pacer) pacer(el - ph.start);
   if (rec.bp) bpTick(el);
@@ -839,7 +857,7 @@ function standWait(el) {
   if (!sw.det.triggered && !sw.manual) {
     $('countdown').textContent = fmtDur(el);
     $('stand-wait-warn').hidden = !(el - sw.waitSince > 8 && sw.det.n < 50);
-    $('recinfo').textContent = `${fmtDur(el)} · ${rec.meta.rrCount} Herzschläge · Lücken ${rec.meta.gaps}`;
+    showRecInfo();
     if (rec.bp) bpTick(el);
     return true;
   }
@@ -955,17 +973,15 @@ function startLive({ protocol }) {
   const alpha = (protocol === 'gehen' || protocol === 'aktivitaet') && !!pv('display.live_alpha1_walk');
   const breathing = protocol === 'uebung';
   $('live-vals').hidden = !rmssd && !breathing; $('lv-rmssd-box').hidden = !rmssd; $('lv-hub-box').hidden = !breathing;
-  $('lv-alpha').hidden = !alpha;
-  $('lv-alpha-val').textContent = '–'; $('lv-alpha-state').textContent = alpha ? 'sammelt …' : ''; $('lv-alpha').classList.remove('below', 'stale');
-  $('lv-alpha-thr').textContent = alpha ? `Schwelle ${f2(Number(pv('walk.alpha1_threshold')))}` : '';
+  if (rec.walk) rec.walk.alpha = { text: '–', note: 'sammelt …', past: '', pts: [] };
   $('lv-rmssd').textContent = '–'; $('lv-rmssd').classList.remove('stale'); $('lv-note').textContent = rmssd ? 'sammelt …' : '';
-  $('lv-first').textContent = ''; $('lv-spark').innerHTML = ''; $('lv-hub').textContent = '–'; $('lv-hub-base').textContent = '';
+  $('lv-first').textContent = ''; $('lv-hub').textContent = '–'; $('lv-hub-base').textContent = '';
   // Gehen und Aktivität: Gurtkontakt immer prüfen (Hinweis „Gurt prüfen“), auch ohne Live-α1
   const strap = protocol === 'gehen' || protocol === 'aktivitaet';
   $('walk-strap').hidden = true;
   if (!rmssd && !alpha && !breathing && !strap) return;
   const w = new Worker(new URL('./live-worker.js', import.meta.url), { type: 'module' });
-  rec.live = w; rec.liveR = [];
+  rec.live = w;
   w.onmessage = (e) => onLive(e.data);
   w.postMessage({ type: 'start', opts: { rmssd, alpha, strap, alphaThreshold: Number(pv('walk.alpha1_threshold')), alphaAlert: !!pv('walk.alpha1_alert'), walkEnd: null, pacer: null } });
 }
@@ -976,20 +992,20 @@ function onLive(d) {
   if (d.type === 'baseline') { rec.hubBase = d.value; $('lv-hub-base').textContent = d.value != null ? `vorher ${f1(d.value)}` : ''; return; }
   for (const e of d.events) {
     if (e.type === 'collect') {
-      if (e.what === 'rmssd') $('lv-note').textContent = `sammelt … noch ${e.left} s`;
-      else $('lv-alpha-state').textContent = `sammelt … noch ${e.left} s`;
+      if (e.what === 'rmssd') $('lv-note').textContent = `noch ${e.left} s`;
+      else if (rec.walk) rec.walk.alpha.note = `noch ${e.left} s`;
     } else if (e.type === 'rmssd') {
       $('lv-rmssd').textContent = e.value != null ? Math.round(e.value) : '–';
       $('lv-rmssd').classList.toggle('stale', !e.valid);
       $('lv-note').textContent = e.checkStrap ? 'Gurt prüfen (anfeuchten, Sitz)' : e.valid ? '' : 'zu viele Störungen in dieser Minute';
-      if (e.first) $('lv-first').textContent = `zu Beginn ${Math.round(e.first.value)} ms`;
-      rec.liveR.push({ T: e.T, v: e.valid ? e.value : null });
-      $('lv-spark').innerHTML = sparkline(rec.liveR.filter((x) => x.T > e.T - 300));
+      if (e.first) $('lv-first').textContent = `zu Beginn ${Math.round(e.first.value)}`;
     } else if (e.type === 'alpha') {
-      const el = $('lv-alpha');
-      $('lv-alpha-val').textContent = f2(e.value);
-      $('lv-alpha-state').textContent = !e.valid ? 'ungültig (Störungen)' : e.below ? 'unter der Schwelle' : 'über der Schwelle – keine Entwarnung';
-      el.classList.toggle('stale', !e.valid); el.classList.toggle('below', !!e.below);
+      const thr = f2(Number(pv('walk.alpha1_threshold'))), pa = past['ms-'].alpha, a = rec.walk?.alpha;
+      if (a) {
+        a.pts.push([e.T, e.valid ? e.value : null]);
+        Object.assign(a, { text: f2(e.value), stale: !e.valid, over: !!e.below, note: !e.valid ? 'ungültig (Störungen)' : e.below ? `unter der Schwelle ${thr}` : `über ${thr}, keine Entwarnung`,
+          past: e.valid && pa?.length ? pastText(pa, e.value, { dec: 2 }) : '' });
+      }
       if (e.alert) { navigator.vibrate?.([90, 110, 90, 110, 90]); addMarker('alarm_alpha1'); }
     } else if (e.type === 'strap') {
       if (rec.walk) rec.walk.strap = e.checkStrap;
@@ -999,18 +1015,12 @@ function onLive(d) {
     }
   }
 }
-/** kleiner Verlauf der letzten 5 Minuten, ohne Farbe für gut oder schlecht */
-function sparkline(pts) {
-  const v = pts.filter((p) => p.v != null);
-  if (v.length < 2) return '';
-  const w = 160, h = 36, t0 = pts[0].T, t1 = Math.max(pts.at(-1).T, t0 + 60);
-  const lo = Math.min(...v.map((p) => p.v)), hi = Math.max(...v.map((p) => p.v)), span = Math.max(hi - lo, 20);
-  const X = (t) => ((t - t0) / (t1 - t0)) * (w - 4) + 2, Y = (x) => h - 3 - ((x - lo) / span) * (h - 6);
-  const d = v.map((p, i) => `${i ? 'L' : 'M'}${X(p.T).toFixed(1)},${Y(p.v).toFixed(1)}`).join('');
-  return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-label="RMSSD der letzten 5 Minuten"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
-}
-
-/** Atem-Taktgeber: Kreis wächst beim Einatmen, schrumpft beim Ausatmen; Klangschale bei jedem Wechsel */
+/** Atembild (Monstera oder Panda) in Messung und Üben; Antippen wechselt */
+function showArt() { for (const id of ['pacer-dot', 'pr-dot']) $(id).innerHTML = BREATH_ART[S.breathArt] || BREATH_ART.monstera; }
+for (const id of ['pacer', 'pr-pacer']) $(id).onclick = async () => { S.breathArt = S.breathArt === 'panda' ? 'monstera' : 'panda'; showArt(); await store.setSetting('breathArt', S.breathArt); };
+/** Dauer und Richtung der Bewegung an das Atembild geben */
+function movePacer(dot, kind, s) { dot.style.transitionDuration = dot.style.animationDuration = `${s}s`; dot.className = `pacer-dot ${kind}`; }
+/** Atem-Taktgeber: Das Atembild wächst beim Einatmen und wird beim Ausatmen kleiner; Klangschale bei jedem Wechsel */
 function pacer(t) {
   const b = rec.breath;
   if (rec.meta.pacerStart == null) {
@@ -1024,9 +1034,7 @@ function pacer(t) {
   const ph = breathPhase(b.key, t), id = `${ph.cycle}-${ph.i}`;
   if (id === b.last) return;
   b.last = id;
-  const dot = $('pacer-dot');
-  dot.style.transitionDuration = `${ph.dur / (rec.speed || 1)}s`;
-  dot.className = `pacer-dot ${ph.kind}`;
+  movePacer($('pacer-dot'), ph.kind, ph.dur / (rec.speed || 1));
   $('pacer-txt').textContent = BREATH_WORD[ph.kind];
   breathCue(ph.kind);
 }
@@ -1080,9 +1088,10 @@ function breathCue(kind) { if (S.sound) bowl(audio, kind); else navigator.vibrat
 /** Ton an/aus gilt überall (Startseite, Messung, Üben) */
 async function toggleSound() { S.sound = !S.sound; showSound(); await store.setSetting('sound', S.sound); }
 function showSound() {
-  for (const id of ['sound-toggle', 'pr-sound']) $(id).textContent = S.sound ? 'Ton aus' : 'Ton an';
-  const b = $('sound-main'); b.setAttribute('aria-checked', String(S.sound));
-  b.innerHTML = icon(S.sound ? 'speaker-high' : 'speaker-slash');
+  for (const id of ['sound-toggle', 'pr-sound', 'sound-main']) {
+    const b = $(id); b.setAttribute('aria-checked', String(S.sound)); b.setAttribute('aria-label', 'Ton');
+    b.innerHTML = icon(S.sound ? 'speaker-high' : 'speaker-slash');
+  }
 }
 $('sound-main').onclick = toggleSound;
 
@@ -1203,7 +1212,7 @@ holdZone($('pocket-pause'), () => walkPause());
 $('pocket').addEventListener('contextmenu', (e) => e.preventDefault());
 $('pocket').addEventListener('click', (e) => e.preventDefault());
 
-$('toggle-live').onclick = () => { const l = $('live'); l.hidden = !l.hidden; $('toggle-live').textContent = l.hidden ? 'Live anzeigen' : 'Live ausblenden'; msTick(); };
+$('toggle-live').onclick = () => { const l = $('live'); l.hidden = !l.hidden; showLiveBtn(); msTick(); };
 
 // App muss im Vordergrund bleiben
 function noteVisible() {
@@ -1236,7 +1245,7 @@ function startPractice() {
   unlockAudio(); requestWakeLock();
   const key = S.breath, dur = S.breathMin * 60;
   practice = { key, dur, t0: performance.now(), last: null, timer: null, done: false };
-  $('pr-title').textContent = BREATH[key].title;
+  $('pr-title').textContent = BREATH[key].title; showArt();
   $('pr-run').hidden = false; $('pr-end').hidden = true;
   $('pr-progress').hidden = !dur; $('pr-progress').value = 0;
   $('pr-dot').className = 'pacer-dot'; $('pr-txt').textContent = 'gleich geht es los';
@@ -1255,9 +1264,7 @@ function practiceTick() {
   const ph = breathPhase(p.key, t), id = `${ph.cycle}-${ph.i}`;
   if (id === p.last) return;
   p.last = id;
-  const dot = $('pr-dot');
-  dot.style.transitionDuration = `${Math.max(0.3, ph.left)}s`;
-  dot.className = `pacer-dot ${ph.kind}`;
+  movePacer($('pr-dot'), ph.kind, Math.max(0.3, ph.left));
   $('pr-txt').textContent = BREATH_WORD[ph.kind];
   breathCue(ph.kind);
 }
@@ -1277,7 +1284,6 @@ function stopPractice() {
   if (!practice.done && !rec) { wakeLock?.release().catch(() => {}); wakeLock = null; }
   practice = null;
 }
-$('practice-start').onclick = () => startPractice().catch(showError);
 $('pr-stop').onclick = () => finishPractice(false);
 $('pr-again').onclick = () => { stopPractice(); startPractice().catch(showError); };
 $('pr-back').onclick = () => { stopPractice(); go('home'); };
@@ -1287,20 +1293,22 @@ $('pr-sound').onclick = toggleSound;
 /** Auswahlknöpfe statt Dropdowns: data-set = Einstellung, data-val = Wert */
 const segBtns = (key, opts, cur) => `<div class="seg" role="radiogroup">${opts.map(([v, l]) =>
   `<button type="button" role="radio" data-set="${key}" data-val="${esc(String(v))}" aria-checked="${String(cur) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
-function renderOpts() {
-  const stand = S.mode === 'morgen';
-  $('opts').hidden = !stand;
-  $('opts').innerHTML = stand ? segBtns('morningStand', [[false, 'Liegen'], [true, 'Stehtest']], S.morningStand) : '';
+/** Zwischenansicht vor Morgen und Atemübung: eine Frage, darunter der Startknopf */
+const SETUP = {
+  morgen: { title: 'Morgen', key: 'morningStand', opts: [[false, 'Nur liegen'], [true, 'Mit Stehtest']] },
+  atemuebung: { title: 'Atemübung', key: 'breathStrap', opts: [[true, 'Mit Gurt'], [false, 'Ohne Gurt']] },
+};
+function renderSetup(mode) {
+  const o = SETUP[mode]; S.mode = mode;
+  $('setup-title').textContent = o.title;
+  $('opts').innerHTML = segBtns(o.key, o.opts, S[o.key]);
+  $('setup-slot').append($('ctl')); showSound();
 }
 /** Gruß nach Tageszeit (nur Uhrzeit des Handys) */
 const greeting = (h) => (h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Guten Tag' : 'Guten Abend');
 async function renderHome() {
   $('greeting').textContent = greeting(new Date().getHours());
-  for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-checked', String(b.dataset.mode === S.mode));
-  renderOpts();
-  showSound();
-  $('practice-start').hidden = S.mode !== 'atemuebung';
-  if (!$('ctx-form').dataset.ready) { ctxForm($('ctx-form'), 'home', {}, { posture: false }); $('ctx-form').dataset.ready = '1'; }
+  $('home-slot').append($('ctl')); showSound();
   const [metas, analyses, entries] = await Promise.all([store.allMeta(), store.allAnalyses(), store.allEntries()]);
   const all = buildRows(metas, analyses, entries);
   const rows = all.filter((r) => r.kind !== 'day').reverse().slice(0, 5);
@@ -1327,13 +1335,14 @@ async function renderHome() {
 }
 document.querySelector('#protocols').onclick = async (e) => {
   const b = e.target.closest('[data-mode]'); if (!b) return;
-  S.mode = b.dataset.mode; await store.setSetting('mode', S.mode); renderHome();
+  if (starting || rec) return; // Gurt wird gerade verbunden
+  if (SETUP[b.dataset.mode]) return go('setup', b.dataset.mode);
+  S.mode = b.dataset.mode; await begin(); // Ruhe und Aktivität starten sofort
 };
 $('opts').onclick = async (e) => {
   const b = e.target.closest('[data-set]'); if (!b) return;
-  S[b.dataset.set] = b.dataset.val === 'true'; // Morgen mit oder ohne Stehtest
+  S[b.dataset.set] = b.dataset.val === 'true'; renderSetup(S.mode);
   await store.setSetting(b.dataset.set, S[b.dataset.set]);
-  renderHome();
 };
 function openFromList(e) {
   const li = e.target.closest('[data-id]'); if (!li) return;
@@ -1358,8 +1367,6 @@ async function openResult(id, { fresh = false, backupInfo = '' } = {}) {
   setChartWidth(cardW());
   const eff = await effectiveContext(meta).catch(() => ({}));
   $('result').innerHTML = resultHtml({ a, meta: { ...meta, standSym: eff }, rows, fresh, backupInfo });
-  const ctxEl = $('result-ctx');
-  ctxForm(ctxEl, 'res', eff);
   $('result').onclick = async (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return;
     try {
@@ -1383,20 +1390,6 @@ async function openResult(id, { fresh = false, backupInfo = '' } = {}) {
         for (const w of ['during', 'after']) next[`stand_symptoms_${w}`] = readStandSym($('result'), w);
         meta.patch = next; await store.putMeta(meta); await analyzer.analyse(meta); scheduleBackup();
         await openResult(id, { fresh, backupInfo: 'Beschwerden gespeichert, Einordnung aktualisiert.' });
-      } else if (act === 'save-ctx') {
-        const form = readCtx(ctxEl, 'res');
-        // Formularwert übernehmen; ein geleertes Feld hebt eine frühere Angabe auf (null)
-        const next = { ...(meta.patch || {}) };
-        for (const k of PATCH_KEYS) {
-          if (STAND_PATCH_KEYS.includes(k)) continue; // eigene Karte, hier nicht im Formular
-          if (form[k] !== undefined) next[k] = form[k];
-          else if (eff[k] !== undefined && eff[k] !== null && eff[k] !== '') next[k] = null;
-        }
-        meta.patch = next;
-        if (meta.kind !== 'import') meta.note = next.note || '';
-        await store.putMeta(meta);
-        await analyzer.analyse(meta);
-        await openResult(id, { fresh, backupInfo: 'Angaben gespeichert, Auswertung aktualisiert.' });
       }
     } catch (err) { log(err.message); }
   };
@@ -2211,8 +2204,6 @@ if (canSw) setupSw().then((ok) => { if (!ok) console.warn('Service Worker', swEr
   await purgeTrash();
   if ((await store.isEmpty()) && !(await store.getSetting('welcomed'))) show('welcome');
   else await route();
-  // gemerkten Gurt erst danach abfragen: getDevices() kann auf manchen Geräten lange dauern
-  PolarH10.remembered().then((known) => { if (known) handlers.status(`Gurt bekannt: ${known.name}. „Messung starten“ verbindet direkt.`); });
   analyseMissing().catch((e) => console.warn(e));
   planBackup().catch((e) => console.warn(e));
 })();

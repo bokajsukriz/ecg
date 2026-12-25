@@ -95,7 +95,6 @@ test('Referenz-Nachrechnung: eigene Aufnahme der App (Demo-Gurt) liest Python fe
   await page.click('#welcome-empty');
   await expect(page.locator('[data-view="home"]')).toBeVisible();
   await page.click('[data-mode="ruhe"]');
-  await page.click('#start');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   const metas = (await page.evaluate(() => window.__ekg.store.allMeta())).filter((m) => !m.deleted_at && m.status !== 'recording');
   expect(metas.length).toBe(1);
