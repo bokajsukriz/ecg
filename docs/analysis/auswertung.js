@@ -10,7 +10,7 @@ import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctop
 import { hubSummary } from '../live.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
-export const ANALYSIS_VERSION = '3.9.0';
+export const ANALYSIS_VERSION = '3.10.0';
 export const REFERENCE = 'kardio_report.py Version 3.3';
 export const SLOW_BREATH = 9.0;
 /** Mayer-Hinweis nur bei einem echten LF-Gipfel: ab 4,5/min (darunter eher langsame Drift) und mindestens 3-mal über dem Median des LF-Bands */
@@ -317,6 +317,7 @@ function qualityNotes(meta, rr, idx) {
     for (const i of idx) if (rr.contact_supported[i] === 1 && rr.contact_detected[i] === 0) contactLost++;
   }
   if (contactLost) notes.push(`Kontaktverlust: ${contactLost} Herzschläge ohne Hautkontakt gemeldet. Gurt anfeuchten und fester anlegen.`);
+  if (meta.rr_twins_removed) notes.push(`${meta.rr_twins_removed} doppelt gespeicherte Herzschläge entfernt (Verbindungsfehler früherer App-Versionen). Vor dieser Korrektur war die RMSSD hier zu niedrig.`);
   const gaps = Number(meta.ble_ecg_sequence_gaps || 0);
   if (gaps) notes.push(`Lücken im EKG: ${gaps} (insgesamt ${Number(meta.missing_ecg_samples || 0)} fehlende Messpunkte).`);
   if (Number(meta.disconnects || 0)) notes.push(`Verbindungsabbrüche: ${meta.disconnects}. Die Zeitachse ist ab dort nicht lückenlos.`);

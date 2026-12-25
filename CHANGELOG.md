@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht
 
+### Fehlerbehebung: doppelte Herzschläge in alten Aufnahmen (App 3.1.1, Auswertung 3.10.0)
+- Bis App 2.5 konnte jede RR-Meldung des Gurts doppelt gespeichert werden (behoben am 20.12., siehe „doppelte Gurt-Daten“). Solche Aufnahmen zeigten weiter eine
+  zu niedrige RMSSD (knapp 30 % zu wenig), und das Auswertefenster begann zu früh. Die Auswertung erkennt sie jetzt an Paaren gleicher Werte, die fast gleichzeitig
+  ankamen (mindestens 5 Paare in Folge), zählt jeden Schlag einmal und rechnet Marker, Taktbeginn, Aufstehen und Gehende auf die richtige Zeit um.
+- Alle Aufnahmen werden nach dem Update einmal neu ausgewertet. Damit ändern sich auch Durchschnitte und üblicher Bereich. Rohdaten und Exporte bleiben unverändert.
+- Bei betroffenen Aufnahmen steht ein Hinweis mit der Zahl der entfernten Schläge. Das Referenzskript rechnet gleich.
+- Service-Worker-Cache v102.
+
 ### Darstellung festlegen, Meldungen als Einblendung (App 3.1.0)
 - „Mehr → Einstellungen → Darstellung“: automatisch wie das Handy, immer hell oder immer dunkel. Gilt für dieses Gerät und steht nicht im Backup.
 - Rückmeldungen wie „Backup erstellt“ erscheinen über der Seite und verschwinden nach 4 bis 10 s von selbst, Tippen blendet sie sofort aus.
