@@ -103,15 +103,15 @@ test('Ordnerwahl nach Datenverlust: vorhandenes hrv-backup.zip bleibt erhalten, 
   });
   await page.click('nav [data-go="more"]');
   await page.click('#backup-dir');
-  await expect(page.locator('#banner')).toContainText('liegt weiter im Ordner: hrv-backup_alt_');
+  await expect(page.locator('#toast')).toContainText('liegt weiter im Ordner: hrv-backup_alt_');
   let f = await files();
   expect(Object.keys(f)).toHaveLength(2);
   expect(f[Object.keys(f).find((n) => n.includes('_alt_'))]).toBe(54321);
   await page.click('#backup-now');
-  await expect(page.locator('#banner')).toContainText('Vollbackup aktualisiert');
-  await expect(page.locator('#banner')).not.toContainText('_alt_');
+  await expect(page.locator('#toast')).toContainText('Vollbackup aktualisiert');
+  await expect(page.locator('#toast')).not.toContainText('_alt_');
   await page.click('#backup-dir'); // derselbe Ordner noch einmal
-  await expect(page.locator('#banner')).toContainText('Vollbackup aktualisiert');
+  await expect(page.locator('#toast')).toContainText('Vollbackup aktualisiert');
   f = await files();
   expect(Object.keys(f)).toHaveLength(2);
 });

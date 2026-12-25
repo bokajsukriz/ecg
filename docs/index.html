@@ -12,11 +12,17 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
 <script src="boot-check.js"></script>
 <script type="module" src="app.js"></script>
 </head>
 <body>
 <div class="sunrise" aria-hidden="true"></div>
+<!-- Einblendungen über der Seite: Meldungen verschwinden von selbst, Fehler bleiben bis zum Schließen -->
+<div class="toasts">
+  <div id="banner" class="banner" role="alert" hidden><span id="banner-text"></span><button id="banner-close" aria-label="Meldung schließen">×</button></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+</div>
 <header class="menu">
   <div class="top">
     <nav aria-label="Hauptmenü">
@@ -29,7 +35,6 @@
   </div>
 </header>
 <main>
-  <p id="banner" class="banner" hidden></p>
   <div id="lie-advice" class="stand-safe" role="alert" hidden>
     <p>Leg dich hin und lagere die Beine hoch. Bei Brustschmerz, Ohnmacht oder starker Atemnot: 112. Geht es nach einigen Minuten nicht besser, hol dir Hilfe.</p>
     <button id="lie-ok" class="secondary">Mir geht es besser</button>
@@ -278,6 +283,10 @@
     </div>
     <div class="card">
       <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#gear-six"/></svg>Einstellungen</h2>
+      <p class="small muted" id="theme-label">Darstellung</p>
+      <div class="seg" id="theme" role="radiogroup" aria-labelledby="theme-label">
+        <button type="button" role="radio" data-theme-val="auto">Automatisch</button><button type="button" role="radio" data-theme-val="hell">Hell</button><button type="button" role="radio" data-theme-val="dunkel">Dunkel</button>
+      </div>
       <div class="ctx">
         <label>Einschwingphase (s)<input id="set-settle" type="number" min="0" max="120" step="10"></label>
         <label class="check"><input id="set-blind" type="checkbox"> Blindmodus bei Morgen, Ruhe und Atemübung (Puls, Werte, Verlauf und EKG während der Messung ausblenden)</label>
