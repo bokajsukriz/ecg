@@ -36,6 +36,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
   oder „Weiter messen“; bei fester Dauer als „Messung vorzeitig beenden?“ mit bisheriger Dauer.
 - Unter „Messung starten“ stehen in einer Zeile der **Ton-Schalter** (Lautsprecher) und je nach Modus Liegen/Stehtest oder „Ohne Gurt üben“. Der Ton-Schalter gilt für Klangschale und alle Signaltöne. Vibrationen kommen unabhängig davon.
 - Das Einschwingen lässt sich während der Messung mit „Einschwingen überspringen“ abkürzen (wird in der Aufnahme vermerkt).
+- **Darstellung** („Mehr → Einstellungen“): automatisch wie das Handy, hell oder dunkel. Rückmeldungen erscheinen als Einblendung und verschwinden von selbst, Fehler bleiben bis zum Schließen.
 - Blindmodus (Standard): Puls und EKG sind bei Morgen, Ruhe mit fester Dauer und Atemübung ausgeblendet.
 - **Live-RMSSD** (abschaltbar) bei Ruhe ohne feste Dauer und bei der Atemübung: alle 5 s über die letzte Minute,
   groß als Zahl mit kleinem 5-min-Verlauf und dem ersten Wert, ohne Farben. Nach drei ungültigen Minuten (mehr als

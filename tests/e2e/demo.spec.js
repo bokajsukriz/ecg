@@ -1013,6 +1013,8 @@ test('Tagebuch: Farbampel statt Text, Art der Aktivität (Icon), eigene Aktivit�
   await page.fill('[data-new="act"]', 'Gartenarbeit');
   await page.click('[data-add="act"]');
   await expect(page.locator('#banner')).toContainText('Art der Anstrengung');
+  await page.waitForTimeout(4500);
+  await expect(page.locator('#banner')).toBeVisible(); // bleibt, bis man reagiert
   await page.selectOption('[data-new-cat]', 'p');
   await page.click('[data-add="act"]');
   // Art ändern im Bearbeiten-Modus: Arbeit → beides
@@ -1172,7 +1174,8 @@ test('Beenden vor dem Ende: Speichern, Verwerfen (Papierkorb) oder weiter messen
   await page.click('#stop');
   await page.click('#stop-discard');
   await expect(page.locator('[data-view="home"]')).toBeVisible();
-  await expect(page.locator('#banner')).toContainText('Messung verworfen');
+  await expect(page.locator('#toast')).toContainText('Messung verworfen');
+  await expect(page.locator('#toast')).toBeHidden({ timeout: 11000 }); // verschwindet von selbst
   const [m] = await metas(page);
   expect(m.deleted_at).toBeTruthy();
   expect(m.status).toBe('stopped');
@@ -1215,4 +1218,25 @@ test('Tagebuch bearbeiten: ausblenden, löschen, zurückholen; Stufen des Tages 
   await page.locator('[data-edit]').first().click();
   await expect(chip('sym', 'Übelkeit')).toHaveCount(1);
   await expect(chip('act', 'Autofahren')).toHaveCount(1);
+});
+
+test('Darstellung: immer hell oder dunkel gilt sofort, nach dem Neuladen und unabhängig vom Handy', async ({ page }) => {
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await emptyStart(page);
+  const dark = await bg();
+  await page.click('nav [data-go="more"]');
+  await expect(page.locator('[data-theme-val="auto"]')).toHaveAttribute('aria-checked', 'true');
+  await page.click('[data-theme-val="hell"]');
+  const light = await bg();
+  expect(light).not.toBe(dark);
+  await page.reload();
+  await expect(page.locator('[data-theme-val="hell"]')).toHaveAttribute('aria-checked', 'true');
+  expect(await bg()).toBe(light);
+  expect(await page.evaluate(() => [...document.querySelectorAll('meta[name="theme-color"]')].filter((m) => matchMedia(m.media).matches).map((m) => m.content))).toEqual(['#ffd569']);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.click('[data-theme-val="dunkel"]');
+  expect(await bg()).toBe(dark);
+  await page.click('[data-theme-val="auto"]');
+  expect(await bg()).toBe(light);
 });

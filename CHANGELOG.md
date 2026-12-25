@@ -2,6 +2,15 @@
 
 ## Unveröffentlicht
 
+### Darstellung festlegen, Meldungen als Einblendung (App 3.1.0)
+- „Mehr → Einstellungen → Darstellung“: automatisch wie das Handy, immer hell oder immer dunkel. Gilt für dieses Gerät und steht nicht im Backup.
+- Rückmeldungen wie „Backup erstellt“ erscheinen über der Seite und verschwinden nach 4 bis 10 s von selbst, Tippen blendet sie sofort aus.
+  Fehler und Hinweise, auf die man reagieren muss, bleiben bis zum Schließen stehen.
+- Auch das automatische Backup meldet sich mit „Backup erstellt“, wenn die App offen ist und keine Messung läuft.
+- Streifen der Android-Navigation unter dem Menü: Pflaume statt Rot. Chrome nimmt dafür nur `theme_color` aus dem Manifest und übernimmt die Änderung bei der
+  installierten App erst später (frühestens nach einem Tag, App geschlossen, am Ladegerät und im WLAN).
+- Service-Worker-Cache v101.
+
 ### Neues Aussehen „Sonnenaufgang“ (App 3.0.0)
 - Warme Farben (Gelb, Orange, Pflaume) statt Rot, Schrift Nunito und Icons von Phosphor (MIT), hell und dunkel. Alles liegt in der App, nichts wird nachgeladen.
 - **Menü unten** mit Icons. Messmodi als farbige Kacheln; dieselben Farben und Icons kennzeichnen die Messungen in den Listen.
