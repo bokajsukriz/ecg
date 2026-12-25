@@ -5,7 +5,7 @@ import * as store from './store.js';
 
 export const SETTINGS_FORMAT = 'hrv-settings', SETTINGS_VERSION = 1, SETTINGS_FILE = 'settings.json';
 
-/** Felder: Pfad, Voreinstellung, Typ, Bereich, Beschriftung, Erklärung */
+/** Felder: Pfad, Voreinstellung, Typ, Bereich, Beschriftung, Erklärung. retired: seit 3.0 ohne Wirkung und nicht mehr angezeigt, bleibt in settings.json erhalten */
 export const FIELDS = [
   { path: 'person.age_years', def: null, type: 'int', min: 10, max: 110, label: 'Alter (Jahre)', help: 'Nur für die Pulsschwelle im Stehtest: 12–19 Jahre 40/min, sonst 30/min. Leer = 30/min.' },
   { path: 'walk.hr_limit_bpm', def: null, type: 'int', min: 60, max: 200, label: 'Pulsgrenze bei Aktivität (/min)', help: 'Liegt das 10-s-Mittel darüber, vibriert das Handy kurz (wie oft: die beiden Einstellungen darunter). Leer = aus. Eine persönliche Vorgabe, keine Empfehlung der App.' },
@@ -13,9 +13,9 @@ export const FIELDS = [
   { path: 'walk.hr_limit_gap_min', def: 1, type: 'int', min: 1, max: 5, label: 'Pulsgrenze: frühestens alle … min wieder', help: '1–5 Minuten zwischen zwei Hinweisen.' },
   { path: 'walk.alpha1_alert', def: true, type: 'bool', label: 'α1-Hinweis bei Aktivität', help: 'Drei kurze Vibrationen, wenn DFA α1 in zwei gültigen Fenstern hintereinander unter der Schwelle liegt; danach mindestens 2 Minuten Ruhe.' },
   { path: 'walk.alpha1_threshold', def: 0.75, type: 'num', min: 0.3, max: 1.5, step: 0.05, label: 'α1-Schwelle', help: '0,75 ≈ erste ventilatorische Schwelle bei Gesunden (Rogers et al. 2021); nach Virusinfekten nicht geprüft.' },
-  { path: 'breathing.inhale_s', def: 4, type: 'num', min: 3, max: 6, step: 0.5, label: 'Eigener Takt: einatmen (s)', help: 'Für die Atemübung „Eigener Takt“, 3–6 s.' },
-  { path: 'breathing.exhale_s', def: 6, type: 'num', min: 4, max: 8, step: 0.5, label: 'Eigener Takt: ausatmen (s)', help: '4–8 s.' },
-  { path: 'breathing.duration_min', def: 5, type: 'int', min: 1, max: 60, label: 'Atemübung: Dauer (min)', help: 'Voreinstellung für die Minutenauswahl auf der Startseite.' },
+  { path: 'breathing.inhale_s', retired: true, def: 4, type: 'num', min: 3, max: 6, step: 0.5, label: 'Eigener Takt: einatmen (s)', help: 'Für die Atemübung „Eigener Takt“, 3–6 s.' },
+  { path: 'breathing.exhale_s', retired: true, def: 6, type: 'num', min: 4, max: 8, step: 0.5, label: 'Eigener Takt: ausatmen (s)', help: '4–8 s.' },
+  { path: 'breathing.duration_min', retired: true, def: 5, type: 'int', min: 1, max: 60, label: 'Atemübung: Dauer (min)', help: 'Voreinstellung für die Minutenauswahl auf der Startseite.' },
   { path: 'breathing.baseline_min', def: 1, type: 'num', min: 0, max: 5, step: 0.5, label: 'Atemübung: Ausgangswert (min)', help: 'So lange normal atmen, bevor der Taktgeber startet (Vergleich „vorher“).' },
   { path: 'rest_reference.posture', def: null, type: 'enum', options: ['liegend', 'sitzend', 'stehend'], label: 'Startwert Ruhe: Lage', help: 'Gilt nur, solange es noch keine 5 eigenen Ruhemessungen in dieser Lage gibt.' },
   { path: 'rest_reference.hr_bpm', def: null, type: 'num', min: 30, max: 150, step: 0.1, label: 'Startwert Ruhe: Puls (/min)', help: 'Mittelwert.' },
@@ -29,9 +29,9 @@ export const FIELDS = [
   { path: 'overview.load_threshold', def: 7, type: 'int', min: 1, max: 30, label: 'Belastender Tag ab … Punkten', help: 'Punkte = Summe der Stufen aller Aktivitäten eines Tages (leicht 1, mittel 2, schwer 3). Vorläufiger Wert zum Vergleichen der Tage, keine Empfehlung.' },
   { path: 'compare.start_date', def: null, type: 'date', label: 'Neuer Start ab (Vergleich mit deinem Start)', help: 'Leer = die ersten 4 Wochen mit genug Einträgen. Setze ein Datum, wenn sich etwas Grundlegendes geändert hat, z. B. ein neues Medikament oder eine neue Dosis. Frühere Daten bleiben erhalten, zählen aber nicht für den Start.' },
   { path: 'compare.start_reason', def: null, type: 'text', label: 'Grund für den neuen Start', help: 'z. B. „neues Medikament“. Erscheint beim Vergleich; in den Verlaufsgrafiken markiert eine Linie das Datum.' },
-  { path: 'display.live_rmssd_free', def: true, type: 'bool', label: 'Live-RMSSD bei Ruhe ohne feste Dauer', help: 'Bei Ruhe mit fester Dauer und bei Morgen bleibt der Blindmodus, damit Zuschauen die Messung nicht beeinflusst.' },
+  { path: 'display.live_rmssd_free', def: true, type: 'bool', label: 'Live-RMSSD bei Ruhe ohne feste Dauer', help: 'Aufnahme aus dem Reiter „Live“. Bei Ruhe mit fester Dauer und bei Morgen bleibt der Blindmodus, damit Zuschauen die Messung nicht beeinflusst.' },
   { path: 'display.live_rmssd_exercise', def: true, type: 'bool', label: 'Live-RMSSD bei der Atemübung', help: '' },
-  { path: 'display.live_alpha1_walk', def: true, type: 'bool', label: 'Live-α1 bei Aktivität', help: 'Gilt für Spaziergang, Arztbesuch, Haushalt und Sonstiges.' },
+  { path: 'display.live_alpha1_walk', def: true, type: 'bool', label: 'Live-α1 bei Aktivität', help: 'Gilt für den Spaziergang.' },
 ];
 
 const get = (o, path) => path.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);

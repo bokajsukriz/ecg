@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#b3261e">
+<meta name="theme-color" content="#ffd569" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#2b1b35" media="(prefers-color-scheme: dark)">
 <!-- Strenge CSP: nur eigene Dateien. Grafiken sind SVG ohne Skript, Downloads laufen über blob:-URLs (keine Lockerung nötig). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>EKG-Logger</title>
@@ -15,14 +16,15 @@
 <script type="module" src="app.js"></script>
 </head>
 <body>
-<header>
+<div class="sunrise" aria-hidden="true"></div>
+<header class="menu">
   <div class="top">
     <nav aria-label="Hauptmenü">
-      <button data-go="home" class="nav">Messen</button>
-      <button data-go="live" class="nav">Live</button>
-      <button data-go="diary" class="nav">Tagebuch</button>
-      <button data-go="history" class="nav">Verlauf</button>
-      <button data-go="more" class="nav">Mehr</button>
+      <button data-go="home" class="nav"><svg class="pi" aria-hidden="true"><use href="icons.svg#heart"/></svg>Messen</button>
+      <button data-go="live" class="nav"><svg class="pi" aria-hidden="true"><use href="icons.svg#heartbeat"/></svg>Live</button>
+      <button data-go="diary" class="nav"><svg class="pi" aria-hidden="true"><use href="icons.svg#notebook"/></svg>Tagebuch</button>
+      <button data-go="history" class="nav"><svg class="pi" aria-hidden="true"><use href="icons.svg#chart-line-up"/></svg>Verlauf</button>
+      <button data-go="more" class="nav"><svg class="pi" aria-hidden="true"><use href="icons.svg#dots-three-circle"/></svg>Mehr</button>
     </nav>
   </div>
 </header>
@@ -36,7 +38,7 @@
   <!-- Erster Start -->
   <section data-view="welcome" hidden>
     <div class="card">
-      <h2>Willkommen</h2>
+      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#sun-horizon"/></svg>Willkommen</h2>
       <p>Der EKG-Logger misst mit einem Polar-H10-Brustgurt, speichert alles nur auf diesem Gerät und wertet jede Messung sofort aus.</p>
       <p class="small"><b>Kein Medizinprodukt.</b> Die App stellt keine Diagnosen.</p>
       <div class="btns col">
@@ -49,19 +51,22 @@
 
   <!-- Startseite: Messen -->
   <section data-view="home" hidden>
-    <div class="card">
-      <div class="seg" id="protocols" role="radiogroup" aria-label="Messmodus">
-        <button data-mode="morgen" role="radio">Morgen</button>
-        <button data-mode="ruhe" role="radio">Ruhe</button>
-        <button data-mode="aktivitaet" role="radio">Aktivität</button>
-        <button data-mode="atemuebung" role="radio">Atemübung</button>
+    <h1 class="page" id="greeting">Hallo</h1>
+    <p class="page-sub">Was möchtest du messen?</p>
+    <div class="start">
+      <div class="modes" id="protocols" role="radiogroup" aria-label="Messmodus">
+        <button data-mode="morgen" role="radio"><svg class="pi" aria-hidden="true"><use href="icons.svg#sun-horizon"/></svg>Morgen</button>
+        <button data-mode="ruhe" role="radio"><svg class="pi" aria-hidden="true"><use href="icons.svg#couch"/></svg>Ruhe</button>
+        <button data-mode="aktivitaet" role="radio"><svg class="pi" aria-hidden="true"><use href="icons.svg#sneaker-move"/></svg>Aktivität</button>
+        <button data-mode="atemuebung" role="radio"><svg class="pi" aria-hidden="true"><use href="icons.svg#wind"/></svg>Atemübung</button>
       </div>
-      <div id="opts" class="opts"></div>
-      <p id="protocol-info" class="small muted"></p>
-      <button id="start" class="big">Messung starten</button>
-      <button id="practice-start" class="secondary" hidden>Nur üben, ohne Gurt</button>
-      <p id="practice-info" class="small muted" hidden>Nur Taktgeber mit Klangschale: kein Gurt nötig, nichts wird gespeichert.</p>
-      <p class="small status"><span id="status" role="status" aria-live="polite">Nicht verbunden</span> <span id="battery"></span> <span id="contact"></span>
+      <button id="start" class="big"><svg class="pi" aria-hidden="true"><use href="icons.svg#play"/></svg>Messung starten</button>
+      <div class="ctl">
+        <button id="sound-main" class="sound" role="switch" aria-checked="true" aria-label="Ton"></button>
+        <div id="opts" hidden></div>
+        <button id="practice-start" class="secondary" hidden>Ohne Gurt üben</button>
+      </div>
+      <p class="small status"><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="status" role="status" aria-live="polite">Nicht verbunden</span> <span id="battery"></span> <span id="contact"></span>
         <button id="disconnect" class="link" hidden>trennen</button></p>
       <p id="nobt" class="warn" hidden>Dieser Browser kann kein Web Bluetooth (z. B. iOS, Firefox). Bitte Chrome auf Android verwenden.</p>
       <details id="ctx-details">
@@ -69,7 +74,7 @@
         <div id="ctx-form" class="ctx"></div>
       </details>
     </div>
-    <p id="ask-hint" class="hint" hidden></p>
+    <p id="ask-hint" class="ask" hidden></p>
     <p id="backup-hint" class="hint" hidden></p>
     <div class="card day-hint" id="day-hint" hidden></div>
     <div class="card" id="recent-card" hidden>
@@ -80,7 +85,8 @@
 
   <!-- Live-Dashboard -->
   <section data-view="live" hidden>
-    <p class="small status"><span id="lv-status" role="status">Nicht verbunden</span> <span id="lv-battery"></span> <span id="lv-contact"></span>
+    <h1 class="page">Live</h1>
+    <p class="small status"><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="lv-status" role="status">Nicht verbunden</span> <span id="lv-battery"></span> <span id="lv-contact"></span>
       <button id="lv-disconnect" class="link" hidden>trennen</button></p>
     <div id="lv-connect-box" class="card">
       <p class="small">Live zeigt Puls, RMSSD, DFA α1, Stressindex und EKG, ohne zu speichern. Gurt anfeuchten und anlegen.</p>
@@ -166,7 +172,7 @@
       </div>
       <p id="breath-hint" class="small muted" hidden>Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.</p>
       <div id="pacer" class="pacer" hidden><div class="pacer-dot" id="pacer-dot"></div><span id="pacer-txt">ein</span></div>
-      <button id="sound-toggle" class="secondary small-btn" hidden>Klang aus</button>
+      <button id="sound-toggle" class="secondary small-btn" hidden>Ton aus</button>
       <div id="alert" role="alert" class="alert" hidden></div>
       <div id="live" hidden><div id="ms-dash"></div></div>
       <p class="small muted"><span id="recinfo"></span></p>
@@ -188,7 +194,7 @@
         <progress id="pr-progress" max="1" value="0"></progress>
         <p class="small muted">Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.</p>
         <div class="pacer"><div class="pacer-dot" id="pr-dot"></div><span id="pr-txt">gleich geht es los</span></div>
-        <div class="btns"><button id="pr-sound" class="secondary small-btn">Klang aus</button><button id="pr-stop" class="secondary">Beenden</button></div>
+        <div class="btns"><button id="pr-sound" class="secondary small-btn">Ton aus</button><button id="pr-stop" class="secondary">Beenden</button></div>
         <p class="small muted">Ohne Gurt: nichts wird gemessen oder gespeichert.</p>
       </div>
       <div id="pr-end" hidden>
@@ -206,6 +212,7 @@
 
   <!-- Verlauf -->
   <section data-view="history" hidden>
+    <h1 class="page">Dein Verlauf</h1>
     <div class="tabs" id="hist-tabs" role="tablist">
       <button data-tab="ueberblick" role="tab">Überblick</button>
       <button data-tab="morgen" role="tab">Morgen</button>
@@ -246,8 +253,9 @@
 
   <!-- Mehr: Backup, Export, Einstellungen -->
   <section data-view="more" hidden>
+    <h1 class="page">Mehr</h1>
     <div class="card">
-      <h2>Sichern</h2>
+      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#cloud-arrow-up"/></svg>Sichern</h2>
       <p id="backup-status" class="small"></p>
       <div class="btns">
         <button id="backup-dir" hidden>Backup-Ordner wählen</button>
@@ -261,7 +269,7 @@
       <p class="small muted">Nach der Auswahl kannst du Fehlendes ergänzen oder die App mit dem Backup ganz neu aufsetzen.</p>
     </div>
     <div class="card">
-      <h2>Für Rückfragen im Chat</h2>
+      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#chat-circle-text"/></svg>Für Rückfragen im Chat</h2>
       <div class="row">
         <label>Rohdaten der letzten <select id="chat-n"><option>0</option><option>1</option><option>2</option><option selected>3</option><option>5</option><option>10</option></select> Messungen</label>
       </div>
@@ -269,7 +277,7 @@
       <p id="chat-status" class="small muted"></p>
     </div>
     <div class="card">
-      <h2>Einstellungen</h2>
+      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#gear-six"/></svg>Einstellungen</h2>
       <div class="ctx">
         <label>Einschwingphase (s)<input id="set-settle" type="number" min="0" max="120" step="10"></label>
         <label class="check"><input id="set-blind" type="checkbox"> Blindmodus bei Morgen, Ruhe und Atemübung (Puls, Werte, Verlauf und EKG während der Messung ausblenden)</label>
@@ -283,22 +291,23 @@
       <p id="update-status" class="small muted" role="status"></p>
     </div>
     <div class="card">
-      <h2>Speicher</h2>
+      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#hard-drives"/></svg>Speicher</h2>
       <p id="storage-info" class="small"></p>
       <div class="btns"><button id="trash-open" class="secondary">Papierkorb</button><button id="reanalyse" class="secondary">Alle neu auswerten</button><button id="move-retry" class="secondary" hidden>In den geschützten Speicher umziehen</button><button id="wipe" class="secondary">Alle Daten löschen</button></div>
       <progress id="reanalyse-progress" max="1" value="0" hidden></progress>
     </div>
     <div class="card">
-      <h2>Referenz-Nachrechnung</h2>
+      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#calculator"/></svg>Referenz-Nachrechnung</h2>
       <p class="small">Optional und einmalig: rechnet alle Aufnahmen mit dem Python-Referenzskript nach und vergleicht sie mit der App. Dafür lädt eine eigene Seite
         ca. 50 MB Python (nur Programmcode von cdn.jsdelivr.net; es werden keine Daten gesendet). Das dauert lange: Handy ans Ladegerät, Seite im Vordergrund lassen.</p>
       <div class="btns"><a class="button secondary" href="referenz.html">Referenz-Nachrechnung öffnen</a></div>
     </div>
     <div class="card">
-      <h2>Über</h2>
+      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#info"/></svg>Über</h2>
       <p class="small">EKG-Logger <span id="app-version"></span>, Auswertung <span id="analysis-version"></span> (Definitionen aus kardio_report.py). Alle Daten bleiben auf diesem Gerät; es gibt keinen Server und kein Tracking.
       Nicht ausgewertet werden QT-Zeit und ST-Strecke (ein Brustgurt-Kanal mit 130 Hz reicht dafür nicht) sowie „Emotions“-, Ayurveda- oder TCM-Profile.</p>
       <p class="small">Alle Website-Daten dieser Adresse zu löschen (Chrome-Einstellungen) löscht auch alle Messungen. Vorher ein Vollbackup sichern.</p>
+      <p class="small muted">Icons: Phosphor Icons (MIT), Lucide (ISC), Tabler Icons (MIT). Schrift: Nunito (SIL Open Font License).</p>
     </div>
   </section>
 
@@ -378,7 +387,7 @@
   <h2 id="stand-title">Vor dem Stehtest</h2>
   <ul class="msgs">
     <li>Misst du Blutdruck: Manschette <b>vor dem Hinlegen</b> anlegen und bis zum Ende dranlassen.</li>
-    <li>Stell dich direkt neben Bett oder Sofa, am besten mit einer zweiten Person im Raum.</li>
+    <li>Stell dich direkt neben Bett oder Sofa, am besten mit einer zweiten Person im Raum. Im Stehen die Schulterblätter an die Wand lehnen.</li>
     <li><b>Sofort abbrechen und hinlegen</b> bei Schwindel, Schwarzwerden, Übelkeit, Schweißausbruch oder Sehstörung. Ein Abbruch ist auch ein gültiges Ergebnis.</li>
     <li><b>Heute nicht</b> bei Infekt oder Fieber, nach Ohnmachten im Stehen oder an einem schlechten Tag. Bei Herzkrankheit vorher ärztlich fragen.</li>
     <li>Der Test kann selbst eine Verschlechterung auslösen. Er gehört zur Abklärung und muss nicht regelmäßig sein.</li>

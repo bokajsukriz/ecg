@@ -1,5 +1,6 @@
 // Darstellung: Kontextfelder, Ergebniskarte/Einzelansicht, Verlauf, Papierkorb.
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
+import { icon, rowIcon, actIcon } from './icons.js';
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
 import { standChart, hrChart, spectrumChart, poincareChart, medianChart, trendChart, walkCharts, walkTrendCharts, WALK_TREND_NOTE, recPosture } from './charts.js';
 import { unsureRow, counted, normalRange, pastValues, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, withStandRef, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL, stepsShade, stepsMax } from './history.js';
@@ -239,8 +240,10 @@ export function listItem(row, meta) {
     ? (row.error ? `<span class="warn small">${esc(row.error)}</span>` : rowMode(row) === 'aktivitaet' && !isWalkRow(row) ? `${fmt((row.aktiv_dauer_s || 0) / 60)} min · Puls ${fmt(row.puls)} · Spitze ${fmt(row.aktiv_puls_spitze)}` : isWalkRow(row) ? `${row.strecke ? esc(row.strecke) + ' · ' : ''}${fmt((row.gehen_dauer_s || 0) / 60)} min · Puls ${fmt(row.gehen_puls_gleichmaessig)}${Number.isFinite(row.erholung_60s) ? ` · Pulsabfall 1 min ${fmt(row.erholung_60s)}` : ''}` : `Puls ${fmt(row.puls)} · RMSSD ${fmt(row.rmssd)} ms${row.extraschlaege ? ` · ${row.extraschlaege} Extraschl.` : ''}${Number.isFinite(row.anstieg_stehtest) ? ` · Anstieg ${signed(row.anstieg_stehtest, 0)}` : ''}`)
     : isWalkRow(row) ? [row.strecke ? esc(row.strecke) : '', row.gehen_puls_gleichmaessig != null ? `Puls ${fmt(row.gehen_puls_gleichmaessig)}` : '', row.erholung_60s != null ? `Pulsabfall 1 min ${fmt(row.erholung_60s)}` : ''].filter(Boolean).join(' · ')
     : [row.puls != null ? `Puls ${fmt(row.puls)}` : '', row.rmssd != null ? `RMSSD ${fmt(row.rmssd)} ms` : '', row.garmin_nacht_hrv != null ? `Garmin ${fmt(row.garmin_nacht_hrv)} ms` : '', row.schritte != null ? `${fmt(row.schritte)} Schritte` : '', row.garmin_stress != null ? `Stress ${fmt(row.garmin_stress)}` : '', row.befinden != null ? `Befinden ${row.befinden}` : ''].filter(Boolean).join(' · ');
-  return `<li data-id="${esc(row.id)}" data-kind="${row.kind}" data-date="${esc(row.datum || '')}"><button class="open"><b>${t.toLocaleDateString('de-DE')} ${t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</b>
-    <span class="tag${row.rohdaten || counted(row) ? '' : ' hollow'}">${esc(what)}</span>${meta?.demo || row.demo ? ' <span class="tag">Demo</span>' : ''}<br><span class="small muted">${vals}${row.notiz ? ' · ' + esc(row.notiz) : ''}</span></button></li>`;
+  const m = rowMode(row);
+  return `<li class="rec" data-id="${esc(row.id)}" data-kind="${row.kind}" data-date="${esc(row.datum || '')}"><button class="open"><span class="tile-ic m-${m}">${icon(rowIcon(m, row.aktivitaet))}</span>
+    <span class="rec-t"><b>${esc(what)}</b>${row.rohdaten || counted(row) ? '' : ' <span class="tag hollow">Eintrag</span>'}${meta?.demo || row.demo ? ' <span class="tag">Demo</span>' : ''}<br><span class="small muted">${vals}${row.notiz ? ' · ' + esc(row.notiz) : ''}</span></span>
+    <span class="rec-d small muted">${t.toLocaleDateString('de-DE')}<br>${t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</span></button></li>`;
 }
 
 // ------------------------------------------------------------------ Verlauf
@@ -417,7 +420,7 @@ function exertionHeatmap(days, keys) {
     const e = ex[k], v = e ? e[key] : null;
     return `<td class="hm ${key}${e ? ' b' + hmBin(v) : ' na'}" title="${dmy(k)} ${label}: ${e ? v : 'kein Eintrag'}"></td>`;
   }).join('')}</tr>`;
-  const stepRow = `<tr><th class="name">👣 Schritte</th>${keys.map((k) => {
+  const stepRow = `<tr><th class="name">${icon('footprints')} Schritte</th>${keys.map((k) => {
     const v = st[k];
     return `<td class="hm s${v != null ? ' t' + stepsShade(v, top) : ' na'}" title="${dmy(k)} Schritte: ${v != null ? fmt(v) : 'nicht eingetragen'}"></td>`;
   }).join('')}</tr>`;
@@ -429,7 +432,7 @@ function exertionHeatmap(days, keys) {
     <p class="small muted">Kognitiv und körperlich: Summe der Stufen aller Aktivitäten des Tages (leicht 1, mittel 2, schwer 3); „beides“ zählt in beiden Zeilen. Die Dauer zählt nicht mit; längere fordernde Belastungen trägst du im Tagebuch mit Minuten ein.
     Schritte zeigen, wie viel du gegangen bist, nicht ob es dir besser geht. 10.000 ist kein Ziel. Die Skala reicht von 0 bis zu deinem höchsten Tag.
     Links heute, nach rechts zurück. Schraffiert: nicht ausgefüllt.</p>
-    <div class="scroll"><table class="grid"><tr><th class="name muted">Tage</th>${head}</tr>${row('k', 'kognitiv', '🧠')}${row('p', 'körperlich', '💪')}${haveSt.length ? stepRow : ''}</table></div>
+    <div class="scroll"><table class="grid"><tr><th class="name muted">Tage</th>${head}</tr>${row('k', 'kognitiv', CAT_ICON.k)}${row('p', 'körperlich', CAT_ICON.p)}${haveSt.length ? stepRow : ''}</table></div>
     <p class="small">Ø pro ausgefülltem Tag: ${[have.length ? `kognitiv ${avg('k')}, körperlich ${avg('p')} (${have.length} Tage)` : '', haveSt.length ? `Schritte ${avgSt} (${haveSt.length} Tage)` : ''].filter(Boolean).join('; ')}.</p>
     <p class="small muted hm-leg">kognitiv ${sw('k')} · körperlich ${sw('p')}${haveSt.length ? ` · Schritte 0 <i class="hm-grad s"></i> ${fmt(top)}` : ''} · wenig → viel</p>
     ${unklar.length ? `<p class="small warn">Ohne Art, nicht gezählt: ${unklar.map(esc).join(', ')}. Unter Tagebuch → „Art der Aktivitäten ändern“ zuordnen.</p>` : ''}</div>`;
@@ -462,12 +465,12 @@ function diaryHistoryHtml(rows, width = 360, { weeks = [], events = [] } = {}) {
 export const DIARY_SYMPTOMS = ['Herzstolpern', 'Herzrasen', 'Kurzatmigkeit', 'Schlafprobleme', 'Übelkeit'];
 export const DIARY_ACTIVITIES = ['Spaziergang', 'Haushalt', 'Einkaufen', 'Arbeit', 'Arzttermin', 'Besuch/Treffen', 'Bildschirm', 'Autofahren', 'Sport', 'Hinlegen/Pause'];
 const catIcon = (n) => { const c = actCat(n); return c == null ? '<span class="ic unk" title="Art fehlt">?</span>' : CAT_ICON[c] ? `<span class="ic" title="${CAT_LABEL[c]}">${CAT_ICON[c]}</span>` : ''; };
-/** Stufe nur über die Farbe (grau nicht dabei, grün leicht, orange mittel, rot schwer): der Text bleibt gleich, nichts springt */
+/** Stufe nur über die Farbe (neutral nicht dabei, grün leicht, gelb mittel, koralle schwer): der Text bleibt gleich, nichts springt */
 const levelChips = (kind, names, cur) => `<div class="chips levels">${names.map((n) => {
   const v = cur[n] || 0;
-  return `<button type="button" data-kind="${kind}" data-name="${esc(n)}" data-level="${v}" aria-pressed="${v > 0}" title="${v ? LEVELS[v] : 'nicht dabei'}" aria-label="${esc(n)}: ${v ? LEVELS[v] : 'nicht dabei'}">${kind === 'act' ? catIcon(n) : ''}${esc(n)}</button>`;
+  return `<button type="button" data-kind="${kind}" data-name="${esc(n)}" data-level="${v}" aria-pressed="${v > 0}" title="${v ? LEVELS[v] : 'nicht dabei'}" aria-label="${esc(n)}: ${v ? LEVELS[v] : 'nicht dabei'}">${kind === 'act' ? icon(actIcon(n)) : ''}${esc(n)}${kind === 'act' ? catIcon(n) : ''}</button>`;
 }).join('')}</div>`;
-const CAT_OPTS = [['k', '🧠 kognitiv'], ['p', '💪 körperlich'], ['b', '🧠💪 beides'], ['n', 'keine']];
+const CAT_OPTS = [['k', 'kognitiv'], ['p', 'körperlich'], ['b', 'beides'], ['n', 'keine']];
 // Icons: Lucide pencil, eye, eye-off, trash-2 (ISC), siehe docs/LICENSES-ICONS.md
 const svg = (d) => `<svg class="ic-svg" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const SVG_PENCIL = svg('<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>');
@@ -475,7 +478,7 @@ const SVG_EYE = svg('<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 1
 const SVG_EYE_OFF = svg('<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>');
 const SVG_TRASH = svg('<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>');
 /** Eingabekachel für einen Uhrwert: Bezeichnung oben, Zahl groß, Einheit daneben */
-const watchTile = (key, label, unit, v, { min, max }) => `<label class="wt"><span class="wt-l">${label}</span>
+const watchTile = (key, ic, label, unit, v, { min, max }) => `<label class="wt wt-${key}">${icon(ic)}<span class="wt-l">${label}</span>
   <span class="wt-v"><input data-d="${key}" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" placeholder="–" value="${esc(v ?? '')}"><span class="wt-u">${unit}</span></span></label>`;
 const sec = (title, meta, body, cls = '', tool = '') => `<section class="dsec ${cls}">${title ? `<div class="dsec-h"><h3>${title}</h3>${meta ? `<span class="small muted">${meta}</span>` : ''}${tool}</div>` : ''}${body}</section>`;
 const editBtn = (edit) => edit
@@ -510,24 +513,24 @@ export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = fals
   const wb = e?.wellbeing_0_10;
   const chipsAct = levelChips('act', actNames, act), chipsSym = levelChips('sym', symNames, sym);
   return `
-    ${sec('Abendabfrage', '', eveningHtml(e))}
-    ${sec('Fordernde Belastung', '', `<div id="ev-box">${eventsHtml(events, day, evEdit)}</div>`)}
-    ${week ? sec('Wochenfragebogen', '', weekLinkHtml(week.monday, week.entry)) : ''}
+    ${sec(`${icon('moon-stars')}Abendabfrage`, '', eveningHtml(e))}
+    ${sec(`${icon('lightning')}Fordernde Belastung`, '', `<div id="ev-box">${eventsHtml(events, day, evEdit)}</div>`)}
+    ${week ? sec(`${icon('calendar-dots')}Wochenfragebogen`, '', weekLinkHtml(week.monday, week.entry)) : ''}
     ${sec('', '', `<div class="wtiles">
-      ${watchTile('garmin', 'Nacht-HRV', 'ms', e?.garmin_night_hrv_ms, { min: 5, max: 250 })}
-      ${watchTile('steps', 'Schritte', '', e?.steps, { min: 0, max: 100000 })}
-      ${watchTile('stress', 'Stress', '/100', e?.garmin_stress, { min: 0, max: 100 })}</div>`, 'watch')}
+      ${watchTile('garmin', 'moon-stars', 'Nacht-HRV', 'ms', e?.garmin_night_hrv_ms, { min: 5, max: 250 })}
+      ${watchTile('steps', 'footprints', 'Schritte', '', e?.steps, { min: 0, max: 100000 })}
+      ${watchTile('stress', 'waves', 'Stress', '/100', e?.garmin_stress, { min: 0, max: 100 })}</div>`, 'watch')}
     ${canCopyPrev && !edit ? `<div class="copy-prev"><button type="button" id="diary-copy-prev" class="secondary">Aktivitäten vom Vortag übernehmen</button>
       <span class="small muted">Nur die Aktivitäten; danach anpassen. Befinden und Beschwerden bitte immer frisch eintragen.</span></div>` : ''}
-    ${sec('Befinden', '0 sehr schlecht · 10 sehr gut', `<div class="seg wb">${Array.from({ length: 11 }, (_, i) => `<button type="button" data-wb="${i}" aria-checked="${wb === i}">${i}</button>`).join('')}</div>`)}
+    ${sec(`${icon('smiley')}Befinden`, '0 sehr schlecht · 10 sehr gut', `<div class="seg wb">${Array.from({ length: 11 }, (_, i) => `<button type="button" data-wb="${i}" aria-checked="${wb === i}">${i}</button>`).join('')}</div>`)}
     ${edit
       ? `${sec('Aktivitäten bearbeiten', '', `${editList('act', allAct, hidden.act)}${addRow('act')}${restoreBtn('act', removed.act)}<div hidden>${chipsAct}</div>`, 'editing', editBtn(true))}
          ${sec('Symptome bearbeiten', '', `${editList('sym', allSym, hidden.sym)}${addRow('sym')}${restoreBtn('sym', removed.sym.filter((n) => DIARY_SYMPTOMS.includes(n)))}<div hidden>${chipsSym}</div>`, 'editing', editBtn(true))}`
-      : `${sec('Aktivitäten', `<span class="ic">${CAT_ICON.k}</span> kognitiv · <span class="ic">${CAT_ICON.p}</span> körperlich`, chipsAct, '', editBtn(false))}
-         ${sec('Weitere Symptome', '', chipsSym, '', editBtn(false))}`}
-    ${sec('Notiz', '', `<textarea data-d="note" rows="3" maxlength="1000" aria-label="Notiz" placeholder="Was war heute besonders?">${esc(e?.note ?? '')}</textarea>`)}
+      : `${sec(`${icon('person-simple-walk')}Aktivitäten`, `<span class="ic">${CAT_ICON.k}</span> kognitiv · <span class="ic">${CAT_ICON.p}</span> körperlich`, chipsAct, '', editBtn(false))}
+         ${sec(`${icon('pulse')}Weitere Symptome`, '', chipsSym, '', editBtn(false))}`}
+    ${sec(`${icon('note-pencil')}Notiz`, '', `<textarea data-d="note" rows="3" maxlength="1000" aria-label="Notiz" placeholder="Was war heute besonders?">${esc(e?.note ?? '')}</textarea>`)}
     <p class="small muted right" id="diary-saved">${e ? 'gespeichert' : ''}</p>
-    ${recsHtml ? sec('Messungen an diesem Tag', '', `<ul class="list">${recsHtml}</ul>`) : ''}`;
+    ${recsHtml ? sec(`${icon('heartbeat')}Messungen an diesem Tag`, '', `<ul class="list">${recsHtml}</ul>`) : ''}`;
 }
 export function readDiary(el) {
   const lv = (kind) => levelsString(Object.fromEntries([...el.querySelectorAll(`[data-kind="${kind}"]`)].map((b) => [b.dataset.name, Number(b.dataset.level)])));

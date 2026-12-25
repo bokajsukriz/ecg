@@ -1,5 +1,5 @@
 // Überblick (Verlauf, erster Reiter): Kacheln, gemeinsame Zeitachse, Tage rund um Einbrüche. Rechnung in overview.js.
-// Farben: Rot nur für Einbrüche, Beschwerden und Belastung in Grau, Schraffur für unbekannt. Kein Wert wird als gut oder schlecht gefärbt.
+// Farben: Beerenrot nur für Einbrüche, Beschwerden und Belastung in Grau, Schraffur für unbekannt. Kein Wert wird als gut oder schlecht gefärbt.
 // Ohne style-Attribute (CSP style-src 'self'): Maße als SVG-Attribute, alles andere über Klassen.
 import { fmt, esc } from './analysis/format.js';
 import { LEVELS } from './history.js';

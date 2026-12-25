@@ -5,7 +5,7 @@
 export const BREATH = {
   '4-6': { label: '4/6', title: 'Resonanzatmung 4 s ein, 6 s aus', phases: [{ kind: 'in', s: 4 }, { kind: 'out', s: 6 }] },
   '4-8': { label: '4/8', title: '4 s ein, 8 s aus', phases: [{ kind: 'in', s: 4 }, { kind: 'out', s: 8 }] },
-  seufzen: { label: 'Zykl. Seufzen', title: 'Zyklisches Seufzen: 2 s ein, 1 s nachatmen, 6 s langsam aus',
+  seufzen: { label: 'Zykl. Seufzen', title: 'Zyklisches Seufzen 2-1-6',
     phases: [{ kind: 'in', s: 2 }, { kind: 'top', s: 1 }, { kind: 'out', s: 6 }] },
 };
 /** Eigener Takt aus den Einstellungen (breathing.inhale_s / exhale_s) */
