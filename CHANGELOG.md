@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Live: vier Kurven gleichzeitig, ohne EKG (App 3.3.3)
+- Der Reiter „Live“ zeigt Puls, RMSSD, α1 und Stressindex untereinander, jeden mit eigener Kurve und gemeinsamer Zeitachse. Antippen wechselt den Zeitraum für alle (5 min, 15 min, alles).
+- Die EKG-Anzeige ist entfernt. Aufgezeichnet wird das EKG weiterhin, auch bei „Aufnahme“ und „Sichern“.
+- Service-Worker-Cache v107.
+
 ### Gurt verstummt trotz Verbindung (App 3.3.2)
 - Beendete eine andere App (z. B. Elite HRV) ihre Messung, konnte der Pulsstrom des Gurts stehen bleiben, ohne dass ein Abbruch gemeldet wurde: „Live“ zeigte weiter „Verbunden“
   mit eingefrorenen Werten (nur das EKG lief), und in einer laufenden Messung fehlten ab da unbemerkt die Herzschläge.
