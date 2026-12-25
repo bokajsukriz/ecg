@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### Startseite ohne Tageshinweis (App 3.3.1)
+- Die Karte „Tageshinweis“ auf der Startseite ist entfernt. Im Ergebnis einer Morgen- oder Ruhemessung steht der Hinweis weiterhin.
+- Service-Worker-Cache v105.
+
 ### Graph auf der Startseite: Befinden und Belastung oder HRV (App 3.3.0)
 - Unter den Messmodi zeigt ein Graph die letzten 4 Wochen mit zwei Linien. „Befinden“: Gesamtbefinden und Belastung. „HRV“: RMSSD am Morgen und bei der Atemübung. Wischen nach links oder rechts wechselt, die App merkt sich die Wahl. Einbrüche sind beerenrot markiert. Antippen zeigt die Werte
   eines Tages. Der Graph erscheint ab zwei Tagen mit Einträgen; fehlende Tage bleiben Lücken.

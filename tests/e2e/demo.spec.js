@@ -333,8 +333,8 @@ test('Tageshinweis nach Ruhemessung mit Startwert aus den Einstellungen', async 
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 90000 });
   await expect(page.locator('#result .day-hint')).toContainText('Tageshinweis');
   await page.click('nav [data-go="home"]');
-  await expect(page.locator('#day-hint')).toBeVisible();
-  await expect(page.locator('#day-hint')).toContainText('Tageshinweis vom');
+  await expect(page.locator('#recent-card')).toBeVisible();
+  await expect(page.locator('[data-view="home"]')).not.toContainText('Tageshinweis');
 });
 
 test('Tagebuch: Symptome und Aktivitäten in Stufen, Tage nachtragen per Wischen', async ({ page }) => {
