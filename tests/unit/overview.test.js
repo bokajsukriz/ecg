@@ -1,7 +1,7 @@
 // Überblick: Tage zusammenführen, Einbrüche, Belastung, üblicher Bereich – nur erfundene Werte.
 import { describe, it, expect } from 'vitest';
-import { overviewDays, overviewCalc, episodes, sum3, episodeCurve, loadBefore } from '../../docs/overview.js';
-import { overviewHtml, spansFor, spanFor, defaultDay, timelineSvg } from '../../docs/overviewview.js';
+import { overviewDays, overviewCalc, episodes, sum3, episodeCurve, loadBefore, wellbeing, breathDays } from '../../docs/overview.js';
+import { overviewHtml, spansFor, spanFor, defaultDay, timelineSvg, homeTrend, homeTrendDay, homeTrendSvg, homeTrendKey, msScale } from '../../docs/overviewview.js';
 import { addDays } from '../../docs/survey.js';
 
 const D0 = '2027-03-20', at = (i) => addDays(D0, i);
@@ -94,5 +94,41 @@ describe('Darstellung', () => {
   it('Muskelschwäche ist bei alten Einträgen schraffiert, nicht „keine“', () => {
     const d = days([day(0, { sym_levels: { Schwindel: 1 } })], 1), s = timelineSvg(d, overviewCalc(d), { width: 330, span: 1, sel: 0 }).inner;
     expect(s.split('Muskelschwäche')[1].split('</text>')[1]).toContain('ov-hatch');
+  });
+});
+
+describe('Startseite: Gesamtbefinden und Belastung', () => {
+  it('Mittel aus Befinden und umgedrehter Erschöpfung; fehlt eines, zählt das andere; sonst null', () => {
+    const d = days([day(0, { befinden: 6, erschoepfung: 7 }), day(1, { befinden: 0 }), day(2, { erschoepfung: 10 }), day(3, { denkprobleme: 5 }), day(4, { sym_levels: { Erschöpfung: 3 } })], 6);
+    expect(d.map(wellbeing)).toEqual([4.5, 0, 0, null, null, null]);
+  });
+  const wb = (rows, n) => homeTrend('befinden', days(rows, n), rows, at(n - 1)), hrv = (rows, n) => homeTrend('hrv', days(rows, n), rows, at(n - 1));
+  const br = (i, v = {}) => rec(i, { modus: 'atemuebung', atemuebung: '4-6', kontext: '', uhrzeit: '09:00', rmssd: 80, ...v });
+  it('erst ab zwei Tagen mit Werten, höchstens 28 Tage, gewählt ist der letzte Tag mit Wert', () => {
+    expect(wb([day(0, { befinden: 6 })], 5).A).toEqual([]); expect(wb([], 5).A).toEqual([]);
+    const last = day(38, { act_levels: { Arbeit: 3 } });
+    expect(wb([day(0, { befinden: 6 }), day(5, { befinden: 6 }), last], 40).A).toEqual([]); // nur ein Tag davon liegt in den letzten 4 Wochen
+    const t = wb([day(0, { befinden: 6 }), day(20, { befinden: 6 }), last], 40);
+    expect(t.A[0].date).toBe(at(20)); expect(t.A).toHaveLength(20); expect(homeTrendDay(t)).toBe(18);
+  });
+  it('Einbrüche markiert, mehr als 10 Punkte bleiben im Bild, Punkte unverändert in der Legende', () => {
+    const acts = { Arbeit: 3, Einkaufen: 3, Haushalt: 3, Sport: 3, Autofahren: 2 };
+    const t = wb([day(0, { befinden: 6, act_levels: acts }), day(1, { befinden: 2, erschoepfung: 9, einbruch: 1 })], 2), svg = homeTrendSvg(t, { width: 328, sel: 0 });
+    expect(svg.match(/class="ov-crash"/g)).toHaveLength(1); expect(svg).not.toMatch(/NaN|undefined/);
+    expect(Math.min(...[...svg.matchAll(/cy="([\d.-]+)"/g)].map((m) => Number(m[1])))).toBe(8);
+    expect(homeTrendKey(t, 0)).toContain('<b>14</b>'); expect(homeTrendKey(t, 0)).toContain('<b>–</b>'); expect(homeTrendKey(t, 1)).toContain('<b>ja</b>'); expect(homeTrendKey(t, 1)).toContain('<b>1,5</b>');
+  });
+  it('Atemübung: je Tag die erste, ohne Demo und unsichere; auch ganz ohne Tagebuch und Morgenmessung', () => {
+    const rows = [br(0), br(0, { uhrzeit: '10:00', rmssd: 99 }), br(1, { atemuebung: 'seufzen', rmssd: 50 }), br(2, { demo: true }), br(3, { qualitaet_unsicher: true }), br(4, { atemuebung: 'seufzen', rmssd: 60 })];
+    expect([...breathDays(rows)]).toEqual([[at(0), { rmssd: 80, pattern: '4-6' }], [at(1), { rmssd: 50, pattern: 'seufzen' }], [at(4), { rmssd: 60, pattern: 'seufzen' }]]);
+    const t = hrv(rows, 6); expect(t.A.map((d) => d.breath)).toEqual([80, 50, null, null, 60, null]);
+    expect(homeTrendSvg(t, { width: 328, sel: 4 }).match(/<path d="M[^"]*M[^"L]*L[^"]*" class="c-morn dash line"/g)).toHaveLength(1); // keine Linie zwischen den Mustern
+  });
+  it('HRV: beide Linien auf einer Skala in ms, auch wenn eine fehlt', () => {
+    const t = hrv([rec(0, { rmssd: 21 }), br(0), rec(2, { rmssd: 30 }), br(3, { rmssd: 110 })], 4), svg = homeTrendSvg(t, { width: 328, sel: 0 });
+    expect(t.A.map((d) => [d.rmssd, d.breath])).toEqual([[21, 80], [null, null], [30, null], [null, 110]]);
+    expect(svg).not.toMatch(/NaN|undefined/); expect(svg.match(/ pt"/g)).toHaveLength(4); expect(homeTrendKey(t, 0)).toContain('<b>80</b>');
+    const m = hrv([rec(0), rec(1)], 2); expect(homeTrendSvg(m, { width: 328, sel: 1 })).not.toMatch(/NaN|undefined/);
+    expect(msScale([21, 110])).toMatchObject({ lo: 20, hi: 120 }); expect(msScale([40, 40])).toMatchObject({ lo: 30, hi: 60 });
   });
 });

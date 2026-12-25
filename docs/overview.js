@@ -1,7 +1,7 @@
 // Überblick: führt Tagebuch, Abendabfrage, Uhrwerte und Morgenmessungen je Kalendertag zusammen. Nur Rechnung, Darstellung in overviewview.js.
 // Regeln (doku/AUDIT_MEDIZIN.md): Fehlendes bleibt null und wird nie zu 0; einzelne Tage werden nicht bewertet; keine Aussage über Ursachen.
 import { Q_ITEMS, addDays, dayOf } from './survey.js';
-import { rowMode, refUsable, firstPerDay, actCat } from './history.js';
+import { rowMode, refUsable, firstPerDay, actCat, unsureRow } from './history.js';
 
 export const HEAVY_DEF = 7; // Punkte, ab denen ein Tag als belastend zählt (Einstellung overview.load_threshold)
 export const BAND_MIN = 14, EP_MIN = 5, RATE_MIN = 5, AFTER_DAYS = 3;
@@ -40,6 +40,12 @@ function mornings(rows) {
   return new Map(firstPerDay(all.filter((r) => r.lage === lage)).map((r) => [r.datum, r]));
 }
 
+/** Atemübungen: je Tag die erste → Map Tag → { rmssd, pattern }. Verschiedene Atemmuster ergeben verschiedene Werte, die Darstellung verbindet sie nicht */
+export function breathDays(rows) {
+  const all = rows.filter((r) => rowMode(r) === 'atemuebung' && r.kind === 'rec' && !r.error && !r.demo && !unsureRow(r) && Number.isFinite(r.rmssd));
+  return new Map(firstPerDay(all).map((r) => [r.datum, { rmssd: r.rmssd, pattern: r.atemuebung || '' }]));
+}
+
 /** Lückenlose Liste der Kalendertage vom ersten Eintrag bis heute (JJJJ-MM-TT) */
 export function overviewDays(rows, today, { events = [] } = {}) {
   const day = new Map(), any = {}, am = mornings(rows);
@@ -63,6 +69,11 @@ export function overviewDays(rows, today, { events = [] } = {}) {
   return out;
 }
 
+/** Gesamtbefinden 0–10 (10 = sehr gut): Mittel aus Befinden und umgedrehter Erschöpfung. Fehlt eines, zählt das andere allein; frühere Stufen 1–3 zählen nicht */
+export function wellbeing(d) {
+  const v = [d.wb, d.q?.[0] == null ? null : 10 - d.q[0]].filter((x) => x !== null && x !== undefined);
+  return v.length ? mean(v) : null;
+}
 /** Summe der Belastung über drei Kalendertage bis Tag i; null, sobald einer davon fehlt */
 export function sum3(days, i) {
   const a = [0, 1, 2].map((k) => days[i - k]?.load);
