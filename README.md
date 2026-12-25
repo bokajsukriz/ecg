@@ -118,7 +118,12 @@ Schläge und einen auffälligen Ruhepuls (über 100 oder unter 45/min). Keine Rh
 Wochen mit mindestens 10 Messtagen, für die Beschwerden die ersten 4 ausgefüllten Wochen. Verglichen werden die letzten 4 Wochen. Nach einem
 neuen Medikament o. Ä. lässt sich unter „Mehr → Einstellungen“ ein neuer Start setzen.
 
-**Verlauf:** oben Tabs je Modus und Zeitraum (4 Wochen, 3 Monate, 1 Jahr, Alles). Morgen und Ruhe: RMSSD
+**Verlauf → Überblick** (erster Reiter): alles zusammen auf einer Zeitachse (Befinden, Einbruch und Beschwerden, Belastung, HRV nachts
+und morgens, Puls morgens), dazu die letzten Werte als Kacheln, die Tage rund um jeden Einbruch und eine Tabelle aller Tage. Ein Tipp auf einen Tag zeigt die Einzelheiten. Rot steht
+nur für Einbrüche; einzelne Werte werden nicht bewertet, unbekannte Tage sind schraffiert. Einen gemeinsamen Verlauf rund um Einbrüche gibt es ab 5 Einbrüchen, den
+üblichen Bereich ab 14 Tagen (morgens ohne Einbruchstage und die 3 Tage danach). Ab wie vielen Punkten ein Tag als belastend zählt (7), steht in den Einstellungen.
+
+**Verlauf, übrige Reiter:** oben Tabs je Modus und Zeitraum (4 Wochen, 3 Monate, 1 Jahr, Alles). Morgen und Ruhe: RMSSD
 (logarithmische Achse), Puls und Stehtest-Anstieg als Punkte mit 7-Tage-Mittel (ein Wert je Tag, RMSSD auf ln
 gerechnet, nur innerhalb einer Lage) und üblichem Bereich als Fläche; Ausreißer am Rand mit Zahl; Antippen zeigt
 Datum und Wert; Stehtests verschiedener Dauer je Zeitpunkt in eigenen Diagrammen; Stressindex und PNS-Index eingeklappt; Tabelle mit fixierter Datumsspalte (Ruhe mit Lage-Filter).

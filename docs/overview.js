@@ -1,0 +1,113 @@
+// Überblick: führt Tagebuch, Abendabfrage, Uhrwerte und Morgenmessungen je Kalendertag zusammen. Nur Rechnung, Darstellung in overviewview.js.
+// Regeln (doku/AUDIT_MEDIZIN.md): Fehlendes bleibt null und wird nie zu 0; einzelne Tage werden nicht bewertet; keine Aussage über Ursachen.
+import { Q_ITEMS, addDays, dayOf } from './survey.js';
+import { rowMode, refUsable, firstPerDay, actCat } from './history.js';
+
+export const HEAVY_DEF = 7; // Punkte, ab denen ein Tag als belastend zählt (Einstellung overview.load_threshold)
+export const BAND_MIN = 14, EP_MIN = 5, RATE_MIN = 5, AFTER_DAYS = 3;
+const MAX_DAYS = 730;
+/** Namen der sechs Beschwerden in Einträgen vor der Abendabfrage; Muskelschwäche stand damals nicht zur Auswahl */
+const OLD_NAMES = { erschoepfung: ['Erschöpfung'], denkprobleme: ['Denkprobleme', 'Konzentration', 'Konzentration/Denkprobleme'], schwindel: ['Schwindel'],
+  kopfschmerz: ['Kopfschmerz'], muskelschmerz: ['Muskelschmerz'], muskelschwaeche: ['Muskelschwäche'] };
+const NOT_ASKED = new Set(['muskelschwaeche']);
+const isCrashName = (n) => /crash|\bpem\b/i.test(n);
+
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+const sd = (a) => { const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); };
+const fin = (v) => (Number.isFinite(v) ? v : null);
+export const valuesOf = (days, key) => days.map((d) => d[key]).filter((v) => v !== null && v !== undefined);
+
+/** Stufen aus der früheren Symptomliste in der Reihenfolge von Q_ITEMS; null, wenn die Liste an dem Tag nicht ausgefüllt wurde */
+function oldLevels(levels) {
+  const l = levels || {}, hit = Q_ITEMS.map((q) => OLD_NAMES[q.col].map((n) => l[n]).find((v) => v > 0) ?? null);
+  return hit.some((v) => v !== null) ? hit.map((v, i) => v ?? (NOT_ASKED.has(Q_ITEMS[i].col) ? null : 0)) : null;
+}
+/** Einbruch: Abendabfrage oder früher „Crash/PEM“ in den Symptomen. „Nein“ nur, wenn danach gefragt war, sonst null (unbekannt) */
+function crashOf(r, lv) {
+  if (r.einbruch === 1 || Object.entries(r.sym_levels || {}).some(([n, v]) => v > 0 && isCrashName(n))) return 1;
+  return r.einbruch === 0 || lv ? 0 : null;
+}
+/** Summe der Stufen aller Aktivitäten ohne Pausen; null, wenn keine Aktivität eingetragen ist */
+function loadOf(levels) {
+  const a = Object.entries(levels || {}).filter(([, v]) => v > 0);
+  return a.length ? a.reduce((s, [n, v]) => s + (actCat(n) === 'n' ? 0 : v), 0) : null;
+}
+/** Morgenmessungen, die auch sonst als Bezug taugen: je Tag die erste, nur in der Lage, die am häufigsten vorkommt */
+function mornings(rows) {
+  const all = rows.filter((r) => refUsable(r) && (rowMode(r) === 'morgen' || (rowMode(r) === 'ruhe' && r.kontext === 'morgens')));
+  const n = {}; for (const r of all) n[r.lage] = (n[r.lage] || 0) + 1;
+  const lage = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+  return new Map(firstPerDay(all.filter((r) => r.lage === lage)).map((r) => [r.datum, r]));
+}
+
+/** Lückenlose Liste der Kalendertage vom ersten Eintrag bis heute (JJJJ-MM-TT) */
+export function overviewDays(rows, today, { events = [] } = {}) {
+  const day = new Map(), any = {}, am = mornings(rows);
+  for (const r of rows) {
+    if (r.kind === 'day' && (!day.has(r.datum) || r.id === 'day-' + r.datum)) day.set(r.datum, r);
+    if (r.demo) continue;
+    for (const k of ['befinden', 'garmin_nacht_hrv']) if (Number.isFinite(r[k]) && (r.kind === 'day' || !any[k]?.has(r.datum))) (any[k] ||= new Map()).set(r.datum, r[k]); // Tagebuch vor Angaben zu einer Messung
+  }
+  const keys = [...day.keys(), ...am.keys(), ...Object.values(any).flatMap((m) => [...m.keys()])].filter((k) => k <= today).sort();
+  if (!keys.length) return [];
+  const from = keys[0] > addDays(today, 1 - MAX_DAYS) ? keys[0] : addDays(today, 1 - MAX_DAYS), out = [];
+  for (let k = from; k <= today; k = addDays(k, 1)) {
+    const r = day.get(k) || {}, m = am.get(k), q = Q_ITEMS.map((x) => fin(r[x.col])), hasQ = q.some((v) => v !== null), lv = oldLevels(r.sym_levels);
+    out.push({
+      date: k, wb: any.befinden?.get(k) ?? null, q: hasQ ? q : null, lv: hasQ ? null : lv, crash: crashOf(r, lv), infection: r.infekt === 1,
+      syms: r.sym_levels || {}, acts: r.act_levels || {}, load: loadOf(r.act_levels), night: any.garmin_nacht_hrv?.get(k) ?? null,
+      rmssd: fin(m?.rmssd), pulse: fin(m?.puls), lage: m?.lage || '', steps: fin(r.schritte), note: r.notiz || '',
+      events: events.filter((e) => dayOf(e.datetime) === k),
+    });
+  }
+  return out;
+}
+
+/** Summe der Belastung über drei Kalendertage bis Tag i; null, sobald einer davon fehlt */
+export function sum3(days, i) {
+  const a = [0, 1, 2].map((k) => days[i - k]?.load);
+  return a.every((v) => Number.isFinite(v)) ? a[0] + a[1] + a[2] : null;
+}
+export function lastIndex(days, f) { for (let i = days.length - 1; i >= 0; i--) if (f(days[i], i) != null) return i; return -1; }
+
+/** Erste Tage der Einbrüche. Liegen zwischen zwei Einbruchstagen nur bis zu 3 unbekannte Tage, zählt es als derselbe Einbruch */
+export function episodes(days) {
+  const out = []; let last = -Infinity; // letzter Einbruchstag, solange kein „nein“ dazwischenliegt
+  days.forEach((d, i) => { if (d.crash === 1) { if (i - last > 4) out.push(i); last = i; } else if (d.crash === 0) last = -Infinity; });
+  return out;
+}
+/** Mittel ± 1 SD ab BAND_MIN Werten; log rechnet auf dem Logarithmus (RMSSD, wie im übrigen Verlauf) */
+function band(v, log = false) {
+  if (v.length < BAND_MIN) return { n: v.length };
+  const x = log ? v.map(Math.log) : v, m = mean(x), s = sd(x), f = log ? Math.exp : (y) => y;
+  return { n: v.length, lo: f(m - s), hi: f(m + s) };
+}
+
+export function overviewCalc(days, { heavy = HEAVY_DEF } = {}) {
+  const ep = episodes(days), start = new Set(ep), prior = days.slice(0, -1); // heute zählt nicht zum Vergleich
+  const calm = prior.filter((d, i) => i >= prior.length - 90 && d.crash === 0 && ![1, 2, 3].some((k) => days[i - k]?.crash === 1));
+  const morning = (k, log) => { const all = valuesOf(prior, k); return { ...band(valuesOf(calm, k), log), all: all.length, mean: all.length ? mean(all) : null }; };
+  // Einbruch in den 3 Tagen nach einem Tag: nur Tage ohne Einbruch, deren Folgetage bekannt sind (oder schon einen Beginn zeigen)
+  const hit = (i) => [1, 2, 3].some((k) => start.has(i + k));
+  const known = days.map((_, i) => i).filter((i) => days[i].load !== null && days[i].crash === 0 && (hit(i) || [1, 2, 3].every((k) => days[i + k] && days[i + k].crash !== null)));
+  const part = (f) => { const a = known.filter((i) => f(days[i].load)); return { n: a.length, hit: a.filter(hit).length }; };
+  return { ep, heavy, night: band(valuesOf(prior.slice(-30), 'night')), rmssd: morning('rmssd', true), pulse: morning('pulse'),
+    rate: { heavy: part((l) => l >= heavy), rest: part((l) => l < heavy) } };
+}
+
+/** Mittel je Abstand zum ersten Tag eines Einbruchs; null bei weniger als EP_MIN bekannten Werten */
+export function episodeCurve(days, ep, key, offsets) {
+  return offsets.map((o) => { const v = valuesOf(ep.map((i) => days[i + o]).filter(Boolean), key); return v.length >= EP_MIN ? mean(v) : null; });
+}
+/** Mittel der bis zu 28 Tage vor Tag i → { v, n } oder null */
+export function meanBefore(days, i, f) {
+  const v = days.slice(Math.max(0, i - 28), i).map(f).filter((x) => x !== null && x !== undefined);
+  return v.length ? { v: mean(v), n: v.length } : null;
+}
+/** Belastung in den 3 Tagen vor dem Einbruch, der an Tag i noch läuft, und das Mittel der früheren 3-Tage-Summen */
+export function loadBefore(days, i, ep) {
+  const s = [...ep].reverse().find((x) => x <= i);
+  if (s === undefined) return null;
+  const v = sum3(days, s - 1), o = days.map((_, j) => (j < s - 1 ? sum3(days, j) : null)).filter((x) => x !== null);
+  return v !== null && o.length >= 5 ? { v, mean: mean(o), n: o.length } : null;
+}

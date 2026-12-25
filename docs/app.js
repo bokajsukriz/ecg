@@ -8,6 +8,8 @@ import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, ACTIVITIES, refere
 import { ctxForm, readCtx, resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips } from './views.js';
 import { setCompareFrom } from './start.js';
 import { setStartMark } from './charts.js';
+import { overviewDays, overviewCalc } from './overview.js';
+import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay } from './overviewview.js';
 import { eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
 import { Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel } from './survey.js';
 import { BREATH, BREATH_WORD, phaseAt as breathPhase, perMin, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
@@ -33,7 +35,7 @@ let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
 const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
   mode: 'morgen', morningStand: false, standMin: 10, restPosture: 'liegend', restMin: 5,
   activity: 'spaziergang', walkMin: 0, recoveryPosture: 'stehend', hrLimit: null, age: null, routes: [], route: '',
-  breath: '4-6', breathMin: null, sound: true, breathVibrate: false, histTab: 'morgen', histLage: '', histSummaries: true, histRange: '91', endSound: true,
+  breath: '4-6', breathMin: null, sound: true, breathVibrate: false, histTab: 'ueberblick', ovSpan: 14, histLage: '', histSummaries: true, histRange: '91', endSound: true,
   customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveChart: 'hr', liveRange: 300, liveAlarm: false, liveLage: 'liegend' };
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
@@ -1454,7 +1456,7 @@ async function renderManual(id) {
   $('mn-date').value = dateKey(d); $('mn-date').max = today();
   $('mn-time').value = e ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : '';
   $('mn-hr').value = e?.hr_bpm ?? ''; $('mn-rmssd').value = e?.rmssd_ms ?? ''; $('mn-note').value = e?.note ?? '';
-  $('mn-posture').value = e?.posture || S.restPosture; $('mn-mode').value = e?.mode || (S.histTab === 'morgen' ? 'morgen' : 'ruhe');
+  $('mn-posture').value = e?.posture || S.restPosture; $('mn-mode').value = e?.mode || (['morgen', 'ueberblick'].includes(S.histTab) ? 'morgen' : 'ruhe');
   $('mn-source').value = e?.source || 'Elite HRV'; $('mn-counts').checked = e ? !!e.counts : true; $('mn-status').textContent = '';
 }
 $('mn-form').onsubmit = async (ev) => {
@@ -1695,10 +1697,50 @@ async function renderHistory() {
   const { rows, entries } = await loadRows();
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === S.histTab));
   const width = cardW();
+  if (S.histTab === 'ueberblick') { renderOverview(rows, entries, width); return; }
   const out = historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range: S.histRange ?? '91', width, weeks: weeksOf(entries), events: eventsOf(entries) });
   $('hist-filter').innerHTML = out.filter;
   $('history').innerHTML = out.body;
 }
+// Überblick: gewählter Tag und Zeitraum; Antippen oder Pfeiltasten wechseln den Tag, ohne die Seite neu aufzubauen
+let ov = null; // { days, calc, sel, width, date }
+function renderOverview(rows, entries, width) {
+  const days = overviewDays(rows, today(), { events: eventsOf(entries) }), calc = overviewCalc(days, { heavy: pv('overview.load_threshold') });
+  const old = ov?.date ? days.findIndex((d) => d.date === ov.date) : -1;
+  ov = { days, calc, width, date: ov?.date ?? null, sel: old >= 0 ? old : defaultDay(days) };
+  if (days.length) ov.sel = Math.max(days.length - ovSpan(), ov.sel);
+  $('hist-filter').innerHTML = '';
+  $('history').innerHTML = overviewHtml(days, calc, { width, span: S.ovSpan, sel: ov.sel });
+}
+const ovSpan = () => spanFor(ov.days, S.ovSpan).n;
+function pickDay(i, focus) {
+  const n = ov.days.length, sel = Math.max(n - ovSpan(), Math.min(n - 1, i));
+  if (sel !== ov.sel) {
+    ov.sel = sel; ov.date = ov.days[sel].date;
+    $('ov-big').innerHTML = timelineSvg(ov.days, ov.calc, { width: ov.width, span: ovSpan(), sel }).inner;
+    $('ov-day').innerHTML = dayHtml(ov.days, sel, ovSpan());
+  }
+  if (focus) ($(focus).disabled ? $('ov-big') : $(focus)).focus({ preventScroll: true });
+}
+function pickAt(e) {
+  const svg = e.target.closest?.('#ov-big'); if (!svg) return;
+  const { left, bw } = timelineGeom(ov.width, ovSpan()), r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * (ov.width / r.width);
+  if (x >= left - 4) pickDay(ov.days.length - ovSpan() + Math.floor((x - left) / bw));
+}
+$('history').addEventListener('click', async (e) => {
+  const sp = e.target.closest('[data-ovspan]');
+  if (sp) { S.ovSpan = Number(sp.dataset.ovspan); await store.setSetting('ovSpan', S.ovSpan); await renderHistory(); return document.querySelector(`[data-ovspan="${S.ovSpan}"]`)?.focus({ preventScroll: true }); }
+  if (e.target.closest('#ov-prev')) return pickDay(ov.sel - 1, 'ov-prev');
+  if (e.target.closest('#ov-next')) return pickDay(ov.sel + 1, 'ov-next');
+  pickAt(e);
+});
+$('history').addEventListener('pointermove', (e) => { if (e.buttons) pickAt(e); });
+$('history').addEventListener('keydown', (e) => {
+  const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (d && e.target.id === 'ov-big') { e.preventDefault(); pickDay(ov.sel + d); }
+});
+// Handy gedreht oder Fenster geändert: Grafik in der neuen Breite zeichnen
+addEventListener('resize', () => { if ($('ov-big') && !document.querySelector('[data-view="history"]').hidden && cardW() !== ov.width) renderHistory(); });
 $('hist-tabs').onclick = async (e) => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
   S.histTab = b.dataset.tab; await store.setSetting('histTab', S.histTab); renderHistory();
@@ -1932,7 +1974,7 @@ async function renderHrRules() {
 $('hrlimit-rules').onclick = async (e) => { const b = e.target.closest('[data-hr]'); if (b) { P = await prefs.setField('walk.hr_limit_bpm', b.dataset.hr); renderSettings(); } };
 
 // ---------- Persönliche Einstellungen (settings.json)
-const GROUPS = { person: 'Person', walk: 'Aktivität und Gehen', breathing: 'Atemübung', rest_reference: 'Startwert für den Vergleich (Ruhe)', night_hrv_reference: 'Nacht-HRV', compare: 'Vergleich mit deinem Start', display: 'Live-Anzeigen' };
+const GROUPS = { person: 'Person', walk: 'Aktivität und Gehen', breathing: 'Atemübung', rest_reference: 'Startwert für den Vergleich (Ruhe)', night_hrv_reference: 'Nacht-HRV', overview: 'Überblick', compare: 'Vergleich mit deinem Start', display: 'Live-Anzeigen' };
 const showVal = (f, v) => (v == null ? 'leer' : f.type === 'bool' ? (v ? 'an' : 'aus') : String(v).replace('.', ','));
 async function renderSettings() {
   P = await prefs.load();
