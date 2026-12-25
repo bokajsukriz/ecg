@@ -3,7 +3,7 @@
 ## Unveröffentlicht
 
 ### Graph auf der Startseite: Befinden und Belastung oder HRV (App 3.3.0)
-- Unter den Messmodi zeigt ein Graph die letzten 4 Wochen mit zwei Linien. „Befinden“: Gesamtbefinden und Belastung. „HRV“: RMSSD am Morgen und bei der Atemübung. Die App merkt sich die Wahl. Einbrüche sind beerenrot markiert. Antippen oder Ziehen zeigt die Werte
+- Unter den Messmodi zeigt ein Graph die letzten 4 Wochen mit zwei Linien. „Befinden“: Gesamtbefinden und Belastung. „HRV“: RMSSD am Morgen und bei der Atemübung. Wischen nach links oder rechts wechselt, die App merkt sich die Wahl. Einbrüche sind beerenrot markiert. Antippen zeigt die Werte
   eines Tages. Der Graph erscheint ab zwei Tagen mit Einträgen; fehlende Tage bleiben Lücken.
 - Gesamtbefinden (0 bis 10): Mittel aus „Befinden“ und umgedrehter Erschöpfung (10 minus Wert). Fehlt eines, zählt das andere allein. Die früheren Stufen leicht/mittel/schwer zählen nicht mit.
 - Belastung und Einbrüche kommen aus derselben Rechnung wie im Überblick. Hat ein gezeigter Tag mehr als 10 Punkte, liegt der höchste Tag oben im Graphen; angezeigt werden immer die Punkte.

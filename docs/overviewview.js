@@ -297,8 +297,9 @@ export function homeTrendKey({ kind, A }, sel) {
     <div class="ht-v"><span><i class="crash"></i>Einbruch</span><b>${d.crash === 1 ? 'ja' : d.crash === 0 ? 'nein' : '–'}</b></div>`;
 }
 export function homeTrendHtml(t, { width, sel }) {
-  const seg = `<div class="seg" role="radiogroup" aria-label="Graph">${HOME_TABS.map(([k, l]) => `<button type="button" role="radio" data-ht="${k}" aria-checked="${k === t.kind}">${l}</button>`).join('')}</div>`;
-  if (!t.A.length) return `${seg}<p class="muted">Noch zu wenige Werte.</p>`;
-  return `${seg}<div id="ht-key" class="ht-key" aria-live="polite">${homeTrendKey(t, sel)}</div>
+  const other = HOME_TABS.find(([k]) => k !== t.kind)[1], name = HOME_TABS.find(([k]) => k === t.kind)[1];
+  const body = !t.A.length ? `<p class="muted">${name}: noch zu wenige Werte.</p>` : `<div id="ht-key" class="ht-key" aria-live="polite">${homeTrendKey(t, sel)}</div>
     <svg id="ht-svg" class="ov-svg ovs" tabindex="0" role="img" aria-label="${HOME[t.kind].aria} je Tag, Einbrüche markiert. Mit den Pfeiltasten den Tag wechseln." viewBox="0 0 ${width} ${HOME_H}">${homeTrendSvg(t, { width, sel })}</svg>`;
+  // Gewechselt wird durch Wischen; der Knopf ist nur für Tastatur und Screenreader da und sonst unsichtbar
+  return `<div id="ht-box">${body}</div><button type="button" id="ht-flip" class="secondary small-btn">${other} zeigen</button>`;
 }

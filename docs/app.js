@@ -1334,7 +1334,7 @@ async function renderHome() {
   $('backup-hint').textContent = st === 'none' ? 'Noch kein Backup-Ordner: unter „Mehr → Sichern“ einmal wählen, dann sichert die App automatisch.'
     : st === 'prompt' ? 'Der Backup-Ordner braucht wieder deine Erlaubnis: unter „Mehr → Sichern“ auf „Jetzt sichern“ tippen.' : 'Automatisches Sichern ist aus.';
 }
-// Graph auf der Startseite (Befinden oder HRV, die Wahl bleibt gespeichert): Antippen, Ziehen oder Pfeiltasten wählen den Tag
+// Graph auf der Startseite (Befinden oder HRV, die Wahl bleibt gespeichert): Wischen wechselt, Antippen oder Pfeiltasten wählen den Tag
 let ht = null, htData = null; // { t, sel, width }; { days, rows }
 function drawHomeTrend() {
   const all = HOME_TABS.map(([k]) => homeTrend(k, htData.days, htData.rows, today())), t = all.find((x) => x.kind === S.homeTrend) || all[0];
@@ -1351,12 +1351,16 @@ function pickTrendAt(e) {
   const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * (ht.width / r.width);
   pickTrendDay(Math.floor(x / homeTrendGeom(ht.width, ht.t.A.length).bw));
 }
-$('home-trend').addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-ht]'); if (!b) return pickTrendAt(e);
-  S.homeTrend = b.dataset.ht; drawHomeTrend(); document.querySelector(`[data-ht="${S.homeTrend}"]`)?.focus({ preventScroll: true });
+/** Zum anderen Graphen; dir: -1 = nach links gewischt, 1 = nach rechts, 0 = ohne Bewegung (Taste, Screenreader) */
+async function flipTrend(dir) {
+  S.homeTrend = HOME_TABS[(HOME_TABS.findIndex(([k]) => k === ht.t.kind) + 1) % HOME_TABS.length][0]; drawHomeTrend();
+  $('ht-box').className = dir ? (dir < 0 ? 'from-r' : 'from-l') : '';
+  if (!dir) $('ht-flip').focus({ preventScroll: true });
   await store.setSetting('homeTrend', S.homeTrend);
-});
-$('home-trend').addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'mouse') pickTrendAt(e); });
+}
+$('home-trend').addEventListener('click', (e) => (e.target.closest('#ht-flip') ? flipTrend(0) : pickTrendAt(e)));
+$('home-trend').addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') pickTrendAt(e); });
+onSwipe($('home-trend'), flipTrend);
 $('home-trend').addEventListener('keydown', (e) => {
   const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
   if (d && ht && e.target.id === 'ht-svg') { e.preventDefault(); pickTrendDay(ht.sel + d); }
@@ -1652,17 +1656,17 @@ async function flushDiary() { if (diarySaveTimer) await saveDiary(); }
 async function goDay(n) { await flushDiary(); const k = shiftDay(diaryDate, n); if (k > today()) return; await renderDiary(k); }
 $('day-prev').onclick = () => goDay(-1);
 $('day-next').onclick = () => goDay(1);
-// Wischen: nach rechts = Vortag, nach links = Folgetag
-{
+/** Waagerecht wischen: fn(-1) nach links, fn(1) nach rechts; nicht aus Eingabefeldern heraus */
+function onSwipe(el, fn) {
   let x0 = null, y0 = null;
-  const card = $('diary-card');
-  card.addEventListener('touchstart', (e) => { if (e.target.closest('input, textarea')) { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-  card.addEventListener('touchend', (e) => {
+  el.addEventListener('touchstart', (e) => { if (e.target.closest('input, textarea')) { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  el.addEventListener('touchend', (e) => {
     if (x0 == null) return;
     const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
-    if (Math.abs(dx) > 70 && Math.abs(dx) > 1.5 * Math.abs(dy)) goDay(dx > 0 ? -1 : 1);
+    if (Math.abs(dx) > 70 && Math.abs(dx) > 1.5 * Math.abs(dy)) fn(dx > 0 ? 1 : -1);
   }, { passive: true });
 }
+onSwipe($('diary-card'), (dir) => goDay(-dir)); // nach rechts = Vortag, nach links = Folgetag
 /** Laufendes Vollbackup nach Änderungen: entprellt, im geschützten Speicher höchstens alle 3 Tage, sonst alle 10 min (still, nur mit erlaubtem Backup-Ordner) */
 let backupPending = false, backupDueAt = 0;
 const measuring = () => !!rec || !!(practice && !practice.done);

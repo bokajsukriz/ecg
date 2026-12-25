@@ -124,7 +124,7 @@ neuen Medikament o. Ä. lässt sich unter „Mehr → Einstellungen“ ein neuer
 
 **Messen (Startseite):** Unter den Messmodi zeigt ein Graph die letzten 4 Wochen: Gesamtbefinden (Mittel aus Befinden und 10 minus Erschöpfung) und Belastung
 (Punkte wie im Überblick), Einbrüche beerenrot markiert. Antippen zeigt die Werte des Tages.
-Umschalten auf „HRV“ zeigt RMSSD am Morgen und bei der Atemübung (gestrichelt).
+Wischen nach links oder rechts zeigt stattdessen RMSSD am Morgen und bei der Atemübung (gestrichelt).
 
 **Verlauf → Überblick** (erster Reiter): alles zusammen auf einer Zeitachse (Befinden, Einbruch und Beschwerden, Belastung, HRV nachts
 und morgens, Puls morgens), dazu die letzten Werte als Kacheln, die Tage rund um jeden Einbruch und eine Tabelle aller Tage. Ein Tipp auf einen Tag zeigt die Einzelheiten. Beerenrot steht

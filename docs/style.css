@@ -518,5 +518,8 @@ svg.chart.bp [stroke="#d9534f"] { stroke: var(--fg); } svg.chart.bp [fill="#d953
 .ht-key { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 4px 12px; margin-bottom: 10px; } .ht-day { grid-column: 1 / -1; }
 .ht-v span { display: flex; align-items: center; gap: 6px; font-size: .875rem; } .ht-v b { font-size: 1.5rem; line-height: 1.2; font-weight: 900; margin-right: 4px; font-variant-numeric: tabular-nums; } .ht-v small { color: var(--mut); }
 .ht-key i { width: 16px; height: 4px; border-radius: 2px; background: var(--fg); } .ht-key i.load { height: 3px; background: var(--ld-s); } .ht-key i.crash { width: 12px; height: 12px; border-radius: 3px; background: var(--c-out); }
-#home-trend .seg { margin-bottom: 12px; } .ovs .pt { fill: var(--c); } .ovs .dash.line { stroke-dasharray: 5 5; } .ovs .dash.pt { fill: var(--card); stroke: var(--c); stroke-width: 2; }
+#home-trend { position: relative; overflow: hidden; touch-action: pan-y; } #ht-flip:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+#ht-box.from-r { animation: ht-r .2s ease-out; } #ht-box.from-l { animation: ht-l .2s ease-out; } @keyframes ht-r { from { transform: translateX(40%); opacity: 0; } } @keyframes ht-l { from { transform: translateX(-40%); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #home-trend #ht-box { animation: none; } }
+.ovs .pt { fill: var(--c); } .ovs .dash.line { stroke-dasharray: 5 5; } .ovs .dash.pt { fill: var(--card); stroke: var(--c); stroke-width: 2; }
 .ht-key i.morn { background: var(--rm-s); } .ht-key i.breath { background: linear-gradient(90deg, var(--rm-s) 0 40%, transparent 40% 60%, var(--rm-s) 60%); }
