@@ -58,11 +58,13 @@ describe('Ergebnis-Kacheln (kpi.js)', () => {
   });
 
   it('liveVals: Wert, Hinweis zum Zustand und Vergleich mit früheren Messungen', () => {
-    const D = (unsure) => ({ T: 320, s: { si: [[300, 120], [310, 125], [320, 130, unsure ? 1 : 0]], alpha: [[300, 0.7], [320, null]], rmssd: [], hr: [] }, isUnsure: () => unsure });
+    const D = (unsure, moved = false, flag = unsure ? 1 : 0) => ({ T: 320, moved: () => moved, s: { si: [[300, 120], [310, 125], [320, 130, flag]], alpha: [[300, 0.7], [320, null]], rmssd: [], hr: [] }, isUnsure: () => unsure });
     expect(liveVals(D(false), ['si']).si).toEqual({ text: '130', note: '', past: '', stale: false });
     // Ø und Plus/Minus aus früheren Messungen, nicht aus den letzten 5 min
     expect(liveVals(D(false), ['si'], { past: { si: [100, 110] } }).si.past).toBe('Ø 105 (2×) · +25');
     expect(liveVals(D(true), ['si']).si).toMatchObject({ note: 'unsicher (Störungen)', stale: true });
+    expect(liveVals(D(false, true), ['si']).si).toMatchObject({ text: '130', note: 'unsicher (Bewegung)', stale: true });
+    expect(liveVals(D(false, false, 2), ['si']).si).toMatchObject({ note: 'unsicher (Bewegung)', stale: true });
     // ungültiges Fenster: der letzte gültige Wert bleibt stehen, aber gekennzeichnet
     expect(liveVals(D(false), ['alpha']).alpha).toMatchObject({ text: '0,70', note: 'unsicher (Störungen)', stale: true });
     expect(liveVals(null, ['si', 'hr'], { first: { si: 300 }, lastHr: 61 })).toMatchObject({ si: { text: '–', note: 'noch 300 s' }, hr: { text: '61', note: '' } });

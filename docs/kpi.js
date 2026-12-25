@@ -101,6 +101,7 @@ export function liveVals(D, keys, { thr = 0.75, lastHr = null, first = {}, past 
     const cur = D?.s[k].at(-1), last = D ? D.s[k].findLast((x) => x[1] != null) : null, v = last && last[0] > D.T - 300 ? last[1] : null, dec = k === 'alpha' ? 2 : 0;
     const o = out[k] = { text: v != null ? fmt(v, dec) : k === 'hr' && lastHr ? String(lastHr) : '–', note: '', past: '', stale: false };
     if (v == null) { if (k !== 'hr') o.note = `noch ${Math.max(0, Math.ceil((first[k] ?? 0) - (D ? D.T : 0)))} s`; }
+    else if (D.moved(k) || last[2] === 2) { o.note = 'unsicher (Bewegung)'; o.stale = true; }
     else if (k === 'si' ? D.isUnsure('si') : cur[1] == null) { o.note = 'unsicher (Störungen)'; o.stale = true; }
     else if (k === 'alpha' && v < thr) o.note = `unter ${fmt(thr, 2)}`;
     if (v != null && past[k]?.length) o.past = pastText(past[k], v, { log: k === 'rmssd', dec });

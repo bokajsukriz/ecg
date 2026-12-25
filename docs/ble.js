@@ -7,7 +7,7 @@ export const ECG_FS = 130;
 // Start ECG: op 0x02, Typ 0x00 (ECG), Setting 0x00 Samplerate = 130 (0x0082), Setting 0x01 Auflösung = 14 Bit
 const START_ECG = new Uint8Array([0x02, 0x00, 0x00, 0x01, 0x82, 0x00, 0x01, 0x01, 0x0e, 0x00]);
 const STOP_ECG = new Uint8Array([0x03, 0x00]);
-// Start ACC (Beschleunigung): Typ 0x02, 25 Hz, 16 Bit, ±2 g. Nur für das Aufstehen im Stehtest; schlägt der Start fehl, läuft alles ohne.
+// Start ACC (Beschleunigung): Typ 0x02, 25 Hz, 16 Bit, ±2 g. Für das Aufstehen im Stehtest und Bewegung in „Live“; schlägt der Start fehl, läuft alles ohne.
 const START_ACC = new Uint8Array([0x02, 0x02, 0x00, 0x01, 0x19, 0x00, 0x01, 0x01, 0x10, 0x00, 0x02, 0x01, 0x02, 0x00]);
 const STOP_ACC = new Uint8Array([0x03, 0x02]);
 export const ACC_FS = 25;
@@ -80,7 +80,7 @@ export class PolarH10 {
       const arr = performance.now();
       const dv = toDV(e.target.value);
       try {
-        if (dv.getUint8(0) === 0x02) { const a = parseAccFrame(dv); if (a) this.h.acc?.(a, arr); return; }
+        if (dv.getUint8(0) === 0x02) { const a = parseAccFrame(dv); if (a) { this._lastAcc = Date.now(); this.h.acc?.(a, arr); } return; }
         const f = parseEcgFrame(dv); if (f) { this._lastEcg = Date.now(); this._got.ecg = true; this.h.ecg?.(f, arr); }
       } catch (err) { this.h.error?.(err); }
     };
@@ -146,7 +146,7 @@ export class PolarH10 {
     if (silent < 2000 && this._got.hr && this._got.ecg) {
       this._fails = 0;
       if (this._stall) { this._stall = null; this.h.status?.('Verbunden'); this.h.resumed?.(); }
-      return;
+      return this._watchAcc();
     }
     if (silent < STALL_MS) return;
     this._watching = true;
@@ -169,6 +169,16 @@ export class PolarH10 {
       try { this.device.gatt.disconnect(); } catch { /* egal */ }
       this._onDisconnect(); // falls der Browser das Trennen nicht meldet; sonst ohne Wirkung
     } finally { this._watching = false; }
+  }
+  /**
+   * Puls und EKG laufen, aber der Beschleunigungssensor schweigt (z. B. von einer anderen App abgeschaltet): nur ihn neu starten, höchstens dreimal
+   * je Verbindung im Abstand von mindestens 1 min. Er ist Beiwerk: Ein Fehlschlag wird weder gemeldet noch rührt er die anderen Datenströme an.
+   */
+  async _watchAcc() {
+    const now = Date.now();
+    if (!this.hasAcc || this._accTries >= 3 || now - this._lastAcc < 2 * STALL_MS || now - this._accTryAt < 60000) return;
+    this._accTries++; this._accTryAt = now; this._watching = true;
+    try { await withTimeout(this._cmd(STOP_ACC).then(() => this._cmd(START_ACC)), 4000); } catch { /* ohne Bewegung weiter */ } finally { this._watching = false; }
   }
   /** Verstummte Datenströme auf der bestehenden Verbindung neu einschalten. startNotifications() allein schreibt nichts, wenn der Browser sie noch für aktiv hält. */
   async _restartStreams(hr, ecg) {
@@ -217,7 +227,7 @@ export class PolarH10 {
     let err = await this._cmd(START_ECG);
     if (err === 6) { await this._cmd(STOP_ECG); err = await this._cmd(START_ECG); }
     if (err !== 0) throw new Error(`EKG-Start abgelehnt: ${PMD_ERRORS[err] ?? 'Fehler ' + err}`);
-    // Beschleunigung ist Beiwerk (Aufstehen erkennen): jeder Fehler hier lässt nur diese Funktion entfallen
+    // Beschleunigung ist Beiwerk (Aufstehen und Bewegung erkennen): jeder Fehler hier lässt nur diese Funktion entfallen
     this.hasAcc = false;
     try {
       let a = await this._cmd(START_ACC);
@@ -226,7 +236,7 @@ export class PolarH10 {
     } catch { this.hasAcc = false; }
     if (ACTIVE !== this) return; // inzwischen aufgegeben: keine Meldung „verbunden“
     if (this.device.gatt.connected === false) throw new Error('Verbindung beim Aufbau verloren');
-    this._lastEcg = this._lastHr = Date.now(); this._got = { hr: false, ecg: false }; this._stall = null; this._ready = true;
+    this._lastEcg = this._lastHr = this._lastAcc = Date.now(); this._accTries = 0; this._accTryAt = 0; this._got = { hr: false, ecg: false }; this._stall = null; this._ready = true;
     this._watchTimer ??= setInterval(() => this._watch(), 1000);
     this.h.status?.('Verbunden');
     this.h.connected?.();
@@ -234,14 +244,14 @@ export class PolarH10 {
 
   _onCp(dv) {
     if (dv.getUint8(0) !== 0xf0) return;
-    const op = dv.getUint8(1), err = dv.getUint8(3);
-    const i = this._cpWaiters.findIndex((w) => w.op === op);
+    const op = dv.getUint8(1), type = dv.getUint8(2), err = dv.getUint8(3);
+    const i = this._cpWaiters.findIndex((w) => w.op === op && w.type === type); // eine späte Antwort zum anderen Datenstrom zählt nicht
     if (i >= 0) { this._cpWaiters[i].resolve(err); this._cpWaiters.splice(i, 1); }
   }
 
   _cmd(bytes) {
     return new Promise((resolve, reject) => {
-      const w = { op: bytes[0], resolve };
+      const w = { op: bytes[0], type: bytes[1], resolve };
       this._cpWaiters.push(w);
       const t = setTimeout(() => { this._cpWaiters = this._cpWaiters.filter((x) => x !== w); reject(new Error('Keine Antwort vom Gurt')); }, 5000);
       w.resolve = (e) => { clearTimeout(t); resolve(e); };
@@ -281,6 +291,7 @@ export class PolarH10 {
  *   slowBreath     Atmung 6/min statt 12/min
  *   contactLoss    Sekunde, ab der für 8 s kein Hautkontakt gemeldet wird
  *   disconnectAt   Sekunde, zu der die Verbindung für 4 s abreißt (mit automatischem Reconnect)
+ *   moveAt         Sekunde, ab der 20 s lang Bewegung gemeldet wird (Beschleunigungssensor)
  *   speed          Zeitraffer (nur Demo), z. B. 20 = zwanzigfach
  * Beim Stehtest ruft die App notify('stand') auf: Puls steigt in 20 s um 22/min, Atemschwankung sinkt.
  */
@@ -430,15 +441,17 @@ export class DemoH10 {
   }
   /** Beschleunigung 25 Hz: liegend Schwerkraft auf z, nach standAfter dreht der Rumpf in 2 s um 90° (dann Schwerkraft auf x) */
   _acc(now) {
-    if (!this.hasAcc) return;
+    const { standAfter, moveAt } = this.opts;
+    if (standAfter == null && moveAt == null) return;
     this.accK ??= 0;
     const n = Math.floor(now * ACC_FS) - this.accK;
     if (n < 5) return;
     const buf = new DataView(new ArrayBuffer(10 + 6 * n)), tLast = (this.accK + n - 1) / ACC_FS;
     buf.setUint8(0, 2); buf.setBigUint64(1, this.ts0 + BigInt(Math.round(tLast * 1e9)), true); buf.setUint8(9, 1);
     for (let i = 0; i < n; i++) {
-      const t = (this.accK + i) / ACC_FS, w = Math.max(0, Math.min(1, (t - this.opts.standAfter) / 2)), a = w * Math.PI / 2;
-      const nz = () => Math.round((this._rand() - 0.5) * 30);
+      const t = (this.accK + i) / ACC_FS, w = standAfter == null ? 0 : Math.max(0, Math.min(1, (t - standAfter) / 2)), a = w * Math.PI / 2;
+      const mv = moveAt != null && t >= moveAt && t < moveAt + 20 ? 250 * Math.sin(2 * Math.PI * 1.8 * t) : 0; // Schritte
+      const nz = () => Math.round((this._rand() - 0.5) * 30 + mv);
       buf.setInt16(10 + 6 * i, Math.round(1000 * Math.sin(a)) + nz(), true);
       buf.setInt16(12 + 6 * i, nz(), true);
       buf.setInt16(14 + 6 * i, Math.round(1000 * Math.cos(a)) + nz(), true);

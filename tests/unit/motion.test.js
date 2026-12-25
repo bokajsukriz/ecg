@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { StandDetector } from '../../docs/motion.js';
+import { StandDetector, MotionMeter } from '../../docs/motion.js';
 import { parseAccFrame } from '../../docs/ble.js';
 
 /** Sekunden Samples mit Schwerkraft entlang g(t) (mG) und kleinem Rauschen */
@@ -41,5 +41,22 @@ describe('Aufstehen aus dem Beschleunigungssensor', () => {
     [10, -20, 1000, -5, 6, 990].forEach((v, i) => dv.setInt16(10 + 2 * i, v, true));
     expect(parseAccFrame(dv)).toEqual({ ts: 5n, samples: [[10, -20, 1000], [-5, 6, 990]] });
     dv.setUint8(0, 0); expect(parseAccFrame(dv)).toBeNull();
+  });
+});
+
+describe('Bewegung je Sekunde', () => {
+  const run = (sec, g) => {
+    const m = new MotionMeter(), out = []; let seed = 7;
+    const r = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed / 0x7fffffff - 0.5) * 30; };
+    for (let i = 0; i < sec * 25; i++) { const v = g(i / 25); out.push(...m.push([[v[0] + r(), v[1] + r(), v[2] + r()]])); }
+    return out;
+  };
+  it('Stillliegen mit tiefer Atmung (Kippen um ±4° bei 6/min) und Herzstoß ist keine Bewegung', () => {
+    const out = run(60, (t) => { const a = 0.07 * Math.sin(2 * Math.PI * 0.1 * t); return [1000 * Math.sin(a), 15 * Math.sin(2 * Math.PI * 1.2 * t), 1000 * Math.cos(a)]; });
+    expect(out).toHaveLength(60); expect(out.some(Boolean)).toBe(false);
+  });
+  it('Gehen und Aufstehen sind Bewegung, auch wenn die Pakete beliebig geteilt sind', () => {
+    expect(run(20, (t) => [1000 + 150 * Math.sin(2 * Math.PI * 1.8 * t), 0, 60 * Math.sin(2 * Math.PI * 0.9 * t)]).every(Boolean)).toBe(true);
+    expect(run(10, rise(4)).filter(Boolean)).toHaveLength(2);
   });
 });

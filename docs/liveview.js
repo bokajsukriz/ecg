@@ -9,7 +9,7 @@ export function niceTicks(lo, hi, n = 4) {
 }
 
 /**
- * Verlaufsdiagramm. pts = [[T, Wert|null]], x-Achse von T0 bis T1 (Sekunden, rechts = jetzt).
+ * Verlaufsdiagramm. pts = [[T, Wert|null, unsicher?]] (unsichere Abschnitte grau), x-Achse von T0 bis T1 (Sekunden, rechts = jetzt).
  * opts: { thr (Schwellenlinie), w, h, axis (Zeitachse beschriften), span (kleinste Spanne der y-Achse, damit kleine Schwankungen nicht wie große aussehen) }
  */
 export function lineChartSvg(pts, T0, T1, { thr = null, w = 320, h = 200, axis = true, span: minSpan = 0 } = {}) {
@@ -25,14 +25,17 @@ export function lineChartSvg(pts, T0, T1, { thr = null, w = 320, h = 200, axis =
     const Y = (v) => Tp + ph - ((v - lo) / (hi - lo)) * ph;
     for (const v of niceTicks(lo, hi, 3)) body += `<line class="lc-grid" x1="${L}" x2="${w - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="lc-txt" x="${L - 5}" y="${(Y(v) + 3.5).toFixed(1)}" text-anchor="end">${fmtTick(v)}</text>`;
     if (thr != null) body += `<line class="lc-thr" x1="${L}" x2="${w - R}" y1="${Y(thr).toFixed(1)}" y2="${Y(thr).toFixed(1)}"/><text class="lc-thr-t" x="${w - R - 2}" y="${(Y(thr) - 3).toFixed(1)}" text-anchor="end">${fmtTick(thr)}</text>`;
-    let d = '', pen = false, lastP = null;
-    for (const [t, v] of pts) {
+    let d = '', off = '', pen = false, lastP = null;
+    for (const [t, v, bad] of pts) {
       if (t < T0) continue;
       if (v == null) { pen = false; continue; }
-      d += `${pen ? 'L' : 'M'}${X(t).toFixed(1)},${Y(v).toFixed(1)}`; pen = true; lastP = [t, v];
+      const at = `${X(t).toFixed(1)},${Y(v).toFixed(1)}`;
+      if (bad) { off += pen ? `M${pen}L${at}` : `M${at}h.1`; d += `M${at}`; } else d += `${pen ? 'L' : 'M'}${at}`;
+      pen = at; lastP = [t, v, bad];
     }
+    if (off) body += `<path class="lc-line off" d="${off}" fill="none"/>`;
     body += `<path class="lc-line" d="${d}" fill="none"/>`;
-    if (lastP) body += `<circle class="lc-dot" cx="${X(lastP[0]).toFixed(1)}" cy="${Y(lastP[1]).toFixed(1)}" r="5"/>`;
+    if (lastP) body += `<circle class="lc-dot${lastP[2] ? ' off' : ''}" cx="${X(lastP[0]).toFixed(1)}" cy="${Y(lastP[1]).toFixed(1)}" r="5"/>`;
   } else body += `<text class="lc-txt" x="${w / 2}" y="${h / 2}" text-anchor="middle">noch keine Werte</text>`;
   const span = T1 - T0, stepOpts = [30, 60, 120, 300, 600, 900], step = stepOpts.find((s) => span / s <= 4) || 900;
   for (let k = 0; axis && k * step <= span; k++) {

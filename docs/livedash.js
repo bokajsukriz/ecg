@@ -13,7 +13,15 @@ export const DASH = {
   keepS: 1800, // längster Verlauf („alles“)
   bufferS: 900, // Zwischenspeicher für Capture
   captureMinS: 60,
+  /**
+   * Bewegung: ab so vielen bewegten Sekunden im eigenen Zeitfenster gilt ein Wert als unsicher, also auch noch nach der Bewegung, bis sie aus dem
+   * Fenster gefallen ist. Nur RMSSD und Stressindex: Beide sind Ruhewerte, und schon wenige Fehlschläge oder ein Pulssprung verändern sie stark.
+   * Puls (Mittel über 10 s) und α1 (für Belastung gedacht) bleiben gültig; bei ihnen zählt nur, ob das Signal selbst gestört ist.
+   * Die Sekunden sind Annahmen: Ein kurzer Ruck zählt nicht, einmal Umdrehen oder Aufstehen schon.
+   */
+  moveS: { rmssd: 4, si: 8 },
 };
+const MOVED = 2; // Kennzeichen eines Punktes: 1 = Störungen, 2 = Bewegung
 
 /**
  * Welche Werte und Verläufe die Live-Anzeige je Messart zeigt (protocol wie in app.js: ruhe, frei, stehtest, uebung, gehen,
@@ -45,7 +53,7 @@ export class LiveDash {
     this.s = { hr: [], rmssd: [], alpha: [], si: [] };
     this.next = { hr: DASH.hrFirst, rmssd: DASH.rmssdFirst, alpha: DASH.alphaFirst, si: DASH.siFirst };
     this.al = { belowRun: 0, lastAlertT: -Infinity }; this.pulseT = -Infinity;
-    this.gaps = 0; this.lastQ = { n: 0, pct: 0 };
+    this.moves = []; this.gaps = 0; this.lastQ = { n: 0, pct: 0 };
   }
   set(o) { Object.assign(this.o, o); }
   get T() { return this.f.cum / 1000; }
@@ -57,6 +65,18 @@ export class LiveDash {
     this.f = new LiveFilter(); this.f.cum = T * 1000; this.beats = [];
     this.next = { hr: T + DASH.hrFirst, rmssd: T + DASH.rmssdFirst, alpha: T + DASH.alphaFirst, si: T + DASH.siFirst };
     this.al.belowRun = 0;
+  }
+  /** Eine Sekunde mit (true) oder ohne Bewegung laut Beschleunigungssensor; ohne Sensor nie aufgerufen, dann gilt nichts als bewegt */
+  motion(moving) {
+    if (moving) this.moves.push(this.T);
+    const lim = this.T - DASH.siWin;
+    while (this.moves.length && this.moves[0] <= lim) this.moves.shift();
+  }
+  /** Steckt im Zeitfenster des Werts, das bei T endet, zu viel Bewegung? */
+  moved(k, T = this.T) {
+    const need = DASH.moveS[k]; if (!need) return false;
+    const from = T - DASH[`${k}Win`];
+    return this.moves.reduce((n, t) => n + (t > from && t <= T ? 1 : 0), 0) >= need;
   }
   _win(a, b) {
     const sel = this.beats.filter((x) => x.t > a && x.t <= b), nRep = sel.filter((x) => x.replaced).length;
@@ -88,7 +108,7 @@ export class LiveDash {
   _rmssd(T) {
     const w = this._win(T - DASH.rmssdWin, T);
     const ok = w.n >= DASH.rmssdMin && w.pct <= DASH.maxReplacedPct;
-    this.s.rmssd.push([T, ok ? rmssdOf(w.sel.map((x) => x.rr)) : null]);
+    this.s.rmssd.push([T, ok ? rmssdOf(w.sel.map((x) => x.rr)) : null, this.moved('rmssd', T) ? MOVED : 0]);
   }
   _alpha(T) {
     const w = this._win(T - DASH.alphaWin, T);
@@ -105,7 +125,7 @@ export class LiveDash {
     if (w.n < DASH.siMin) { this.s.si.push([T, null]); return; }
     // wie im Bericht ab 3.4.0: nicht trendbereinigte RR-Folge (die Trendbereinigung verdoppelt den Index)
     const si = baevsky(Float64Array.from(w.sel, (x) => x.rr)).si;
-    this.s.si.push([T, Number.isFinite(si) ? si : null, w.pct > DASH.siUnsurePct ? 1 : 0]);
+    this.s.si.push([T, Number.isFinite(si) ? si : null, this.moved('si', T) ? MOVED : w.pct > DASH.siUnsurePct ? 1 : 0]);
   }
   last(k) { const a = this.s[k]; for (let i = a.length - 1; i >= 0; i--) if (a[i][1] != null) return a[i]; return null; }
   /** Mittel der gültigen Punkte der letzten sec Sekunden; null ohne Punkte */

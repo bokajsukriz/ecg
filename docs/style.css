@@ -209,7 +209,7 @@ details.terms dl { margin: 6px 0; } details.terms dt { font-weight: 600; margin-
 
 /* Live-Bild: Kurven in den Kacheln */
 .lc { display: block; width: 100%; height: auto; } .lc-grid { stroke: var(--fg); stroke-opacity: .13; } .lc-txt { fill: var(--fg); fill-opacity: .75; font-size: 11px; }
-.lc-line { stroke: var(--ms); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; } .lc-dot { fill: var(--ms); }
+.lc-line { stroke: var(--ms); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; } .lc-dot { fill: var(--ms); } .lc-line.off { stroke: var(--mut); stroke-opacity: .6; } .lc-dot.off { fill: var(--mut); }
 .lc-thr { stroke: var(--fg); stroke-dasharray: 5 4; stroke-width: 1.2; } .lc-thr-t { fill: var(--fg); font-size: 11px; font-weight: 700; }
 
 .bp-panel { border: 2px solid var(--acc); border-radius: 12px; padding: 10px; margin: 10px 0; }

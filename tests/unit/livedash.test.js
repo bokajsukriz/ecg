@@ -50,6 +50,17 @@ describe('LiveDash', () => {
     for (let i = 1; i < ev.length; i++) expect(ev[i].T - ev[i - 1].T).toBeGreaterThanOrEqual(120);
     const off = new LiveDash({ alarm: false, alphaThreshold: 10 }); expect(off.feed(seq(700, { seed: 2 })).filter((e) => e.type === 'alpha')).toHaveLength(0);
   });
+  it('Bewegung: RMSSD 1 min und Stressindex 5 min unsicher, Puls und α1 nicht; ein kurzer Ruck zählt nicht', () => {
+    const d = new LiveDash(), step = (sec, moving) => { const end = d.T + sec; for (const rr of seq(sec * 2, { seed: 8 })) { if (d.T >= end) break; const s = Math.floor(d.T); d.feed([rr]); if (Math.floor(d.T) > s) d.motion(moving); } };
+    step(320, false); step(2, true); step(20, false);
+    expect(d.moved('rmssd')).toBe(false); expect(d.s.si.at(-1)[2]).toBe(0);
+    step(15, true);
+    expect(d.moved('rmssd')).toBe(true); expect(d.moved('si')).toBe(true); // sofort, nicht erst beim nächsten Fenster
+    expect(d.moved('hr')).toBe(false); expect(d.moved('alpha')).toBe(false);
+    step(30, false); expect(d.s.rmssd.at(-1)[1]).not.toBeNull(); expect(d.s.rmssd.at(-1)[2]).toBe(2);
+    step(40, false); expect(d.moved('rmssd')).toBe(false); expect(d.s.rmssd.at(-1)[2]).toBe(0); expect(d.s.si.at(-1)[2]).toBe(2);
+    step(260, false); expect(d.moved('si')).toBe(false); expect(d.s.si.at(-1)[2]).toBe(0);
+  });
   it('Lücke markiert alle Verläufe und startet die Fenster neu', () => {
     const d = new LiveDash(); d.feed(seq(200)); d.gap();
     for (const k of ['hr', 'rmssd', 'alpha', 'si']) expect(d.s[k].at(-1)[1]).toBeNull();
