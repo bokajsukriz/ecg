@@ -13,7 +13,7 @@ import { overviewDays, overviewCalc } from './overview.js';
 import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay } from './overviewview.js';
 import { eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
 import { Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel } from './survey.js';
-import { BREATH, BREATH_WORD, phaseAt as breathPhase, perMin, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
+import { BREATH, BREATH_WORD, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
 import * as prefs from './prefs.js';
 import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
 import { buildReport, reportName } from './report.js';
@@ -441,16 +441,6 @@ function plan(mode) {
     }
     default: return [...settleP, { key: 'measure', dur: (Number(S.restMin) || 0) * 60, label: `Messung – ruhig ${VERB[posture] || 'liegen'}` }];
   }
-}
-function planText(mode) {
-  const p = plan(mode), total = p.reduce((a, x) => a + x.dur, 0);
-  if (mode === 'aktivitaet') return `Spaziergang ${S.route} · bis „Stehen bleiben“, dann 2 min ruhig stehen · sofort losgehen`;
-  if (mode === 'atemuebung') {
-    const m = p.at(-1), b = p.length > 1 ? `${fmtDur(p[0].dur)} min normal atmen, dann ` : '';
-    return `${b}${BREATH[S.breath].title} (${perMin(S.breath).toFixed(1).replace('.', ',')} Atemzüge/min) · ${m.dur ? fmtDur(m.dur) + ' min' : 'offen'}${S.sound ? ' · mit Klangschale' : ' · mit Vibration'} · liegend · nicht in den Ruhe-Trends`;
-  }
-  const parts = p.map((x) => `${x.key === 'settle' ? 'Einschwingen' : x.key === 'lie' ? 'liegend' : x.key === 'stand' ? 'stehend' : 'Messung'} ${x.dur ? fmtDur(x.dur) : 'offen'}`);
-  return `${parts.join(' + ')}${total && p.length > 1 && p.every((x) => x.dur) ? ` = ${fmtDur(total)} min` : ''}${mode === 'morgen' ? ' · liegend, morgens' : mode === 'ruhe' ? ' · liegend' : ''}`;
 }
 
 // ---------- Aufnahme
@@ -1081,8 +1071,7 @@ async function toggleSound() { S.sound = !S.sound; showSound(); await store.setS
 function showSound() {
   for (const id of ['sound-toggle', 'pr-sound']) $(id).textContent = S.sound ? 'Ton aus' : 'Ton an';
   const b = $('sound-main'); b.setAttribute('aria-checked', String(S.sound));
-  b.innerHTML = `${icon(S.sound ? 'speaker-high' : 'speaker-slash')}<span><b>${S.sound ? 'Ton an' : 'Ton aus'}</b><br><span class="small">${S.sound ? 'Klangschale und Signaltöne' : 'Vibration statt Ton, auch beim Atmen'}</span></span><i class="knob"></i>`;
-  $('protocol-info').textContent = planText(S.mode);
+  b.innerHTML = icon(S.sound ? 'speaker-high' : 'speaker-slash');
 }
 $('sound-main').onclick = toggleSound;
 
@@ -1236,7 +1225,7 @@ function startPractice() {
   unlockAudio(); requestWakeLock();
   const key = S.breath, dur = S.breathMin * 60;
   practice = { key, dur, t0: performance.now(), last: null, timer: null, done: false };
-  $('pr-title').textContent = `${BREATH[key].title} · ${perMin(key).toFixed(1).replace('.', ',')} Atemzüge/min · ${dur ? fmtDur(dur) + ' min' : 'offen'}`;
+  $('pr-title').textContent = BREATH[key].title;
   $('pr-run').hidden = false; $('pr-end').hidden = true;
   $('pr-progress').hidden = !dur; $('pr-progress').value = 0;
   $('pr-dot').className = 'pacer-dot'; $('pr-txt').textContent = 'gleich geht es los';
@@ -1287,17 +1276,10 @@ $('pr-sound').onclick = toggleSound;
 /** Auswahlknöpfe statt Dropdowns: data-set = Einstellung, data-val = Wert */
 const segBtns = (key, opts, cur) => `<div class="seg" role="radiogroup">${opts.map(([v, l]) =>
   `<button type="button" role="radio" data-set="${key}" data-val="${esc(String(v))}" aria-checked="${String(cur) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
-const optRow = (label, html) => `<div class="opt"><span class="small muted">${label}</span>${html}</div>`;
 function renderOpts() {
-  const m = S.mode;
-  let h = '';
-  if (m === 'morgen') {
-    h += optRow('Aufstehen', segBtns('morningStand', [[false, 'nur liegend'], [true, 'mit Stehtest']], S.morningStand));
-    if (S.morningStand) h += `<p class="small muted">Stehtest: nur zur Abklärung, nicht regelmäßig. 5 min liegend, dann immer 10 min Stehen (Schulterblätter an die Wand lehnen). Nach den 5 min startet das Stehen, sobald der Gurt Bewegung meldet; leg die Blutdruckmanschette schon vor dem Hinlegen an und lass sie dran, sonst steigt der Liegepuls durchs Hantieren. Blutdruck wird empfohlen: liegend zu Beginn und am Ende, im Stehen nach 1, 3, 5, 7 und 10 min. Nach dem Messen „Gemessen“ tippen (setzt einen Marker), dann den Wert eintragen; alles kann ausgelassen werden.</p>`;
-  } else if (m === 'aktivitaet') {
-    h += `<p class="small muted">${hrLimit() ? `Pulsgrenze ${hrLimit()}/min` : 'Keine Pulsgrenze'} (unter „Mehr → Einstellungen“).<br>Mach nur, was du ohnehin vorhattest. Aufhören bei Brustschmerz, starker Atemnot, Schwindel oder Schwarzwerden. Brustschmerz, Ohnmacht, starke Atemnot: 112.</p>`;
-  }
-  $('opts').innerHTML = h;
+  const stand = S.mode === 'morgen';
+  $('opts').hidden = !stand;
+  $('opts').innerHTML = stand ? segBtns('morningStand', [[false, 'Liegen'], [true, 'Stehtest']], S.morningStand) : '';
 }
 /** Gruß nach Tageszeit (nur Uhrzeit des Handys) */
 const greeting = (h) => (h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Guten Tag' : 'Guten Abend');
@@ -1306,7 +1288,7 @@ async function renderHome() {
   for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-checked', String(b.dataset.mode === S.mode));
   renderOpts();
   showSound();
-  $('practice-start').hidden = $('practice-info').hidden = S.mode !== 'atemuebung';
+  $('practice-start').hidden = S.mode !== 'atemuebung';
   if (!$('ctx-form').dataset.ready) { ctxForm($('ctx-form'), 'home', {}, { posture: false }); $('ctx-form').dataset.ready = '1'; }
   const [metas, analyses, entries] = await Promise.all([store.allMeta(), store.allAnalyses(), store.allEntries()]);
   const all = buildRows(metas, analyses, entries);
@@ -1338,7 +1320,7 @@ document.querySelector('#protocols').onclick = async (e) => {
 };
 $('opts').onclick = async (e) => {
   const b = e.target.closest('[data-set]'); if (!b) return;
-  S[b.dataset.set] = b.dataset.val === 'true'; // einzige Auswahl: Morgen mit oder ohne Stehtest
+  S[b.dataset.set] = b.dataset.val === 'true'; // Morgen mit oder ohne Stehtest
   await store.setSetting(b.dataset.set, S[b.dataset.set]);
   renderHome();
 };

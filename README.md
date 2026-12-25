@@ -29,12 +29,12 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 | Aktivität | Spaziergang auf der Strecke „TT“: Start mit einem Tipp, sofort losgehen, Dauer offen. Großer Knopf „Stehen bleiben“, danach 2 min Erholung im Stehen, automatisches Ende 125 s nach dem Marker |
 | Atemübung | erst 1 min Ausgangswert ohne Takt, dann 5 min zyklisches Seufzen im Liegen (2 s ein, 1 s weiter ein, 6 s aus). Mit Ton Klangschale, ohne Ton Vibration beim Ein-, Weiter-Ein- und Ausatmen. Live: RMSSD und Puls-Hub je Atemzug (Mittel der letzten 3) neben dem Ausgangswert |
 
-- **Atemübung ohne Gurt:** Bei „Atemübung“ startet „Nur üben, ohne Gurt“ nur den Taktgeber (gleiche Übung und Dauer,
+- **Atemübung ohne Gurt:** Bei „Atemübung“ startet „Ohne Gurt üben“ nur den Taktgeber (gleiche Übung und Dauer,
   Klangschale oder Vibration je nach Ton-Schalter) nach der Uhr des Handys, ohne Bluetooth. Es wird nichts gemessen und nichts gespeichert;
   am Ende steht nur, wie lange geübt wurde.
 - **Beenden:** „Beenden“ fragt „Speichern und auswerten“, „Verwerfen“ (in den Papierkorb, 30 Tage, ohne Auswertung und Backup)
   oder „Weiter messen“; bei fester Dauer als „Messung vorzeitig beenden?“ mit bisheriger Dauer.
-- Der **Ton-Schalter** auf der Messen-Seite gilt für Klangschale und alle Signaltöne. Vibrationen kommen unabhängig davon.
+- Unter „Messung starten“ stehen in einer Zeile der **Ton-Schalter** (Lautsprecher) und je nach Modus Liegen/Stehtest oder „Ohne Gurt üben“. Der Ton-Schalter gilt für Klangschale und alle Signaltöne. Vibrationen kommen unabhängig davon.
 - Das Einschwingen lässt sich während der Messung mit „Einschwingen überspringen“ abkürzen (wird in der Aufnahme vermerkt).
 - Blindmodus (Standard): Puls und EKG sind bei Morgen, Ruhe mit fester Dauer und Atemübung ausgeblendet.
 - **Live-RMSSD** (abschaltbar) bei Ruhe ohne feste Dauer und bei der Atemübung: alle 5 s über die letzte Minute,

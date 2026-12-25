@@ -130,7 +130,7 @@ test('Stehtest: „Nur liegend messen“ startet ohne Stehen; Aktivität nennt A
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   const [m] = await page.evaluate(() => window.__ekg.store.allMeta());
   expect(m.protocol).toBe('ruhe');
-  await page.click('nav [data-go="home"]'); await page.click('[data-mode="aktivitaet"]'); await expect(page.locator('#opts')).toContainText('112');
+  await page.click('nav [data-go="home"]'); await page.click('[data-mode="aktivitaet"]'); await page.click('#start'); await expect(page.locator('#walk-panel')).toContainText('112');
 });
 
 test('„Neuer Start ab“ in den Einstellungen wird gespeichert und wirkt im Verlauf', async ({ page }) => {

@@ -101,7 +101,6 @@ test('Morgen mit Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ 
   await emptyStart(page, '?demo&speed=40');
   await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
-  await expect(page.locator('#opts')).toContainText('immer 10 min Stehen');
   await startStand(page);
   // Liste aller Empfehlungen ist von Anfang an da, die aktuelle hervorgehoben
   await expect(page.locator('#bp-list li')).toHaveCount(7);
@@ -754,7 +753,8 @@ test('Ton-Schalter auf der Startseite: Töne am Ende an oder aus, bleibt gespeic
   await page.goto('./?demo&speed=40');
   await page.click('[data-mode="ruhe"]');
   await page.click('#sound-main');
-  await expect(page.locator('#sound-main')).toContainText('Ton aus');
+  await expect(page.locator('#sound-main')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('#sound-main use')).toHaveAttribute('href', 'icons.svg#speaker-slash');
   await page.evaluate(() => { window.__tones = []; });
   await page.click('#start');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
@@ -1134,13 +1134,11 @@ test('Atemübung: mit Ton keine Vibration, ohne Ton vibrieren Ein- und Ausatmen'
   await page.addInitScript(() => { window.__buzz = []; Object.defineProperty(navigator, 'vibrate', { value: (p) => { window.__buzz.push(p); return true; } }); });
   await emptyStart(page);
   await page.click('[data-mode="atemuebung"]');
-  await expect(page.locator('#protocol-info')).toContainText('mit Klangschale');
   await page.click('#practice-start');
   await page.clock.runFor(9500);
   expect(await page.evaluate(() => window.__buzz)).toEqual([]);
   await page.click('#pr-stop'); await page.click('#pr-back');
   await page.click('#sound-main');
-  await expect(page.locator('#protocol-info')).toContainText('mit Vibration');
   await page.click('#practice-start');
   await page.clock.runFor(8000);
   expect(await page.evaluate(() => window.__buzz)).toEqual([180, 60, [70, 90, 70]]); // ein, weiter ein, aus

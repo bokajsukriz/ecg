@@ -60,12 +60,12 @@
         <button data-mode="aktivitaet" role="radio"><svg class="pi" aria-hidden="true"><use href="icons.svg#sneaker-move"/></svg>Aktivität</button>
         <button data-mode="atemuebung" role="radio"><svg class="pi" aria-hidden="true"><use href="icons.svg#wind"/></svg>Atemübung</button>
       </div>
-      <div id="opts" class="opts"></div>
-      <button id="sound-main" class="sound" role="switch" aria-checked="true" aria-label="Ton"></button>
-      <p id="protocol-info" class="small muted"></p>
       <button id="start" class="big"><svg class="pi" aria-hidden="true"><use href="icons.svg#play"/></svg>Messung starten</button>
-      <button id="practice-start" class="secondary" hidden>Nur üben, ohne Gurt</button>
-      <p id="practice-info" class="small muted" hidden>Nur Taktgeber: kein Gurt nötig, nichts wird gespeichert.</p>
+      <div class="ctl">
+        <button id="sound-main" class="sound" role="switch" aria-checked="true" aria-label="Ton"></button>
+        <div id="opts" hidden></div>
+        <button id="practice-start" class="secondary" hidden>Ohne Gurt üben</button>
+      </div>
       <p class="small status"><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="status" role="status" aria-live="polite">Nicht verbunden</span> <span id="battery"></span> <span id="contact"></span>
         <button id="disconnect" class="link" hidden>trennen</button></p>
       <p id="nobt" class="warn" hidden>Dieser Browser kann kein Web Bluetooth (z. B. iOS, Firefox). Bitte Chrome auf Android verwenden.</p>
@@ -387,7 +387,7 @@
   <h2 id="stand-title">Vor dem Stehtest</h2>
   <ul class="msgs">
     <li>Misst du Blutdruck: Manschette <b>vor dem Hinlegen</b> anlegen und bis zum Ende dranlassen.</li>
-    <li>Stell dich direkt neben Bett oder Sofa, am besten mit einer zweiten Person im Raum.</li>
+    <li>Stell dich direkt neben Bett oder Sofa, am besten mit einer zweiten Person im Raum. Im Stehen die Schulterblätter an die Wand lehnen.</li>
     <li><b>Sofort abbrechen und hinlegen</b> bei Schwindel, Schwarzwerden, Übelkeit, Schweißausbruch oder Sehstörung. Ein Abbruch ist auch ein gültiges Ergebnis.</li>
     <li><b>Heute nicht</b> bei Infekt oder Fieber, nach Ohnmachten im Stehen oder an einem schlechten Tag. Bei Herzkrankheit vorher ärztlich fragen.</li>
     <li>Der Test kann selbst eine Verschlechterung auslösen. Er gehört zur Abklärung und muss nicht regelmäßig sein.</li>

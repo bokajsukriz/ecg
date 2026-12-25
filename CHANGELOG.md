@@ -11,6 +11,7 @@
 - Neues App-Icon. Auswertung, Daten und Backups sind unverändert.
 - **Messen entschlackt**, feste Vorgaben statt Auswahl: Morgen liegend oder mit Stehtest; Ruhe liegend, 5 min; Aktivität = Spaziergang auf der Strecke „TT“ mit offener
   Dauer und 2 min Erholung im Stehen; Atemübung = zyklisches Seufzen, 5 min im Liegen (davor wie bisher der Ausgangswert ohne Takt).
+- Unter „Messung starten“ steht eine Zeile mit Lautsprecher-Knopf (Ton) und je nach Modus Liegen/Stehtest oder „Ohne Gurt üben“. Keine Erklärtexte mehr auf der Messen-Seite. Die Sicherheitshinweise stehen weiter vor dem Stehtest und während Spaziergang und Atemübung.
 - **Ein Ton-Schalter** auf der Messen-Seite für Klangschale und alle Signaltöne. Ohne Ton zeigt Vibration das Ein-, Weiter-Ein- und Ausatmen an.
 - Frühere Messungen mit anderen Lagen, Dauern, Strecken und Übungen bleiben erhalten und im Verlauf sichtbar. „Eigener Takt“ und „Dauer“ der Atemübung sind aus den
   Einstellungen verschwunden, ihre Werte bleiben in `settings.json`.
