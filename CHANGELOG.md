@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht
 
+### Fehlerbehebung: doppelte Herzschläge in alten Aufnahmen (App 3.0.1, Auswertung 3.10.0)
+- Bis App 2.5 konnte jede RR-Meldung des Gurts doppelt gespeichert werden (behoben am 20.12., siehe „doppelte Gurt-Daten“). Solche Aufnahmen zeigten weiter eine
+  zu niedrige RMSSD (knapp 30 % zu wenig), und das Auswertefenster begann zu früh. Die Auswertung erkennt sie jetzt an Paaren gleicher Werte, die fast gleichzeitig
+  ankamen (mindestens 5 Paare in Folge), zählt jeden Schlag einmal und rechnet Marker, Taktbeginn, Aufstehen und Gehende auf die richtige Zeit um.
+- Alle Aufnahmen werden nach dem Update einmal neu ausgewertet. Damit ändern sich auch Durchschnitte und üblicher Bereich. Rohdaten und Exporte bleiben unverändert.
+- Bei betroffenen Aufnahmen steht ein Hinweis mit der Zahl der entfernten Schläge. Das Referenzskript rechnet gleich.
+- Service-Worker-Cache v101.
+
 ### Neues Aussehen „Sonnenaufgang“ (App 3.0.0)
 - Warme Farben (Gelb, Orange, Pflaume) statt Rot, Schrift Nunito und Icons von Phosphor (MIT), hell und dunkel. Alles liegt in der App, nichts wird nachgeladen.
 - **Menü unten** mit Icons. Messmodi als farbige Kacheln; dieselben Farben und Icons kennzeichnen die Messungen in den Listen.

@@ -56,7 +56,7 @@ SERIOUS = "#f18a59"
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 BAND1, BAND2 = "#e9eef5", "#f4f6f9"
 
-ANALYSIS_VERSION = "3.9.0"   # gleich ANALYSIS_VERSION in docs/analysis/auswertung.js
+ANALYSIS_VERSION = "3.10.0"   # gleich ANALYSIS_VERSION in docs/analysis/auswertung.js
 ECG_FS_DEFAULT = 130
 SLOW_BREATH = 9.0       # /min; darunter liegt die Atmung im LF-Band
 MAYER_MIN, MAYER_REL = 4.5, 3.0   # Mayer-Hinweis: LF-Gipfel ab 4,5/min und mind. 3-mal ueber dem Median des LF-Bands
@@ -84,6 +84,67 @@ SNS_REF = {"mean_hr": (64.79, 6.36), "si_sqrt": (9.66, 2.59), "sd2n": (68, 16)}
 
 
 # ================================================================= Einlesen
+TWIN_MS, TWIN_RUN, TWIN_LEN = 50.0, 5, 4
+
+
+def drop_twins(rr):
+    """Doppelt gespeicherte Herzschlaege (zwei Verbindungen am selben Gurt, bis App 2.5): Jede RR-Meldung steht zweimal
+    hintereinander in rr_raw.csv, Ankunft hoechstens TWIN_MS auseinander. Entfernt wird nur in Folgen von mindestens TWIN_RUN
+    solchen Paaren. Gibt (rr, Anzahl entfernt, map_t alte -> neue RR-Zeit in ms, map_i alter -> neuer RR-Index) zurueck."""
+    same_t, same_i = (lambda t: t), (lambda i: i)
+    if "arrival_ms" not in rr.columns:
+        return rr, 0, same_t, same_i
+    rr = rr[np.isfinite(rr.t_ms) & np.isfinite(rr.rr_ms) & (rr.rr_ms > 0)].reset_index(drop=True)
+    a, x, n = rr.arrival_ms.to_numpy(float), rr.rr_ms.to_numpy(float), len(rr)
+    drop, run, i = np.zeros(n, bool), [], 0
+
+    def close():
+        if len(run) >= TWIN_RUN:
+            for j, m in run:
+                drop[j + m:j + 2 * m] = True
+        run.clear()
+
+    while i < n:
+        hit = 0
+        for m in range(1, TWIN_LEN + 1):
+            if not (i + 2 * m <= n and a[i + 2 * m - 1] - a[i] <= TWIN_MS):
+                break
+            if np.array_equal(x[i:i + m], x[i + m:i + 2 * m]):
+                hit = m
+                break
+        if hit:
+            run.append((i, hit))
+            i += 2 * hit
+        else:
+            close()
+            i += 1
+    close()
+    if not drop.any():
+        return rr, 0, same_t, same_i
+    t_old = rr.t_ms.to_numpy(float)
+    cut = np.cumsum(np.where(drop, x, 0.0))
+    t_new = t_old - cut
+
+    def map_t(t):
+        if t <= t_old[0]:
+            return float(t)
+        return float(t - cut[-1]) if t >= t_old[-1] else float(np.interp(t, t_old, t_new))
+
+    out = rr.assign(t_ms=t_new)[~drop].reset_index(drop=True)
+    return out, int(drop.sum()), map_t, lambda i: int((~drop[:i]).sum())
+
+
+def meta_twins(meta, dropped, map_t, map_i):
+    """Angaben auf der RR-Zeitachse nach drop_twins umrechnen; EKG-Zeiten bleiben"""
+    m = {**meta, "rr_twins_removed": dropped}
+    for k in ("stand_at_seconds", "walk_end_seconds", "pacer_start_seconds"):
+        if isinstance(m.get(k), (int, float)):
+            m[k] = map_t(m[k] * 1000) / 1000
+    if isinstance(m.get("warnings"), list):
+        m["warnings"] = [re.sub(r"ab RR-Index (\d+)", lambda g: f"ab RR-Index {map_i(int(g[1]))}", str(w)) for w in m["warnings"]]
+    return m
+
+
 def read_export(path):
     def find(names, base):
         for n in names:
@@ -106,6 +167,9 @@ def read_export(path):
         rr = pd.read_csv(os.path.join(path, "rr_raw.csv"), comment="#")
         p = os.path.join(path, os.path.basename(meta.get("ecg_raw_path", "ecg_raw.tsv")))
         ecg = pd.read_csv(p, sep="\t") if os.path.exists(p) else None
+    rr, dropped, map_t, map_i = drop_twins(rr)
+    if dropped:
+        meta = meta_twins(meta, dropped, map_t, map_i)
     return meta, rr, ecg
 
 
@@ -647,7 +711,25 @@ def classify_ectopic(rr_df, idx_list, ecgres, fs):
 
 # ================================================================= Stehtest
 def read_markers(path):
-    """markers.csv (t_ms auf der RR-Achse, label) aus dem Export, falls vorhanden; sonst None."""
+    """markers.csv (t_ms auf der RR-Achse, label) aus dem Export, falls vorhanden; sonst None. t_ms wie in read_export
+    umgerechnet, wenn doppelt gespeicherte Herzschlaege entfernt wurden."""
+    mk = _markers_raw(path)
+    if mk is None or "t_ms" not in mk.columns:
+        return mk
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            n = [x for x in z.namelist() if os.path.basename(x) == "rr_raw.csv"]
+            rr = pd.read_csv(io.BytesIO(z.read(n[0])), comment="#")
+    else:
+        rr = pd.read_csv(os.path.join(path, "rr_raw.csv"), comment="#")
+    _, dropped, map_t, _ = drop_twins(rr)
+    if dropped:
+        t = pd.to_numeric(mk.t_ms, errors="coerce")
+        mk = mk.assign(t_ms=[map_t(v) if np.isfinite(v) else v for v in t])
+    return mk
+
+
+def _markers_raw(path):
     try:
         if zipfile.is_zipfile(path):
             with zipfile.ZipFile(path) as z:

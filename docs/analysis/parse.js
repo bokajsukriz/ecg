@@ -69,6 +69,59 @@ export function parseRr(src) {
   return rr;
 }
 
+/**
+ * Doppelt gespeicherte Herzschläge: Bis App 2.5 konnten zwei Verbindungsobjekte am selben Gurt hängen, dann steht jede RR-Meldung
+ * zweimal hintereinander in rr_raw.csv (gleiche Werte, Ankunft höchstens TWIN_MS auseinander). Das senkt die RMSSD um knapp
+ * 30 % und streckt die RR-Zeitachse auf das Doppelte. Entfernt wird nur in Folgen von mindestens TWIN_RUN solchen Paaren:
+ * Zwei gleich lange echte Schläge hintereinander bleiben erhalten. Entspricht drop_twins() im Referenzskript.
+ */
+export const TWIN_MS = 50, TWIN_RUN = 5, TWIN_LEN = 4;
+/** → { rr, dropped: Zahl entfernter Werte, mapT: alte → neue RR-Zeit in ms, mapI: alter → neuer RR-Index } */
+export function dropTwins(rr) {
+  const n = rr.rr_ms.length, a = rr.arrival_ms, x = rr.rr_ms, drop = new Uint8Array(n);
+  let run = [], dropped = 0;
+  const close = () => { if (run.length >= TWIN_RUN) for (const [i, L] of run) for (let k = i + L; k < i + 2 * L; k++) { drop[k] = 1; dropped++; } run = []; };
+  for (let i = 0; a && i < n;) {
+    let L = 1;
+    for (; L <= TWIN_LEN; L++) {
+      if (!(i + 2 * L <= n && a[i + 2 * L - 1] - a[i] <= TWIN_MS)) { L = TWIN_LEN + 1; break; }
+      let same = true; for (let k = 0; k < L; k++) if (x[i + k] !== x[i + L + k]) { same = false; break; }
+      if (same) break;
+    }
+    if (L <= TWIN_LEN) { run.push([i, L]); i += 2 * L; } else { close(); i++; }
+  }
+  close();
+  if (!dropped) return { rr, dropped, mapT: (t) => t, mapI: (i) => i };
+  // neue Zeit am Ende jedes alten Abstands: alte Zeit minus Summe der bis dahin entfernten Abstände
+  const tNew = new Float64Array(n), keep = [];
+  let cut = 0;
+  for (let i = 0; i < n; i++) { if (drop[i]) cut += x[i]; else keep.push(i); tNew[i] = rr.t_ms[i] - cut; }
+  const out = {};
+  for (const k of Object.keys(rr)) out[k] = rr[k] ? Float64Array.from(keep, (i) => (k === 't_ms' ? tNew[i] : rr[k][i])) : rr[k];
+  const mapT = (t) => {
+    if (t <= rr.t_ms[0]) return t;
+    if (t >= rr.t_ms[n - 1]) return t - cut;
+    let i = 1; while (rr.t_ms[i] < t) i++;
+    const w = (t - rr.t_ms[i - 1]) / (rr.t_ms[i] - rr.t_ms[i - 1]);
+    return tNew[i - 1] + w * (tNew[i] - tNew[i - 1]);
+  };
+  const mapI = (i) => { let k = 0; for (let j = 0; j < Math.min(i, n); j++) if (!drop[j]) k++; return k; };
+  return { rr: out, dropped, mapT, mapI };
+}
+/** Angaben auf der RR-Zeitachse (study_meta.json) nach dropTwins umrechnen; EKG-Zeiten bleiben */
+const RR_TIME_KEYS = ['stand_at_seconds', 'walk_end_seconds', 'pacer_start_seconds'];
+function metaTwins(meta, d) {
+  const m = { ...meta, rr_twins_removed: d.dropped };
+  for (const k of RR_TIME_KEYS) if (typeof m[k] === 'number') m[k] = d.mapT(m[k] * 1000) / 1000;
+  if (Array.isArray(m.warnings)) m.warnings = m.warnings.map((w) => String(w).replace(/ab RR-Index (\d+)/g, (_, i) => `ab RR-Index ${d.mapI(Number(i))}`));
+  return m;
+}
+function markerTwins(t, d) {
+  const j = t.header.indexOf('t_ms');
+  if (j < 0) return t;
+  return { ...t, rows: t.rows.map((r) => r.map((v, k) => (k === j && v.trim() !== '' && Number.isFinite(Number(v)) ? String(d.mapT(Number(v))) : v))) };
+}
+
 export function parseEcg(src) {
   const s = text(src);
   const nl = s.indexOf('\n');
@@ -96,15 +149,17 @@ export function parseRecordingFiles(files) {
   };
   const metaSrc = get('study_meta.json');
   if (!metaSrc) throw new Error('study_meta.json fehlt');
-  const meta = JSON.parse(text(metaSrc));
+  let meta = JSON.parse(text(metaSrc));
   const rrSrc = get('rr_raw.csv');
   if (!rrSrc) throw new Error('rr_raw.csv fehlt');
-  const rr = parseRr(rrSrc);
+  const twins = dropTwins(parseRr(rrSrc)), rr = twins.rr;
+  if (twins.dropped) meta = metaTwins(meta, twins);
   const ecgName = String(meta.ecg_raw_path || 'ecg_raw.tsv').split('/').pop();
   const ecgSrc = get(ecgName);
   const ecg = ecgSrc ? parseEcg(ecgSrc) : null;
   const markersSrc = get('markers.csv');
-  return { meta, rr, ecg, markers: markersSrc ? parseCsv(markersSrc) : null };
+  const markers = markersSrc ? parseCsv(markersSrc) : null;
+  return { meta, rr, ecg, markers: markers && twins.dropped ? markerTwins(markers, twins) : markers };
 }
 
 /** ZIP-Bytes einer Einzelaufnahme → Map name → Uint8Array (nur die bekannten Dateien) */
