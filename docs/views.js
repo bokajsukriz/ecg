@@ -9,52 +9,13 @@ import { HUB_NOTE, POTS_HINT, repeatsTile } from './analysis/auswertung.js';
 import { WALK_SAFE_PCT, REC_STANDING_MSG } from './analysis/walk.js';
 import { RHYTHM_MSG } from './analysis/rhythm.js';
 import { hrvStart, startNote } from './start.js';
-import { restKpis, pastText, USUAL_NOTE, SI_NOTE, MORE_NOTE } from './kpi.js';
+import { restKpis, pastText, metricCls, USUAL_NOTE, SI_NOTE, MORE_NOTE } from './kpi.js';
 import { eveningHtml, readEvening, eventsHtml, weekLinkHtml, weeklyHtml } from './surveyview.js';
 import { dayOf } from './survey.js';
 import { STAND_SYMPTOMS } from './analysis/stehtest.js';
 
-/** wie im Tagebuch benannt; frühere Einträge mit anderem Namen (z. B. „Konzentration“) bleiben in der Auswahl der jeweiligen Messung */
-export const SYMPTOMS = ['Erschöpfung', 'Muskelschmerz', 'Denkprobleme', 'Schwindel', 'Herzstolpern', 'Kurzatmigkeit', 'Kopfschmerz', 'Sonstiges'];
-
-// ------------------------------------------------------------------ Kontextfelder (alle optional)
-export function ctxForm(el, prefix, v = {}, { posture = true } = {}) {
-  const radio = (name, opts, cur) => `<div class="chips" role="radiogroup">${opts.map(([val, lab]) =>
-    `<label><input type="radio" name="${prefix}-${name}" value="${esc(val)}"${String(cur ?? '') === String(val) ? ' checked' : ''}>${esc(lab)}</label>`).join('')}</div>`;
-  el.innerHTML = `
-    ${v.posture === 'gehend'
-    ? `<input type="hidden" data-k="posture" value="gehend"><label>Strecke<input data-k="route" maxlength="40" value="${esc(v.route ?? '')}"></label>`
-    : !posture || v.posture === 'aktiv' ? '' : `<label class="posture-field">Lage<select data-k="posture"><option value="">–</option>${['liegend', 'sitzend', 'stehend'].map((p) => `<option${v.posture === p ? ' selected' : ''}>${p}</option>`).join('')}</select></label>`}
-    <label>Kontext<select data-k="context"><option value="">automatisch</option>${Object.entries(CONTEXTS).map(([k, l]) => `<option value="${k}"${v.context === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-    <label>Garmin-Nacht-HRV (ms)<input data-k="garmin_night_hrv_ms" type="number" inputmode="numeric" min="5" max="250" value="${esc(v.garmin_night_hrv_ms ?? '')}"></label>
-    <div class="field wide"><span>Befinden (0 = sehr schlecht, 10 = sehr gut)</span>${radio('wellbeing', [['', '–'], ...Array.from({ length: 11 }, (_, i) => [i, i])], v.wellbeing_0_10)}</div>
-    <div class="field wide"><span>Symptome</span><div class="chips">${[...new Set([...SYMPTOMS, ...(v.symptoms || [])])].map((s) => `<label><input type="checkbox" name="${prefix}-sym" value="${esc(s)}"${(v.symptoms || []).includes(s) ? ' checked' : ''}>${esc(s)}</label>`).join('')}</div></div>
-    <div class="field"><span>Mahlzeit in den letzten 2 h</span>${radio('meal', [['', '–'], ['true', 'ja'], ['false', 'nein']], v.meal_last_2h)}</div>
-    <div class="field"><span>Koffein heute</span>${radio('caf', [['', '–'], ['true', 'ja'], ['false', 'nein']], v.caffeine)}</div>
-    <label class="wide">Notiz<input data-k="note" maxlength="300" value="${esc(v.note ?? '')}"></label>`;
-}
-export function readCtx(el, prefix) {
-  const out = {};
-  const get = (k) => el.querySelector(`[data-k="${k}"]`)?.value ?? '';
-  if (get('posture')) out.posture = get('posture');
-  if (get('context')) out.context = get('context');
-  if (get('route').trim()) out.route = get('route').trim();
-  const g = Number(get('garmin_night_hrv_ms'));
-  if (get('garmin_night_hrv_ms') !== '' && Number.isFinite(g)) out.garmin_night_hrv_ms = g;
-  const wb = el.querySelector(`input[name="${prefix}-wellbeing"]:checked`)?.value;
-  if (wb) out.wellbeing_0_10 = Number(wb);
-  const sym = [...el.querySelectorAll(`input[name="${prefix}-sym"]:checked`)].map((i) => i.value);
-  if (sym.length) out.symptoms = sym;
-  const meal = el.querySelector(`input[name="${prefix}-meal"]:checked`)?.value;
-  if (meal) out.meal_last_2h = meal === 'true';
-  const caf = el.querySelector(`input[name="${prefix}-caf"]:checked`)?.value;
-  if (caf) out.caffeine = caf === 'true';
-  if (get('note').trim()) out.note = get('note').trim();
-  return out;
-}
-
 // ------------------------------------------------------------------ Ergebnis / Einzelansicht
-const tile = (k, v, u, w = '') => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div>${w ? `<div class="w">${w}</div>` : ''}</div>`;
+const tile = (k, v, u, w = '') => `<div class="tile ${metricCls(k)}"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div>${w ? `<div class="w">${w}</div>` : ''}</div>`;
 
 /** Zeile unter dem Wert: Ø aller früheren gleichartigen Messungen und Abstand dazu; v = Wert dieser Messung */
 export const pastLine = (rows, a, meta) => {
@@ -227,9 +188,12 @@ function actions(meta, ok) {
     <button data-act="zip" class="secondary">Rohdaten (ZIP)</button>
     <button data-act="delete" class="secondary">Löschen</button></div>`;
 }
+/** Früher gespeicherte Angaben (Befinden, Symptome, Notiz …) nur noch zum Lesen; neue erfasst das Tagebuch */
 function ctxCard(meta) {
-  return `<div class="card"><details${meta._openCtx ? ' open' : ''}><summary>Angaben ergänzen oder ändern</summary><div id="result-ctx" class="ctx"></div>
-    <div class="btns"><button data-act="save-ctx">Angaben speichern</button></div></details></div>`;
+  const c = meta.standSym || {}, yes = (v) => (v ? 'ja' : 'nein');
+  const t = [Number.isFinite(c.wellbeing_0_10) ? `Befinden ${c.wellbeing_0_10} von 10` : '', c.symptoms?.length ? `Symptome: ${c.symptoms.join(', ')}` : '', typeof c.meal_last_2h === 'boolean' ? `Mahlzeit in den letzten 2 h: ${yes(c.meal_last_2h)}` : '',
+    typeof c.caffeine === 'boolean' ? `Koffein: ${yes(c.caffeine)}` : '', Number.isFinite(c.garmin_night_hrv_ms) ? `Garmin-Nacht-HRV ${fmt(c.garmin_night_hrv_ms)} ms` : '', c.note ? `Notiz: ${c.note}` : ''].filter(Boolean);
+  return t.length ? `<div class="card"><h2>Angaben</h2><p class="small">${esc(t.join(' · '))}</p></div>` : '';
 }
 
 // ------------------------------------------------------------------ Liste

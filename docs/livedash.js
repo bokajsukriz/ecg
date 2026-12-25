@@ -17,16 +17,18 @@ export const DASH = {
 
 /**
  * Welche Werte und Verläufe die Live-Anzeige je Messart zeigt (protocol wie in app.js: ruhe, frei, stehtest, uebung, gehen,
- * aktivitaet). kpis: Kacheln (hr immer zuerst), tabs: Verlaufsreiter, hrLine: Pulsgrenze als Linie im Pulsverlauf.
- * Stressindex (Kachel und Reiter) nur in Ruhe: Baevsky gilt für ruhende Kurzzeitmessungen in gleichbleibender Lage; beim Gehen, in der
+ * aktivitaet; live = Reiter „Live“). tiles: Kacheln, time: Zeitkachel steht zwischen ihnen, hrLine: Pulsgrenze als Linie im Pulsverlauf.
+ * EKG nur im Reiter „Live“. Stressindex nur in Ruhe: Baevsky gilt für ruhende Kurzzeitmessungen in gleichbleibender Lage; beim Gehen, in der
  * Erholung, beim Wechsel Liegen→Stehen und bei getaktetem Atmen ist das 5-min-Fenster nicht vergleichbar.
  * RMSSD und EKG beim Gehen weggelassen: Bewegung stört beides, und es wird dort nicht gedeutet.
  */
 export function dashConfig(protocol) {
   switch (protocol) {
-    case 'gehen': case 'aktivitaet': return { kpis: [], tabs: ['hr', 'alpha'], hrLine: true };
-    case 'uebung': case 'stehtest': return { kpis: ['hr', 'rmssd'], tabs: ['hr', 'rmssd', 'ecg'], hrLine: false };
-    default: return { kpis: ['hr', 'rmssd', 'alpha', 'si'], tabs: ['hr', 'rmssd', 'alpha', 'si', 'ecg'], hrLine: false };
+    case 'gehen': case 'aktivitaet': return { tiles: ['hr', 'alpha'], time: true, hrLine: true };
+    case 'uebung': return { tiles: [], time: false, hrLine: false }; // eigene Kacheln unter dem Atembild
+    case 'stehtest': return { tiles: ['hr', 'rmssd'], time: false, hrLine: false };
+    case 'live': return { tiles: ['hr', 'rmssd', 'alpha', 'si', 'ecg'], time: false, hrLine: false };
+    default: return { tiles: ['hr', 'rmssd', 'alpha', 'si'], time: false, hrLine: false };
   }
 }
 

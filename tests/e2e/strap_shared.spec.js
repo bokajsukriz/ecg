@@ -34,7 +34,7 @@ function fakeStrap() {
 const strap = (page, fn) => page.evaluate(fn);
 const samples = (page) => page.evaluate(() => window.__ekg.rec?.meta.samples ?? 0);
 async function measureOnce(page) {
-  await page.click('#start');
+  await page.click('[data-mode="ruhe"]');
   await expect.poll(() => samples(page), { timeout: 15000 }).toBeGreaterThan(100);
   await page.evaluate(() => window.__ekg.stopRecording('stopped'));
   await page.evaluate(() => { location.hash = ''; });
@@ -45,7 +45,6 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(fakeStrap);
   await page.goto('./');
   await page.click('#welcome-empty');
-  await page.click('[data-mode="ruhe"]');
   await measureOnce(page);
 });
 
@@ -58,9 +57,9 @@ test('Datenströme still abgeschaltet: Start verbindet neu und misst', async ({ 
 
 test('Gurt erst weg, Auswahldialog leer, dann wieder da: Start klappt ohne Neustart', async ({ page }) => {
   await strap(page, () => { const F = window.__strap; F.reachable = false; F.chooserFails = true; F.drop(); });
-  await page.click('#start');
+  await page.click('[data-mode="ruhe"]');
   await expect(page.locator('#status')).toContainText('Gurt nicht erreichbar');
-  await page.click('#start');
+  await page.click('[data-mode="ruhe"]');
   await expect(page.locator('#ble-help')).toContainText('Kein Gurt ausgewählt');
   await strap(page, () => { window.__strap.reachable = true; });
   await measureOnce(page);

@@ -4,6 +4,7 @@
 - **run** – Tabler Icons (https://tabler.io/icons), MIT-Lizenz, Copyright (c) 2020-2024 Paweł Kuna
 - **pencil, eye, eye-off, trash-2** – Lucide (https://lucide.dev), ISC-Lizenz, Copyright (c) Lucide Contributors / Cole Bemis
 - **icons.svg** – Phosphor Icons, Stil Duotone (https://phosphoricons.com), MIT-Lizenz, Copyright (c) 2023 Phosphor Icons. Auch das Herz im App-Icon (`icon-*.png`).
+- **pacerart.js, Monstera** – ein Blatt aus „A Trio of Monstera leafs“, OpenClipart (https://freesvg.org/monstera), CC0 1.0 (gemeinfrei). Farben und Ausschnitt geändert. Der Panda ist eigene Zeichnung.
 - **nunito.woff2** – Schrift Nunito, lateinischer Zeichensatz (https://github.com/googlefonts/nunito), SIL Open Font License 1.1, Copyright 2014 The Nunito Project Authors
 
 ## Phosphor Icons

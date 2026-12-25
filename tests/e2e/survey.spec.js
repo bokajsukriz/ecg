@@ -100,7 +100,7 @@ test('Stehtest: Regeln vor dem Start, „Ich muss mich hinlegen“ beendet sofor
   await page.click('#start');
   const d = page.locator('#stand-dialog');
   await expect(d).toContainText('112'); await expect(d).toContainText('zweiten Person');
-  await page.click('#stand-cancel'); await expect(d).toBeHidden(); await expect(page.locator('[data-view="home"]')).toBeVisible(); // nichts gestartet
+  await page.click('#stand-cancel'); await expect(d).toBeHidden(); await expect(page.locator('[data-view="setup"]')).toBeVisible(); // nichts gestartet
   await page.click('#start'); await d.locator('[data-stand-sym="keine"]').click(); await d.locator('[data-stand-sym="Schwindel"]').click();
   await expect(d.locator('[data-stand-sym="keine"]')).toHaveAttribute('aria-pressed', 'false');
   await page.click('#stand-go');
@@ -121,7 +121,7 @@ test('Stehtest: Regeln vor dem Start, „Ich muss mich hinlegen“ beendet sofor
   const row = await page.evaluate(async (id) => (await window.__ekg.store.getAnalysis(id)).row, m.id);
   expect(row).toMatchObject({ stehtest_abbruch: 'beschwerden', stehtest_beschwerden: 'Schwarzwerden', stehtest_beschwerden_vorher: 'Schwindel' });
   // danach wieder „nur liegend“
-  await page.click('nav [data-go="home"]'); await expect(page.locator('[data-set="morningStand"][data-val="false"]')).toHaveAttribute('aria-checked', 'true');
+  await page.click('nav [data-go="home"]'); await page.click('[data-mode="morgen"]'); await expect(page.locator('[data-set="morningStand"][data-val="false"]')).toHaveAttribute('aria-checked', 'true');
 });
 
 test('Stehtest: „Nur liegend messen“ startet ohne Stehen; Aktivität nennt Abbruchzeichen', async ({ page }) => {
@@ -130,7 +130,7 @@ test('Stehtest: „Nur liegend messen“ startet ohne Stehen; Aktivität nennt A
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   const [m] = await page.evaluate(() => window.__ekg.store.allMeta());
   expect(m.protocol).toBe('ruhe');
-  await page.click('nav [data-go="home"]'); await page.click('[data-mode="aktivitaet"]'); await page.click('#start'); await expect(page.locator('#walk-panel')).toContainText('112');
+  await page.click('nav [data-go="home"]'); await page.click('[data-mode="aktivitaet"]'); await expect(page.locator('#walk-panel')).toContainText('112');
 });
 
 test('„Neuer Start ab“ in den Einstellungen wird gespeichert und wirkt im Verlauf', async ({ page }) => {

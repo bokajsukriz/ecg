@@ -2,6 +2,7 @@
 // Gestaltung angelehnt an das Referenzskript: eine Größe pro Grafik, nie zwei y-Achsen.
 import { esc } from './analysis/format.js';
 import { WALK_SAFE_PCT } from './analysis/walk.js';
+import { metricCls } from './kpi.js';
 
 let DEF_W = 560;
 /** Breite der Grafiken in CSS-Pixeln (App: Breite der Karte), damit Schrift und Linien nicht verkleinert werden */
@@ -29,7 +30,7 @@ function frame({ w, h, m, x0, x1, y0, y1, xTicks, yTicks, xFmt = fmtTick, yFmt =
   if (title) s += `<text x="${m.l}" y="12" font-size="13" fill="${COL.text2}">${esc(title)}</text>`;
   return { X, Y, s };
 }
-const svg = (w, h, body, label) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" class="chart">${body}</svg>`;
+const svg = (w, h, body, label, cls = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" class="chart${cls ? ' ' + cls : ''}">${body}</svg>`;
 /** Linienzug; Punkte ohne gültigen Wert (null, NaN: Signallücke, Pause vor dem Start) unterbrechen die Linie */
 const path = (pts) => {
   let d = '', pen = false;
@@ -64,7 +65,7 @@ export function hrChart({ t, hr, marks = [], standAt = null, settle = 0, w = DEF
   for (const mk of marks) for (const i of mk.idx) if (i < hr.length && Number.isFinite(hr[i])) s += mk.hollow
     ? `<circle cx="${f1(fr.X(tm[i]))}" cy="${f1(fr.Y(hr[i]))}" r="5" fill="#fff" stroke="${mk.color || '#666'}" stroke-width="2"><title>${esc(mk.label)} bei ${f1(t[i])} s</title></circle>`
     : `<circle cx="${f1(fr.X(tm[i]))}" cy="${f1(fr.Y(hr[i]))}" r="5" fill="${mk.color || COL.serious}" stroke="#fff" stroke-width="1.2"><title>${esc(mk.label)} bei ${f1(t[i])} s</title></circle>`;
-  return svg(w, h, s, 'Pulsverlauf');
+  return svg(w, h, s, 'Pulsverlauf', 'm-hr');
 }
 
 /** monotone kubische Kurve (Fritsch–Carlson) durch wenige Messpunkte: läuft nie über die Punkte hinaus */
@@ -94,7 +95,7 @@ export function standChart({ t, hr, bp = [], base = null, hrRise = 30, w = DEF_W
     if (bp.length > 1) s += `<path d="${monoPath(pts(k))}" fill="none" stroke="${col}" stroke-width="1.6"/>`;
     for (const [i, p] of pts(k).entries()) s += `<circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="4" fill="${col}" stroke="#fff" stroke-width="1.2"><title>${k === 'sys' ? 'systolisch' : 'diastolisch'} ${bp[i][k]} mmHg</title></circle>`;
   }
-  return svg(w, h, s, 'Puls und Blutdruck im Stehtest');
+  return svg(w, h, s, 'Puls und Blutdruck im Stehtest', 'm-hr bp');
 }
 
 /** Spektrum mit LF/HF-Bändern und Atemlinie */
@@ -129,7 +130,7 @@ export function medianChart({ t, v, qrsOn, qrsOff, pVisible, pMs, pAmp, w = DEF_
   s += `<path d="${path(t.map((x, i) => [fr.X(x), fr.Y(v[i])]))}" fill="none" stroke="${COL.blue}" stroke-width="1.6"/>`;
   s += `<text x="${f1((fr.X(qrsOn) + fr.X(qrsOff)) / 2)}" y="${h - 34}" text-anchor="middle" font-size="11" fill="${COL.text2}">QRS</text>`;
   if (pVisible) s += `<text x="${f1(fr.X(pMs))}" y="${f1(fr.Y(pAmp) - 6)}" text-anchor="middle" font-size="12" fill="${COL.text}">P</text>`;
-  return svg(w, h, s, 'Durchschnittlicher Herzschlag');
+  return svg(w, h, s, 'Durchschnittlicher Herzschlag', 'm-ecg');
 }
 
 /** Atmung (aus EKG) und Puls übereinander, zwei getrennte Grafiken */
@@ -141,7 +142,7 @@ export function rsaChart({ t, edr, hr, w = DEF_W, h = 120 }) {
   const [hy0, hy1] = range(hr, 6);
   const b = frame({ w, h, m: { l: 36, r: 8, t: 14, b: 26 }, x0: 0, x1, y0: hy0, y1: hy1, xTicks: niceTicks(0, x1, 6), yTicks: niceTicks(hy0, hy1, 3), xLabel: 'Sekunden', title: 'Puls (Schläge/min)' });
   return svg(w, h, a.s + `<path d="${path(t.map((x, i) => [a.X(x), a.Y(e[i])]))}" fill="none" stroke="${COL.text2}" stroke-width="1.3"/>`, 'Atmung')
-    + svg(w, h, b.s + `<path d="${path(t.map((x, i) => [b.X(x), b.Y(hr[i])]))}" fill="none" stroke="${COL.blue}" stroke-width="1.5"/>`, 'Puls im Atemtakt');
+    + svg(w, h, b.s + `<path d="${path(t.map((x, i) => [b.X(x), b.Y(hr[i])]))}" fill="none" stroke="${COL.blue}" stroke-width="1.5"/>`, 'Puls im Atemtakt', 'm-hr');
 }
 
 // ------------------------------------------------------------------ Verlauf (Neuentwurf)
@@ -260,7 +261,7 @@ export function trendChart({ title, unit = '', points, mean7 = [], band = null, 
   const lastM = [...mean7].reverse().find((p) => p.time <= t1);
   const head = `<figcaption><b>${esc(title)}</b>${unit ? ` <span class="tc-unit">${esc(unit)}</span>` : ''}${lastSolid ? `<span class="tc-now">zuletzt <b>${n1(lastSolid.v)}</b>${lastM && mean7.length > 2 ? ` · 7-T.-Mittel ${n1(lastM.v)}` : ''}</span>` : ''}</figcaption>`;
   const aria = `${title}${unit ? ' in ' + unit : ''}: ${vis.length} Werte${vis.length ? ` vom ${dfmtLong(vis[0].time)} bis ${dfmtLong(vis[vis.length - 1].time)}` : ''}${lastSolid ? `, zuletzt ${n1(lastSolid.v)}` : ''}${lastM ? `, 7-Tage-Mittel ${n1(lastM.v)}` : ''}${normal ? `, üblicher Bereich ${n1(normal[0])} bis ${n1(normal[1])}` : ''}.`;
-  return `<figure class="tc">${head}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(aria)}" class="chart tc-svg" data-tc='${esc(JSON.stringify(tip))}'>${s}</svg></figure>`;
+  return `<figure class="tc ${metricCls(title)}">${head}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(aria)}" class="chart tc-svg" data-tc='${esc(JSON.stringify(tip))}'>${s}</svg></figure>`;
 }
 const fmt1 = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d).replace('.', ',').replace('-', '−') : '–');
 
@@ -315,7 +316,7 @@ export function walkCharts(W, w = DEF_W, { alpha = true, alarms = [] } = {}) {
       ? `<path d="M${f1(x - 5)},${f1(y - 4)}L${f1(x + 5)},${f1(y - 4)}L${f1(x)},${f1(y + 4)}Z" fill="${COL.text}"><title>${esc(txt)} (Minute ${f1(al.t / 60)})</title></path>`
       : `<path d="M${f1(x)},${f1(y - 5)}L${f1(x + 5)},${f1(y)}L${f1(x)},${f1(y + 5)}L${f1(x - 5)},${f1(y)}Z" fill="${COL.serious}"><title>${esc(txt)} (Minute ${f1(al.t / 60)})</title></path>`;
   }
-  const a = svg(w, h, s, alpha ? 'Puls beim Gehen' : 'Puls');
+  const a = svg(w, h, s, alpha ? 'Puls beim Gehen' : 'Puls', 'm-hr');
   if (!alpha) return a;
   // α1
   h = 150;
@@ -333,7 +334,7 @@ export function walkCharts(W, w = DEF_W, { alpha = true, alarms = [] } = {}) {
   }
   if (!ws.length) s += `<text x="${w / 2}" y="${h / 2}" text-anchor="middle" font-size="11" fill="${COL.text2}">zu kurz für 2-min-Fenster</text>`;
   s += `<text x="${(m.l + w - m.r) / 2}" y="${h - 2}" text-anchor="middle" font-size="12" fill="${COL.text2}">Minuten</text>`;
-  return a + svg(w, h, s, 'DFA alpha1 beim Gehen');
+  return a + svg(w, h, s, 'DFA alpha1 beim Gehen', 'm-alpha');
 }
 
 /** Eigener Verlauf je Strecke: Puls im Hauptabschnitt, Erholung 1 min, α1-Median */

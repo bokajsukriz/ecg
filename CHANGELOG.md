@@ -2,6 +2,20 @@
 
 ## Unveröffentlicht
 
+### Live-Anzeigen aufgeräumt, eine Farbe je Messwert, Start mit einem Tipp (App 3.2.0)
+- **Start:** Ruhe und Aktivität beginnen mit einem Tipp auf die Kachel. Morgen fragt vorher „Nur liegen“ oder „Mit Stehtest“, die Atemübung „Mit Gurt“ oder „Ohne Gurt“.
+- **Bluetooth-Knopf** neben dem Lautsprecher und im Reiter „Live“ zeigt den Zustand; Antippen verbindet oder trennt. In der laufenden Messung gibt es ihn nicht.
+- **„Angaben zur Messung“ entfernt**, auf der Messen-Seite und im Ergebnis. Bereits gespeicherte Angaben bleiben erhalten und werden im Ergebnis angezeigt.
+- Laufende Messung und Reiter „Live“ bestehen aus farbigen Kacheln: Eine ist groß und zeigt ihre Kurve, Antippen einer kleinen macht diese groß, Antippen der großen
+  wechselt den Zeitraum (5 min, 15 min, alles). Jeder Wert steht nur noch einmal da; Reiter, Zeitraumleiste und lange Texte sind weg. Ton und Markierung sind Icon-Knöpfe oben.
+- **Feste Farbe je Messwert** in Messung, Live, Ergebnis und Verlauf, hell und dunkel: Puls Pfirsich, RMSSD Flieder, DFA α1 Mint, Stressindex Gelb, Puls-Hub Rosa, EKG Himmelblau.
+  Der HTML-Bericht zum Weitergeben ist unverändert.
+- **Atemübung:** Statt des roten Kreises wächst eine Monstera Ton in Ton im Atemtakt (Grafik gemeinfrei, siehe `docs/LICENSES-ICONS.md`). Antippen wechselt zu einem Panda, der
+  mitatmet; die App merkt sich die Wahl. Kacheln darunter: RMSSD und Puls-Hub. Weitere Live-Werte gibt es in der Atemübung nicht mehr.
+- **Spaziergang:** große Pulskachel mit Kurve und Pulsgrenze, daneben Gehzeit und α1. Der Notruf-Hinweis bleibt.
+- **Live:** Glocke oben rechts schaltet den Alarm, „Capture“ heißt jetzt „… min sichern“. Das EKG steht nur noch hier, nicht mehr in der laufenden Messung.
+- Service-Worker-Cache v103.
+
 ### Fehlerbehebung: doppelte Herzschläge in alten Aufnahmen (App 3.1.1, Auswertung 3.10.0)
 - Bis App 2.5 konnte jede RR-Meldung des Gurts doppelt gespeichert werden (behoben am 20.12., siehe „doppelte Gurt-Daten“). Solche Aufnahmen zeigten weiter eine
   zu niedrige RMSSD (knapp 30 % zu wenig), und das Auswertefenster begann zu früh. Die Auswertung erkennt sie jetzt an Paaren gleicher Werte, die fast gleichzeitig

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { compare, usualRange, sparkline, kpiTile, standRise, restKpis, riseZones, liveKpis, livePast, pastText } from '../../docs/kpi.js';
+import { compare, usualRange, sparkline, kpiTile, standRise, restKpis, riseZones, liveVals, metricCls, livePast, pastText } from '../../docs/kpi.js';
 import { pastValues } from '../../docs/history.js';
 
 const DAY = 86400000;
@@ -57,15 +57,24 @@ describe('Ergebnis-Kacheln (kpi.js)', () => {
     expect(K.stand).toContain('>−28<'); expect(K.stand).not.toContain('z-ok'); expect(JSON.stringify(K)).not.toMatch(/good|bad|[↑↓→]/);
   });
 
-  it('liveKpis: Stressindex mit Zonen, unsicheres Fenster gekennzeichnet', () => {
-    const D = (unsure) => ({ T: 320, s: { si: [[300, 120], [310, 125], [320, 130, unsure ? 1 : 0]] }, isUnsure: () => unsure });
-    const ok = liveKpis(D(false), ['si']);
-    expect(ok).toContain('id="lv-si">130<'); expect(ok).toContain('z-ok'); expect(ok).toContain('noch kein Vergleich'); expect(ok).toContain('kpi-spark');
+  it('liveVals: Wert, Hinweis zum Zustand und Vergleich mit früheren Messungen', () => {
+    const D = (unsure) => ({ T: 320, s: { si: [[300, 120], [310, 125], [320, 130, unsure ? 1 : 0]], alpha: [[300, 0.7], [320, null]], rmssd: [], hr: [] }, isUnsure: () => unsure });
+    expect(liveVals(D(false), ['si']).si).toEqual({ text: '130', note: '', past: '', stale: false });
     // Ø und Plus/Minus aus früheren Messungen, nicht aus den letzten 5 min
-    const cmp = liveKpis(D(false), ['si'], { past: { si: [100, 110] } });
-    expect(cmp).toContain('Ø 105 (2×)'); expect(cmp).toContain('>+25<');
-    expect(liveKpis(D(true), ['si'])).toContain('unsicher (Störungen)');
-    expect(liveKpis(null, ['si'], { first: { si: 300 } })).toContain('noch 300 s');
+    expect(liveVals(D(false), ['si'], { past: { si: [100, 110] } }).si.past).toBe('Ø 105 (2×) · +25');
+    expect(liveVals(D(true), ['si']).si).toMatchObject({ note: 'unsicher (Störungen)', stale: true });
+    // ungültiges Fenster: der letzte gültige Wert bleibt stehen, aber gekennzeichnet
+    expect(liveVals(D(false), ['alpha']).alpha).toMatchObject({ text: '0,70', note: 'unsicher (Störungen)', stale: true });
+    expect(liveVals(null, ['si', 'hr'], { first: { si: 300 }, lastHr: 61 })).toMatchObject({ si: { text: '–', note: 'noch 300 s' }, hr: { text: '61', note: '' } });
+  });
+
+  it('metricCls: jeder Messwert hat überall dieselbe Farbklasse, gleich wie er beschriftet ist', () => {
+    const c = (...l) => [...new Set(l.map(metricCls))];
+    expect(c('Puls', 'Puls Hauptabschnitt', 'Spitze', 'Anstieg im Stehtest', 'Erholung 1 min', 'Erholung in 1 min, stehend')).toEqual(['m-hr']);
+    expect(c('Puls-Hub', 'Puls-Hub im Takt')).toEqual(['m-hub']);
+    expect(c('RMSSD')).toEqual(['m-rmssd']); expect(c('DFA α1', 'DFA α1, Median', 'α1')).toEqual(['m-alpha']);
+    expect(c('Baevsky-Index', 'Stressindex (Baevsky)')).toEqual(['m-si']);
+    expect(c('Atmung', 'Schritte', 'Stress (Garmin)', 'PNS-Index')).toEqual(['']);
   });
 
   it('standRise: erster vorhandener Anstieg (10, 5, 3, 1 min)', () => {
