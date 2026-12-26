@@ -127,6 +127,8 @@ Einstufung der Art: **I** Implementierungsfehler, **M** fragwürdige Methodenent
   auf „unklar“ (kein EKG-Ergebnis); bei Ruhe gab es keine Extraschläge, die Schwelle wurde real nicht geprüft.
 - Eine breite Form kann auch aberrante Leitung sein, ein schmaler QRS auch eine junktionale/septale Quelle. Vorschlag:
   neutral „QRS ähnlich/abweichend vom Referenz-QRS“, „möglicher vorzeitiger Schlag“, „nicht sicher klassifizierbar“.
+- Stand 3.11.0: Auf Wunsch wieder „eher Kammer / eher Vorhof / unklar“, jetzt nach Breite und Ähnlichkeit (`beatForm` in `beatcheck.js`),
+  mit EKG-Ausschnitt und dem Hinweis „keine Diagnose“. Die genannten Grenzen gelten weiter.
 
 ### 8. PNS-/SNS-Index und „Vagus-Aktivität“ – Mittel (M)
 - Code: `hrv.js` `pnsSns` (z-Werte gegen feste Referenz), Klartext „Vagus-Aktivität: RMSSD …“. Abgeleitete Indizes, keine

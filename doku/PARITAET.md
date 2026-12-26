@@ -176,6 +176,14 @@ Zeitbereich (SDNN, RMSSD, pNN50, SD1/SD2) und Stressindex nun aus der bereinigte
 Kohärenz nur ab 6 Welch-Segmenten (`COH_MIN_SEG`), sonst NaN; Pulstrend aus der bereinigten Folge; Form der Extraschläge
 „QRS ähnlich/abweichend vom Referenz-QRS“. Übereinstimmung der beiden Implementierungen ist kein Nachweis der fachlichen Richtigkeit.
 
+## Version 3.11 (Auswertung 3.11.0): auffällige Abstände im EKG nachsehen
+
+Referenz (`EcgBeats`, `check_beats`, `judge_beats`, `walk_noise`) und App (`analysis/beatcheck.js`) gemeinsam geändert, Sollwerte neu erzeugt. Die RR-Korrektur
+und alle Kennzahlen daraus sind unverändert; anders gezählt werden nur `extraschlaege` und `messfehler`, neu sind `unklare_abstaende`, `extraschlag_form` und
+`extraschlag_ekg_s` (Lage im EKG, Wert/130 in s). In `synth_08` und `synth_09` zählt die Signallücke jetzt als Erkennungsfehler, weil das EKG dort Schläge zeigt.
+Neu: `synth_10` (verschluckte Extraschläge, verpasster Normalschlag, Bewegungsstörung). Bestätigte Pausen ab 2 s nennt nur die App mit eigenem Hinweis.
+Die Form heißt wieder „eher Kammer/eher Vorhof“ (Breite und Ähnlichkeit mit dem normalen Schlag), mit dem Zusatz „keine Diagnose“; zu den Grenzen siehe `doku/AUDIT.md`, Punkt 7.
+
 ## Version 3.6 (Auswertung 3.6.0): Korrekturen aus echten Messungen
 
 Referenz und App gemeinsam geändert, Sollwerte neu erzeugt; auf `synth_01`–`synth_07` ändert sich nur die Spitze von

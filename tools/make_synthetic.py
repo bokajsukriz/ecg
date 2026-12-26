@@ -192,6 +192,7 @@ def main(out):
                         walk_end_seconds=600, hr_limit_bpm=100, route="Runde A (synthetisch)",
                         recovery_posture="stehend", note="synthetisch"), rr, tt, e)
     cases_360(out)
+    case_beats(out)
     print("ok", sorted(os.listdir(out)))
 
 
@@ -230,8 +231,42 @@ def cases_360(out):
                         recovery_posture="stehend", note="synthetisch"), rr, tt, e)
 
 
+
+def case_beats(out):
+    """Auswertung 3.11.0: Spaziergang mit 12 Kammer-Extraschlaegen (jeder zweite vom Gurt verschluckt), einem Vorhof-Extraschlag,
+    einem wirklich verpassten Normalschlag (~400 s) und einer Bewegungsstoerung in EKG und RR (500-512 s)."""
+    f = walk_phases(72, 92, 96, 80, 40, phi_high=0.8, phi1=0.95, rsa1=4)
+    rr, k = make_rr_walk(731, f, seed=10)
+    pvc = [60 + 28 * j for j in range(12)]
+    for sec, kind in [(s, "pvc") for s in pvc] + [(450, "pac")]:
+        i = int(np.argmax(np.cumsum(rr) / 1000 > sec)); two = rr[i] + rr[i + 1]
+        rr[i], k[i] = 0.6 * rr[i] if kind == "pvc" else 0.7 * rr[i], kind
+        rr[i + 1] = two - rr[i] if kind == "pvc" else 1.1 * rr[i + 1]
+    tt, e = make_ecg(rr, k, lambda t: 20, 730, seed=10, noise_uv=25)
+    rng = np.random.default_rng(10)
+    m = (tt > 498) & (tt < 514)
+    e = np.asarray(e, float); e[m] += rng.normal(0, 1500, int(m.sum()))
+    t = np.cumsum(rr) / 1000
+    out_rr, i, n = [], 0, 0
+    while i < len(rr):
+        if k[i] == "pvc":
+            n += 1
+        if (k[i] == "pvc" and n % 2) or (400 < t[i] <= 400 + rr[i] / 1000):   # verschluckter oder verpasster Schlag
+            out_rr.append(rr[i] + rr[i + 1]); i += 2
+        elif 500 < t[i] < 512 and i % 2:                                     # falsch erkannte Zacke
+            out_rr += [0.42 * rr[i], 0.58 * rr[i]]; i += 1
+        else:
+            out_rr.append(rr[i]); i += 1
+    write_zip(f"{out}/synth_10_gehen_extraschlaege.zip",
+              base_meta("synth-10-gehen-extraschlaege", "2027-01-12T14:00:00Z", 730, protocol="gehen", posture="gehend",
+                        walk_end_seconds=600, hr_limit_bpm=100, route="Runde A (synthetisch)",
+                        recovery_posture="stehend", note="synthetisch"), np.array(out_rr), tt, e)
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 2 and sys.argv[2] == "--nur-360":
         cases_360(sys.argv[1])          # nur die neuen Faelle (die uebrigen Fixtures bleiben byte-gleich)
+    elif len(sys.argv) > 2 and sys.argv[2] == "--nur-extraschlaege":
+        case_beats(sys.argv[1])
     else:
         main(sys.argv[1])

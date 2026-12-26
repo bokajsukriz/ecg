@@ -8,7 +8,7 @@ import { setChartWidth, hrChart, spectrumChart, poincareChart, medianChart, rsaC
 import { normalRange, counted, normalRangeText, modeLabel, isWalkRow, walkRows, isRestProtocol, rowMode, withStandRef } from './history.js';
 import { REC_STANDING_MSG } from './analysis/walk.js';
 import { APP, APP_VERSION } from './recfiles.js';
-import { recoveryVsRest, ECTO_NOTE, pastLine, PAST_NOTE } from './views.js';
+import { recoveryVsRest, beatStrips, beatMarks, ECTO_NOTE, pastLine, PAST_NOTE } from './views.js';
 import { restKpis, KPI_CSS, USUAL_NOTE, SI_NOTE, MORE_NOTE } from './kpi.js';
 
 const CSS = `:root{color-scheme:light}body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#191919;background:#fff;max-width:780px;margin:0 auto;padding:20px 16px 48px;line-height:1.5}
@@ -44,7 +44,6 @@ export function buildReport(a, rows, meta = {}) {
   const tiles = [['Puls', fmt(td.puls), 'Schläge/min', wk('puls', td.puls)], ['RMSSD', fmt(td.rmssd), 'ms, bereinigt', wk('rmssd', td.rmssd, { log: true })], ['Atmung', fmt(breath, 1), 'Züge/min, aus EKG', wk('atmung_min', breath, { dec: 1 })],
     ['Extraschläge', String(row.extraschlaege), 'in dieser Messung'], ['PNS-Index', signed(a.pns, 1), 'abgeleiteter Index, 0 = Mittel'],
     ['SNS-Index', signed(a.sns, 1), 'Aktivierung, 0 = Mittel (umstritten)'], ['Stressindex', fmt(bv.si), 'nach Baevsky'], ['DFA α1', fmt(a.dfa, 2), 'Muster der Schlagfolge, Ruhe um 1']];
-  const flaggedIdx = [{ label: 'Extraschlag', idx: a.art.ectopic }, { label: 'Erkennungsfehler', idx: [...a.art.missed, ...a.art.extra].sort((p, q) => p - q), color: '#888' }];
   const zr = (td.rmssd - NUNAN.rmssd[0]) / NUNAN.rmssd[1];
   const normRows = [['Puls (aus RR-Abstand)', -(td.mean_rr - 926) / 90, `${fmt(td.puls)} /min`], ['RMSSD', zr, `${fmt(td.rmssd)} ms`],
     ['SDNN', (td.sdnn - 50) / 16, `${fmt(td.sdnn)} ms`], ['LF-Power', (fd.lf - 519) / 291, `${fmt(fd.lf)} ms²`],
@@ -67,7 +66,7 @@ ${K ? `<div class="kpis">${K.main.join('')}</div>${a.rhythm?.irregular ? '' : `<
     : `<div class="tiles">${tiles.map(([k, v, u, w]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div>${w ? `<div class="u">${w}</div>` : ''}</div>`).join('')}</div><p class="small">${PAST_NOTE}</p>`}
 ${hints.length ? `<h2>Hinweise</h2><ul>${hints.join('')}</ul>` : ''}
 ${nr && !nr.missing && !a.rhythm?.irregular ? `<p class="small">${esc(normalRangeText(nr))}</p>` : ''}${restOk ? '' : `<p class="small">${NOT_REST}</p>`}
-<h2>Puls während der Messung</h2>${hrChart({ t: a.plot.hr.t, hr: a.plot.hr.hr, marks: flaggedIdx, standAt: a.stand_at, settle: a.window[0] })}
+<h2>Puls während der Messung</h2>${hrChart({ t: a.plot.hr.t, hr: a.plot.hr.hr, marks: beatMarks(a), standAt: a.stand_at, settle: a.window[0] })}
 <h2>Einordnung gegenüber Gesunden</h2>
 <p class="expl">RMSSD misst, wie stark sich aufeinanderfolgende Herzschlag-Abstände unterscheiden; sie spiegelt vor allem den Einfluss des Vagusnervs. „Bereinigt“ heißt: Extraschläge und Erkennungsfehler sind herausgerechnet. Jeder Punkt zeigt, wo dein Wert im Vergleich zu gesunden Erwachsenen liegt (Nunan et al. 2010, 44 Studien, über 21 000 Teilnehmende; nicht nach Alter getrennt, mit dem Alter sinkt die HRV). Deine RMSSD liegt ${zword(zr)}. Dunkles Band: ±1 Standardabweichung, helles Band: ±2.</p>
 ${normsChart(normRows)}
@@ -119,10 +118,10 @@ ${table([['SD1', fmt(td.sd1) + ' ms', 'schnelle Schwankung'], ['SD2', fmt(td.sd2
 <p class="expl">Median aus allen ${ecg.n_beats} Schlägen, geglättet (0,05–35 Hz), nicht mit einem ärztlichen EKG gleichzusetzen.</p>
 ${medianChart({ t: ecg.median_t, v: ecg.median, qrsOn: ecg.qrs_on, qrsOff: ecg.qrs_off, pVisible: ecg.p_visible, pMs: ecg.p_ms, pAmp: ecg.p_amp })}
 ${table([['P-Welle (Vorhoferregung)', rhythm, ecg.p_visible ? `P-Welle vor dem QRS erkennbar (etwa ${fmt(ecg.p_amp)} µV, ${fmt(ecg.p_snr)}-fach über dem Grundrauschen)` : 'P-Welle nicht sicher erkennbar: Sie ist je nach Gurtlage und Haltung, im Liegen oft, zu klein für eine sichere Erkennung.'],
-      ['QRS-Dauer', `≈ ${fmt(Math.round(ecg.qrs_ms / 5) * 5)} ms`, 'grobe Schätzung, kann eine Verbreiterung übersehen'], ['Extraschläge', String(row.extraschlaege), 'nach Muster: zu früh, danach Pause']], ['', '', ''])}
-${a.ecto_rows.length ? `<table><tr><th>Zeitpunkt</th><th>Form im EKG</th></tr>${a.ecto_rows.map((r) => `<tr><td>${Math.floor(r.t / 60)}:${String(Math.floor(r.t % 60)).padStart(2, '0')}</td><td>${esc(r.form)}</td></tr>`).join('')}</table>` : ''}
+      ['QRS-Dauer', `≈ ${fmt(Math.round(ecg.qrs_ms / 5) * 5)} ms`, 'grobe Schätzung, kann eine Verbreiterung übersehen'], ['Extraschläge', String(row.extraschlaege), a.beats?.has_ecg ? 'im EKG nachgesehen, siehe unten' : 'nach Muster: zu früh, danach Pause']], ['', '', ''])}
 <div class="note">QT-Zeit und ST-Strecke werden bewusst nicht ausgewertet. Ein einzelner Brustgurt-Kanal mit 130 Hz und unbekannter Gerätefilterung kann sie nicht verlässlich messen.</div>`;
   }
+  html += beatStrips(a);
   if (a.stand) {
     const st = a.stand;
     html += `<h2>Stehtest</h2><table><tr><th></th><th>Puls</th><th>Anstieg</th></tr><tr><td>liegend</td><td class=n>${fmt(st.puls_liegend)}</td><td></td></tr>
@@ -162,7 +161,7 @@ ${last.map((r) => `<tr><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrze
     ['Auswertefenster', `${fmt(a.window[0])} s bis ${a.window[1] == null ? 'Ende' : fmt(a.window[1]) + ' s'}`, 'nach der Einschwingphase; beim Stehtest bis 5 s vor dem Aufstehen'],
   ], ['', '', ''])}
 <h2>Methode und Grenzen</h2>
-<p class="small">RR-Abstände vom Polar H10. Extraschläge nach festem Muster (zu früh, danach Pause) erkannt und rechnerisch verschoben; übrige Fehler nach Lipponen &amp; Tarvainen (2019) wie in NeuroKit2. Langsame Driften werden wie bei Kubios vorher entfernt (Smoothness Priors, λ = 500, etwa 0,035 Hz; Tarvainen et al. 2002); RR-Mittel und Puls bleiben ungefiltert. Spektrum nach Welch (RR mit kubischem Spline auf 4 Hz, Fenster 128 s; LF ab 2, VLF ab 5 Minuten Fenster). Atmung aus der R-S-Amplitude des EKG. PNS-/SNS-Index angelehnt an Kubios (Bezugswerte nach Nunan et al. 2010; SD1/SD2 auf den mittleren RR-Abstand normiert). Stressindex nach Baevsky mit 50-ms-Klassen. DFA α1 über 4–16 Schläge. Bremsfähigkeit durch phasengleichgerichtete Mittelung (Bauer et al. 2006). Nicht enthalten: Ayurveda-, TCM-, Emotions- und „Hirnwellen“-Profile sowie QT und ST. Kein Medizinprodukt; ersetzt keine ärztliche Untersuchung.
+<p class="small">RR-Abstände vom Polar H10. Auffällige Abstände werden im rohen EKG nachgesehen (früher Schlag, Form im Vergleich zum normalen Schlag); Extraschläge nach festem Muster (zu früh, danach Pause) rechnerisch verschoben; übrige Fehler nach Lipponen &amp; Tarvainen (2019) wie in NeuroKit2. Langsame Driften werden wie bei Kubios vorher entfernt (Smoothness Priors, λ = 500, etwa 0,035 Hz; Tarvainen et al. 2002); RR-Mittel und Puls bleiben ungefiltert. Spektrum nach Welch (RR mit kubischem Spline auf 4 Hz, Fenster 128 s; LF ab 2, VLF ab 5 Minuten Fenster). Atmung aus der R-S-Amplitude des EKG. PNS-/SNS-Index angelehnt an Kubios (Bezugswerte nach Nunan et al. 2010; SD1/SD2 auf den mittleren RR-Abstand normiert). Stressindex nach Baevsky mit 50-ms-Klassen. DFA α1 über 4–16 Schläge. Bremsfähigkeit durch phasengleichgerichtete Mittelung (Bauer et al. 2006). Nicht enthalten: Ayurveda-, TCM-, Emotions- und „Hirnwellen“-Profile sowie QT und ST. Kein Medizinprodukt; ersetzt keine ärztliche Untersuchung.
 Erstellt mit ${APP} ${APP_VERSION}, Auswertung ${esc(a.analysis_version)} (${esc(a.reference)}), Abtastrate ${fmt(a.fs, 2)} Hz. Studie ${esc(a.id)}.</p>
 </body></html>`;
   return html;
@@ -195,6 +194,7 @@ ${a.row.extraschlaege > 0 ? `<p class="small">${ECTO_NOTE}</p>` : ''}
 ${recoveryVsRest(W, row, rows, Date.parse(meta.started || row.datum))}
 <p class="small">${NOT_REST}</p>
 <p class="note">α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung, als Gruppenbefund (die Streuung zwischen Personen ist groß, keine persönliche Schwellenbestimmung) und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.</p>
+${beatStrips(a)}
 <h2>Puls und DFA α1</h2>
 <p class="expl">Oben der Puls, unten DFA α1. Der Wert sinkt mit steigender Anstrengung; bei etwa 0,75 liegt in Studien mit Gesunden die erste ventilatorische Schwelle (VT1), also grob der Übergang zu anstrengender Belastung. Werte darüber sind keine Entwarnung: Ob du die Belastung verträgst, zeigen erst die nächsten 3 Tage. Hohle Punkte: Fenster mit mehr als 3 % korrigierten Schlägen, unsicher. Grau: Erholung nach dem Stehenbleiben${row.erholung_haltung ? ' (' + esc(row.erholung_haltung) + ')' : ''}.${a.alarms?.length ? ' Dreiecke: Hinweis „α1 unter der Schwelle“ während des Gehens, Rauten: Hinweis Pulsgrenze.' : ''}</p>
 ${walkCharts(W, undefined, { alarms: a.alarms })}
@@ -226,6 +226,7 @@ export function buildActivityReport(a, rows, meta = {}) {
 <h2>Auf einen Blick</h2><ul>${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
 ${a.row.extraschlaege > 0 ? `<p class="small">${ECTO_NOTE}</p>` : ''}
 <p class="small">${NOT_REST}</p>
+${beatStrips(a)}
 <h2>Puls</h2>${walkCharts(W, undefined, { alpha: false })}
 <h2>Puls je Minute</h2><table><tr><th></th><th>Puls</th></tr>${W.minutes.map((m) => `<tr><td>Minute ${m.minute}</td><td class=n>${fmt(m.hr)}</td></tr>`).join('')}</table>
 <p class="small">RR-Abstände vom Polar H10, Extraschläge und Messfehler korrigiert, Puls auf 1 s interpoliert. Erstellt mit ${APP} ${APP_VERSION}, Auswertung ${esc(a.analysis_version)}. Studie ${esc(a.id)}.</p>

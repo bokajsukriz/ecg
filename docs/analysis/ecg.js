@@ -1,6 +1,6 @@
-// EKG-Auswertung: Portierung von ecg_analysis() und classify_ectopic() aus reference/kardio_report.py
+// EKG-Auswertung: Portierung von ecg_analysis() aus reference/kardio_report.py
 // sowie NeuroKit2 ecg_clean(method="neurokit") und ecg_peaks(method="neurokit").
-import { F, mean, std, median, diff, argmax, argmin, gradient, uniformFilterNearest, interp, arange, percentile, rollingMedian, corrcoef, pyInt, roundHalfEven, max } from './num.js';
+import { F, mean, std, median, diff, argmax, argmin, gradient, uniformFilterNearest, interp, arange, percentile, rollingMedian, pyInt, roundHalfEven, max } from './num.js';
 import { butterSos, sosfiltfilt, filtfiltMovingAverage, findPeaks, welch, coherence, detrendLinear } from './signal.js';
 
 /** nk.ecg_clean(x, fs, method="neurokit"): Hochpass 0,5 Hz (Butterworth 5. Ordnung, phasenfrei) + Netzfilter 50 Hz */
@@ -249,27 +249,4 @@ export function estimateRrEcgMap(rr, ecgres, fs) {
     }
   }
   return bestN >= Math.max(10, 1.2 * n0, 0.5 * bt.length) ? best : id;
-}
-
-/** classify_ectopic(): Form der Extraschläge per Korrelation mit dem Medianschlag */
-export function classifyEctopic(rr, idxList, ecgres, fs, map = { scale: 1, lag: 0 }) {
-  if (!ecgres) return idxList.map((i) => ({ t: rr.t_ms[i] / 1000, form: 'EKG fehlt', kind: null }));
-  const { rpeaks: rp, xm: cl, template: tpl, qwin } = ecgres;
-  const off = ecgres.offset_s || 0;
-  return idxList.map((i) => {
-    const t = rr.t_ms[i] / 1000, te = t * map.scale + map.lag;
-    const j = argmin(rp.map((p) => Math.abs(p / fs + off - te)));
-    let form = 'unklar', kind = null, corr = null;
-    // liegt der Schlag in einer EKG-Lücke, fehlt seine Form (die nächste R-Zacke wäre ein Nachbarschlag)
-    const inEcg = (ecgres.segs_s || [[-Infinity, Infinity]]).some(([a, b]) => a + off <= te && te <= b + off);
-    if (inEcg && rp.length && Math.abs(rp[j] / fs + off - te) < 1.0 && rp[j] + qwin[qwin.length - 1] < cl.length && rp[j] + qwin[0] >= 0) {
-      const seg = qwin.map((k) => cl[rp[j] + k]);
-      if (!seg.some(Number.isNaN)) {
-        corr = corrcoef(seg, tpl);
-        if (corr >= 0.9) { form = 'QRS ähnlich dem Referenz-QRS'; kind = 'aehnlich'; }
-        else { form = 'QRS abweichend vom Referenz-QRS'; kind = 'abweichend'; }
-      }
-    }
-    return { t, form, kind, corr };
-  });
 }

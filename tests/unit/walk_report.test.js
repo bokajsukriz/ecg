@@ -36,7 +36,7 @@ import { walkMessages, WALK_SAFE_PCT } from '../../docs/analysis/walk.js';
 describe('Gehen: α1-Aussage zu VT1 (Rogers et al. 2021)', () => {
   const W = (o) => ({ walk_s: 600, hr_steady: 95, hr_peak10: 100, time_above_s: 0, hrr60: NaN, hrr120: NaN, rec60: null, hr_at_thr: NaN,
     alpha_median: 0.95, alpha_min: 0.7, alpha_below_share: 10, alpha_below_indep: 1, ...o });
-  const txt = (o) => walkMessages(W(o), null, 0, 0).join(' ');
+  const txt = (o) => walkMessages(W(o), null).join(' ');
   it('sichere Fenster bis 3 % korrigiert', () => expect(WALK_SAFE_PCT).toBe(3));
   it('ein einzelner Abschnitt unter 0,75: keine VT1-Aussage', () => expect(txt({})).toMatch(/nur in einem 2-min-Abschnitt unter 0,75 .*zu unsicher/));
   it('zwei nicht überlappende Fenster: VT1 vermutlich erreicht', () => expect(txt({ alpha_below_indep: 2 })).toMatch(/erreichte vermutlich zeitweise VT1/));
@@ -50,7 +50,7 @@ describe('Gehen: α1-Aussage zu VT1 (Rogers et al. 2021)', () => {
 
 describe('Gehen: Puls nach dem Stehenbleiben mit Richtung', () => {
   const W = (o) => ({ walk_s: 600, hr_steady: 95, hr_peak10: 100, time_above_s: 0, rec60: null, hr_at_thr: NaN, alpha_median: NaN, ...o });
-  const txt = (o) => walkMessages(W(o), null, 0, 0).join(' ');
+  const txt = (o) => walkMessages(W(o), null).join(' ');
   it('Abfall', () => expect(txt({ hrr60: 19, hrr120: 21 })).toContain('Puls nach 1 Minute um 19 gefallen, nach 2 Minuten um 21 gefallen.'));
   it('Anstieg statt „fiel um −12“, mit Hinweis auf Störung (nur bei korrigierten Schlägen am Ende des Gehens)', () => {
     expect(txt({ hrr60: -12.4, hrr120: NaN })).not.toMatch(/Messstörung/);
@@ -125,15 +125,10 @@ describe('Zeitpunkt des Stehtest-Anstiegs', () => {
   });
 });
 
-import { movingEctopic, oddMsg } from '../../docs/analysis/walk.js';
-describe('Gehen: Extraschläge neben Erkennungsfehlern zählen nicht (E-04)', () => {
+import { movingEctopic } from '../../docs/analysis/walk.js';
+describe('Ohne EKG: Extraschlag-Muster neben Erkennungsfehlern zählen nicht (E-04)', () => {
   it('±3 Schläge Abstand zu einem Erkennungsfehler', () => {
     expect(movingEctopic({ ectopic: [10, 50, 100, 104], missed: [53], extra: [107] })).toEqual([10, 100]);
-  });
-  it('Satz zu den nicht gezählten', () => {
-    expect(oddMsg(0)).toBe('');
-    expect(oddMsg(1)).toMatch(/^1 weiterer auffälliger Abstand .* nicht als Extraschlag gezählt\.$/);
-    expect(oddMsg(5)).toMatch(/^5 weitere auffällige Abstände .* nicht als Extraschläge gezählt\.$/);
   });
 });
 

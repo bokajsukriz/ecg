@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-kardio_report.py (Version 3.3) - HRV-Bericht aus KardioAS-Rohdaten (Polar H10)
+kardio_report.py (Version 3.4) - HRV-Bericht aus KardioAS-Rohdaten (Polar H10)
 
 Liest den ZIP-Export von KardioAS (rr_raw.csv, ecg_raw.tsv, study_meta.json) und schreibt
   * einen HTML-Bericht mit Kernwerten, Normvergleich, autonomen Indizes, Spektrum,
@@ -38,7 +38,8 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 import neurokit2 as nk
-from scipy.signal import welch, detrend, coherence, butter, filtfilt, find_peaks
+from scipy.signal import welch, detrend, coherence, butter, filtfilt, sosfiltfilt, find_peaks
+from scipy.ndimage import uniform_filter1d
 from scipy.interpolate import CubicSpline
 from scipy.linalg import solveh_banded
 
@@ -56,7 +57,7 @@ SERIOUS = "#f18a59"
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 BAND1, BAND2 = "#e9eef5", "#f4f6f9"
 
-ANALYSIS_VERSION = "3.10.0"   # gleich ANALYSIS_VERSION in docs/analysis/auswertung.js
+ANALYSIS_VERSION = "3.11.0"   # gleich ANALYSIS_VERSION in docs/analysis/auswertung.js
 ECG_FS_DEFAULT = 130
 SLOW_BREATH = 9.0       # /min; darunter liegt die Atmung im LF-Band
 MAYER_MIN, MAYER_REL = 4.5, 3.0   # Mayer-Hinweis: LF-Gipfel ab 4,5/min und mind. 3-mal ueber dem Median des LF-Bands
@@ -688,25 +689,269 @@ def ecg_analysis(ecg, fs, pos=None):
     return out
 
 
-def classify_ectopic(rr_df, idx_list, ecgres, fs):
-    rows = []
-    if ecgres is None:
-        return [dict(t=rr_df.t_ms.iloc[i] / 1000, form="EKG fehlt") for i in idx_list]
-    rp, cl, tpl = ecgres["rpeaks"], ecgres["xm"], ecgres["template"]
-    for i in idx_list:
-        t = rr_df.t_ms.iloc[i] / 1000.0
-        off = ecgres.get("offset_s", 0.0)
-        j = int(np.argmin(abs(rp / fs + off - t)))
-        form = "unklar"
-        # liegt der Schlag in einer EKG-Luecke, fehlt seine Form (die naechste R-Zacke waere ein Nachbarschlag)
-        in_ecg = any(a + off <= t <= b + off for a, b in ecgres.get("segs_s", [(-np.inf, np.inf)]))
-        if in_ecg and abs(rp[j] / fs + off - t) < 1.0 and rp[j] + ecgres["qwin"][-1] < len(cl) and rp[j] + ecgres["qwin"][0] >= 0:
-            seg = cl[rp[j] + ecgres["qwin"]]
-            if not np.isnan(seg).any():
-                c = np.corrcoef(seg, tpl)[0, 1]
-                form = "QRS ähnlich dem Referenz-QRS" if c >= 0.9 else "QRS abweichend vom Referenz-QRS"
-        rows.append(dict(t=t, form=form))
-    return rows
+# ================================================================= Auffaellige RR-Abstaende im EKG nachsehen
+# Entspricht docs/analysis/beatcheck.js. Der Gurt ueberspringt manche Extraschlaege und meldet nur einen etwa doppelt langen Abstand;
+# aus den RR-Abstaenden allein sieht das wie ein verpasster Schlag aus. Die RR-Korrektur (checked_rr) bleibt davon unberuehrt.
+BEAT = dict(early=0.8, early_wide=0.92, tol=0.08, min_slope=0.25, min_amp=0.3, min_dist=0.2, form=0.9, wide=1.25, very_wide=1.4,
+            noise=0.12, max_amp=2.5, wander=1.5, small=0.2, ctx=8, fit=0.7)
+ANCHOR, MAP_MAX = 120, 2000
+FORM = {"kammer": "eher Kammer (breiter als normal)", "vorhof": "eher Vorhof (Form wie normal)", "unklar": "Form unklar",
+        None: "ohne EKG nicht bestätigt"}
+
+
+class EcgBeats:
+    """Schlaege im ganzen EKG (nur lueckenlose Abschnitte) mit normalem Vergleichsschlag (ecgBeats)."""
+
+    def __init__(self, x, pos, fs):
+        self.fs, self.n, self.ok = fs, int(pos[-1]) + 1, False
+        self.xm, self.slope, self.low = (np.full(self.n, np.nan) for _ in range(3))
+        br = np.r_[0, np.nonzero(np.diff(pos) > 1)[0] + 1, len(pos)]
+        rp = []
+        for a, b in zip(br[:-1], br[1:]):
+            if b - a < ECG_MIN_SEG_S * fs:
+                continue
+            xs, s0 = x[a:b], int(pos[a])
+            c = nk.ecg_clean(xs, sampling_rate=fs, method="neurokit")
+            _, info = nk.ecg_peaks(c, sampling_rate=fs, method="neurokit", correct_artifacts=False)
+            rp += [int(p) + s0 for p in info["ECG_R_Peaks"]]
+            y = sosfiltfilt(butter(2, 35 / (fs / 2), "low", output="sos"),
+                            sosfiltfilt(butter(1, 0.5 / (fs / 2), "high", output="sos"), xs))
+            self.xm[s0:s0 + len(xs)] = y
+            self.slope[s0:s0 + len(xs)] = uniform_filter1d(np.abs(np.gradient(y)), self.r(0.06), mode="nearest")
+            self.low[s0:s0 + len(xs)] = sosfiltfilt(butter(2, 0.7 / (fs / 2), "low", output="sos"), xs)
+        self.rp = np.array(rp, dtype=np.int64)
+        if len(rp) < 10:
+            return
+        self.w = np.arange(-self.r(0.08), self.r(0.12) + 1)
+        segs = [self.xm[p + self.w] for p in rp if p + self.w[0] >= 0 and p + self.w[-1] < self.n]
+        segs = [s for s in segs if not np.isnan(s).any()]
+        if len(segs) < 10:
+            return
+        self.tpl = np.median(segs, axis=0)
+        med = lambda f: float(np.nanmedian([f(p) for p in rp]))
+        self.amp, self.slope_ref, self.width = med(self.amp_at), med(self.slope_at), med(self.width_at)
+        self.ok = self.amp > 0 and self.slope_ref > 0 and self.width > 0
+
+    def r(self, s):
+        return int(np.rint(s * self.fs))
+
+    def amp_at(self, p):
+        s = self.xm[max(0, p - self.r(0.08)):p + self.r(0.12)]
+        return float(s.max() - s.min())
+
+    def slope_at(self, p):
+        return float(self.slope[max(0, p - self.r(0.06)):p + self.r(0.08)].max())
+
+    def width_at(self, p):
+        thr, m, a, b = 0.2 * self.slope_at(p), self.r(0.2), p, p
+        while a > 0 and p - a < m and self.slope[a - 1] > thr:
+            a -= 1
+        while b < self.n - 1 and b - p < m and self.slope[b + 1] > thr:
+            b += 1
+        return (b - a + 1) / self.fs
+
+    def form(self, p):
+        """(Aehnlichkeit mit dem normalen Schlag, relative Breite, Einordnung)"""
+        corr = -1.0
+        for d in range(-2, 3):
+            k = p + d + self.w
+            if k[0] >= 0 and k[-1] < self.n and not np.isnan(self.xm[k]).any():
+                corr = max(corr, float(np.corrcoef(self.xm[k], self.tpl)[0, 1]))
+        wide, same = self.width_at(p) / self.width, corr >= BEAT["form"]
+        kind = ("kammer" if wide >= (BEAT["very_wide"] if same else BEAT["wide"])
+                else "vorhof" if same and wide < BEAT["wide"] else "unklar")
+        return corr, wide, kind
+
+    def qrs_in(self, a, b):
+        """R-Zacken in [a, b] und steile Ausschlaege, die der Mindestabstand von 0,3 s verschluckt hat"""
+        out = [int(p) for p in self.rp if a <= p <= b]
+        thr, m = BEAT["min_slope"] * self.slope_ref, self.r(0.15)
+        i, last = max(1, int(np.ceil(a))), min(self.n - 2, b)
+        while i <= last:
+            if not self.slope[i] > thr:
+                i += 1
+                continue
+            e = i
+            while e + 1 < self.n and self.slope[e + 1] > thr:
+                e += 1
+            p = i + int(np.argmax(self.xm[i:e + 1]))
+            if a <= p <= b and self.amp_at(p) >= BEAT["min_amp"] * self.amp and not any(abs(q - p) < m for q in out):
+                out.append(p)
+            i = e + 1
+        return sorted(out)
+
+    def usable(self, a, b):
+        """EKG in [a, b] brauchbar? Luecke, Unruhe, uebergrosse Ausschlaege und Spruenge der Nulllinie sprechen dagegen"""
+        a, b = int(np.rint(a)), int(np.rint(b))
+        if a < 0 or b >= self.n or np.isnan(self.xm[a:b + 1]).any():
+            return False
+        q = self.qrs_in(a, b)
+        if any(self.amp_at(p) > BEAT["max_amp"] * self.amp for p in q) or any(np.diff(q) < BEAT["min_dist"] * self.fs):
+            return False
+        lo = self.low[a:b + 1]
+        if lo.max() - lo.min() > BEAT["wander"] * self.amp:
+            return False
+        k = np.arange(a, b + 1)
+        rest = np.ones(len(k), bool)
+        for p in q:
+            rest &= np.abs(k - p) >= self.r(0.12)
+        return bool(rest.any() and self.slope[k[rest]].mean() <= BEAT["noise"] * self.slope_ref)
+
+
+def _dist(rt, x):
+    """Abstand jedes x zur naechsten R-Zacke (rt aufsteigend)"""
+    j = np.searchsorted(rt, x)
+    return np.minimum(np.where(j < len(rt), np.abs(rt[np.minimum(j, len(rt) - 1)] - x), np.inf),
+                      np.where(j > 0, np.abs(x - rt[np.maximum(j - 1, 0)]), np.inf))
+
+
+def estimate_rr_ecg_map(t, rt):
+    """RR-Zeit (s) -> EKG-Zeit: t_ekg = scale * t + lag (estimateRrEcgMap in ecg.js)"""
+    if len(rt) < 10:
+        return 1.0, 0.0
+    bt = t[(t > rt[0] - 6) & (t < rt[-1] + 6)]
+    hits = lambda sc, lag: int(np.sum(_dist(rt, bt * sc + lag) < 0.03))
+    n0 = hits(1.0, 0.0)
+    best, best_n = (1.0, 0.0), n0
+    for si in range(-10, 11):
+        for k in range(-500, 501):
+            n = hits(1 + si * 0.0005, k / 100)
+            if n > best_n:
+                best, best_n = (1 + si * 0.0005, k / 100), n
+    return best if best_n >= max(10, 1.2 * n0, 0.5 * len(bt)) else (1.0, 0.0)
+
+
+def _best_lag(rt, ts, lag0, reach):
+    best = (lag0, 0.0, -np.inf)
+    r = int(np.rint(reach * 100))
+    for d in range(-r, r + 1):
+        e = _dist(rt, ts + lag0 + d / 100) if len(ts) else np.zeros(0)
+        h = e < 0.04
+        score = float(h.sum() - 0.5 * np.sum(e[h] / 0.04) - abs(d) * 1e-4)
+        if score > best[2] + 1e-9:
+            best = (lag0 + d / 100, float(h.mean()) if len(ts) else 0.0, score)
+    return best
+
+
+def check_beats(rr_df, art, B, start=0):
+    """Jeden auffaelligen Abstand im EKG nachsehen (checkBeats). B: EcgBeats oder None. Gibt extra (Liste mit RR-Index, Wert im EKG,
+    Zeit, Abstand zum vorigen Schlag, Form), errors, unclear, pauses und disturbed (RR-Indizes) zurueck."""
+    R, t = rr_df.rr_ms.to_numpy(float), rr_df.t_ms.to_numpy(float) / 1000
+    n, contact = len(R), set(art.get("contact", []))
+    kind = {int(i): k for k in ("longshort", "ectopic", "extra", "missed") for i in art[k] if i >= start}
+    al = {int(i) for k in ("longshort", "ectopic", "extra", "missed") for i in art[k]} | contact
+    res = dict(extra=[], errors=[], unclear=[], pauses=[], disturbed=[])
+
+    def usual(i):
+        c = [R[k] for k in range(max(0, i - 12), min(n - 1, i + 12) + 1) if k not in al and k - 1 not in al]
+        return float(np.median(c if len(c) >= 4 else R))
+
+    small = lambda i: kind[i] == "longshort" and abs(R[i] / usual(i) - 1) <= BEAT["small"]
+
+    def unclear(i):
+        if B is not None:
+            res["disturbed"].append(i)
+        if not small(i):
+            res["unclear"].append(i)
+
+    if B is None or not kind:
+        for i in sorted(kind):
+            unclear(i)
+        return res
+    fs, rt = B.fs, B.rp / B.fs
+    a0 = (n - MAP_MAX) // 2 if n > 1.5 * MAP_MAX else 0
+    scale, lag0 = estimate_rr_ecg_map(t[a0:a0 + MAP_MAX] if a0 else t, rt)
+    beats = lambda a, b: np.array([t[k] * scale for k in range(max(0, a), min(n, b)) if k not in al and k + 1 not in al])
+    N = max(1, int(np.ceil(n / ANCHOR)))
+    lags, mid = [lag0] * N, min(N - 1, (n // 2) // ANCHOR)
+
+    def track(j, frm):
+        lag, fit, _ = _best_lag(rt, beats(int((j - 0.5) * ANCHOR), int((j + 1.5) * ANCHOR)), frm, 8)
+        lags[j] = lag if fit >= BEAT["fit"] else frm
+
+    track(mid, lag0)
+    for j in range(mid + 1, N):
+        track(j, lags[j - 1])
+    for j in range(mid - 1, -1, -1):
+        track(j, lags[j + 1])
+    seen, tol = set(), BEAT["tol"] * fs
+    for i in sorted(kind):
+        ts, j, loc = beats(i - BEAT["ctx"], i + BEAT["ctx"] + 1), min(N - 1, i // ANCHOR), None
+        for lg in dict.fromkeys((lags[j], lags[max(0, j - 1)], lags[min(N - 1, j + 1)])):
+            r = _best_lag(rt, ts, lg, 0.15)
+            if loc is None or r[2] > loc[2] + 0.5:
+                loc = r
+        if i in contact or loc[1] < BEAT["fit"]:
+            unclear(i)
+            continue
+        e = (t[i] * scale + loc[0]) * fs
+        b = e - R[i] / 1000 * scale * fs
+        if not B.usable(max(0, b + (0.1 if kind[i] == "ectopic" else -0.3) * fs), min(e + 0.15 * fs, B.n - 1)):
+            unclear(i)
+            continue
+        med, inside, before, found = usual(i) / 1000, B.qrs_in(b + tol, e + tol), B.qrs_in(b - tol, b + tol), 0
+        for k, p in enumerate(inside):
+            dt = (p - (inside[k - 1] if k else before[0] if before else b)) / fs
+            corr, wide, form = B.form(p)
+            if not (dt < BEAT["early"] * med or (form != "vorhof" and dt < BEAT["early_wide"] * med)):
+                continue
+            found += 1
+            if p not in seen:
+                seen.add(p)
+                res["extra"].append(dict(i=i, sample=p, t=(p / fs - loc[0]) / scale, coupling_ms=1000 * dt, kind=form, form=FORM[form]))
+        if found or small(i):
+            continue
+        hit = any(abs(p - e) <= tol for p in inside)
+        if not hit or len(inside) > 1:
+            res["errors"].append(i)
+        elif kind[i] == "missed":
+            res["pauses"].append(i)
+    return res
+
+
+def judge_beats(rr_df, ecg, meta, art, start=0, rr_ecto=None):
+    """Zaehlung fuer das Ergebnis (judgeBeats). Ohne auswertbares EKG zaehlen nur die Muster rr_ecto als Extraschlag."""
+    nom = float(meta.get("ecg_sampling_rate_hz") or ECG_FS_DEFAULT)
+    fs = float(meta.get("ecg_sampling_rate_estimated_hz") or nom)
+    any_ = any(i >= start for k in ("ectopic", "missed", "extra", "longshort") for i in art[k])
+    B = None
+    if any_ and ecg is not None and len(ecg) >= fs * 10:
+        B = EcgBeats(ecg["ecg_uV"].to_numpy(float), ecg_slots(ecg, nom), fs)
+        B = B if B.ok else None
+    c = check_beats(rr_df, art, B, start)
+    c["has_ecg"] = B is not None or (not any_ and ecg is not None and len(ecg) > 0)
+    c["rows"] = sorted(c["extra"], key=lambda x: x["t"])
+    for x in c["rows"]:
+        x["ecg_s"] = x["sample"] / nom + (float(ecg["time_s"].iloc[0]) if "time_s" in ecg.columns else 0.0)
+    if B is None:
+        ok = {int(i) for i in (art["ectopic"] if rr_ecto is None else rr_ecto) if i >= start}
+        c["rows"] = [dict(i=i, t=rr_df.t_ms.iloc[i] / 1000, kind=None, form=FORM[None], ecg_s=None) for i in sorted(ok)]
+        c["unclear"] = [i for i in c["unclear"] if i not in ok]
+    return c
+
+
+def beat_msgs(J, tail=""):
+    """Saetze zu Extraschlaegen, Fehlern und ungeklaerten Abstaenden (ectoText, restText)"""
+    n, out = len(J["rows"]), []
+    if not n:
+        out.append("Kein typisches Extraschlag-Muster gefunden.")
+    else:
+        f = [f"{sum(x['kind'] == k for x in J['rows'])} {w}" for k, w in (("kammer", "eher Kammer"), ("vorhof", "eher Vorhof"), ("unklar", "unklar"))
+             if any(x["kind"] == k for x in J["rows"])]
+        out.append(("1 Extraschlag" if n == 1 else f"{n} Extraschläge") + " erkannt" + (", im EKG bestätigt" if J["has_ecg"] else "")
+                   + f" und herausgerechnet{tail}."
+                   + (f" Form: {', '.join(f)} (keine Diagnose)." if f else " Ohne EKG lässt sich die Form nicht ansehen."))
+    if J["errors"]:
+        out.append(f"{len(J['errors'])} Erkennungsfehler korrigiert (im EKG nachgesehen).")
+    if J["pauses"]:
+        k = len(J["pauses"])
+        out.append(("1 längerer Abstand, in dem" if k == 1 else f"{k} längere Abstände, in denen") + " auch das EKG keinen Herzschlag zeigt.")
+    if J["unclear"]:
+        k = len(J["unclear"])
+        out.append(("1 unklarer Abstand" if k == 1 else f"{k} unklare Abstände") + ", EKG ansehen. "
+                   + ("Das EKG ist dort gestört" if J["has_ecg"] else "Dafür fehlt ein auswertbares EKG")
+                   + ": Ob es Extraschläge oder Messfehler waren, lässt sich nicht sagen.")
+    return out
 
 
 # ================================================================= Stehtest
@@ -984,7 +1229,9 @@ HIST_COLS = ["study_id", "datum", "uhrzeit", "lage", "kontext", "notiz", "dauer_
              "gehen_dfa_a1_median", "gehen_dfa_a1_min", "gehen_schwellenpuls", "erholung_60s", "erholung_120s"]
 # ab Version 3.3 hinten angehaengt (in der App Teil von EXTRA_COLS)
 EXTRA_COLS = ["kontaktverlust", "ekg_luecken", "ekg_luecken_s", "korrigiert_anteil_pct", "rr_luecken", "qualitaet_unsicher",
-              "stehtest_min", "frequenz_unsicher"]
+              "stehtest_min", "frequenz_unsicher",
+              # ab Version 3.4
+              "extraschlaege_kammer", "extraschlaege_vorhof", "unklare_abstaende"]
 CSV_COLS = HIST_COLS + EXTRA_COLS
 
 
@@ -1195,7 +1442,7 @@ die langsamen. Die Ellipse umfasst etwa 95 % der Punkte.</p></div></div>
     ("P-Welle (Vorhoferregung)", "im Mittelschlag erkennbar" if ecg['p_visible'] else "nicht sicher erkennbar",
      f"P-Welle vor dem QRS erkennbar (etwa {fmt(ecg['p_amp'])} µV, {fmt(ecg['p_snr'])}-fach über dem Grundrauschen)" if ecg['p_visible'] else "P-Welle nicht sicher erkennbar (oft nur Gurtlage oder Signalstärke)"),
     ("QRS-Dauer", f"≈ {fmt(round(ecg['qrs_ms'] / 5) * 5)} ms", "Orientierung, ±10 ms (130 Messpunkte pro Sekunde); normal unter 120 ms"),
-    ("Extraschläge", str(row['extraschlaege']), "nach Muster: zu früh, danach Pause"),
+    ("Extraschläge", str(row['extraschlaege']), "im EKG nachgesehen, falls vorhanden; sonst nach Muster (zu früh, danach Pause)"),
 ], head=("", "", ""))}
 {'<table><tr><th>Zeitpunkt</th><th>Form im EKG</th></tr>' + ecto_rows + '</table>' if R['ecto_rows'] else ''}
 <div class="note">QT-Zeit und ST-Strecke werden bewusst nicht ausgewertet. Ein einzelner Brustgurt-Kanal mit 130 Hz und
@@ -1575,34 +1822,38 @@ def moving_ectopic(art):
     return [i for i in art["ectopic"] if not any(abs(i - j) <= MOVE_ECTO_NEAR for j in err)]
 
 
-def walk_noise(W, art, idx):
-    """Viele Stoerungen (vermutlich schlechter Gurtkontakt): mehr als NOISY_PCT % der Schlaege korrigiert oder mehr als
-    NOISY_WIN_PCT % der alpha1-Fenster unbrauchbar. Extraschlag-Muster zaehlen dann als Stoerungen."""
-    fl = set(art["ectopic"]) | set(art["missed"]) | set(art["extra"]) | set(art["longshort"]) | set(art.get("contact", []))
+def walk_noise(W, art, idx, J=None):
+    """Stoerungen beim Gehen. many: mehr als NOISY_PCT % der Schlaege korrigiert (ohne im EKG bestaetigte Extraschlaege) oder mehr als
+    NOISY_WIN_PCT % der alpha1-Fenster unbrauchbar. noisy (schlechter Gurtkontakt) nur, wenn an mindestens der Haelfte dieser Stellen
+    das EKG gestoert ist oder der Hautkontakt fehlte."""
+    contact = set(art.get("contact", []))
+    fl = set(art["ectopic"]) | set(art["missed"]) | set(art["extra"]) | set(art["longshort"]) | contact
+    seen = {k for x in J["rows"] for k in range(x["i"] - 1, x["i"] + 3)} if J and J["has_ecg"] else set()
+    bad = contact | set(J["disturbed"] if J else [])
     idx = [int(i) for i in idx]
-    n = sum(1 for i in idx if i in fl)
+    hit = [i for i in idx if i in fl and i not in seen]
+    n, poor = len(hit), sum(1 for i in hit if i in bad)
     pct = 100.0 * n / len(idx) if idx else 0.0
     win_pct = 100.0 * (W["alpha_n_all"] - W["alpha_n_ok"]) / W["alpha_n_all"] if W["alpha_n_all"] else 0.0
-    return dict(noisy=bool(pct > NOISY_PCT or win_pct > NOISY_WIN_PCT), n=n, pct=pct, win_pct=win_pct)
+    many = bool(pct > NOISY_PCT or win_pct > NOISY_WIN_PCT)
+    return dict(noisy=many and n > 0 and poor >= n / 2, many=many, n=n, pct=pct, win_pct=win_pct)
 
 
 def noisy_msg(n):
-    return (f"Viele Störungen ({n} {'Schlag' if n == 1 else 'Schläge'}): vermutlich schlechter Gurtkontakt. Auffällige Schläge "
-            "nicht als Extraschläge werten; Spitze und α1 unsicher. Tipp: Elektroden anfeuchten, Gurt enger.")
+    return (f"Viele Störungen ({n} {'Schlag' if n == 1 else 'Schläge'}): vermutlich schlechter Gurtkontakt, das EKG ist dort gestört "
+            "oder der Hautkontakt fehlte. Spitze und α1 unsicher. Tipp: Elektroden anfeuchten, Gurt enger.")
 
 
-def walk_ectopic(art, noise):
-    """Gezaehlte Extraschlaege beim Gehen: bei vielen Stoerungen keine, sonst moving_ectopic."""
-    return [] if noise["noisy"] else moving_ectopic(art)
+def beat_row(J):
+    by = lambda k: sum(x["kind"] == k for x in J["rows"]) if J["has_ecg"] else np.nan
+    return dict(extraschlaege=len(J["rows"]), messfehler=len(J["errors"]), unklare_abstaende=len(J["unclear"]),
+                extraschlaege_kammer=by("kammer"), extraschlaege_vorhof=by("vorhof"))
 
 
-def odd_msg(n):
-    if not n:
-        return ""
-    return ("1 weiterer auffälliger Abstand direkt neben einem Erkennungsfehler (vermutlich Bewegungsstörung) wurde korrigiert, "
-            "aber nicht als Extraschlag gezählt." if n == 1 else
-            f"{n} weitere auffällige Abstände direkt neben Erkennungsfehlern (vermutlich Bewegungsstörungen) wurden korrigiert, "
-            "aber nicht als Extraschläge gezählt.")
+def walk_beats(rr_df, ecg, meta, art, W, idx):
+    """Gehen: auffaellige Abstaende im EKG nachsehen, erst danach ueber Stoerungen urteilen. Gibt (Zaehlung, Stoerungen) zurueck."""
+    J = judge_beats(rr_df, ecg, meta, art, W["start_idx"], [] if walk_noise(W, art, idx)["many"] else moving_ectopic(art))
+    return J, walk_noise(W, art, idx, J)
 
 
 def pause_msg(p):
@@ -1618,11 +1869,7 @@ def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz, markers=None):
     W = walk_analysis(rr_df, rr_clean, art, walk_end, hr_limit, pauses_of(markers, walk_end))
     art = art_from(art, W["start_idx"])            # vor dem stabilen Start nichts zaehlen
     idx = range(W["start_idx"], len(rr_df))
-    noise = walk_noise(W, art, idx)
-    moving = moving_ectopic(art)
-    ecto = walk_ectopic(art, noise)
-    n_ecto, n_err = len(ecto), len(art["missed"]) + len(art["extra"])
-    n_odd = len(art["ectopic"]) - len(moving)
+    J, noise = walk_beats(rr_df, ecg, meta, art, W, idx)
     msgs = []
     msgs.append(f"{W['walk_s'] / 60:.0f} Minuten gegangen, Puls im Hauptabschnitt {W['hr_steady']:.0f}, Spitze {W['hr_peak10']:.0f}"
                 + (" (unsicher)." if W["hr_peak10_unsure"] else "."))
@@ -1657,27 +1904,14 @@ def analyse_walk(meta, rr_df, ecg, args, when, kontext, notiz, markers=None):
         if not (rise and W["rec_disturbed"]) and meta.get("recovery_posture") in (None, "stehend") and abs(W["hrr60"]) <= 5:
             msgs.append("Im Stehen fällt der Puls oft kaum, weil die Wadenmuskeln nicht mehr pumpen und der Kreislauf das Stehen "
                         "ausgleichen muss. Für die Erholung selbst ist Sitzen aussagekräftiger.")
-    if noise["noisy"]:
-        k = len(art["ectopic"])
-        if k:
-            msgs.append("1 Abstand mit Extraschlag-Muster wird bei diesen Störungen als Störung gezählt, nicht als Extraschlag."
-                        if k == 1 else f"{k} Abstände mit Extraschlag-Muster werden bei diesen Störungen als Störungen gezählt, nicht als Extraschläge.")
-    else:
-        msgs.append("Keine Extraschläge." if not n_ecto else
-                    ("1 Extraschlag" if n_ecto == 1 else f"{n_ecto} Extraschläge") + " erkannt und herausgerechnet.")
-        if n_odd:
-            msgs.append(odd_msg(n_odd))
-    if n_err:
-        msgs.append(f"{n_err} Erkennungsfehler korrigiert.")
+    msgs.extend(beat_msgs(J))
     qual = quality(rr_df, meta, art, idx)
     if quality_msg(qual) and (not noise["noisy"] or (qual["rr_luecken"] and qual["rr_luecken"] > 0)):
         msgs.append(quality_msg(qual))
-    if noise["noisy"]:
-        n_err += len(art["ectopic"])   # als Stoerungen ausgewiesen
     route = meta.get("route") or ""
     row = dict(study_id=meta.get("study_id"), datum=when.strftime("%Y-%m-%d"), uhrzeit=when.strftime("%H:%M"),
                lage="gehend", kontext=kontext, notiz=notiz, dauer_s=meta.get("actual_duration_seconds"),
-               puls=W["hr_mean"], extraschlaege=n_ecto, messfehler=n_err, protokoll="gehen", strecke=route,
+               puls=W["hr_mean"], **beat_row(J), protokoll="gehen", strecke=route,
                gehen_dauer_s=W["walk_s"], gehen_puls_gleichmaessig=W["hr_steady"], gehen_puls_spitze=W["hr_peak10"],
                gehen_zeit_ueber_grenze_s=W["time_above_s"], gehen_dfa_a1_median=W["alpha_median"],
                gehen_dfa_a1_min=W["alpha_min"], gehen_schwellenpuls=W["hr_at_thr"], erholung_60s=W["hrr60"],
@@ -1743,10 +1977,10 @@ def analyse(path, args):
                 ecgres["offset_s"] = off
             except ValueError:
                 ecgres = None
-    ecto_rows = classify_ectopic(rr_df, art["ectopic"], ecgres, fs)
+    J = judge_beats(rr_df, ecg, meta, art)
+    ecto_rows = J["rows"]
     breath = ecgres["breath_min"] if ecgres else np.nan
-    n_ecto = len(art["ectopic"])
-    n_err = len(art["missed"]) + len(art["extra"])
+    n_err = len(J["errors"])
     qual = quality(rr_df, meta, art, raw_win.index, stand_idx(rr_df, stand_at) if stand_at is not None else None)
     fd = freq_gate(fd, win_len, qual["korrigiert_anteil_pct"])
     # Atmung unter 9/min: Atemschwankung im LF-Band, LF/HF und n.u.-Anteile nicht ausgeben (doku/AUDIT.md)
@@ -1754,13 +1988,13 @@ def analyse(path, args):
 
     # ---------------- Klartext
     msgs = []
-    msgs.append(("Keine Extraschläge." if not n_ecto else
-                 (("1 Extraschlag" if n_ecto == 1 else f"{n_ecto} Extraschläge") +
-                  f" erkannt und herausgerechnet (ohne Korrektur: RMSSD {td_raw['rmssd']:.0f} statt {td['rmssd']:.0f} ms).")) +
+    bm = beat_msgs(J, f" (ohne Korrektur: RMSSD {td_raw['rmssd']:.0f} statt {td['rmssd']:.0f} ms)")
+    msgs.append(bm[0] +
                 (" P-Welle im Mittelschlag sichtbar (Vorhoferregung erkennbar; keine Rhythmusdiagnose)."
                  if ecgres and ecgres["p_visible"] else
                  " Die P-Welle ist je nach Gurtlage und Haltung, im Liegen oft, zu klein für eine sichere Erkennung."
                  if ecgres else ""))
+    msgs.extend(bm[1:])
     if quality_msg(qual):
         msgs.append(quality_msg(qual))
     sign = lambda v: signed(v, 1)
@@ -1807,7 +2041,7 @@ def analyse(path, args):
     row = dict(study_id=meta.get("study_id"), datum=when.strftime("%Y-%m-%d"), uhrzeit=when.strftime("%H:%M"),
                lage=lage, kontext=kontext, notiz=notiz, dauer_s=meta.get("actual_duration_seconds"),
                puls=td["puls"], rmssd=td["rmssd"], ln_rmssd=td["ln_rmssd"], sdnn=td["sdnn"], pnn50=td["pnn50"],
-               lf=fd["lf"], hf=fd["hf"], lf_hf=fd["lf_hf"], atmung_min=breath, extraschlaege=n_ecto, messfehler=n_err,
+               lf=fd["lf"], hf=fd["hf"], lf_hf=fd["lf_hf"], atmung_min=breath, **beat_row(J),
                pns_index=pns, sns_index=sns, stressindex=bv["si"], dfa_a1=dfa, frequenz_unsicher=fd["unsicher"],
                rsa_bpm=ecgres["rsa_bpm"] if ecgres else np.nan,
                ekg_luecken=ecgres["gap_n"] if ecgres else np.nan, ekg_luecken_s=ecgres["gap_s"] if ecgres else np.nan,
@@ -1822,7 +2056,7 @@ def analyse(path, args):
     os.makedirs(args.out, exist_ok=True)
     hist = update_history(os.path.join(args.out, "verlauf.csv"), row)
 
-    flagged = [("Extraschlag", art["ectopic"]), ("Fehler", sorted(art["missed"] + art["extra"]))]
+    flagged = [("Extraschlag", sorted({x["i"] for x in J["rows"]})), ("Fehler", J["errors"])]
     imgs = dict(hr=plot_hr(rr_df, flagged, stand_at),
                 norms=plot_norms(dict(ibi=td["mean_rr"], rmssd=td["rmssd"], sdnn=td["sdnn"], lf=fd["lf"],
                                       lfnu=fd["lfnu"], hfnu=fd["hfnu"])),

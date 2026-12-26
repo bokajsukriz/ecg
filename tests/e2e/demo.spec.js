@@ -77,8 +77,8 @@ test('Ruhemessung mit Demo-Gurt (PAC/PVC): Ergebniskarte, Einordnung, Abtastrate
   expect(m.fsEst).toBeLessThan(130);
   const a = await analysis(page, m.id);
   const kinds = a.ecto_rows.map((r) => r.kind).filter(Boolean);
-  expect(kinds).toContain('aehnlich');
-  expect(kinds).toContain('abweichend');
+  expect(kinds).toContain('vorhof');
+  expect(kinds).toContain('kammer');
   expect(a.row.modus).toBe('ruhe');
   // Einzelexport enthält die ergänzten Felder
   const study = await page.evaluate(async (id) => {
