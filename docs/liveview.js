@@ -37,12 +37,22 @@ export function lineChartSvg(pts, T0, T1, { thr = null, w = 320, h = 200, axis =
     body += `<path class="lc-line" d="${d}" fill="none"/>`;
     if (lastP) body += `<circle class="lc-dot${lastP[2] ? ' off' : ''}" cx="${X(lastP[0]).toFixed(1)}" cy="${Y(lastP[1]).toFixed(1)}" r="5"/>`;
   } else body += `<text class="lc-txt" x="${w / 2}" y="${h / 2}" text-anchor="middle">noch keine Werte</text>`;
-  const span = T1 - T0, stepOpts = [30, 60, 120, 300, 600, 900], step = stepOpts.find((s) => span / s <= 4) || 900;
+  const span = T1 - T0, stepOpts = [30, 60, 120, 300, 600, 900, 1800, 3600], step = stepOpts.find((s) => span / s <= 4) || 7200;
   for (let k = 0; axis && k * step <= span; k++) {
     const back = k * step, x = X(T1 - back);
     body += `<text class="lc-txt" x="${x.toFixed(1)}" y="${h - 6}" text-anchor="${k === 0 ? 'end' : 'middle'}">${k === 0 ? 'jetzt' : '−' + (back < 120 ? back + ' s' : back / 60 + ' min')}</text>`;
   }
   return `<svg class="lc" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Verlauf">${body}</svg>`;
+}
+
+/** Lange Verläufe ausdünnen: höchstens etwa max Punkte, je Abschnitt das Mittel; Lücken (null) bleiben erhalten */
+export function thinPts(pts, max) {
+  const n = Math.ceil(pts.length / max); if (n <= 1) return pts;
+  const out = []; let run = [];
+  const flush = () => { if (run.length) out.push([run.at(-1)[0], run.reduce((a, p) => a + p[1], 0) / run.length]); run = []; };
+  for (const p of pts) { if (p[1] == null) { flush(); out.push(p); } else if (run.push(p) >= n) flush(); }
+  flush();
+  return out;
 }
 
 /** Kacheln: Kennung des Werts, Beschriftung, Einheit; Farben je Messwert über die Klasse m-… (style.css) */

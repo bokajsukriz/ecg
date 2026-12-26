@@ -84,11 +84,16 @@ footer { max-width: 760px; margin: 24px auto 0; border-top: 1px solid var(--line
 .chips button[aria-pressed="true"] { border-color: var(--acc); background: var(--t-yellow); }
 #walk-panel button { display: block; width: 100%; margin: 8px 0; }
 .pocket { position: fixed; inset: 0; background: #000; z-index: 100; display: flex; flex-direction: column; justify-content: space-between; touch-action: none; user-select: none; -webkit-user-select: none; }
-.pocket-zone { position: relative; flex: 0 0 30%; display: flex; align-items: center; justify-content: center; color: #555; font-size: 1.1rem; overflow: hidden; }
+.pocket-zone { position: relative; flex: 0 0 17%; display: flex; align-items: center; justify-content: center; color: #8a8a8a; font-size: 1.1rem; overflow: hidden; }
 .pocket-zone i { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: #444; }
 .pocket-zone.hold i { width: 100%; transition: width 2s linear; }
-.pocket-info { color: #333; text-align: center; font-size: .95rem; }
-.pocket-zone.small-zone { flex-basis: 18%; }
+.pocket-zone.small-zone { flex-basis: 12%; }
+/* Puls und Verlauf: helle Schrift auf Schwarz, unabhängig vom hellen oder dunklen Design */
+.pocket { --fg: #f2f2f2; --ms: #ff9a6b; color: var(--fg); }
+.pocket-main { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: 0 14px; text-align: center; }
+.pocket-pulse { display: grid; justify-items: center; } .pocket-k { font-weight: 800; color: #b5b5b5; } .pocket-pulse b { font-size: min(8.5rem, 19vh); line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums; }
+.pocket-note { min-height: 1.5em; font-weight: 700; } .pocket-pulse.over b, .pocket-pulse.over .pocket-note { color: #ff8a80; }
+.pocket-chart { flex: 1 1 0; min-height: 0; overflow: hidden; } .pocket-info { color: #b5b5b5; padding: 4px 0; }
 
 /* 2.1: Modus-Optionen, Tabs, Tagebuch */
 button.link { background: none; color: var(--acc); padding: 0 4px; text-decoration: underline; font-size: inherit; }

@@ -34,6 +34,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
   am Ende steht nur, wie lange geübt wurde.
 - **Beenden:** „Beenden“ fragt „Speichern und auswerten“, „Verwerfen“ (in den Papierkorb, 30 Tage, ohne Auswertung und Backup)
   oder „Weiter messen“; bei fester Dauer als „Messung vorzeitig beenden?“ mit bisheriger Dauer.
+- **Vibration:** prüfbar unter „Mehr → Persönliche Einstellungen → Vibration testen“. Im Lautlos- und Energiesparmodus unterdrückt Android sie.
 - Der **Ton-Schalter** (Lautsprecher) unter den Kacheln gilt für Klangschale und alle Signaltöne. Vibrationen kommen unabhängig davon.
 - Das Einschwingen lässt sich während der Messung mit „Einschwingen überspringen“ abkürzen (wird in der Aufnahme vermerkt).
 - **Darstellung** („Mehr → Einstellungen“): automatisch wie das Handy, hell oder dunkel. Rückmeldungen erscheinen als Einblendung und verschwinden von selbst, Fehler bleiben bis zum Schließen.
@@ -62,12 +63,12 @@ Pause; abschaltbar. Jeder Hinweis wird als Marker gespeichert und in der Pulsgra
 **Pulsgrenze und Taschenmodus (Aktivität):** Live-Puls groß sichtbar. Optionale Pulsgrenze unter „Mehr → Persönliche Einstellungen“
 (Standard aus); als Hilfe zeigt die App die Faustregel Ruhepuls + 15 (Mittel der
 letzten liegenden Ruhemessungen), außer der Puls liegt schon beim ruhigen Stehen darüber. Liegt das 10-s-Mittel über der Grenze, vibriert das
-Handy kurz, höchstens einmal pro Minute; einstellbar sind „Hinweis erst nach … s über der Grenze“ (Standard 0, Vorschlag 20 s)
+Handy zweimal lang, höchstens einmal pro Minute; einstellbar sind „Hinweis erst nach … s über der Grenze“ (Standard 0, Vorschlag 20 s)
 und „frühestens alle … min wieder“ (1–5, Standard 1). **Pause / Weiter:** Knopf in der Geh-Anzeige (Marker `pause_start`,
 `pause_end`); die Pause fällt aus dem Hauptabschnitt und aus α1. Ohne Knopf erkennt die Auswertung längere Pausen selbst
 (ab Minute 2 mindestens 30 s mehr als 12/min unter dem Median). **Gurt prüfen:** Ersetzt der Live-Filter in 60 s mehr
 als 5 % der Schläge (dreimal hintereinander), erscheint „Gurt prüfen (anfeuchten, Sitz)“. **Taschenmodus:** schwarzer
-Vollbild-Overlay mit Touch-Sperre, der Bildschirm bleibt an; Entsperren, Pause und Beenden per 2-s-Druck. Keine Ziele, keine Belohnung für längeres oder schnelleres Gehen.
+Vollbild-Overlay mit Touch-Sperre, der Bildschirm bleibt an und zeigt Puls (groß) und Pulsverlauf der ganzen Aufnahme; Entsperren, Pause und Beenden per 2-s-Druck. Keine Ziele, keine Belohnung für längeres oder schnelleres Gehen.
 
 **Tagebuch:** ein Tag pro Seite, mit Wischen (oder ‹ ›) durch die Tage, um auch vergangene Tage nachzutragen.
 **Abendabfrage** (am besten immer zur gleichen Zeit): Erschöpfung, Denkprobleme, Schwindel, Kopfschmerz, Muskelschmerz und

@@ -26,7 +26,8 @@ import { limitAlertStep } from './live.js';
 import { StandDetector, MotionMeter } from './motion.js';
 import { BP_PLAN, BP_MIN, STAND_S, LIE_S } from './analysis/orthostase.js';
 const BP_GRACE_S = 180; // so lange darf der Stehtest nach den 10 min für die letzte Blutdruck-Eingabe weiterlaufen
-import { lineChartSvg, dashHtml, RANGES } from './liveview.js';
+import { lineChartSvg, dashHtml, thinPts, RANGES } from './liveview.js';
+import { buzz, BUZZ } from './buzz.js';
 import { BREATH_ART } from './pacerart.js';
 /** Innenbreite einer Karte in CSS-Pixeln: Grafiken werden in dieser Breite gezeichnet */
 const cardW = () => Math.max(260, Math.min(720, (document.querySelector('main')?.clientWidth || 400) - 56));
@@ -138,7 +139,7 @@ const handlers = {
     // kein Verbindungsabbruch, daher nicht „ab RR-Index“ (rrGapCount ließe die Lücke sonst aus): Die Auswertung erkennt die RR-Lücke an der Ankunftszeit, die EKG-Lücke am Zeitstempel
     if (hrNew) rec.meta.warnings.push(`Kein Puls vom Gurt bei RR-Index ${rec.rrIndex} / EKG-Sample ${rec.seq}: RR-Zeitachse (t_ms) ab hier nicht lückenlos`);
     alertMsg(`${hr && ecg ? 'Keine Daten' : hr ? 'Kein Puls' : 'Kein EKG'} vom Gurt – wird neu gestartet …`);
-    if (first) navigator.vibrate?.([300, 100, 300]);
+    if (first) buzz([300, 100, 300]);
   },
   resumed: () => {
     stalled = null;
@@ -147,7 +148,7 @@ const handlers = {
   },
   disconnected: () => {
     setConnected(false);
-    if (rec) { rec.meta.disconnects++; alertMsg('Verbindung verloren – verbinde neu …'); navigator.vibrate?.([300, 100, 300]); }
+    if (rec) { rec.meta.disconnects++; alertMsg('Verbindung verloren – verbinde neu …'); buzz([300, 100, 300]); }
   },
   reconnected: () => {
     const marked = stalled?.hr; stalled = null; // Lücke schon beim Verstummen vermerkt
@@ -167,7 +168,7 @@ const handlers = {
     liveHr(m, arrival);
     if (rec) {
       recordHr(m, arrival);
-      if (lost && !rec.contactLost) { rec.contactLost = true; alertMsg('Kein Hautkontakt – Gurt anfeuchten und fester anlegen'); navigator.vibrate?.([200, 100, 200]); }
+      if (lost && !rec.contactLost) { rec.contactLost = true; alertMsg('Kein Hautkontakt – Gurt anfeuchten und fester anlegen'); buzz([200, 100, 200]); }
       else if (!lost && rec.contactLost) { rec.contactLost = false; alertMsg(''); }
     }
   },
@@ -331,8 +332,8 @@ function liveHr(m, arrival) {
 function liveAlarm(e) {
   if (rec) return; // während einer Aufnahme gelten deren eigene Hinweise
   const a = $('lv-alert');
-  if (e.type === 'pulse') { navigator.vibrate?.([250, 100, 250]); a.textContent = `Puls ${Math.round(e.value)}/min über der Pulsgrenze ${hrLimit()}/min`; }
-  else { navigator.vibrate?.([90, 110, 90, 110, 90]); a.textContent = `DFA α1 ${f2(e.value)} unter der Schwelle ${f2(liveOpts().alphaThreshold)}`; }
+  if (e.type === 'pulse') { buzz(BUZZ.pulse); a.textContent = `Puls ${Math.round(e.value)}/min über der Pulsgrenze ${hrLimit()}/min`; }
+  else { buzz(BUZZ.alpha); a.textContent = `DFA α1 ${f2(e.value)} unter der Schwelle ${f2(liveOpts().alphaThreshold)}`; }
   a.hidden = false; clearTimeout(alertTimer); alertTimer = setTimeout(() => { a.hidden = true; }, 20000);
 }
 const LIVE_CFG = dashConfig('live');
@@ -427,7 +428,7 @@ document.addEventListener('click', async (e) => {
 $('lv-alarm').onclick = async () => {
   S.liveAlarm = !S.liveAlarm; showAlarm(); dash?.set(liveOpts());
   const o = liveOpts();
-  if (S.liveAlarm) { navigator.vibrate?.(40); toast(`Alarm an: vibriert ${o.hrLimit ? `bei Puls über ${o.hrLimit}/min und ` : ''}bei α1 unter ${f2(o.alphaThreshold)}.${o.hrLimit ? '' : ' Eine Pulsgrenze ist nicht gesetzt.'}`); } else toast('Alarm aus');
+  if (S.liveAlarm) { buzz(40); toast(`Alarm an: vibriert ${o.hrLimit ? `bei Puls über ${o.hrLimit}/min und ` : ''}bei α1 unter ${f2(o.alphaThreshold)}.${o.hrLimit ? '' : ' Eine Pulsgrenze ist nicht gesetzt.'}`); } else toast('Alarm aus');
   await store.setSetting('liveAlarm', S.liveAlarm);
 };
 $('lv-lage').onchange = async () => { S.liveLage = $('lv-lage').value; loadLivePast(); await store.setSetting('liveLage', S.liveLage); };
@@ -467,7 +468,7 @@ $('lv-capture').onclick = async () => {
     await store.putMeta(meta);
     await store.putChunk({ recId: meta.id, n: 0, frames: snap.frames, rr: snap.rr, markers: [] });
   } catch (err) { banner(`Sichern ist fehlgeschlagen: ${err.message}`); return; }
-  navigator.vibrate?.(60);
+  buzz(60);
   await afterRecording(meta);
 };
 
@@ -562,7 +563,7 @@ async function startRecording() {
       ...(walk && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
       ...(walk ? { walkEnd: null, recoveryPosture: S.recoveryPosture, plannedWalk: phases[0].dur || null } : {}),
     },
-    walk: walk ? { endEl: null, lim: { since: null, last: -Infinity }, limOpts: { delayS: Number(pv('walk.hr_limit_delay_s')) || 0, gapS: 60 * (Number(pv('walk.hr_limit_gap_min')) || 1) }, recent: [] } : null,
+    walk: walk ? { endEl: null, lim: { since: null, last: -Infinity }, limOpts: { delayS: Number(pv('walk.hr_limit_delay_s')) || 0, gapS: 60 * (Number(pv('walk.hr_limit_gap_min')) || 1) }, recent: [], hrPts: [] } : null,
     breath: mode === 'atemuebung' ? { key: S.breath, last: null } : null,
     bp: protocol === 'stehtest' ? bpSetup(phases) : null,
     sw: protocol === 'stehtest' && dev.hasAcc ? swSetup(phases) : null,
@@ -665,7 +666,7 @@ function storageProblem(e) {
   const full = e?.name === 'QuotaExceededError' || /quota|space|voll/i.test(e?.message || '');
   alertMsg(full ? 'Speicher voll: Die Messung kann gerade nicht gespeichert werden. Bitte Platz schaffen (alte Aufnahmen sichern und löschen) und die Messung bald beenden; die App versucht es weiter.'
     : `Speichern fehlgeschlagen (${e?.message || e}). Die App versucht es weiter; bitte die Messung bald beenden.`);
-  navigator.vibrate?.([300, 100, 300]);
+  buzz([300, 100, 300]);
 }
 
 function phaseAt(el) {
@@ -710,7 +711,11 @@ async function tickWalk(el) {
   // Puls und α1 beim Gehen kommen aus der Aufnahme selbst (α1 endet mit dem Stehenbleiben); in der Erholung passt der Ø des Gehens nicht
   const ph = past['ms-'].hr;
   w.own = { hr: { text: h ? String(Math.round(h)) : '–', over, note: over ? 'über der Pulsgrenze' : '', past: h && ph?.length && w.endEl == null ? pastText(ph, h) : '' }, alpha: w.alpha };
-  if (limitAlertStep(w.lim, el, over, w.limOpts)) { navigator.vibrate?.(250); addMarker('alarm_puls'); }
+  // Pulsverlauf der ganzen Aufnahme für den Taschenmodus: alle 2 s ein Punkt, ohne Gurtdaten eine Lücke
+  const silent = strapSilent(), lastPt = w.hrPts.at(-1);
+  if (silent) { if (lastPt?.[1] != null) w.hrPts.push([el, null]); } else if (h && (!lastPt || lastPt[1] == null || el - lastPt[0] >= 2)) w.hrPts.push([el, h]);
+  paintPocket(el, { h, over, silent });
+  if (limitAlertStep(w.lim, el, over, w.limOpts)) { buzz(BUZZ.pulse); addMarker('alarm_puls'); }
 }
 /** Pause unterwegs: Marker pause_start / pause_end; gesetzte Pausen haben in der Auswertung Vorrang vor der automatischen Erkennung */
 function walkPause(force = null) {
@@ -720,7 +725,7 @@ function walkPause(force = null) {
   if (on === !!w.paused) return;
   w.paused = on;
   addMarker(on ? 'pause_start' : 'pause_end');
-  if (force == null) navigator.vibrate?.(on ? 60 : [60, 80, 60]);
+  if (force == null) buzz(on ? 60 : [60, 80, 60]);
   pauseUi();
 }
 function pauseUi() {
@@ -737,7 +742,7 @@ function walkStop() {
   addMarker('Stehen bleiben');
   rec.live?.postMessage({ type: 'set', opts: { walkEnd: rec.meta.walkEnd } });
   dev?.notify?.('walk-stop');
-  navigator.vibrate?.(150);
+  buzz(150);
   $('walk-stop').hidden = true; $('walk-pause').hidden = true; $('pocket-pause').hidden = true;
 }
 
@@ -772,7 +777,7 @@ async function tickRecording() {
     rec.phaseIdx = ph.i;
     $('phase').textContent = ph.p.label;
     if (ph.p.stand) { $('stand-safe').hidden = false; standSignal(); }
-    if (ph.i > 0) navigator.vibrate?.(120);
+    if (ph.i > 0) buzz(120);
   }
   $('countdown').textContent = ph.left != null ? fmtDur(Math.ceil(ph.left)) : fmtDur(el);
   $('progress').value = rec.meta.planned ? Math.min(1, el / rec.meta.planned) : 0; $('progress').hidden = !rec.meta.planned;
@@ -876,7 +881,7 @@ function standWait(el) {
     sw.waiting = true; sw.waitSince = el; rec.meta.planned = 0;
     $('stand-safe').hidden = false; $('stand-wait').hidden = false; $('stand-wait-warn').hidden = true; $('progress').hidden = true;
     $('phase').textContent = 'Liegen – warte auf das Aufstehen';
-    navigator.vibrate?.([120, 80, 120]);
+    buzz([120, 80, 120]);
   }
   if (!sw.det.triggered && !sw.manual) {
     $('countdown').textContent = fmtDur(el);
@@ -937,7 +942,7 @@ function bpOpen(item) {
   const b = rec.bp; b.open = item; item.state = 'open'; item.measured = false;
   $('bp-label').textContent = item.label; $('bp-step1').hidden = false; $('bp-step2').hidden = true; $('bp-entry').hidden = false;
   bpRender();
-  navigator.vibrate?.([400, 150, 400]); beep(); // von selbst: Ton und Vibration
+  buzz([400, 150, 400]); beep(); // von selbst: Ton und Vibration
   $('bp-panel').scrollIntoView?.({ block: 'nearest' });
 }
 function bpMeasured() {
@@ -947,7 +952,7 @@ function bpMeasured() {
   const v = b.last || { sys: 120, dia: 80 };
   $('bp-step1').hidden = true; $('bp-step2').hidden = false;
   wheelSet('bp-sys', v.sys); wheelSet('bp-dia', v.dia); // erst nach dem Einblenden, sonst bleibt die Walze oben
-  navigator.vibrate?.(40);
+  buzz(40);
 }
 /** Nächste fällige Empfehlung öffnen; Hinweiszeile mit Countdown */
 function bpTick(el) {
@@ -1030,7 +1035,7 @@ function onLive(d) {
         Object.assign(a, { text: f2(e.value), stale: !e.valid, over: !!e.below, note: !e.valid ? 'ungültig (Störungen)' : e.below ? `unter der Schwelle ${thr}` : `über ${thr}, keine Entwarnung`,
           past: e.valid && pa?.length ? pastText(pa, e.value, { dec: 2 }) : '' });
       }
-      if (e.alert) { navigator.vibrate?.([90, 110, 90, 110, 90]); addMarker('alarm_alpha1'); }
+      if (e.alert) { buzz(BUZZ.alpha); addMarker('alarm_alpha1'); }
     } else if (e.type === 'strap') {
       if (rec.walk) rec.walk.strap = e.checkStrap;
       $('walk-strap').hidden = !e.checkStrap;
@@ -1077,7 +1082,7 @@ $('skip-settle').onclick = () => {
   if (rec.meta.planned) rec.meta.planned = rec.phases.reduce((a, p) => a + p.dur, 0);
   addMarker('Einschwingen übersprungen');
   $('skip-settle').hidden = true;
-  navigator.vibrate?.(60);
+  buzz(60);
 };
 
 function standSignal() {
@@ -1090,7 +1095,7 @@ function standSignal() {
   dev?.notify?.('stand');
   const s = $('stand-signal');
   // Nur beim Zeitgeber ein kurzes Signal zum Aufstehen; mit Bewegungssensor oder „Jetzt aufstehen“ weiß man es schon
-  if (!sw) { navigator.vibrate?.([500, 200, 500, 200, 500]); beep(); s.hidden = false; s.textContent = 'Jetzt aufstehen'; setTimeout(() => { s.hidden = true; }, 8000); }
+  if (!sw) { buzz([500, 200, 500, 200, 500]); beep(); s.hidden = false; s.textContent = 'Jetzt aufstehen'; setTimeout(() => { s.hidden = true; }, 8000); }
 }
 function unlockAudio() {
   try { audio ??= new AudioContext(); audio.resume?.(); } catch { /* ohne Ton */ }
@@ -1108,7 +1113,7 @@ function beep() {
 
 /** Atemwechsel: mit Ton die Klangschale, ohne Ton Vibration (ein: lang, weiter ein: kurz, aus: zweimal) */
 const BREATH_BUZZ = { in: 180, top: 60, out: [70, 90, 70] };
-function breathCue(kind) { if (S.sound) bowl(audio, kind); else navigator.vibrate?.(BREATH_BUZZ[kind]); }
+function breathCue(kind) { if (S.sound) bowl(audio, kind); else buzz(BREATH_BUZZ[kind]); }
 /** Ton an/aus gilt überall (Startseite, Messung, Üben) */
 async function toggleSound() { S.sound = !S.sound; showSound(); await store.setSetting('sound', S.sound); }
 function showSound() {
@@ -1121,7 +1126,7 @@ $('sound-main').onclick = toggleSound;
 
 /** Ende einer Messung mit fester Dauer: drei aufsteigende Töne (anders als das Aufsteh-Signal) und Vibration */
 function endSignal() {
-  navigator.vibrate?.([200, 100, 200, 100, 400]);
+  buzz([200, 100, 200, 100, 400]);
   if (!S.sound || !audio) return;
   try {
     audio.resume?.();
@@ -1216,18 +1221,31 @@ $('lie-ok').onclick = () => { $('lie-advice').hidden = true; };
 $('mark').onclick = () => {
   if (!rec) return;
   addMarker('Markierung');
-  navigator.vibrate?.(60);
+  buzz(60);
 };
 $('walk-stop').onclick = walkStop;
 $('walk-pause').onclick = () => walkPause();
 
 // Taschenmodus: schwarzer Vollbild-Overlay, Bedienung nur per 2-s-Druck
-function pocket(on) { $('pocket').hidden = !on; }
+function pocket(on) { $('pocket').hidden = !on; pocketDrawn = 0; }
+let pocketDrawn = 0; // wann die Kurve zuletzt gezeichnet wurde: alle 2 s genügt und spart Akku
+/** Puls und Pulsverlauf im Taschenmodus, ablesbar ohne Entsperren. Ohne Gurtdaten steht dort kein alter Wert */
+function paintPocket(el, { h, over, silent }) {
+  if ($('pocket').hidden) return;
+  const lim = rec.meta.hrLimit;
+  $('pocket-hr').textContent = h && !silent ? String(Math.round(h)) : '–';
+  $('pocket-pulse').classList.toggle('over', over && !silent);
+  $('pocket-note').textContent = silent ? 'Kein Puls vom Gurt' : over ? `über der Pulsgrenze ${lim}` : lim ? `Pulsgrenze ${lim}` : '';
+  if (Date.now() - pocketDrawn < 2000) return;
+  pocketDrawn = Date.now();
+  const box = $('pocket-chart');
+  box.innerHTML = lineChartSvg(thinPts(rec.walk.hrPts, 240), 0, Math.max(el, 30), { thr: lim || null, w: Math.max(260, box.clientWidth), h: Math.max(110, box.clientHeight), span: CURVE_SPAN.hr });
+}
 $('pocket-on').onclick = () => pocket(true);
 function holdZone(el, action) {
   let timer = null;
   const cancel = () => { clearTimeout(timer); timer = null; el.classList.remove('hold'); };
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); cancel(); el.classList.add('hold'); timer = setTimeout(() => { cancel(); navigator.vibrate?.(80); action(); }, 2000); });
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); cancel(); el.classList.add('hold'); timer = setTimeout(() => { cancel(); buzz(80); action(); }, 2000); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, cancel);
 }
 holdZone($('pocket-unlock'), () => pocket(false));
@@ -1995,6 +2013,10 @@ async function renderHrRules() {
     (a ? `Ruhepuls + 15 = <b>${a}</b> (Ruhepuls ${fmt(rhr)} aus ${rest.length} liegenden Ruhemessungen)${useless ? `. <b>Bei dir unbrauchbar:</b> Schon beim ruhigen Stehen liegt dein Puls bei etwa ${fmt(standHr)}/min.` : ` <button type="button" class="secondary small-btn" data-hr="${a}">übernehmen</button>.`}` : 'Ruhepuls + 15 (noch keine liegende Ruhemessung).') +
     ' Nicht geeignet bei Betablockern. Liegt dein Puls schon beim ruhigen Stehen darüber, ist die Grenze unbrauchbar.';
 }
+$('buzz-test').onclick = () => {
+  const ok = buzz(BUZZ.pulse);
+  $('buzz-info').textContent = `${ok ? 'Zweimal lang gespürt? Dann funktioniert es.' : 'Dieser Browser lässt keine Vibration zu.'}${ok ? ' Wenn nicht: Lautlos-Modus und Energiesparmodus ausschalten und in den Handy-Einstellungen die Vibration einschalten. In diesen Fällen unterdrückt das Handy sie, die App kann das nicht umgehen.' : ''}${hrLimit() ? '' : ' Es ist keine Pulsgrenze eingetragen, deshalb gibt es unterwegs keinen Puls-Hinweis.'}`;
+};
 $('hrlimit-rules').onclick = async (e) => { const b = e.target.closest('[data-hr]'); if (b) { P = await prefs.setField('walk.hr_limit_bpm', b.dataset.hr); renderSettings(); } };
 
 // ---------- Persönliche Einstellungen (settings.json)

@@ -509,6 +509,9 @@ test('Gehen mit Demo-Gurt: Marker, Erholung, Geh-Auswertung, Taschenmodus', asyn
   // Taschenmodus: Overlay an, Entsperren per 2-s-Druck
   await page.click('#pocket-on');
   await expect(page.locator('#pocket')).toBeVisible();
+  // Puls und Verlauf sind ohne Entsperren ablesbar
+  await expect(page.locator('#pocket-hr')).toHaveText(/^\d+$/);
+  await expect(page.locator('#pocket-chart .lc-dot')).toBeVisible();
   const z = await page.locator('#pocket-unlock').boundingBox();
   await page.mouse.move(z.x + z.width / 2, z.y + z.height / 2);
   await page.mouse.down();
@@ -1142,7 +1145,7 @@ test('Atemübung: mit Ton keine Vibration, ohne Ton vibrieren Ein- und Ausatmen'
   await page.click('[data-mode="atemuebung"]');
   await page.click('#start'); // „Ohne Gurt“ ist gemerkt
   await page.clock.runFor(8000);
-  expect(await page.evaluate(() => window.__buzz)).toEqual([180, 60, [70, 90, 70]]); // ein, weiter ein, aus
+  expect(await page.evaluate(() => window.__buzz)).toEqual([1100, 0, 1100, 0, 1100, 0, 1100, 0]); // ein, weiter ein, aus (zweimal); jeder Impuls wird nach seiner Dauer abgebrochen
 });
 
 test('Atemübung ohne Gurt: endet nach der gewählten Dauer von selbst', async ({ page }) => {
