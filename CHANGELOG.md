@@ -16,6 +16,14 @@
 - Die Schwellen (`BEAT`) sind Annahmen, an wenigen Aufnahmen geprüft und nicht ärztlich bestätigt.
 - Service-Worker-Cache v110.
 
+### Taschenmodus zeigt Puls und Pulsverlauf, Vibration zuverlässiger (App 3.5.0)
+- Der Taschenmodus zeigt den Puls groß und darunter den Verlauf der ganzen Aufnahme, mit Pulsgrenze als Linie. Über der Grenze wird die Zahl rot; liefert der Gurt nichts, steht dort
+  „Kein Puls vom Gurt“ statt eines alten Werts. Die Touch-Sperre bleibt: Entsperren, Pause und Stehen bleiben weiter per 2-s-Druck.
+- Vibration: Android ab 13 verwirft kurze Vibrationen von Webseiten, wenn die Tast-Rückmeldung am Handy aus ist. Die App umgeht das jetzt (`docs/buzz.js`). An echten Handys noch nicht geprüft.
+- Die Hinweise unterwegs sind kräftiger: Pulsgrenze zweimal lang (bisher einmal 0,25 s), α1 dreimal 0,2 s (bisher 0,09 s).
+- Neu unter „Persönliche Einstellungen“: „Vibration testen“. Im Lautlos- und Energiesparmodus unterdrückt Android die Vibration, das kann die App nicht umgehen.
+- Service-Worker-Cache v109.
+
 ### Live erkennt Bewegung (App 3.4.0)
 - „Live“ wertet den Beschleunigungssensor des Gurts aus (bisher nur im Stehtest genutzt). RMSSD und Stressindex werden bei Bewegung wie bei schlechtem Signal abgeblasst,
   mit dem Hinweis „unsicher (Bewegung)“, und bleiben es, bis die Bewegung aus ihrem Zeitfenster gefallen ist (RMSSD 1 min, Stressindex 5 min). Betroffene Abschnitte der Kurven sind grau.

@@ -301,6 +301,8 @@
       <div id="ref-info" class="note small"></div>
       <div id="settings-form"></div>
       <p id="hrlimit-rules" class="small muted"></p>
+      <div class="btns"><button id="buzz-test" class="secondary">Vibration testen</button></div>
+      <p id="buzz-info" class="small" role="status"></p>
       <div class="btns">
         <button id="settings-export" class="secondary">Einstellungen exportieren</button>
         <label class="button secondary">Einstellungen einspielen<input type="file" id="settings-file" accept=".json,application/json" hidden></label>
@@ -360,7 +362,11 @@
 <button id="job" class="job" hidden><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9"/><circle id="job-ring" cx="18" cy="18" r="15.9" pathLength="100"/></svg><b id="job-pct"></b><span id="job-text"></span></button>
 <div id="pocket" class="pocket" hidden>
   <div class="pocket-zone" id="pocket-unlock"><span>Entsperren: 2 s halten</span><i></i></div>
-  <div class="pocket-info" id="pocket-info"></div>
+  <div class="pocket-main">
+    <div class="pocket-pulse" id="pocket-pulse"><span class="pocket-k">Puls</span><b id="pocket-hr">–</b><span class="pocket-note" id="pocket-note"></span></div>
+    <div class="pocket-chart" id="pocket-chart"></div>
+    <div class="pocket-info" id="pocket-info"></div>
+  </div>
   <div class="pocket-zone small-zone" id="pocket-pause"><span id="pocket-pause-txt">Pause: 2 s halten</span><i></i></div>
   <div class="pocket-zone" id="pocket-stop"><span id="pocket-stop-txt">Stehen bleiben: 2 s halten</span><i></i></div>
 </div>
