@@ -175,7 +175,9 @@ table.sticky1 thead th { vertical-align: bottom; line-height: 1.2; }
 .tc-dot.dense { fill-opacity: .6; stroke-width: .8; }
 svg.chart:not(.tc-svg) { max-width: 100%; }
 .tc-legend .k-ecto, .tc-legend .k-err { width: 10px; height: 10px; border-radius: 50%; background: #d9534f; }
-.tc-legend .k-err { background: transparent; border: 2px solid #666; }
+.tc-legend .k-err, .tc-legend .k-unk { background: transparent; border: 2px solid #666; }
+.tc-legend .k-unk { width: 10px; height: 10px; border-radius: 50%; border-color: #c98a00; }
+figure.beat { margin: 10px 0 0; } figure.beat figcaption { font-size: .95rem; }
 /* Detaildiagramme im Dark Mode: Farben der SVG-Attribute per Attributselektor umfärben (keine Blendung durch weiße Fläche) */
 svg.chart { background: var(--card); }
 svg.chart [stroke="#257de0"] { stroke: var(--c-line); } svg.chart [fill="#257de0"] { fill: var(--c-line); }

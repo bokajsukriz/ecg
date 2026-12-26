@@ -106,27 +106,29 @@ const withArtifacts = (rr, ks) => rr.flatMap((v, i) => (ks.includes(i) ? [291, v
 describe('C: Signalqualität beim Gehen und bei Aktivitäten', () => {
   const base = walkRr();
   const ks = Array.from({ length: 18 }, (_, i) => 60 + i * 35);
-  it('mehr als 1 % korrigiert: Hinweis „Viele Störungen“, keine Extraschläge, Spitze aus ungestörten Fenstern', async () => {
+  it('mehr als 1 % korrigiert ohne EKG: unklare Abstände statt Extraschlägen oder Fehlern, Spitze aus ungestörten Fenstern', async () => {
     const clean = await analyse(filesFor(base, walkMeta()));
-    // dazu ein Extraschlag-Muster (zu früh, danach Pause): wird bei vielen Störungen nicht als Extraschlag gezählt
+    // dazu ein Extraschlag-Muster (zu früh, danach Pause): bei vielen Störungen ohne EKG nicht als Extraschlag gezählt
     const odd = withArtifacts(base, ks); const j = 400; odd[j] *= 0.7; odd[j + 1] *= 1.3;
     const a = await analyse(filesFor(odd, walkMeta()));
-    expect(a.noise.noisy).toBe(true);
+    expect(a.noise.many).toBe(true);
+    expect(a.noise.noisy).toBe(false); // ohne EKG und ohne Kontaktverlust: Gurtkontakt nicht behaupten
     expect(a.noise.pct).toBeGreaterThan(NOISY_PCT);
     const txt = a.msgs.join(' ');
-    expect(txt).toMatch(/Viele Störungen \(\d+ Schläge\): vermutlich schlechter Gurtkontakt\. Auffällige Schläge nicht als Extraschläge werten; Spitze und α1 unsicher\. Tipp: Elektroden anfeuchten, Gurt enger\./);
+    expect(txt).toMatch(/\d+ unklare Abstände, EKG ansehen/);
+    expect(txt).not.toMatch(/Gurtkontakt|Erkennungsfehler korrigiert|Extraschläge? erkannt/);
     expect(a.row.extraschlaege).toBe(0);
-    expect(a.row.messfehler).toBeGreaterThanOrEqual(18);
-    expect(txt).not.toMatch(/Extraschläge? erkannt/);
+    expect(a.row.messfehler).toBe(0);
+    expect(a.row.unklare_abstaende).toBeGreaterThanOrEqual(18);
     expect(Math.abs(a.walk.hr_peak10 - clean.walk.hr_peak10)).toBeLessThan(1);
     expect(a.walk.hr_peak10_unsure).toBe(false);
-    expect(clean.noise.noisy).toBe(false);
-    expect(clean.msgs.join(' ')).not.toMatch(/Viele Störungen/);
+    expect(clean.noise.many).toBe(false);
+    expect(clean.msgs.join(' ')).not.toMatch(/Viele Störungen|unklare/);
   });
-  it('Aktivität: derselbe Hinweis', async () => {
+  it('Aktivität: ebenso', async () => {
     const a = await analyse(filesFor(withArtifacts(base, ks), { study_id: 'synth-haushalt', protocol: 'aktivitaet', mode: 'aktivitaet', activity: 'haushalt', posture: 'aktiv' }));
     expect(a.kind).toBe('activity');
-    expect(a.msgs.join(' ')).toMatch(/Viele Störungen/);
+    expect(a.msgs.join(' ')).toMatch(/unklare Abstände, EKG ansehen/);
   });
   it('keine ungestörten 10-s-Fenster: Spitze wie bisher, aber als unsicher markiert', () => {
     const rr = walkRr({ walkS: 200, total: 260 });
@@ -194,12 +196,12 @@ import { withStandRef } from '../../docs/history.js';
 describe('D: Text zur Erholung nach dem Stehenbleiben', () => {
   const W = (o) => ({ walk_s: 600, hr_steady: 95, hr_peak10: 100, time_above_s: 0, rec60: null, hr_at_thr: NaN, alpha_median: NaN, hrr120: NaN, ...o });
   it('Puls 1 min danach 1/min höher, Ende ohne Störungen: kein Störungs-Satz, sondern der Hinweis zum Stehen', () => {
-    const m = walkMessages(W({ hrr60: -1, rec_disturbed: false }), null, 0, 0, 'stehend');
+    const m = walkMessages(W({ hrr60: -1, rec_disturbed: false }), null, [], 'stehend');
     expect(m.join(' ')).not.toMatch(/Messstörung/);
     expect(m).toContain(REC_STANDING_MSG);
   });
   it('Störungs-Satz nur mit korrigierten Schlägen in den letzten 10 s vor dem Stehenbleiben oder 50–60 s danach', async () => {
-    const m = walkMessages(W({ hrr60: -1, rec_disturbed: true }), null, 0, 0, 'stehend').join(' ');
+    const m = walkMessages(W({ hrr60: -1, rec_disturbed: true }), null, [], 'stehend').join(' ');
     expect(m).toMatch(/ungewöhnlich; oft verfälscht eine Messstörung/);
     expect(m).not.toContain(REC_STANDING_MSG);
     // in der Auswertung: Artefakt 55 s nach dem Stehenbleiben
@@ -212,9 +214,9 @@ describe('D: Text zur Erholung nach dem Stehenbleiben', () => {
     expect(a0.msgs).toContain(REC_STANDING_MSG);
   });
   it('nur im Stehen und nur bei Änderung zwischen −5 und +5/min', () => {
-    expect(walkMessages(W({ hrr60: 4.9 }), null, 0, 0, 'stehend')).toContain(REC_STANDING_MSG);
-    expect(walkMessages(W({ hrr60: 12 }), null, 0, 0, 'stehend')).not.toContain(REC_STANDING_MSG);
-    expect(walkMessages(W({ hrr60: 2 }), null, 0, 0, 'sitzend')).not.toContain(REC_STANDING_MSG);
+    expect(walkMessages(W({ hrr60: 4.9 }), null, [], 'stehend')).toContain(REC_STANDING_MSG);
+    expect(walkMessages(W({ hrr60: 12 }), null, [], 'stehend')).not.toContain(REC_STANDING_MSG);
+    expect(walkMessages(W({ hrr60: 2 }), null, [], 'sitzend')).not.toContain(REC_STANDING_MSG);
   });
   it('mit Stehtest: daneben der Puls im Stehtest (letzte 3 min) mit Datum und Uhrzeit', async () => {
     const st = await analyse(filesFor(rrSeries((t) => (t < 300 ? 62 : 84), 910), { study_id: 'synth-st', protocol: 'stehtest', mode: 'morgen', posture: 'liegend', settle_seconds: 60, stand_at_seconds: 300 }));

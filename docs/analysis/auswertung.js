@@ -1,17 +1,18 @@
 // Gesamtauswertung einer Aufnahme, entspricht analyse() in reference/kardio_report.py (ohne Grafiken/Verlauf).
-import { F, isNum, max, min, cumsum } from './num.js';
+import { F, isNum, max, min, cumsum, median } from './num.js';
 import { hrRiseFor, orthoBp, cleanBp } from './orthostase.js';
 import { leanTest } from './stehtest.js';
-import { rhythmCheck, RHYTHM_MSG, findRuns, findPauses, heartPauseMsg, runMsg } from './rhythm.js';
+import { rhythmCheck, RHYTHM_MSG, findRuns, findPauses, heartPauseMsg, runMsg, PAUSE_MS, PAUSE_REL } from './rhythm.js';
 import { checkedRr, detrendRr, timeDomain, spectrum, freqGate, freqMsg, baevsky, pnsSns, dfaAlpha1, decelerationCapacity, hrTrend, analysisWindow, standTest, standTime, quality, qualityMsg, gapMask, GAP_RR_MS } from './hrv.js';
-import { ecgAnalysis, classifyEctopic, estimateRrEcgMap, ecgSlots, ecgWindow, ECG_GAP_MAX_FRAC } from './ecg.js';
+import { ecgAnalysis, estimateRrEcgMap, ecgSlots, ecgWindow, ECG_GAP_MAX_FRAC } from './ecg.js';
 import { fmt, signed, zword, f0, fmtDur } from './format.js';
-import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctopic, walkNoise, noisyMsg, ectoMsgs, pausesOf, pauseMsg, artFrom, startNote } from './walk.js';
+import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctopic, walkNoise, noisyMsg, pausesOf, pauseMsg, artFrom, startNote } from './walk.js';
+import { judgeBeats, ectoText, restText } from './beatcheck.js';
 import { hubSummary } from '../live.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
-export const ANALYSIS_VERSION = '3.10.0';
-export const REFERENCE = 'kardio_report.py Version 3.3';
+export const ANALYSIS_VERSION = '3.11.0';
+export const REFERENCE = 'kardio_report.py Version 3.4';
 export const SLOW_BREATH = 9.0;
 /** Mayer-Hinweis nur bei einem echten LF-Gipfel: ab 4,5/min (darunter eher langsame Drift) und mindestens 3-mal über dem Median des LF-Bands */
 export const MAYER_MIN = 4.5, MAYER_REL = 3;
@@ -40,7 +41,9 @@ export const EXTRA_COLS = ['quelle', 'qualitaet', 'rohdaten', 'symptome', 'mahlz
   'ekg_luecken', 'ekg_luecken_s', 'korrigiert_anteil_pct', 'rr_luecken', 'qualitaet_unsicher', 'stehtest_min',
   'frequenz_unsicher',
   // ab 3.6: Puls im Stehtest, Mittel der letzten 3 min (Vergleich mit der Erholung im Stehen nach dem Gehen)
-  'puls_stehen_letzte3'];
+  'puls_stehen_letzte3',
+  // ab 3.11: Extraschläge im EKG nachgesehen, Form und ungeklärte Abstände
+  'extraschlaege_kammer', 'extraschlaege_vorhof', 'unklare_abstaende'];
 
 /** Messmodus aus study_meta (mode), für ältere Aufnahmen aus dem Protokoll abgeleitet */
 export function modeOf(meta) {
@@ -76,6 +79,17 @@ export function restPulseMsg(hr, lage, protocol) {
 const nzv = (v) => (isNum(v) ? v : null);
 /** Qualitätsfelder der Ergebniszeile; kontaktverlust = Schläge ohne Hautkontakt im Fenster */
 const qualRow = (q) => ({ korrigiert_anteil_pct: nzv(q.korrigiert_anteil_pct), rr_luecken: nzv(q.rr_luecken), kontaktverlust: q.kontaktverlust, qualitaet_unsicher: q.qualitaet_unsicher });
+/** Zählung im EKG (judgeBeats) als Ergebnisfelder; ohne EKG bleibt die Form leer */
+const beatRow = (J) => ({ extraschlaege: J.rows.length, messfehler: J.errors.length, unklare_abstaende: J.unclear.length,
+  extraschlaege_kammer: J.has_ecg ? J.by.kammer : null, extraschlaege_vorhof: J.has_ecg ? J.by.vorhof : null });
+/** Im EKG bestätigte Pausen ab PAUSE_MS (kürzere sind nur längere Abstände) */
+const longPauses = (J, rr) => { const m = median(rr.rr_ms); return J.pauses.filter((i) => rr.rr_ms[i] >= PAUSE_MS && rr.rr_ms[i] >= PAUSE_REL * m).map((i) => ({ i, t: rr.t_ms[i] / 1000, s: rr.rr_ms[i] / 1000, state: 'pause' })); };
+/** Gehen und Aktivität: auffällige Abstände im EKG nachsehen und erst danach über Störungen urteilen */
+function moveBeats(rec, art, W, idx) {
+  const J = judgeBeats(rec, art, { from: W.start_idx, rrEcto: walkNoise(W, art, idx).many ? [] : movingEctopic(art) });
+  const pauses = longPauses(J, rec.rr), pm = heartPauseMsg(pauses);
+  return { J, pauses, noise: walkNoise(W, art, idx, J), msgs: [ectoText(J), ...(pm ? [pm] : []), ...restText(J, J.pauses.length - pauses.length)] };
+}
 const allIdx = (rr) => Array.from({ length: rr.rr_ms.length }, (_, i) => i);
 /** Roh-RR und korrigierte Indizes für den 30:15-Quotienten */
 const rawFor = (rr, art) => ({ t_ms: rr.t_ms, rr_ms: rr.rr_ms, flagged: new Set([...art.ectopic, ...art.missed, ...art.extra, ...art.longshort, ...(art.contact || [])]) });
@@ -139,14 +153,18 @@ export function analyseRecording(rec, { timeZone, age = null } = {}) {
     }
   }
   const rrMap = estimateRrEcgMap(rr, ecgres, fs);
-  const ectoRows = classifyEctopic(rr, art.ectopic, ecgres, fs, rrMap);
+  const J = judgeBeats(rec, art);
   const breath = ecgres ? ecgres.breath_min : NaN;
   // Bei getaktetem Atmen schwankt der Puls absichtlich stark: dort keine Rhythmusprüfung
   const rhythm = meta.protocol === 'uebung' ? null : rhythmCheck(win.raw.rr_ms), irregular = !!rhythm?.irregular;
   // Pausen: lange Abstände der ganzen Aufnahme im EKG nachsehen. Bestätigte zählen nicht als Erkennungsfehler oder Signallücke
-  const pauses = findPauses(rr, ecgres ? rec.ecg.ecg_uV : [], ecgPos || [], fs, rrMap), isPause = new Set(pauses.filter((p) => p.state === 'pause').map((p) => p.i));
+  const pauses = findPauses(rr, ecgres ? rec.ecg.ecg_uV : [], ecgPos || [], fs, rrMap), sure = longPauses(J, rr);
+  for (const p of sure) { const q = pauses.find((x) => x.i === p.i); if (q) q.state = 'pause'; else pauses.push(p); }
+  const isPause = new Set(pauses.filter((p) => p.state === 'pause').map((p) => p.i));
+  for (const k of ['errors', 'unclear', 'pauses']) J[k] = J[k].filter((i) => !isPause.has(i));
+  J.unclear_rows = J.unclear_rows.filter((x) => !isPause.has(x.i));
   const runs = rhythm && !irregular ? findRuns(Array.from(rr.rr_ms)) : [];
-  const nEcto = art.ectopic.length, nErr = art.missed.filter((i) => !isPause.has(i)).length + art.extra.length;
+  const nEcto = J.rows.length, nErr = J.errors.length;
   // Signallücken in der Stehphase zählen in rr_luecken mit (das Auswertefenster endet vor dem Aufstehen)
   const standIdx = stand ? allIdx(rr).filter((i) => rr.t_ms[i] / 1000 > standAt && rr.t_ms[i] / 1000 - rr.rr_ms[i] / 1000 < standAt + 600) : null;
   const qual = quality(rr, meta, art, win.rawIdx, standIdx);
@@ -160,11 +178,10 @@ export function analyseRecording(rec, { timeZone, age = null } = {}) {
   const msgs = [];
   if (irregular) msgs.push(RHYTHM_MSG);
   for (const m of [heartPauseMsg(pauses), runMsg(runs, rr.t_ms), restPulseMsg(td.puls, lage, meta.protocol)]) if (m) msgs.push(m);
-  msgs.push((irregular ? `${nEcto} Abstände mit Extraschlag-Muster; bei so unregelmäßiger Folge nicht sicher als Extraschläge zu werten.` : !nEcto ? 'Kein typisches Extraschlag-Muster gefunden.' :
-    ((nEcto === 1 ? '1 Extraschlag' : `${nEcto} Extraschläge`) +
-      ` erkannt und herausgerechnet (ohne Korrektur: RMSSD ${f0(tdRaw.rmssd)} statt ${f0(td.rmssd)} ms).`)) +
+  msgs.push((irregular ? `${nEcto} Abstände mit Extraschlag-Muster; bei so unregelmäßiger Folge nicht sicher als Extraschläge zu werten.` : ectoText(J, ` (ohne Korrektur: RMSSD ${f0(tdRaw.rmssd)} statt ${f0(td.rmssd)} ms)`)) +
     (ecgres && ecgres.p_visible ? ' P-Welle im Mittelschlag sichtbar (Vorhoferregung erkennbar; keine Rhythmusdiagnose).'
       : ecgres ? ' Die P-Welle ist je nach Gurtlage und Haltung, im Liegen oft, zu klein für eine sichere Erkennung.' : ''));
+  msgs.push(...restText(J));
   // bestätigte Pausen über GAP_RR_MS sind keine Lücke im Pulssignal
   const longPause = pauses.filter((p) => isPause.has(p.i) && p.s * 1000 > GAP_RR_MS && win.rawIdx.includes(p.i)).length;
   const qm = qualityMsg({ ...qual, rr_luecken: qual.rr_luecken - longPause, luecken_fenster: qual.luecken_fenster - longPause });
@@ -217,7 +234,7 @@ export function analyseRecording(rec, { timeZone, age = null } = {}) {
     notes.push(`EKG-Lücken im Auswertefenster: ${ecgres.gap_n}, zusammen ${fmt(ecgres.gap_s, 1)} s. Atmung, Puls-Hub und Form der Extraschläge stammen nur aus lückenlosen Abschnitten` +
       (ecgres.gap_frac > ECG_GAP_MAX_FRAC ? `; es fehlen ${fmt(100 * ecgres.gap_frac)} % des EKG, Atmung und Puls-Hub sind deshalb nicht bestimmbar.` : '.'));
   }
-  const open = pauses.filter((p) => p.state === 'offen' && p.s * 1000 <= GAP_RR_MS);
+  const open = pauses.filter((p) => p.state === 'offen' && p.s * 1000 <= GAP_RR_MS && !J.unclear.includes(p.i));
   if (open.length) notes.push(`${open.length === 1 ? 'Ein langer Abstand' : `${open.length} lange Abstände`} zwischen zwei Herzschlägen (bis ${fmt(Math.max(...open.map((p) => p.s)), 1)} s): Ob das eine Pause oder eine Störung war, lässt sich ohne brauchbares EKG nicht sagen.`);
   if (standIdx) {
     const lg = standIdx.filter((i) => rr.rr_ms[i] > GAP_RR_MS && !isPause.has(i));
@@ -234,7 +251,7 @@ export function analyseRecording(rec, { timeZone, age = null } = {}) {
   const row = {
     study_id: meta.study_id, datum: when.datum, uhrzeit: when.uhrzeit, lage, kontext, notiz, dauer_s: nz(meta.actual_duration_seconds),
     puls: td.puls, rmssd: td.rmssd, ln_rmssd: td.ln_rmssd, sdnn: td.sdnn, pnn50: td.pnn50, lf: nz(fd.lf), hf: nz(fd.hf), lf_hf: nz(fd.lf_hf),
-    atmung_min: nz(breath), extraschlaege: nEcto, messfehler: nErr, pns_index: nz(pns), sns_index: nz(sns), stressindex: nz(bv.si), dfa_a1: nz(dfa),
+    atmung_min: nz(breath), ...beatRow(J), pns_index: nz(pns), sns_index: nz(sns), stressindex: nz(bv.si), dfa_a1: nz(dfa),
     rsa_bpm: ecgres ? nz(ecgres.rsa_bpm) : null,
     puls_liegend: stand ? nz(stand.puls_liegend) : null,
     anstieg_1min: stand ? nz(stand.anstieg_1min) : null, anstieg_3min: stand ? nz(stand.anstieg_3min) : null,
@@ -283,7 +300,7 @@ export function analyseRecording(rec, { timeZone, age = null } = {}) {
     kind: 'rest', study_id: meta.study_id, row, td, td_raw: tdRaw, fd, bv, pns, sns, dfa: nz(dfa), dc: nz(dc), trend, trend_txt: trendTxt,
     stand, stand_at: standAt, lean: stand ? leanTest({ rrClean, standAt, stand, bpList: meta.orthostatic_bp, rmssdLie: td.rmssd, raw: rawFor(rr, art), mask: gmask, limit: hrRiseFor(age),
       sym: { before: meta.stand_symptoms_before, during: meta.stand_symptoms_during, after: meta.stand_symptoms_after }, abort: meta.stand_abort || null }) : null, bp: stand ? orthoBp(meta.orthostatic_bp, stand, hrRiseFor(age)) : null, window: [win.settle, Number.isFinite(win.end) ? win.end : null], fs,
-    art, ecto_rows: ectoRows, rr_ecg_map: rrMap, n_rr: rr.rr_ms.length, rhythm, pauses, runs, msgs, notes, mayer, border, ecg: ecgSummary, ecg_error: ecgError, hub,
+    art, beats: J, ecto_rows: J.rows, rr_ecg_map: rrMap, n_rr: rr.rr_ms.length, rhythm, pauses, runs, msgs, notes, mayer, border, ecg: ecgSummary, ecg_error: ecgError, hub,
     quality: { n: rr.rr_ms.length, gaps, err: nErr, trend, drift: ecgres ? ecgres.start_drift : false, contact_lost: contactLost, ...qualRow(qual) },
     plot: {
       hr: hp.hr,
@@ -341,14 +358,10 @@ function analyseWalk(rec, { art: art0, rrClean, when, kontext, notiz, tz }) {
   const W = walkAnalysis(rr, rrClean, art0, walkEnd, hrLimit, { pauses: pausesOf(rec.markers, walkEnd) });
   // vor dem stabilen Start wird nichts ausgewertet (auch keine Extraschläge oder Fehler gezählt)
   const art = artFrom(art0, W.start_idx), idx = allIdx(rr).slice(W.start_idx);
-  const noise = walkNoise(W, art, idx);
-  // viele Störungen: Extraschlag-Muster zählen als Störungen, nicht als Extraschläge
-  const moving = movingEctopic(art), ecto = noise.noisy ? [] : moving;
-  const nErr = art.missed.length + art.extra.length;
-  const msgs = walkMessages(W, hrLimit, moving.length, nErr, meta.recovery_posture || null, art.ectopic.length - moving.length, noise);
+  const { J, noise, pauses, msgs: beatMsgs } = moveBeats(rec, art, W, idx);
+  const msgs = walkMessages(W, hrLimit, beatMsgs, meta.recovery_posture || null, noise);
   const qual = quality(rr, meta, art, idx);
   pushQualityMsg(msgs, qual, noise);
-  const nEcto = ecto.length, nStoer = nErr + (noise.noisy ? art.ectopic.length : 0);
   const notes = qualityNotes(meta, rr, idx);
   if (startNote(W)) notes.push(startNote(W));
   if (!meta.walk_end_seconds) notes.push('Ende des Gehens nicht markiert: angenommen 2 Minuten vor Aufnahmeende.');
@@ -356,7 +369,7 @@ function analyseWalk(rec, { art: art0, rrClean, when, kontext, notiz, tz }) {
   const row = Object.fromEntries([...HIST_COLS, ...EXTRA_COLS].map((c) => [c, null]));
   Object.assign(row, {
     study_id: meta.study_id, datum: when.datum, uhrzeit: when.uhrzeit, lage: 'gehend', kontext, notiz, dauer_s: nz(meta.actual_duration_seconds),
-    puls: nz(W.hr_mean), extraschlaege: nEcto, messfehler: nStoer, protokoll: 'gehen', strecke: meta.route || '',
+    puls: nz(W.hr_mean), ...beatRow(J), protokoll: 'gehen', strecke: meta.route || '',
     gehen_dauer_s: W.walk_s, gehen_puls_gleichmaessig: nz(W.hr_steady), gehen_puls_spitze: nz(W.hr_peak10),
     gehen_zeit_ueber_grenze_s: nz(W.time_above_s), gehen_dfa_a1_median: nz(W.alpha_median), gehen_dfa_a1_min: nz(W.alpha_min),
     gehen_schwellenpuls: nz(W.hr_at_thr), erholung_60s: nz(W.hrr60), erholung_120s: nz(W.hrr120),
@@ -373,9 +386,9 @@ function analyseWalk(rec, { art: art0, rrClean, when, kontext, notiz, tz }) {
   if (alarms.length) msgs.push(`Hinweise während des Gehens: ${alarms.filter((a) => a.kind === 'alpha1').length}× α1 unter der Schwelle, ${alarms.filter((a) => a.kind === 'puls').length}× Pulsgrenze.`);
   return {
     analysis_version: ANALYSIS_VERSION, reference: REFERENCE, computed: new Date().toISOString(), timeZone: tz,
-    kind: 'walk', study_id: meta.study_id, row, walk: walkSummary(W), noise, alarms, art, ecto_rows: ecto.map((i) => ({ t: rr.t_ms[i] / 1000, form: '', kind: null })),
+    kind: 'walk', study_id: meta.study_id, row, walk: walkSummary(W), noise, alarms, art, beats: J, pauses, ecto_rows: J.rows,
     n_rr: rr.rr_ms.length, msgs, notes: [...notes], fs: null, window: [0, W.walk_s],
-    quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: nErr, contact_lost: notes.contactLost, ...qualRow(qual) },
+    quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: J.errors.length, contact_lost: notes.contactLost, ...qualRow(qual) },
     plot: hrPlot(rr, W.start_s || 0),
   };
 }
@@ -389,16 +402,14 @@ function analyseActivity(rec, { art: art0, rrClean, when, kontext, notiz, tz }) 
   const hrLimit = isNum(Number(meta.hr_limit_bpm)) && Number(meta.hr_limit_bpm) > 0 ? Number(meta.hr_limit_bpm) : null;
   const W = walkAnalysis(rr, rrClean, art0, total, hrLimit, { pauses: pausesOf(rec.markers, total) });
   const art = artFrom(art0, W.start_idx), idx = allIdx(rr).slice(W.start_idx);
-  const noise = walkNoise(W, art, idx);
-  const moving = movingEctopic(art), ecto = noise.noisy ? [] : moving;
-  const nEcto = ecto.length, nErr = art.missed.length + art.extra.length, nStoer = nErr + (noise.noisy ? art.ectopic.length : 0);
+  const { J, noise, pauses, msgs: beatMsgs } = moveBeats(rec, art, W, idx);
   const nz = (v) => (isNum(v) ? v : null);
   const label = ACTIVITY_LABEL[meta.activity] || 'Aktivität';
   const msgs = [`${label}: ${fmtDur(W.walk_s)} (min:s), Puls im Mittel ${f0(W.hr_mean)}/min, Spitze ${f0(W.hr_peak10)}/min (10-s-Mittel${W.hr_peak10_unsure ? ', unsicher' : ''}).`];
   if (noise.noisy) msgs.push(noisyMsg(noise.n));
   for (const p of W.pauses) msgs.push(pauseMsg(p, true));
   if (hrLimit) msgs.push(W.time_above_s === 0 ? `Die ganze Zeit unter deiner Grenze von ${fmt(hrLimit)}/min.` : `Etwa ${fmt(W.time_above_s / 60, 1)} Minuten über deiner Grenze von ${fmt(hrLimit)}/min.`);
-  msgs.push(...ectoMsgs(moving.length, art.ectopic.length - moving.length, nErr, noise));
+  msgs.push(...beatMsgs);
   const qual = quality(rr, meta, art, idx);
   pushQualityMsg(msgs, qual, noise);
   const notes = qualityNotes(meta, rr, idx);
@@ -406,7 +417,7 @@ function analyseActivity(rec, { art: art0, rrClean, when, kontext, notiz, tz }) 
   const row = Object.fromEntries([...HIST_COLS, ...EXTRA_COLS].map((c) => [c, null]));
   Object.assign(row, {
     study_id: meta.study_id, datum: when.datum, uhrzeit: when.uhrzeit, lage: 'aktiv', kontext, notiz, dauer_s: nz(meta.actual_duration_seconds),
-    puls: nz(W.hr_mean), extraschlaege: nEcto, messfehler: nStoer, protokoll: 'aktivitaet', strecke: '',
+    puls: nz(W.hr_mean), ...beatRow(J), protokoll: 'aktivitaet', strecke: '',
     befinden: nz(meta.wellbeing_0_10), garmin_nacht_hrv: nz(meta.garmin_night_hrv_ms),
     quelle: meta.source || meta.app || '', qualitaet: '', rohdaten: 1,
     symptome: Array.isArray(meta.symptoms) ? meta.symptoms.join('; ') : '', mahlzeit_2h: meta.meal_last_2h ?? null, koffein: meta.caffeine ?? null,
@@ -417,9 +428,9 @@ function analyseActivity(rec, { art: art0, rrClean, when, kontext, notiz, tz }) 
   });
   return {
     analysis_version: ANALYSIS_VERSION, reference: REFERENCE + ' (Aktivität: eigene Auswertung der App)', computed: new Date().toISOString(), timeZone: tz,
-    kind: 'activity', study_id: meta.study_id, row, walk: walkSummary(W), noise, art, ecto_rows: ecto.map((i) => ({ t: rr.t_ms[i] / 1000, form: '', kind: null })),
+    kind: 'activity', study_id: meta.study_id, row, walk: walkSummary(W), noise, art, beats: J, pauses, ecto_rows: J.rows,
     n_rr: rr.rr_ms.length, msgs, notes: [...notes], fs: null, window: [0, W.walk_s],
-    quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: nErr, contact_lost: notes.contactLost, ...qualRow(qual) },
+    quality: { n: rr.rr_ms.length, gaps: notes.gaps, err: J.errors.length, contact_lost: notes.contactLost, ...qualRow(qual) },
     plot: hrPlot(rr, W.start_s || 0),
   };
 }

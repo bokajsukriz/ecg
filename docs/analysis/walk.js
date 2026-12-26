@@ -238,43 +238,38 @@ export function walkEndOf(meta, rrClean) {
   return Number(meta.walk_end_seconds) || Math.max(total - 120, total * 0.8);
 }
 
-/** Bewegung (E-04): Extraschlag-Muster direkt neben einem Erkennungsfehler (±3 Schläge) sind meist Störungen und zählen
- *  nicht als Extraschlag (korrigiert werden sie trotzdem). Gibt die gezählten Indizes zurück. */
+/** Bewegung (E-04), nur ohne EKG: Extraschlag-Muster direkt neben einem Erkennungsfehler (±3 Schläge) sind meist Störungen und zählen
+ *  nicht als Extraschlag (korrigiert werden sie trotzdem). Mit EKG entscheidet beatcheck.js. Gibt die gezählten Indizes zurück. */
 export const MOVE_ECTO_NEAR = 3;
 export function movingEctopic(art) {
   const err = [...art.missed, ...art.extra];
   return art.ectopic.filter((i) => !err.some((j) => Math.abs(i - j) <= MOVE_ECTO_NEAR));
 }
 /**
- * Störungen beim Gehen und bei Aktivitäten (vermutlich schlechter Gurtkontakt): mehr als NOISY_PCT % der Schläge
- * korrigiert oder mehr als NOISY_WIN_PCT % der α1-Fenster unbrauchbar. idx: berücksichtigte Roh-RR.
- * → { noisy, n (korrigierte Schläge), pct, win_pct }
+ * Störungen beim Gehen und bei Aktivitäten. many: mehr als NOISY_PCT % der Schläge korrigiert (ohne die im EKG bestätigten Extraschläge)
+ * oder mehr als NOISY_WIN_PCT % der α1-Fenster unbrauchbar. noisy (schlechter Gurtkontakt) nur, wenn dazu an mindestens der Hälfte
+ * dieser Stellen das EKG gestört ist oder der Hautkontakt fehlte. idx: berücksichtigte Roh-RR, J: judgeBeats.
+ * → { noisy, many, n (korrigierte Schläge ohne bestätigte Extraschläge), pct, win_pct }
  */
-export function walkNoise(W, art, idx) {
+export function walkNoise(W, art, idx, J = null) {
+  const seen = new Set(); if (J?.has_ecg) for (const i of J.extra) for (let k = i - 1; k <= i + 2; k++) seen.add(k);
   const fl = new Set([...art.ectopic, ...art.missed, ...art.extra, ...art.longshort, ...(art.contact || [])]);
-  let n = 0; for (const i of idx) if (fl.has(i)) n++;
+  const bad = new Set([...(art.contact || []), ...(J?.disturbed || [])]);
+  let n = 0, poor = 0; for (const i of idx) if (fl.has(i) && !seen.has(i)) { n++; if (bad.has(i)) poor++; }
   const pct = idx.length ? (100 * n) / idx.length : 0;
   const winPct = W.alpha_n_all ? (100 * (W.alpha_n_all - W.alpha_n_ok)) / W.alpha_n_all : 0;
-  return { noisy: pct > NOISY_PCT || winPct > NOISY_WIN_PCT, n, pct, win_pct: winPct };
+  const many = pct > NOISY_PCT || winPct > NOISY_WIN_PCT;
+  return { noisy: many && n > 0 && poor >= n / 2, many, n, pct, win_pct: winPct };
 }
-export const noisyMsg = (n) => `Viele Störungen (${n} ${n === 1 ? 'Schlag' : 'Schläge'}): vermutlich schlechter Gurtkontakt. Auffällige Schläge nicht als Extraschläge werten; Spitze und α1 unsicher. Tipp: Elektroden anfeuchten, Gurt enger.`;
-/** Extraschlag-Muster bei vielen Störungen: als Störungen ausgewiesen, nicht als Extraschläge gezählt */
-export const noisyEctoMsg = (n) => (!n ? '' : n === 1
-  ? '1 Abstand mit Extraschlag-Muster wird bei diesen Störungen als Störung gezählt, nicht als Extraschlag.'
-  : `${n} Abstände mit Extraschlag-Muster werden bei diesen Störungen als Störungen gezählt, nicht als Extraschläge.`);
-
-/** Satz zu den nicht gezählten auffälligen Abständen (leer bei 0) */
-export const oddMsg = (n) => (!n ? '' : n === 1
-  ? '1 weiterer auffälliger Abstand direkt neben einem Erkennungsfehler (vermutlich Bewegungsstörung) wurde korrigiert, aber nicht als Extraschlag gezählt.'
-  : `${n} weitere auffällige Abstände direkt neben Erkennungsfehlern (vermutlich Bewegungsstörungen) wurden korrigiert, aber nicht als Extraschläge gezählt.`);
+export const noisyMsg = (n) => `Viele Störungen (${n} ${n === 1 ? 'Schlag' : 'Schläge'}): vermutlich schlechter Gurtkontakt, das EKG ist dort gestört oder der Hautkontakt fehlte. Spitze und α1 unsicher. Tipp: Elektroden anfeuchten, Gurt enger.`;
 
 /** Erholung im Stehen (ältere Aufnahmen ohne Angabe: stehend) mit einer Änderung nach 1 min zwischen −5 und +5/min */
 export const REC_FLAT = 5;
 export const recStandingFlat = (W, posture) => (posture == null || posture === 'stehend') && Number.isFinite(W.hrr60) && Math.abs(W.hrr60) <= REC_FLAT;
 export const REC_STANDING_MSG = 'Im Stehen fällt der Puls oft kaum, weil die Wadenmuskeln nicht mehr pumpen und der Kreislauf das Stehen ausgleichen muss. Für die Erholung selbst ist Sitzen aussagekräftiger.';
 
-/** Klartext wie analyse_walk() */
-export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null, nOdd = 0, noise = null) {
+/** Klartext wie analyse_walk(); beatMsgs: Sätze zu Extraschlägen und Erkennungsfehlern (beatcheck.js) */
+export function walkMessages(W, hrLimit, beatMsgs = [], recoveryPosture = null, noise = null) {
   const msgs = [];
   msgs.push(`${f0(W.walk_s / 60)} Minuten gegangen, Puls im Hauptabschnitt ${f0(W.hr_steady)}, Spitze ${f0(W.hr_peak10)}${W.hr_peak10_unsure ? ' (unsicher)' : ''}.`);
   if (noise?.noisy) msgs.push(noisyMsg(noise.n));
@@ -303,20 +298,8 @@ export function walkMessages(W, hrLimit, nEcto, nErr, recoveryPosture = null, nO
   if (!Number.isNaN(W.hrr60) && (recoveryPosture === 'sitzend' || recoveryPosture === 'liegend')) {
     msgs.push(`Erholung im ${recoveryPosture === 'sitzend' ? 'Sitzen' : 'Liegen'}: Der Pulsabfall enthält den Lagewechsel und ist nicht mit Erholung im Stehen vergleichbar.`);
   }
-  msgs.push(...ectoMsgs(nEcto, nOdd, nErr, noise));
+  msgs.push(...beatMsgs);
   return msgs;
-}
-
-/** Sätze zu Extraschlägen und Erkennungsfehlern (Gehen und Aktivität); bei vielen Störungen kein Extraschlag gezählt */
-export function ectoMsgs(nEcto, nOdd, nErr, noise = null) {
-  const out = [];
-  if (noise?.noisy) { const m = noisyEctoMsg(nEcto + nOdd); if (m) out.push(m); }
-  else {
-    out.push(!nEcto ? 'Kein typisches Extraschlag-Muster gefunden.' : `${nEcto === 1 ? '1 Extraschlag' : `${nEcto} Extraschläge`} erkannt und herausgerechnet.`);
-    if (nOdd) out.push(oddMsg(nOdd));
-  }
-  if (nErr) out.push(`${nErr} Erkennungsfehler korrigiert.`);
-  return out;
 }
 
 /** Kompakte Fassung für Speicherung und Grafiken (keine 1-s-Raster mit tausenden Punkten doppelt) */

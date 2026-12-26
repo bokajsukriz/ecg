@@ -2,12 +2,13 @@
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
 import { icon, rowIcon, actIcon } from './icons.js';
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
-import { standChart, hrChart, spectrumChart, poincareChart, medianChart, trendChart, walkCharts, walkTrendCharts, WALK_TREND_NOTE, recPosture } from './charts.js';
+import { standChart, hrChart, spectrumChart, poincareChart, medianChart, ecgStrip, trendChart, walkCharts, walkTrendCharts, WALK_TREND_NOTE, recPosture } from './charts.js';
 import { unsureRow, counted, normalRange, pastValues, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, withStandRef, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL, stepsShade, stepsMax } from './history.js';
 import { BREATH } from './breath.js';
 import { HUB_NOTE, POTS_HINT, repeatsTile } from './analysis/auswertung.js';
 import { WALK_SAFE_PCT, REC_STANDING_MSG } from './analysis/walk.js';
 import { RHYTHM_MSG } from './analysis/rhythm.js';
+import { SNIP_MAX } from './analysis/beatcheck.js';
 import { hrvStart, startNote } from './start.js';
 import { restKpis, pastText, metricCls, USUAL_NOTE, SI_NOTE, MORE_NOTE } from './kpi.js';
 import { eveningHtml, readEvening, eventsHtml, weekLinkHtml, weeklyHtml } from './surveyview.js';
@@ -27,6 +28,25 @@ export const PAST_NOTE = 'Ø: Durchschnitt aller früheren Messungen derselben A
 /** Einordnung bei Extraschlägen (T-05): an der Stelle, wo sie gemeldet werden */
 export const ECTO_NOTE = 'Einzelne Extraschläge kommen auch bei Gesunden häufig vor. Treten sie oft auf oder zusammen mit Schwindel, Atemnot oder Brustschmerz: ärztlich abklären lassen.';
 const ectoNote = (n) => (n > 0 ? `<p class="small ecto-note">${esc(ECTO_NOTE)}</p>` : '');
+/** Jeder Extraschlag mit Zeitpunkt, Form und EKG-Ausschnitt, dazu die unklaren Stellen; leer, wenn es nichts zu zeigen gibt */
+export const STRIPS_OPEN = 10;
+export function beatStrips(a, tag = 'h2') {
+  const rows = a.ecto_rows || [], un = a.beats?.unclear_rows || [];
+  if (!a.beats || (!rows.length && !un.some((x) => x.snip))) return '';
+  const one = (r) => `<figure class="beat"><figcaption><b>${fmtDur(r.t)}</b> · ${esc(r.form)}${r.usual_ms ? ` <span class="small muted">${fmt(r.coupling_ms)} ms nach dem vorigen Schlag, üblich ${fmt(r.usual_ms)} ms · EKG-Datei ${fmt(r.ecg_s, 2)} s</span>` : ''}</figcaption>${r.snip ? ecgStrip({ snip: r.snip, label: `bei ${fmtDur(r.t)}` }) : ''}</figure>`;
+  const more = rows.slice(STRIPS_OPEN), shown = un.filter((x) => x.snip);
+  return `${rows.length ? `<${tag}>Extraschläge im EKG</${tag}>
+    <p class="small muted">Zeitpunkt ab Beginn der Messung (min:s), automatisch erkannt. „Eher Kammer“ und „eher Vorhof“ beschreiben nur die Form in einem einzelnen Brustgurt-Kanal, keine Diagnose.${rows.length > SNIP_MAX ? ` Ausschnitte für die ersten ${SNIP_MAX}.` : ''}</p>
+    ${rows.slice(0, STRIPS_OPEN).map(one).join('')}
+    ${more.length ? `<details class="fold"><summary><b>${more.length} weitere ansehen</b></summary>${more.map(one).join('')}</details>` : ''}` : ''}
+    ${shown.length ? `<details class="fold"><summary><b>Unklare Stellen im EKG ansehen</b> <span class="small muted">${un.length > shown.length ? `${shown.length} von ${un.length}` : un.length}</span></summary>${shown.map((r) => `<figure class="beat"><figcaption><b>${fmtDur(r.t)}</b> · unklar</figcaption>${ecgStrip({ snip: r.snip, mark: false, label: `bei ${fmtDur(r.t)}` })}</figure>`).join('')}</details>` : ''}`;
+}
+const stripsCard = (a) => { const s = beatStrips(a); return s ? `<div class="card" id="beat-strips">${s}</div>` : ''; };
+/** Markierungen der Pulsgrafik: Extraschläge, Erkennungsfehler, unklare Abstände (ältere Auswertungen: nur aus den RR-Abständen) */
+export function beatMarks(a) {
+  const J = a.beats || { extra: a.art.ectopic, errors: [...a.art.missed, ...a.art.extra], unclear: [] };
+  return [{ label: 'Extraschlag', idx: J.extra }, { label: 'Erkennungsfehler', idx: J.errors, color: '#666', hollow: true }, { label: 'Unklarer Abstand', idx: J.unclear, color: '#c98a00', hollow: true }];
+}
 export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
   const head = `<div class="card"><h2>${fresh ? 'Ergebnis' : 'Messung'} · ${esc(new Date(meta.started).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }))}</h2>
     <p class="small muted">${esc(modeLabel({ modus: a?.row?.modus || meta.mode, protocol: meta.protocol, aktivitaet: meta.activity || a?.row?.aktivitaet, atemuebung: meta.breathing || a?.row?.atemuebung }))} · ${fmtDur(meta.duration || 0)} · ${meta.kind === 'import' ? 'importiert (' + esc(meta.source || '') + ')' : esc(meta.device || '')}${meta.demo && meta.kind !== 'import' ? '' : meta.demo ? ' · Demo' : ''}${meta.status === 'stopped' ? ' · vorzeitig beendet' : meta.status === 'interrupted' ? ' · unterbrochen' : ''}</p>`;
@@ -58,6 +78,7 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
     ${backupLine(backupInfo)}
     ${actions(meta, true)}</div>
     ${ctxCard(meta)}
+    ${stripsCard(a)}
     ${detailsCard(a)}`;
 }
 
@@ -66,13 +87,13 @@ function detailsCard(a, extra = '') {
   const r = a.row, td = a.td;
   const fold = (title, sub, body) => `<details class="fold"><summary><b>${title}</b>${sub ? ` <span class="small muted">${sub}</span>` : ''}</summary>${body}</details>`;
   return `<div class="card details-card"><h2>Details</h2>
-    ${fold('Puls während der Messung', 'Extraschläge und Korrekturen', `${hrChart({ t: a.plot.hr.t, hr: a.plot.hr.hr, marks: [{ label: 'Extraschlag', idx: a.art.ectopic }, { label: 'Erkennungsfehler', idx: [...a.art.missed, ...a.art.extra].filter((i) => !(a.pauses || []).some((p) => p.i === i && p.state === 'pause')), color: '#666', hollow: true }], standAt: a.stand_at, settle: a.window[0] })}
-      <p class="tc-legend"><span><i class="k-ecto"></i>Extraschlag</span><span><i class="k-err"></i>Erkennungsfehler (korrigiert)</span></p>`)}
+    ${fold('Puls während der Messung', 'Extraschläge und Korrekturen', `${hrChart({ t: a.plot.hr.t, hr: a.plot.hr.hr, marks: beatMarks(a), standAt: a.stand_at, settle: a.window[0] })}
+      <p class="tc-legend"><span><i class="k-ecto"></i>Extraschlag</span><span><i class="k-err"></i>Erkennungsfehler (korrigiert)</span>${a.beats?.unclear.length ? '<span><i class="k-unk"></i>unklarer Abstand</span>' : ''}</p>`)}
     ${fold('Spektrum', `LF/HF ${fmt(a.fd.lf_hf, 2)}`, `${spectrumChart({ f: a.plot.spec.f, p: a.plot.spec.p, breath: r.atmung_min })}
       <p class="small muted">LF ${fmt(a.fd.lf)} ms² · HF ${fmt(a.fd.hf)} ms² · LF/HF ${fmt(a.fd.lf_hf, 2)}${r.frequenz_unsicher ? ' (unsicher, siehe Hinweise)' : ''}${a.fd.atmung_langsam ? ' (bei Atmung unter 9/min nicht angezeigt)' : ''}</p>`)}
     ${fold('Poincaré-Diagramm', `SD1 ${fmt(td.sd1)} ms · SD2 ${fmt(td.sd2)} ms`, poincareChart({ rr: a.plot.poinc, sd1: td.sd1, sd2: td.sd2 }))}
     ${a.ecg ? fold('Medianschlag', `QRS ≈ ${fmt(Math.round(a.ecg.qrs_ms / 5) * 5)} ms`, `${medianChart({ t: a.ecg.median_t, v: a.ecg.median, qrsOn: a.ecg.qrs_on, qrsOff: a.ecg.qrs_off, pVisible: a.ecg.p_visible, pMs: a.ecg.p_ms, pAmp: a.ecg.p_amp })}
-        <p class="small muted">${a.ecg.p_visible ? 'P-Welle sichtbar' : `${r.extraschlaege ? 'Mit Extraschlägen' : 'Ohne Extraschläge'}; P-Welle zu klein für eine sichere Erkennung (je nach Gurtlage und Haltung, im Liegen oft)`} · QRS ≈ ${fmt(Math.round(a.ecg.qrs_ms / 5) * 5)} ms (grobe Schätzung, kann eine Verbreiterung übersehen)${a.ecto_rows.length ? ' · ' + a.ecto_rows.map((x) => `${fmtDur(x.t)} ${esc(x.form)}`).join(' · ') : ''}</p>`) : '<p class="small muted">Kein EKG in dieser Aufnahme.</p>'}
+        <p class="small muted">${a.ecg.p_visible ? 'P-Welle sichtbar' : `${r.extraschlaege ? 'Mit Extraschlägen' : 'Ohne Extraschläge'}; P-Welle zu klein für eine sichere Erkennung (je nach Gurtlage und Haltung, im Liegen oft)`} · QRS ≈ ${fmt(Math.round(a.ecg.qrs_ms / 5) * 5)} ms (grobe Schätzung, kann eine Verbreiterung übersehen)</p>`) : '<p class="small muted">Kein EKG in dieser Aufnahme.</p>'}
     ${extra}
   </div>`;
 }
@@ -87,7 +108,7 @@ function restResultHtml({ a, meta, rows, head, backupInfo, cur, offen, nr }) {
   const standWarn = !a.lean && Number.isFinite(rise) && rise >= POTS_HINT ? `<p class="warn small">${esc(`Anstieg ab ${POTS_HINT}/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen (übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung). Keine Diagnose.`)}</p>` : '';
   const more = `<details class="fold"><summary><b>Weitere Werte</b> <span class="small muted">Atmung, DFA α1, SNS</span></summary>
       <div class="kpis">${K.more.join('')}</div>
-      <p class="small">SNS-Index ${signed(a.sns, 1)} (umstritten: die HRV bildet den Sympathikus nur indirekt ab) · Bremsfähigkeit ${fmt(a.dc, 1)} ms · Erkennungsfehler korrigiert: ${r.messfehler ?? 0} · Auswertung ${esc(a.analysis_version)}</p>
+      <p class="small">SNS-Index ${signed(a.sns, 1)} (umstritten: die HRV bildet den Sympathikus nur indirekt ab) · Bremsfähigkeit ${fmt(a.dc, 1)} ms · Erkennungsfehler korrigiert: ${r.messfehler ?? 0}${r.unklare_abstaende ? ` · unklare Abstände: ${r.unklare_abstaende}` : ''} · Auswertung ${esc(a.analysis_version)}</p>
       <p class="small muted">${offen ? 'Messungen ohne feste Dauer zählen nicht zum Ruhe-Verlauf und zum Normalbereich.' : a.rhythm?.irregular ? '' : esc(normalRangeText(nr))}</p></details>${TERMS}`;
   return `${head}
     <div class="tiles kpis">${K.main.join('')}</div>
@@ -100,6 +121,7 @@ function restResultHtml({ a, meta, rows, head, backupInfo, cur, offen, nr }) {
     ${backupLine(backupInfo)}
     ${actions(meta, true)}</div>
     ${ctxCard(meta)}
+    ${stripsCard(a)}
     ${detailsCard(a, more)}`;
 }
 const TERMS = `<details class="terms"><summary>Was bedeuten die Werte?</summary><dl>
@@ -148,6 +170,7 @@ function walkResultHtml({ a, meta, rows, head, backupInfo }) {
     ${backupLine(backupInfo)}
     ${actions(meta, true)}</div>
     ${ctxCard(meta)}
+    ${stripsCard(a)}
     <div class="card"><h2>Verlauf der Messung</h2>${walkCharts(W, undefined, { alarms: a.alarms })}
       <p class="small muted">Grau hinterlegt: Erholung nach dem Stehenbleiben${W.pauses?.length ? '; dunkler: Pause unterwegs (nicht im Hauptabschnitt und in α1)' : ''}.${a.alarms?.length ? ' Dreieck: Hinweis „α1 unter der Schwelle“, Raute: Hinweis Pulsgrenze.' : ''} Hohle Punkte: Fenster mit mehr als ${WALK_SAFE_PCT} % korrigierten Schlägen (unsicher).</p>
       ${mins ? `<h3>Puls je Minute</h3><div class="scroll"><table><tr>${W.minutes.map((m) => `<th class=n>${m.minute}</th>`).join('')}</tr><tr>${mins}</tr></table></div>` : ''}
@@ -176,6 +199,7 @@ function activityResultHtml({ a, meta, rows, head, backupInfo }) {
     ${backupLine(backupInfo)}
     ${actions(meta, true)}</div>
     ${ctxCard(meta)}
+    ${stripsCard(a)}
     <div class="card"><h2>Pulsverlauf</h2>${walkCharts(W, undefined, { alpha: false })}
       ${W.minutes?.length ? `<h3>Puls je Minute</h3><div class="scroll"><table><tr>${W.minutes.map((m) => `<th class=n>${m.minute}</th>`).join('')}</tr><tr>${W.minutes.map((m) => `<td class=n>${fmt(m.hr)}</td>`).join('')}</tr></table></div>` : ''}
     </div>`;

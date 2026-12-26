@@ -2,6 +2,20 @@
 
 ## Unveröffentlicht
 
+### Extraschläge im EKG nachsehen (App 3.6.0, Auswertung 3.11.0)
+- Fehlerbehebung: Der Gurt überspringt manche Extraschläge und meldet nur einen etwa doppelt langen Abstand. Die App zählte das als Erkennungsfehler, bei vielen solchen Stellen
+  meldete sie „schlechter Gurtkontakt“ und 0 Extraschläge. Jetzt sieht sie bei jedem auffälligen Abstand im rohen EKG nach (`docs/analysis/beatcheck.js`), bei Gehen, Aktivität und Ruhe.
+- Ein früher Schlag im EKG zählt als Extraschlag, ein verpasster normaler oder erfundener Schlag als Erkennungsfehler. Zeigt auch das EKG in einem langen Abstand keinen Schlag, ist es keines von beidem.
+- Die Form steht getrennt dabei: eher Kammer, eher Vorhof oder unklar. Sie beschreibt nur einen einzelnen Brustgurt-Kanal und ist keine Diagnose.
+- Fehlt das EKG oder ist es an der Stelle gestört, steht dort „X unklare Abstände, EKG ansehen“ statt „Erkennungsfehler korrigiert“.
+- „Schlechter Gurtkontakt“ erscheint nur noch, wenn an den gestörten Stellen auch das EKG gestört ist oder der Hautkontakt fehlte. Bestätigte Extraschläge bleiben immer gezählt.
+- Ergebnis und Bericht zeigen jeden Extraschlag mit Zeitpunkt und EKG-Ausschnitt, dazu die unklaren Stellen.
+- Neue Spalten in `verlauf.csv`: `extraschlaege_kammer`, `extraschlaege_vorhof`, `unklare_abstaende`.
+- Alle Aufnahmen werden nach dem Update einmal neu ausgewertet; die Zahl der Extraschläge und Fehler kann sich dabei ändern. Die Korrektur der Abstände ist unverändert, RMSSD, α1 und alle
+  übrigen Werte bleiben gleich. Das Referenzskript zählt gleich.
+- Die Schwellen (`BEAT`) sind Annahmen, an wenigen Aufnahmen geprüft und nicht ärztlich bestätigt.
+- Service-Worker-Cache v110.
+
 ### Taschenmodus zeigt Puls und Pulsverlauf, Vibration zuverlässiger (App 3.5.0)
 - Der Taschenmodus zeigt den Puls groß und darunter den Verlauf der ganzen Aufnahme, mit Pulsgrenze als Linie. Über der Grenze wird die Zahl rot; liefert der Gurt nichts, steht dort
   „Kein Puls vom Gurt“ statt eines alten Werts. Die Touch-Sperre bleibt: Entsperren, Pause und Stehen bleiben weiter per 2-s-Druck.

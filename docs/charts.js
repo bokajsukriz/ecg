@@ -133,6 +133,15 @@ export function medianChart({ t, v, qrsOn, qrsOff, pVisible, pMs, pAmp, w = DEF_
   return svg(w, h, s, 'Durchschnittlicher Herzschlag', 'm-ecg');
 }
 
+/** EKG-Ausschnitt um eine Stelle: snip aus beatcheck.js (fs, at = Stelle, v in µV, null = Lücke); mark: Schlag hinterlegen */
+export function ecgStrip({ snip, mark = true, label = '', w = DEF_W, h = 120 }) {
+  const t = snip.v.map((_, i) => (i - snip.at) / snip.fs), [y0, y1] = range(snip.v.map((v) => v ?? NaN), 500);
+  const fr = frame({ w, h, m: { l: 44, r: 18, t: 14, b: 18 }, x0: t[0], x1: t[t.length - 1], y0, y1, xTicks: [-2, -1, 0, 1, 2].filter((v) => v >= t[0] - 0.01 && v <= t[t.length - 1] + 0.01), yTicks: niceTicks(y0, y1, 3), xFmt: (v) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} s` : '0'), title: 'µV' });
+  const s = (mark ? `<rect x="${f1(fr.X(-0.1))}" y="14" width="${f1(fr.X(0.16) - fr.X(-0.1))}" height="${h - 32}" fill="${COL.serious}" fill-opacity="0.18"/>` : '') + fr.s
+    + `<path d="${path(t.map((x, i) => [fr.X(x), yv(fr.Y, snip.v[i])]))}" fill="none" stroke="${COL.blue}" stroke-width="1.4"/>`;
+  return svg(w, h, s, `EKG-Ausschnitt ${label}`.trim(), 'm-ecg');
+}
+
 /** Atmung (aus EKG) und Puls übereinander, zwei getrennte Grafiken */
 export function rsaChart({ t, edr, hr, w = DEF_W, h = 120 }) {
   const sdv = Math.sqrt(edr.reduce((a, b) => a + b * b, 0) / edr.length) || 1;

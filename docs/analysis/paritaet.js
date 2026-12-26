@@ -28,8 +28,7 @@ export function actualValues(res) {
   const e = res.ecg || {};
   const n = (v) => (v === undefined ? null : v);
   return {
-    study_id: res.study_id, anzahl_rr: res.n_rr, extraschlaege: res.art.ectopic.length, extraschlag_rr_indizes: res.art.ectopic,
-    messfehler: res.art.missed.length + res.art.extra.length, auswertefenster_s: res.window,
+    study_id: res.study_id, anzahl_rr: res.n_rr, ...beatValues(res), extraschlag_rr_indizes: res.art.ectopic, auswertefenster_s: res.window,
     rmssd_unkorrigiert: res.td_raw.rmssd, puls: res.td.puls, mean_rr: res.td.mean_rr, rmssd: res.td.rmssd, ln_rmssd: res.td.ln_rmssd,
     sdnn: res.td.sdnn, pnn50: res.td.pnn50, sd1: res.td.sd1, sd2: res.td.sd2, vlf: res.fd.vlf, lf: res.fd.lf, hf: res.fd.hf,
     lf_hf: res.fd.lf_hf, lfnu: res.fd.lfnu, hfnu: res.fd.hfnu, lf_peak_min: res.fd.lf_peak, hf_peak_min: res.fd.hf_peak,
@@ -37,12 +36,18 @@ export function actualValues(res) {
     deceleration_capacity: res.dc, pulstrend_pro_min: res.trend, atmung_min: n(e.breath_min), atmung_cv_prozent: n(e.breath_cv),
     rsa_bpm: n(e.rsa_bpm), 'kohärenz': n(e.breath_coh), ekg_r_zacken: n(e.n_beats), qrs_ms: n(e.qrs_ms),
     p_welle_sichtbar: n(e.p_visible), startdrift: n(e.start_drift), stehtest: res.stand,
-    extraschlag_form: res.ecto_rows.map((x) => x.form), ekg_luecken: n(e.gap_n), ekg_luecken_s: n(e.gap_s), ekg_fehlend_anteil: n(e.gap_frac),
+    ekg_luecken: n(e.gap_n), ekg_luecken_s: n(e.gap_s), ekg_fehlend_anteil: n(e.gap_frac),
     frequenz_unsicher: res.row.frequenz_unsicher,
     ...qualValues(res),
   };
 }
 
+/** Extraschläge, Fehler und ungeklärte Abstände nach dem Blick ins EKG */
+const beatValues = (res) => ({
+  extraschlaege: res.row.extraschlaege, messfehler: res.row.messfehler, unklare_abstaende: res.row.unklare_abstaende,
+  extraschlag_form: res.ecto_rows.map((x) => x.form), extraschlag_ekg_s: res.ecto_rows.map((x) => (x.ecg_s == null ? null : Math.round(x.ecg_s * 100) / 100)),
+});
+const BEAT_TOL = { messfehler: 'exakt', unklare_abstaende: 'exakt', extraschlag_form: 'exakt', extraschlag_ekg_s: 'exakt' };
 /** Datenqualität (Ergebniszeile) im Format von make_expected.py */
 const qualValues = (res) => ({
   korrigiert_anteil_pct: res.row.korrigiert_anteil_pct, rr_luecken: res.row.rr_luecken,
@@ -55,10 +60,10 @@ export function toleranceFor(key, tolTable) {
   if (key === 'stehtest') return parseTolerance(tolTable.stehtest);
   if (tolTable[key]) return parseTolerance(tolTable[key]);
   const strict = {
-    anzahl_rr: 'exakt', extraschlag_rr_indizes: 'exakt', messfehler: 'exakt', auswertefenster_s: 'exakt', startdrift: 'exakt',
+    anzahl_rr: 'exakt', extraschlag_rr_indizes: 'exakt', auswertefenster_s: 'exakt', startdrift: 'exakt',
     ekg_r_zacken: 'exakt', ln_rmssd: '±0.01', rmssd_unkorrigiert: '±1 %', vlf: '±10 %', lfnu: '±1', hfnu: '±1',
     stressindex_wurzel: '±2.5 %', pulstrend_pro_min: '±0.05', atmung_cv_prozent: '±1',
-    extraschlag_form: 'exakt', ekg_luecken: 'exakt', ekg_luecken_s: '±0.001', ekg_fehlend_anteil: '±0.0001', frequenz_unsicher: 'exakt', ...QUAL_TOL,
+    ...BEAT_TOL, ekg_luecken: 'exakt', ekg_luecken_s: '±0.001', ekg_fehlend_anteil: '±0.0001', frequenz_unsicher: 'exakt', ...QUAL_TOL,
   };
   return strict[key] ? parseTolerance(strict[key]) : null;
 }
@@ -67,8 +72,7 @@ export function toleranceFor(key, tolTable) {
 export function walkValues(res) {
   const W = res.walk;
   return {
-    study_id: res.study_id, protokoll: 'gehen', anzahl_rr: res.n_rr, extraschlaege: res.row.extraschlaege,
-    messfehler: res.art.missed.length + res.art.extra.length, gehdauer_s: W.walk_s, gleichmaessig_ab_s: W.steady_start_s,
+    study_id: res.study_id, protokoll: 'gehen', anzahl_rr: res.n_rr, ...beatValues(res), gehdauer_s: W.walk_s, gleichmaessig_ab_s: W.steady_start_s,
     puls_mittel: W.hr_mean, puls_gleichmaessig: W.hr_steady, puls_spitze_10s: W.hr_peak10, puls_je_minute: W.minutes.map((m) => m.hr),
     zeit_ueber_grenze_s: W.time_above_s, puls_ende: W.hr_end, erholung_60s: W.hrr60, erholung_120s: W.hrr120,
     dfa_a1_median: W.alpha_median, dfa_a1_min: W.alpha_min, dfa_a1_anteil_unter_075_prozent: W.alpha_below_share,
@@ -87,7 +91,7 @@ export function walkToleranceFor(key, tolTable) {
     puls_ende: tolTable.gehen_puls, zeit_ueber_grenze_s: tolTable.gehen_zeit_ueber_grenze_s,
     dfa_a1_median: tolTable.gehen_dfa_a1, dfa_a1_min: tolTable.gehen_dfa_a1, schwellenpuls: tolTable.gehen_schwellenpuls,
     erholung_60s: tolTable.erholung, erholung_120s: tolTable.erholung,
-    anzahl_rr: 'exakt', extraschlaege: 'exakt', messfehler: 'exakt', gehdauer_s: '±0.05', gleichmaessig_ab_s: 'exakt',
+    anzahl_rr: 'exakt', extraschlaege: 'exakt', ...BEAT_TOL, gehdauer_s: '±0.05', gleichmaessig_ab_s: 'exakt',
     dfa_a1_anteil_unter_075_prozent: '±0.1', dfa_a1_unabhaengig_unter_075: 'exakt', schwellenpuls_r2: '±0.01', protokoll: 'exakt', ...QUAL_TOL,
   };
   return map[key] ? t(map[key]) : null;
