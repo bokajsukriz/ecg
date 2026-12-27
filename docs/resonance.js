@@ -114,16 +114,23 @@ function peak(c) {
 }
 const half = (v) => Math.round(v * 2) / 2;
 
-/** Mittel je Tempo in % des Durchschnitts aller Tempi, um das Niveau der Blöcke bereinigt */
+/**
+ * Stand je Tempo: rel = Anteil am Durchschnitt der gemessenen Tempi, um das Niveau der Blöcke bereinigt; swing = dasselbe
+ * in /min (rel mal mittlere Pulsschwankung); n = Zahl der Messungen; comfort 1–3. Noch nicht gemessene Tempi: null.
+ */
 export function profile(blocks) {
-  const P = RES.paces, eff = new Map(P.map((p) => [p, 0])), logs = blocks.map((b) => b.map((s) => [s.per_min, Math.log(s.swing)]));
+  const all = blocks.flat(), P = RES.paces.filter((p) => all.some((s) => s.per_min === p));
+  const eff = new Map(P.map((p) => [p, 0])), logs = blocks.map((b) => b.map((s) => [s.per_min, Math.log(s.swing)])), avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
   for (let k = 0; k < 200; k++) {
-    const lvl = logs.map((b) => b.reduce((a, [p, v]) => a + v - eff.get(p), 0) / b.length);
-    for (const p of P) { let s = 0, n = 0; logs.forEach((b, i) => { for (const [q, v] of b) if (q === p) { s += v - lvl[i]; n++; } }); eff.set(p, n ? s / n : 0); }
-    const m = P.reduce((a, p) => a + eff.get(p), 0) / P.length; for (const p of P) eff.set(p, eff.get(p) - m);
+    const lvl = logs.map((b) => avg(b.map(([p, v]) => v - eff.get(p))));
+    for (const p of P) eff.set(p, avg(logs.flatMap((b, i) => b.filter(([q]) => q === p).map(([, v]) => v - lvl[i]))));
+    const m = avg([...eff.values()]); for (const p of P) eff.set(p, eff.get(p) - m);
   }
-  const all = blocks.flat();
-  return P.map((p) => { const c = all.filter((s) => s.per_min === p && s.comfort != null); return { per_min: p, rel: Math.exp(eff.get(p)), comfort: c.length ? c.reduce((a, s) => a + s.comfort, 0) / c.length : null }; });
+  const mid = Math.exp(avg(all.map((s) => Math.log(s.swing))));
+  return RES.paces.map((p) => {
+    const own = all.filter((s) => s.per_min === p), c = own.filter((s) => s.comfort != null).map((s) => s.comfort);
+    return { per_min: p, rel: own.length ? Math.exp(eff.get(p)) : null, swing: own.length ? mid * Math.exp(eff.get(p)) : null, n: own.length, comfort: c.length ? avg(c) : null };
+  });
 }
 
 /**
@@ -162,7 +169,8 @@ export function blockResult(rrMs, res, { reason = 'completed', disconnects = 0, 
 
 /**
  * Stand des laufenden Tests aus allen Aufnahmen: recs = [{ time, day, r: blockResult }] (ohne Papierkorb). Zählt je Block die erste
- * gültige Aufnahme. Nach 4 Tagen Urteil; ist es nicht eindeutig, laufen 2 weitere Tage. Bis dahin bleibt es verborgen; shown = Test, dessen Ergebnis trotzdem gezeigt werden soll.
+ * gültige Aufnahme. Nach 4 Tagen Urteil; ist es nicht eindeutig, laufen 2 weitere Tage. shown = Test, dessen Urteil schon vorher
+ * gezeigt werden soll. interim = Zwischenstand je Tempo nach jedem gültigen Block (profile), null ohne Block.
  */
 export function testState(recs, { test = null, today = null, shown = null } = {}) {
   const sorted = [...recs].sort((a, b) => a.time - b.time), id = test || sorted.at(-1)?.r.test || null;
@@ -177,5 +185,5 @@ export function testState(recs, { test = null, today = null, shown = null } = {}
     else if (next >= full) result = { ...verdict(blocks(full)), days: RES.maxDays };
     else { unclear = true; if (shown && shown === id) result = { early: true, ...verdict(blocks(next)), days: Math.ceil(next / BLOCKS_PER_DAY) }; }
   }
-  return { test: id, next, total: unclear || next > early ? full : early, unclear, result, today: [...got.values()].filter((x) => x.day === today).length, last: own.at(-1) || null };
+  return { test: id, next, total: unclear || next > early ? full : early, unclear, result, interim: got.size ? profile([...got.values()].map((x) => x.r.steps)) : null, today: [...got.values()].filter((x) => x.day === today).length, last: own.at(-1) || null };
 }
