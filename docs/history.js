@@ -1,7 +1,7 @@
 // Verlauf: Messungen (aus Auswertungen) und Einträge ohne Rohdaten als einheitliche Zeilen,
 // persönlicher Normalbereich, 7-Tage-Mittel, CSV und Markdown für den Chat.
 import { HIST_COLS, EXTRA_COLS, localParts, autoContext, modeOf } from './analysis/auswertung.js';
-import { BREATH } from './breath.js';
+import { BREATH, RESONANCE } from './breath.js';
 import { fmt } from './analysis/format.js';
 import { Q_COLS, qRow, SURVEY_KINDS, addDays } from './survey.js';
 
@@ -24,6 +24,7 @@ export function modeLabel(r) {
   if (m === 'morgen') return r.protocol === 'stehtest' ? 'Morgen + Stehtest' : 'Morgen';
   if (m === 'ruhe' && r.protocol === 'frei') return 'Ruhe (offen)';
   if (m === 'aktivitaet') return ACTIVITIES[r.aktivitaet] || (r.protocol === 'gehen' ? 'Spaziergang' : 'Aktivität');
+  if (m === 'atemuebung' && r.atemuebung === RESONANCE) return BREATH[RESONANCE].label;
   if (m === 'atemuebung') return 'Atemübung' + (BREATH[r.atemuebung] ? ' ' + BREATH[r.atemuebung].label : '');
   return MODES[m] || PROTOCOLS[r.protocol] || r.protocol || 'Messung';
 }

@@ -1,6 +1,8 @@
 // Atemübungen: Muster, Taktgeber und Klangschale (per Web Audio erzeugt, keine Audiodateien).
 // Kein Medizinprodukt: Die Übungen sind Entspannungshilfen; die Messung läuft nebenher wie eine Ruhemessung.
 
+import { RES, paceSplit } from './resonance.js';
+
 /** Muster: Folge von Phasen { kind: 'in'|'top'|'out', s } */
 export const BREATH = {
   '4-6': { label: '4/6', title: 'Resonanzatmung 4 s ein, 6 s aus', phases: [{ kind: 'in', s: 4 }, { kind: 'out', s: 6 }] },
@@ -16,6 +18,14 @@ export function setCustomBreath(inS, exS) {
   BREATH.eigen.label = `${f(inS)}/${f(exS)}`;
   BREATH.eigen.title = `Eigener Takt ${f(inS)} s ein, ${f(exS)} s aus`;
 }
+/** Feste Tempi des Resonanztests, danach als eigenes Tempo in der Atemübung wählbar: Schlüssel p4.5 … p7 */
+for (const v of RES.paces) {
+  const n = String(v).replace('.', ','), { inhale, exhale } = paceSplit(v);
+  BREATH[`p${v}`] = { label: `${n}/min`, title: `Gleichmäßig atmen, ${n} pro Minute`, phases: [{ kind: 'in', s: inhale }, { kind: 'out', s: exhale }] };
+}
+/** Aufnahme mit mehreren Tempi (Resonanztest): kein einzelner Takt, daher ohne phases */
+export const RESONANCE = 'resonanz';
+BREATH[RESONANCE] = { label: 'Resonanztest', title: 'Resonanztest' };
 /** Einatmen (inkl. Nachatmen) und Ausatmen in Sekunden, für study_meta */
 export const inhaleExhale = (key) => {
   const P = BREATH[key].phases;

@@ -13,7 +13,9 @@ import { overviewDays, overviewCalc } from './overview.js';
 import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay, homeTrend, HOME_TABS, homeTrendDay, homeTrendGeom, homeTrendSvg, homeTrendKey, homeTrendHtml } from './overviewview.js';
 import { eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
 import { Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel } from './survey.js';
-import { BREATH, BREATH_WORD, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
+import { BREATH, BREATH_WORD, RESONANCE, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
+import { RES, resonancePlan, testState } from './resonance.js';
+import { resonanceHtml, comfortButtons, perMinText } from './resonanceview.js';
 import * as prefs from './prefs.js';
 import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
 import { buildReport, reportName } from './report.js';
@@ -38,7 +40,8 @@ let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
 const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
   mode: 'morgen', morningStand: false, hrLimit: null, age: null,
   sound: true, histTab: 'ueberblick', ovSpan: 14, homeTrend: 'befinden', histLage: '', histSummaries: true, histRange: '91',
-  customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true, breathDur: 10 };
+  customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true, breathDur: 10,
+  breathPace: 'seufzen', resTest: null, resShow: null }; // Tempo der Atemübung; laufender Resonanztest; Test, dessen Ergebnis vorzeitig gezeigt wird
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
 const RECOVERY_S = 125; // Erholung nach dem Stehenbleiben, danach automatisches Ende
@@ -53,7 +56,7 @@ const hrLimit = () => (Number(pv('walk.hr_limit_bpm')) > 0 ? Number(pv('walk.hr_
 const TRASH_DAYS = 30;
 
 // ---------- Navigation
-const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues', 'practice', 'setup', 'week', 'manual'];
+const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues', 'practice', 'setup', 'week', 'manual', 'resonance'];
 let routeSeq = 0; // spätere Ansichtswechsel (auch der Import) gewinnen gegen noch laufende Aufbauten
 function show(view) { routeSeq++; showView(view); }
 function showView(view) {
@@ -95,7 +98,8 @@ async function routeInner(my) {
     case 'week': if (/^\d{4}-\d\d-\d\d$/.test(arg || '')) { await renderWeek(mondayOf(arg)); return show('week'); } break;
     case 'dayvalues': await renderDayValues(); return show('dayvalues');
     case 'manual': await renderManual(arg ? decodeURIComponent(arg) : null); return show('manual');
-    case 'setup': if (SETUP[arg]) { renderSetup(arg); return show('setup'); } break;
+    case 'setup': if (SETUP[arg]) { if (arg === 'atemuebung') await loadResonance(); renderSetup(arg); return show('setup'); } break;
+    case 'resonance': await loadResonance(); renderResonance(); return show('resonance');
     case 'practice': if (practice) return show('practice'); break;
     case 'diary': diaryEdit = false; await renderDiary(arg ? decodeURIComponent(arg) : today()); return show('diary');
     case 'result': if (arg) { await openResult(decodeURIComponent(arg)); return show('result'); } break;
@@ -496,6 +500,9 @@ function plan(mode) {
       return [{ key: 'walk', dur: 0, label: 'Gehen', walk: true },
         { key: 'recovery', dur: RECOVERY_S, label: 'Erholung – ruhig stehen' }];
     case 'atemuebung': {
+      if (resRun) return [{ key: 'baseline', dur: RES.lead, label: 'Normal atmen' },
+        ...resRun.paces.map((p, i) => ({ key: 'measure', dur: RES.step, label: `Tempo ${i + 1} von ${resRun.paces.length}`, pacer: true, pace: p })),
+        { key: 'tail', dur: RES.tail, label: 'Wieder normal atmen' }];
       const base = Math.round((Number(pv('breathing.baseline_min')) || 0) * 60);
       return [...(base ? [{ key: 'baseline', dur: base, label: 'Normal atmen – Ausgangswert' }] : []),
         { key: 'measure', dur: S.breathDur * 60, label: BREATH[S.breath].title, pacer: true }];
@@ -563,7 +570,7 @@ async function startRecording() {
       disconnects: 0, reconnects: 0, markers: 0, duration: 0, battery: $('lv-battery').textContent.replace(/^ · /, ''), warnings: [],
       protocol, mode, settle: ['settle', 'baseline'].includes(phases[0]?.key) ? phases[0].dur : 0, standAt: null, background: [], patch: ctx, demo: !!dev.isDemo,
       ...(mode === 'aktivitaet' ? { activity: 'spaziergang', hrLimit: hrLimit() } : {}),
-      ...(mode === 'atemuebung' ? { breathing: S.breath, pacerInhale: inhaleExhale(S.breath).inhale, pacerExhale: inhaleExhale(S.breath).exhale, pacerStart: null } : {}),
+      ...(resRun ? { breathing: RESONANCE, resonance: { test: resRun.test, block: resRun.block, steps: [] } } : mode === 'atemuebung' ? { breathing: S.breath, pacerInhale: inhaleExhale(S.breath).inhale, pacerExhale: inhaleExhale(S.breath).exhale, pacerStart: null } : {}),
       ...(walk && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
       ...(walk ? { walkEnd: null, recoveryPosture: S.recoveryPosture, plannedWalk: phases[0].dur || null } : {}),
     },
@@ -581,7 +588,8 @@ async function startRecording() {
   loadPast('ms-', { id: rec.meta.id, modus: mode, protocol, lage: ctx.posture, atemuebung: rec.meta.breathing, time: Infinity });
   $('live').hidden = live ? false : S.blind || !msCfg.tiles.length; showLiveBtn();
   $('toggle-live').hidden = live || !msCfg.tiles.length;
-  $('ms-title').textContent = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: 'Spaziergang', atemuebung: 'Atemübung' }[mode] || 'Messung';
+  $('ms-title').textContent = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: 'Spaziergang', atemuebung: resRun ? 'Resonanztest' : 'Atemübung' }[mode] || 'Messung';
+  $('res-ask').hidden = true;
   msTick();
   $('pacer').hidden = !rec.breath; showArt(); $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = phases[0].key === 'baseline' ? 'normal atmen' : 'gleich geht es los';
   $('breath-hint').hidden = !rec.breath;
@@ -596,6 +604,7 @@ async function startRecording() {
   if (walk) dev.notify?.('walk-start');
   alertMsg(''); $('stand-safe').hidden = true; $('stand-signal').hidden = true; $('stand-wait').hidden = true; $('bp-panel').hidden = !rec.bp; $('bp-entry').hidden = true; $('bp-list').innerHTML = ''; $('bp-open').hidden = !rec.bp;
   await go('measure');
+  resRun = null;
   rec.timer = setInterval(tickRecording, 200);
 }
 
@@ -782,6 +791,7 @@ async function tickRecording() {
     $('phase').textContent = ph.p.label;
     if (ph.p.stand) { $('stand-safe').hidden = false; standSignal(); }
     if (ph.i > 0) buzz(120);
+    if (rec.meta.resonance) resStep(ph.p);
   }
   $('countdown').textContent = ph.left != null ? fmtDur(Math.ceil(ph.left)) : fmtDur(el);
   $('progress').value = rec.meta.planned ? Math.min(1, el / rec.meta.planned) : 0; $('progress').hidden = !rec.meta.planned;
@@ -1009,6 +1019,7 @@ function rmssdSections() {
 const sendSections = () => rec.live?.postMessage({ type: 'set', opts: { sections: rmssdSections() } });
 function startLive({ protocol }) {
   rec.rm = null; rec.rmPts = [];
+  if (rec.meta.resonance) { $('live-vals').hidden = true; $('walk-strap').hidden = true; return; } // Zwischenwerte würden das Atmen beeinflussen
   const box = (protocol === 'frei' && !!pv('display.live_rmssd_free')) || (protocol === 'uebung' && !!pv('display.live_rmssd_exercise'));
   const alpha = (protocol === 'gehen' || protocol === 'aktivitaet') && !!pv('display.live_alpha1_walk');
   const breathing = protocol === 'uebung';
@@ -1074,7 +1085,7 @@ function movePacer(dot, kind, s) { dot.style.transitionDuration = dot.style.anim
 /** Atem-Taktgeber: Das Atembild wächst beim Einatmen und wird beim Ausatmen kleiner; Klangschale bei jedem Wechsel */
 function pacer(t) {
   const b = rec.breath;
-  if (rec.meta.pacerStart == null) {
+  if (!rec.meta.resonance && rec.meta.pacerStart == null) {
     // Taktgeber startet: Gurtzeit auf der RR-Achse, Marker takt_start, Live-Puls-Hub ab hier
     const m = addMarker('takt_start');
     rec.meta.pacerStart = Math.round(m.t_ms) / 1000;
@@ -1090,6 +1101,21 @@ function pacer(t) {
   $('pacer-txt').textContent = BREATH_WORD[ph.kind];
   breathCue(ph.kind);
 }
+/** Resonanztest: Wechsel zum nächsten Tempo (oder zum normalen Atmen am Ende) auf der RR-Achse festhalten, nach dem vorigen fragen */
+function resStep(p) {
+  const steps = rec.meta.resonance.steps, t = addMarker(p.pace ? `resonanz_${p.pace}` : 'resonanz_normal').t_ms / 1000, prev = steps.at(-1);
+  if (prev && prev.end_s == null) prev.end_s = t;
+  $('res-ask').hidden = !prev; $('res-ask-btns').innerHTML = prev ? comfortButtons() : '';
+  if (!p.pace) { $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = 'normal atmen'; return; }
+  steps.push({ per_min: p.pace, start_s: t, end_s: null, comfort: null });
+  rec.breath.key = `p${p.pace}`; rec.breath.last = null;
+  dev?.notify?.({ type: 'pacer', cycle_s: 60 / p.pace });
+}
+$('res-ask-btns').onclick = (e) => {
+  const v = Number(e.target.closest('[data-comfort]')?.dataset.comfort), s = rec?.meta.resonance?.steps.filter((x) => x.end_s != null).at(-1);
+  if (!v || !s) return;
+  s.comfort = v; $('res-ask').hidden = true;
+};
 $('sound-toggle').onclick = toggleSound;
 /** Einschwingen überspringen: Phase endet jetzt, das Auswertefenster beginnt ab hier */
 $('skip-settle').onclick = () => {
@@ -1367,9 +1393,48 @@ const SETUP = {
 };
 function renderSetup(mode) {
   const o = SETUP[mode]; S.mode = mode;
+  const paces = mode === 'atemuebung' ? paceOpts() : [];
+  $('res-open').hidden = mode !== 'atemuebung';
+  $('res-open').textContent = resState?.result ? 'Ergebnis des Resonanztests' : resState?.next ? `Resonanztest fortsetzen (${resState.next} von ${resState.total} Blöcken)` : 'Mein bestes Atemtempo finden';
   $('setup-title').textContent = o.title;
-  $('opts').innerHTML = o.asks.map(([key, opts]) => segBtns(key, opts, S[key])).join('');
+  $('opts').innerHTML = [...(paces.length > 1 ? [['breathPace', paces]] : []), ...o.asks].map(([key, opts]) => segBtns(key, opts, S[key])).join('');
   $('setup-slot').append($('ctl')); showSound();
+}
+// ---------- Resonanztest: der Stand ergibt sich aus den Aufnahmen und übersteht damit Backup und Wiederherstellen
+let resState = null, resRun = null; // resRun: { test, block, paces } nur zwischen Start und Beginn der Aufnahme
+async function loadResonance() {
+  const [metas, analyses] = await Promise.all([store.allMeta(), store.allAnalyses()]), by = new Map(analyses.map((a) => [a.id, a]));
+  const recs = metas.filter((m) => !m.deleted_at && by.get(m.id)?.resonanz).map((m) => ({ time: Date.parse(m.started), day: dateKey(new Date(m.started)), r: by.get(m.id).resonanz }));
+  resState = testState(recs, { test: S.resTest, today: today(), shown: S.resShow });
+}
+const setPace = () => { S.breath = BREATH[S.breathPace]?.phases ? S.breathPace : 'seufzen'; };
+/** Tempi der Atemübung: das bisherige Seufzen, dazu das Ergebnis des Resonanztests und das zuletzt gewählte */
+function paceOpts() {
+  const keys = new Set([FIXED.breath, ...(resState?.result ? [`p${resState.result.pace}`] : []), S.breath]);
+  return [...keys].map((k) => [k, k === FIXED.breath ? 'Seufzen' : `${perMinText(Number(k.slice(1)))} pro Minute`]);
+}
+function renderResonance() {
+  $('res-body').innerHTML = resonanceHtml(resState, { width: Math.min(560, cardW()), pace: S.breath === FIXED.breath ? null : Number(S.breath.slice(1)) });
+}
+$('res-close').onclick = () => go('setup', 'atemuebung');
+$('res-body').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'res-start') return startResonance();
+  if (b.id === 'res-use') { S.breathPace = `p${b.dataset.pace}`; setPace(); await store.setSetting('breathPace', S.breathPace); return renderResonance(); }
+  if (b.id === 'res-show') { S.resShow = resState.test; await store.setSetting('resShow', S.resShow); }
+  else if (b.id === 'res-more') { S.resShow = null; await store.setSetting('resShow', null); }
+  else if (b.id === 'res-new') {
+    if (!confirm('Test neu beginnen? Die bisherigen Blöcke zählen dann nicht mehr. Die Aufnahmen bleiben erhalten.')) return;
+    S.resTest = crypto.randomUUID(); await store.setSetting('resTest', S.resTest);
+  } else return;
+  await loadResonance(); renderResonance();
+};
+async function startResonance() {
+  if (starting || rec) return;
+  const test = resState.test || crypto.randomUUID();
+  if (S.resTest !== test) { S.resTest = test; await store.setSetting('resTest', test); }
+  S.mode = 'atemuebung'; resRun = { test, block: resState.next, paces: resonancePlan(test)[resState.next] };
+  try { await begin(); } finally { resRun = null; }
 }
 /** Gruß nach Tageszeit (nur Uhrzeit des Handys) */
 const greeting = (h) => (h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Guten Tag' : 'Guten Abend');
@@ -1433,7 +1498,7 @@ document.querySelector('#protocols').onclick = async (e) => {
 };
 $('opts').onclick = async (e) => {
   const b = e.target.closest('[data-set]'); if (!b) return;
-  S[b.dataset.set] = JSON.parse(b.dataset.val); renderSetup(S.mode);
+  S[b.dataset.set] = b.dataset.set === 'breathPace' ? b.dataset.val : JSON.parse(b.dataset.val); setPace(); renderSetup(S.mode);
   await store.setSetting(b.dataset.set, S[b.dataset.set]);
 };
 function openFromList(e) {
@@ -2274,7 +2339,7 @@ async function purgeTrash() {
 // ---------- Start
 async function loadSettings() {
   Object.assign(S, DEFAULTS, Object.fromEntries(Object.entries(await store.allSettings()).filter(([k]) => k in DEFAULTS)));
-  setActCats(S.actCat);
+  setActCats(S.actCat); setPace();
   await loadPrefs();
 }
 async function loadPrefs() {

@@ -103,7 +103,7 @@ ${table([...(paced
   }
   if (a.hub) {
     html += `<h2>Puls-Hub im Atemtakt</h2>
-<p class="expl">Puls-Hub = höchster minus niedrigster Puls in einem Atemzyklus von ${fmt(a.hub.inhale_s, 0)} s ein und ${fmt(a.hub.exhale_s, 0)} s aus. „Vorher“: erste Minute ohne Takt, Median über 10-s-Abschnitte.</p>
+<p class="expl">Puls-Hub = höchster minus niedrigster Puls in einem Atemzyklus von ${fmt(a.hub.inhale_s, Number.isInteger(a.hub.inhale_s) ? 0 : 1)} s ein und ${fmt(a.hub.exhale_s, Number.isInteger(a.hub.exhale_s) ? 0 : 1)} s aus. „Vorher“: erste Minute ohne Takt, Median über 10-s-Abschnitte.</p>
 ${table([['Im Takt (Median)', fmt(a.hub.during, 1) + ' /min', `${a.hub.cycles.length} Atemzyklen`], ['Vorher ohne Takt', fmt(a.hub.before, 1) + ' /min', 'Ausgangswert']])}
 <p class="note">${esc(HUB_NOTE)}</p>`;
   }

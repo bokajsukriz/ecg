@@ -9,6 +9,7 @@ import { fmt, signed, zword, f0, fmtDur } from './format.js';
 import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctopic, walkNoise, noisyMsg, pausesOf, pauseMsg, artFrom, startNote } from './walk.js';
 import { judgeBeats, ectoText, restText } from './beatcheck.js';
 import { hubSummary } from '../live.js';
+import { blockResult } from '../resonance.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
 export const ANALYSIS_VERSION = '3.11.0';
@@ -221,7 +222,7 @@ export function analyseRecording(rec, { timeZone, age = null } = {}) {
   if (meta.protocol === 'uebung' && Number.isFinite(pStart) && pIn > 0 && pEx > 0) {
     hub = hubSummary(F(rr.rr_ms), pStart, pIn + pEx);
     hub.inhale_s = pIn; hub.exhale_s = pEx; hub.start_s = pStart;
-    if (hub.during != null) msgs.push(`Puls-Hub im Takt ${fmt(pIn, 0)}/${fmt(pEx, 0)}: im Median ${fmt(hub.during, 1)} Schläge/min je Atemzug` +
+    if (hub.during != null) msgs.push(`Puls-Hub im Takt ${fmt(pIn, Number.isInteger(pIn) ? 0 : 1)}/${fmt(pEx, Number.isInteger(pEx) ? 0 : 1)}: im Median ${fmt(hub.during, 1)} Schläge/min je Atemzug` +
       (hub.before != null ? ` (vorher ohne Takt ${fmt(hub.before, 1)}).` : '.'));
     msgs.push(HUB_NOTE);
   }
@@ -301,6 +302,7 @@ export function analyseRecording(rec, { timeZone, age = null } = {}) {
     stand, stand_at: standAt, lean: stand ? leanTest({ rrClean, standAt, stand, bpList: meta.orthostatic_bp, rmssdLie: td.rmssd, raw: rawFor(rr, art), mask: gmask, limit: hrRiseFor(age),
       sym: { before: meta.stand_symptoms_before, during: meta.stand_symptoms_during, after: meta.stand_symptoms_after }, abort: meta.stand_abort || null }) : null, bp: stand ? orthoBp(meta.orthostatic_bp, stand, hrRiseFor(age)) : null, window: [win.settle, Number.isFinite(win.end) ? win.end : null], fs,
     art, beats: J, ecto_rows: J.rows, rr_ecg_map: rrMap, n_rr: rr.rr_ms.length, rhythm, pauses, runs, msgs, notes, mayer, border, ecg: ecgSummary, ecg_error: ecgError, hub,
+    ...(meta.resonance ? { resonanz: blockResult(F(rr.rr_ms), meta.resonance, { reason: meta.recording_reason, disconnects: Number(meta.disconnects) || 0, extra: J.extra.length }) } : {}),
     quality: { n: rr.rr_ms.length, gaps, err: nErr, trend, drift: ecgres ? ecgres.start_drift : false, contact_lost: contactLost, ...qualRow(qual) },
     plot: {
       hr: hp.hr,

@@ -98,6 +98,11 @@ die zusätzliche Spalte `uncertain` (1 = Position geschätzt: App war im Hinterg
 `t_ms` liegt auf der RR-Achse (Summe der RR-Abstände), `ecg_sample` auf der EKG-Achse. Marker-Bezeichnungen
 u. a. `Stehen bleiben`, `Aufstehen`, `Markierung`, `takt_start`, `alarm_alpha1`, `alarm_puls`, ab Auswertung 3.6 `pause_start`, `pause_end`.
 
+Ab App 3.8 (nur ergänzt): `breathing_pattern` auch `p4.5` bis `p7` (gleichmäßiges Tempo in Atemzügen pro Minute, 40:60) und
+`resonanz` (Resonanztest). Dann steht in `resonance` der Block: `test` (Kennung des Tests), `block` (0 bis 11, zwei je Tag) und
+`steps` mit `per_min`, `start_s`, `end_s` (RR-Achse) und `comfort` (3 angenehm, 2 geht so, 1 unangenehm, null ohne Antwort);
+`pacer_*` fehlt, weil das Tempo wechselt. Marker `resonanz_<Tempo>` und `resonanz_normal`.
+
 Ab Auswertung 3.3 (nur ergänzt, ältere Dateien bleiben gültig, fehlende Angaben werden wie bisher behandelt):
 `ecg_raw.tsv`/`time_s` legt das EKG auf das Abtastraster von `ecg_sampling_rate_hz`; springt `time_s` um mehr als
 1,5 Abtastintervalle, gilt das als Lücke (ohne `time_s` oder bei nicht steigender Zeit: fortlaufend ohne Lücken).

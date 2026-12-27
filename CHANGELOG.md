@@ -2,6 +2,16 @@
 
 ## Unveröffentlicht
 
+### Resonanztest: das eigene Atemtempo finden (App 3.8.0)
+- „Atemübung → Mein bestes Atemtempo finden“: sechs Tempi von 4,5 bis 7 Atemzügen pro Minute, verteilt auf 2 Blöcke am Tag zu je 8 Minuten (15 s normal, 3 × 2:30 min, 15 s normal), mit Gurt, im Liegen.
+  Ein- und Ausatmen immer 40:60. Jeder Block enthält ein langsames, ein mittleres und ein schnelles Tempo; die Reihenfolge wechselt, jeder zweite Tag ist die Umkehrung des vorigen.
+- Messwert ist die Pulsschwankung im Atemtakt (Sinus bei der Taktfrequenz), die ersten 30 s je Tempo zählen nicht. Nach jedem Tempo fragt die App, wie angenehm es war.
+- Ergebnis nach 4 Tagen, wenn es nicht eindeutig ist nach 6: ein Tempo, ein Bereich oder „kein klarer Favorit“. Zwischenstände bleiben verborgen.
+- Vorzeitig beendete oder gestörte Blöcke zählen nicht und werden wiederholt. Der Stand steckt in den Aufnahmen und übersteht Backup und Wiederherstellen.
+- Das gefundene Tempo ist danach in der Atemübung wählbar, mit und ohne Gurt. Ohne Ergebnis bleibt es beim zyklischen Seufzen.
+- Die Schwellen sind Annahmen, nur an einer Simulation geprüft (`tools/resonanz_simulation.mjs`). Ein Vorteil gegenüber pauschal 6 pro Minute ist nicht belegt.
+- Neu in `study_meta.json`: `resonance`. Service-Worker-Cache v113.
+
 ### Live-RMSSD: Sitzung und letzte 60 s (App 3.7.1)
 - Während der Messung stehen jetzt zwei Werte: groß „Sitzung“ (alle Schläge seit dem Startpunkt), klein mit Verlauf „letzte 60 s“, beide alle 5 s ab 60 s.
 - Startpunkt ist das Ende des Einschwingens. Die Atemübung hat zwei getrennte Abschnitte (Ausgangswert und ab dem Takt), der Stehtest beginnt beim Aufstehen neu. Kein Fenster reicht über den Startpunkt zurück.
