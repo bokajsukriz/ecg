@@ -38,13 +38,15 @@ let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
 const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
   mode: 'morgen', morningStand: false, hrLimit: null, age: null,
   sound: true, histTab: 'ueberblick', ovSpan: 14, homeTrend: 'befinden', histLage: '', histSummaries: true, histRange: '91',
-  customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true };
+  customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true, breathDur: 10 };
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
 const RECOVERY_S = 125; // Erholung nach dem Stehenbleiben, danach automatisches Ende
 /** Seit 3.0 fest statt wählbar. Nicht in DEFAULTS: früher gespeicherte Werte gelten damit nicht mehr */
-const FIXED = { restPosture: 'liegend', restMin: 5, route: 'TT', recoveryPosture: 'stehend', breath: 'seufzen', breathMin: 5 };
+const FIXED = { restPosture: 'liegend', restMin: 5, route: 'TT', recoveryPosture: 'stehend', breath: 'seufzen' };
 const S = { ...DEFAULTS, ...FIXED };
+/** Minuten der Atemübung. Eigener Schlüssel breathDur, damit ein vor 3.0 gespeichertes breathMin nicht wieder gilt */
+const BREATH_MIN = [5, 10];
 let P = prefs.emptySettings(); // persönliche Einstellungen (settings.json)
 const pv = (path) => prefs.eff(P, path);
 const hrLimit = () => (Number(pv('walk.hr_limit_bpm')) > 0 ? Number(pv('walk.hr_limit_bpm')) : null);
@@ -494,7 +496,7 @@ function plan(mode) {
     case 'atemuebung': {
       const base = Math.round((Number(pv('breathing.baseline_min')) || 0) * 60);
       return [...(base ? [{ key: 'baseline', dur: base, label: 'Normal atmen – Ausgangswert' }] : []),
-        { key: 'measure', dur: S.breathMin * 60, label: BREATH[S.breath].title, pacer: true }];
+        { key: 'measure', dur: S.breathDur * 60, label: BREATH[S.breath].title, pacer: true }];
     }
     default: return [...settleP, { key: 'measure', dur: (Number(S.restMin) || 0) * 60, label: `Messung – ruhig ${VERB[posture] || 'liegen'}` }];
   }
@@ -1285,7 +1287,7 @@ window.addEventListener('beforeunload', (e) => { if (rec) { e.preventDefault(); 
 let practice = null;
 function startPractice() {
   unlockAudio(); requestWakeLock();
-  const key = S.breath, dur = S.breathMin * 60;
+  const key = S.breath, dur = S.breathDur * 60;
   practice = { key, dur, t0: performance.now(), last: null, timer: null, done: false };
   $('pr-title').textContent = BREATH[key].title; showArt();
   $('pr-run').hidden = false; $('pr-end').hidden = true;
@@ -1335,15 +1337,15 @@ $('pr-sound').onclick = toggleSound;
 /** Auswahlknöpfe statt Dropdowns: data-set = Einstellung, data-val = Wert */
 const segBtns = (key, opts, cur) => `<div class="seg" role="radiogroup">${opts.map(([v, l]) =>
   `<button type="button" role="radio" data-set="${key}" data-val="${esc(String(v))}" aria-checked="${String(cur) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
-/** Zwischenansicht vor Morgen und Atemübung: eine Frage, darunter der Startknopf */
+/** Zwischenansicht vor Morgen und Atemübung: ein oder zwei Fragen, darunter der Startknopf */
 const SETUP = {
-  morgen: { title: 'Morgen', key: 'morningStand', opts: [[false, 'Nur liegen'], [true, 'Mit Stehtest']] },
-  atemuebung: { title: 'Atemübung', key: 'breathStrap', opts: [[true, 'Mit Gurt'], [false, 'Ohne Gurt']] },
+  morgen: { title: 'Morgen', asks: [['morningStand', [[false, 'Nur liegen'], [true, 'Mit Stehtest']]]] },
+  atemuebung: { title: 'Atemübung', asks: [['breathDur', BREATH_MIN.map((m) => [m, `${m} Minuten`])], ['breathStrap', [[true, 'Mit Gurt'], [false, 'Ohne Gurt']]]] },
 };
 function renderSetup(mode) {
   const o = SETUP[mode]; S.mode = mode;
   $('setup-title').textContent = o.title;
-  $('opts').innerHTML = segBtns(o.key, o.opts, S[o.key]);
+  $('opts').innerHTML = o.asks.map(([key, opts]) => segBtns(key, opts, S[key])).join('');
   $('setup-slot').append($('ctl')); showSound();
 }
 /** Gruß nach Tageszeit (nur Uhrzeit des Handys) */
@@ -1408,7 +1410,7 @@ document.querySelector('#protocols').onclick = async (e) => {
 };
 $('opts').onclick = async (e) => {
   const b = e.target.closest('[data-set]'); if (!b) return;
-  S[b.dataset.set] = b.dataset.val === 'true'; renderSetup(S.mode);
+  S[b.dataset.set] = JSON.parse(b.dataset.val); renderSetup(S.mode);
   await store.setSetting(b.dataset.set, S[b.dataset.set]);
 };
 function openFromList(e) {
