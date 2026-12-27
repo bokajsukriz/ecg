@@ -1,5 +1,6 @@
 // Überblick: führt Tagebuch, Abendabfrage, Uhrwerte und Morgenmessungen je Kalendertag zusammen. Nur Rechnung, Darstellung in overviewview.js.
 // Regeln (doku/AUDIT_MEDIZIN.md): Fehlendes bleibt null und wird nie zu 0; einzelne Tage werden nicht bewertet; keine Aussage über Ursachen.
+import { RESONANCE } from './breath.js';
 import { Q_ITEMS, addDays, dayOf } from './survey.js';
 import { rowMode, refUsable, firstPerDay, actCat, unsureRow } from './history.js';
 
@@ -40,9 +41,9 @@ function mornings(rows) {
   return new Map(firstPerDay(all.filter((r) => r.lage === lage)).map((r) => [r.datum, r]));
 }
 
-/** Atemübungen: je Tag die erste → Map Tag → { rmssd, pattern }. Verschiedene Atemmuster ergeben verschiedene Werte, die Darstellung verbindet sie nicht */
+/** Atemübungen ohne Resonanztest (wechselnde Tempi): je Tag die erste → Map Tag → { rmssd, pattern }. Verschiedene Atemmuster ergeben verschiedene Werte, die Darstellung verbindet sie nicht */
 export function breathDays(rows) {
-  const all = rows.filter((r) => rowMode(r) === 'atemuebung' && r.kind === 'rec' && !r.error && !r.demo && !unsureRow(r) && Number.isFinite(r.rmssd));
+  const all = rows.filter((r) => rowMode(r) === 'atemuebung' && r.atemuebung !== RESONANCE && r.kind === 'rec' && !r.error && !r.demo && !unsureRow(r) && Number.isFinite(r.rmssd));
   return new Map(firstPerDay(all).map((r) => [r.datum, { rmssd: r.rmssd, pattern: r.atemuebung || '' }]));
 }
 

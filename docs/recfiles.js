@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { ECG_FS } from './ble.js';
 import { makeZipAsync, readZip } from './zip.js';
 
-export const APP = 'EKG-Logger', APP_VERSION = '3.7.1';
+export const APP = 'EKG-Logger', APP_VERSION = '3.8.0';
 /** Felder, die nachträglich änderbar sind (Schlüssel wie in study_meta.json) */
 export const PATCH_KEYS = ['posture', 'context', 'note', 'wellbeing_0_10', 'garmin_night_hrv_ms', 'symptoms', 'meal_last_2h', 'caffeine', 'route',
   'stand_symptoms_before', 'stand_symptoms_during', 'stand_symptoms_after'];
@@ -71,6 +71,8 @@ function ownFiles(meta, chunks) {
     // ab App 2.2: Wanduhr-Dauer (actual_duration_seconds ist Gurtzeit: EKG-Samples / geschätzte Rate)
     ...(meta.wallDuration != null ? { wall_duration_seconds: Math.round(meta.wallDuration * 10) / 10, time_base: 'strap' } : {}),
     ...(meta.pacerInhale ? { pacer_inhale_s: meta.pacerInhale, pacer_exhale_s: meta.pacerExhale, pacer_start_seconds: meta.pacerStart ?? null } : {}),
+    // ab App 3.8: Resonanztest, Tempi mit Beginn und Ende auf der RR-Achse, comfort 3 = angenehm bis 1 = unangenehm
+    ...(meta.resonance ? { resonance: meta.resonance } : {}),
     ...(meta.alpha1Threshold ? { alpha1_threshold: meta.alpha1Threshold, alpha1_alert: !!meta.alpha1Alert } : {}),
     ...(meta.capture ? { capture_from_live_buffer: true } : {}),
     ...(meta.demo ? { synthetic: true, demo: true } : {}),

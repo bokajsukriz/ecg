@@ -532,3 +532,8 @@ svg.chart.bp [stroke="#d9534f"] { stroke: var(--fg); } svg.chart.bp [fill="#d953
 @media (prefers-reduced-motion: reduce) { #home-trend #ht-box { animation: none; } }
 .ovs .pt { fill: var(--c); } .ovs .dash.line { stroke-dasharray: 5 5; } .ovs .dash.pt { fill: var(--card); stroke: var(--c); stroke-width: 2; }
 .ht-key i.morn { background: var(--rm-s); } .ht-key i.breath { background: linear-gradient(90deg, var(--rm-s) 0 40%, transparent 40% 60%, var(--rm-s) 60%); }
+/* Resonanztest */
+[data-view="resonance"] .mhead { margin: 16px 0 4px; } #res-open, #res-new, #res-show, #res-more { width: 100%; } #res-open { margin-bottom: 14px; min-height: 56px; } #res-start, #res-use { margin: 10px 0; } #res-show { margin-bottom: 10px; }
+.res-days { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; } .res-day { flex: 1; min-width: 44px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; } .res-day i { height: 14px; border-radius: 7px; background: var(--soft); } .res-day i.done { background: var(--btn); } .res-day small { grid-column: 1 / -1; text-align: center; color: var(--mut); }
+.res-ask { margin: 10px 0; text-align: center; } .res-ask .lv-rec { margin-top: 8px; } .res-ask button { padding: 10px 6px; }
+.res-chart { display: block; width: 100%; height: auto; } .res-chart rect { fill: var(--hub); } .res-chart .on rect { fill: var(--hub-s); } .res-chart text { fill: var(--fg); font-size: 13px; font-weight: 700; text-anchor: middle; } .res-chart .ax { fill: var(--mut); font-weight: 500; }
