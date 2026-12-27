@@ -70,6 +70,6 @@ export function dashHtml(p, cfg) {
   const small = cfg.tiles.length - 1 + (cfg.time ? 1 : 0);
   return `<div class="mts ${cfg.all ? 'all' : `c${small}`}" id="${p}tiles" data-p="${p}">${cfg.tiles.map((k) => {
     const [id, label, unit] = LIVE_TILES[k];
-    return `<button type="button" class="mt m-${k}" data-c="${k}"><span class="mt-k">${label}</span><span class="mt-r"></span><span class="mt-v"><b id="${p}${id}">–</b>${unit ? ` <span>${unit}</span>` : ''}</span><span class="mt-n"></span><span class="mt-c"></span></button>`;
+    return `<button type="button" class="mt m-${k}" data-c="${k}"><span class="mt-k">${label}</span><span class="mt-r"></span><span class="mt-v"><b id="${p}${id}">–</b>${unit ? ` <span>${unit}</span>` : ''}</span><span class="mt-n"></span>${k === 'rmssd' ? '<span class="mt-s"></span>' : ''}<span class="mt-c"></span></button>`;
   }).join('')}</div>`;
 }

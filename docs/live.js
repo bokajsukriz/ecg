@@ -87,38 +87,98 @@ export function rmssdOf(rr) {
   return Math.sqrt(s / (rr.length - 1));
 }
 
-export const LIVE = { rmssdWin: 60, rmssdStep: 5, rmssdMin: 20, alphaWin: 120, alphaStep: 20, alphaFirst: 120, alphaMin: 50, maxReplacedPct: 3, alphaGap: 120,
+export const LIVE = { rmssdWin: 60, rmssdStep: 5, rmssdMin: 20, rmssdFirst: 60, rmssdLead: 30, rmssdMaxPct: 5,
+  alphaWin: 120, alphaStep: 20, alphaFirst: 120, alphaMin: 50, maxReplacedPct: 3, alphaGap: 120,
   // Gurtkontakt beim Gehen und bei Aktivitäten: mehr als strapPct % ersetzt in den letzten 60 s, strapRun-mal hintereinander (alle 5 s)
   strapPct: 5, strapRun: 3 };
 
+/** Nachprüfung der ersten 5 Abstände, die der Live-Filter mangels Vorgängern ungeprüft durchlässt: Bezug = Median der Abstände 6–16 */
+export const HEAD = { n: 5, upto: 16, hi: 1.6, lo: 0.65 };
+
+/**
+ * Live-RMSSD in zwei Fenstern, alle 5 s ab T = 60 s: „Sitzung“ (t0, T] und „letzte 60 s“ (max(T − 60, t0), T].
+ * sections: Startpunkte t0 auf der Gurtzeit (s), z. B. [Einschwingen] oder [0, Taktstart]; es gilt der letzte vor T, kein Fenster reicht darüber zurück.
+ * base: Beginn des 5-s-Rasters (nach einer Verbindungslücke > 0). Referenz: reference/live_metrics.py.
+ * poll(end) → Ereignisse, solange Schläge bis end entschieden sind:
+ *   { type: 'rmssd', T, t0, session, last60, first, before, checkStrap }   session, last60 = { value, n, replacedPct, valid } (last60 auch null)
+ *   { type: 'collect', what: 'rmssd', T, t0, left, before }                noch kein Wert in diesem Abschnitt
+ * valid = höchstens 5 % der Schläge im jeweiligen Fenster ersetzt (sonst grau). first: erster gültiger Wert; before: Sitzungswert des vorigen Abschnitts.
+ */
+export class LiveRmssd {
+  constructor({ sections = [0], base = 0 } = {}) {
+    this.beats = []; this.base = base; this.next = base + LIVE.rmssdFirst; this.headDone = false;
+    this.first = null; this.before = null; this.invalidRun = 0; this.state = null; this.cur = null;
+    this.set(sections);
+  }
+  set(sections) { this.sections = [...sections].sort((a, b) => a - b); }
+  add(beats) {
+    for (const b of beats) this.beats.push({ t: b.t, raw: b.raw, rr: b.rr, replaced: b.replaced });
+    if (!this.headDone && this.beats.length >= HEAD.upto) this._head();
+  }
+  _head() {
+    this.headDone = true;
+    const ref = median(this.beats.slice(HEAD.n, HEAD.upto).map((b) => b.raw));
+    for (const b of this.beats.slice(0, HEAD.n)) if (b.raw > HEAD.hi * ref || b.raw < HEAD.lo * ref) { b.rr = ref; b.replaced = true; }
+  }
+  /** Startpunkt des Abschnitts, zu dem T gehört */
+  t0At(T) { return this.sections.findLast((s) => s < T) ?? this.sections[0]; }
+  _stat(a, b) {
+    const w = windowOf(this.beats, a, b);
+    return w.n >= LIVE.rmssdMin ? { value: rmssdOf(w.sel.map((x) => x.rr)), n: w.n, replacedPct: w.replacedPct, valid: w.replacedPct <= LIVE.rmssdMaxPct } : null;
+  }
+  _at(T, t0) {
+    const session = T - t0 >= LIVE.rmssdLead - 1e-9 ? this._stat(t0, T) : null;
+    return { session, last60: session && this._stat(Math.max(T - LIVE.rmssdWin, t0), T) };
+  }
+  poll(end) {
+    const ev = [];
+    for (; end > this.next; this.next += LIVE.rmssdStep) {
+      const T = this.next, t0 = this._enter(T), { session, last60 } = this._at(T, t0);
+      this.invalidRun = last60 && !last60.valid ? this.invalidRun + 1 : 0;
+      if (!session) continue;
+      if (last60?.valid) this.first ??= { T, value: last60.value };
+      ev.push(this.state = { type: 'rmssd', T, t0, session, last60, first: this.first, before: this.before, checkStrap: this.invalidRun >= LIVE.strapRun });
+    }
+    const t0 = this._enter(end);
+    if (this.state?.type !== 'rmssd' || this.state.t0 !== t0) {
+      const step = LIVE.rmssdStep, due = this.base + Math.max(LIVE.rmssdFirst, Math.ceil((t0 + LIVE.rmssdLead - this.base) / step - 1e-9) * step);
+      ev.push(this.state = { type: 'collect', what: 'rmssd', T: end, t0, left: Math.max(1, Math.ceil(Math.max(due, this.next) - end)), before: this.before });
+    }
+    return ev;
+  }
+  /** Beim Eintritt in einen neuen Abschnitt den Sitzungswert des vorigen festhalten */
+  _enter(T) {
+    const t0 = this.t0At(T);
+    if (this.cur != null && t0 > this.cur && t0 < T && this.sections.includes(this.cur)) { const s = this._at(t0, this.cur).session; this.before = s?.valid ? { T: t0, value: s.value } : null; }
+    return (this.cur = t0);
+  }
+}
+
 /**
  * Ein Live-Rechner je Aufnahme. feed(rrList) → Ereignisse:
- *   { type: 'rmssd', T, value, valid, n, replacedPct, checkStrap }
+ *   { type: 'rmssd', … }, { type: 'collect', what: 'rmssd', … }   (siehe LiveRmssd)
  *   { type: 'alpha', T, value, valid, n, replacedPct, alert }
  *   { type: 'hub', cycle, T, value, mean3 }
  *   { type: 'strap', T, replacedPct, checkStrap }   (Gehen, Aktivität: Gurtkontakt, alle 5 s ab 60 s)
- *   { type: 'collect', what: 'rmssd'|'alpha', left }   (vor dem ersten Fenster)
- * opts: { rmssd: bool, alpha: bool, strap: bool, alphaThreshold, walkEnd: Gurtzeit des Stehenbleibens (s) | null,
+ *   { type: 'collect', what: 'alpha', left }   (vor dem ersten Fenster)
+ * opts: { rmssd: bool, sections: Startpunkte t0 der Live-RMSSD (s), alpha: bool, strap: bool, alphaThreshold, walkEnd: Gurtzeit des Stehenbleibens (s) | null,
  *         pacer: { start_s, cycle_s } | null }
  */
 export class LiveCalc {
   constructor(opts = {}) {
-    this.o = { rmssd: true, alpha: false, strap: false, alphaThreshold: 0.75, alphaAlert: true, walkEnd: null, pacer: null, ...opts };
-    this.f = new LiveFilter(); this.beats = []; this.nextR = LIVE.rmssdWin; this.nextA = LIVE.alphaFirst; this.nextHub = 0;
+    this.o = { rmssd: true, sections: [0], alpha: false, strap: false, alphaThreshold: 0.75, alphaAlert: true, walkEnd: null, pacer: null, ...opts };
+    this.f = new LiveFilter(); this.beats = []; this.rm = new LiveRmssd({ sections: this.o.sections }); this.nextA = LIVE.alphaFirst; this.nextHub = 0;
     this.nextS = LIVE.rmssdWin; this.strapBad = 0;
-    this.invalidRun = 0; this.al = { belowRun: 0, lastAlertT: -Infinity }; this.hubs = []; this.first = null;
+    this.al = { belowRun: 0, lastAlertT: -Infinity }; this.hubs = [];
   }
-  set(opts) { Object.assign(this.o, opts); }
+  set(opts) { Object.assign(this.o, opts); if (opts.sections) this.rm.set(opts.sections); }
   /** Gurtzeit bis zu der alle Schläge entschieden sind (Ende des ältesten noch offenen Schlags) */
   get rawEnd() { return this.f.cum / 1000; }
   feed(rrList) {
     const ev = [];
-    for (const rr of rrList) this.beats.push(...this.f.push(rr));
+    for (const rr of rrList) { const done = this.f.push(rr); this.beats.push(...done); if (this.o.rmssd) this.rm.add(done); }
     const openEnd = this.rawEnd; // der letzte Rohabstand ist noch offen; alle mit Ende < openEnd sind entschieden
-    if (this.o.rmssd) {
-      while (openEnd > this.nextR) { ev.push(this._rmssd(this.nextR)); this.nextR += LIVE.rmssdStep; }
-      if (this.nextR === LIVE.rmssdWin && openEnd < LIVE.rmssdWin) ev.push({ type: 'collect', what: 'rmssd', left: Math.ceil(LIVE.rmssdWin - openEnd) });
-    }
+    if (this.o.rmssd) ev.push(...this.rm.poll(openEnd));
     if (this.o.alpha) {
       while (openEnd > this.nextA) { ev.push(this._alpha(this.nextA)); this.nextA += LIVE.alphaStep; }
       if (this.nextA === LIVE.alphaFirst && openEnd < LIVE.alphaFirst) ev.push({ type: 'collect', what: 'alpha', left: Math.ceil(LIVE.alphaFirst - openEnd) });
@@ -129,14 +189,6 @@ export class LiveCalc {
     const keepFrom = openEnd - LIVE.alphaWin - 30;
     if (this.beats.length > 600 && this.beats[0].t < keepFrom) this.beats = this.beats.filter((x) => x.t >= keepFrom);
     return ev;
-  }
-  _rmssd(T) {
-    const w = windowOf(this.beats, T - LIVE.rmssdWin, T);
-    const value = w.n >= LIVE.rmssdMin ? rmssdOf(w.sel.map((x) => x.rr)) : null;
-    const valid = value != null && w.replacedPct <= LIVE.maxReplacedPct;
-    this.invalidRun = valid ? 0 : this.invalidRun + 1;
-    if (valid && this.first == null) this.first = { T, value };
-    return { type: 'rmssd', T, value, valid, n: w.n, replacedPct: w.replacedPct, checkStrap: this.invalidRun >= 3, first: this.first };
   }
   /** Gurtkontakt: Anteil der vom Live-Filter ersetzten Schläge in den letzten 60 s */
   _strap(T) {

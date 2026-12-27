@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LiveFilter, LiveCalc, hubSummary, rmssdOf, alphaAlertStep } from '../../docs/live.js';
+import { LiveFilter, LiveCalc, LiveRmssd, hubSummary, rmssdOf, alphaAlertStep } from '../../docs/live.js';
 import { parseRecordingZip } from '../../docs/analysis/parse.js';
 import { analyseRecording } from '../../docs/analysis/auswertung.js';
 
@@ -54,29 +54,6 @@ describe('Fehlerfilter live', () => {
 });
 
 describe('Live-Fenster', () => {
-  it('RMSSD bei T = 60, 65, 70 … s mit Fenster (T − 60, T], vorher „sammelt“', () => {
-    const c = new LiveCalc({ rmssd: true });
-    const ev = [];
-    for (let i = 0; i < 100; i++) ev.push(...c.feed([1000 + (i % 2 ? 20 : -20)]));
-    const coll = ev.filter((e) => e.type === 'collect');
-    expect(coll[0].left).toBe(60);
-    expect(coll.at(-1).left).toBeLessThanOrEqual(2);
-    const r = ev.filter((e) => e.type === 'rmssd');
-    expect(r.map((e) => e.T)).toEqual([60, 65, 70, 75, 80, 85, 90, 95]);
-    // Schläge mit Ende in (0, 60]: 60 Schläge à 1 s (Ende 1 … 60)
-    expect(r[0].n).toBe(60);
-    expect(r[0].value).toBeCloseTo(40, 5);
-    expect(r[0].valid).toBe(true);
-    expect(r[0].first.T).toBe(60);
-  });
-  it('ungültig bei mehr als 5 % ersetzten Schlägen; nach 3 ungültigen „Gurt prüfen“', () => {
-    const c = new LiveCalc({ rmssd: true });
-    const seq = [];
-    for (let i = 0; i < 90; i++) seq.push(i > 10 && i % 8 === 0 ? 2000 : 1000 + (i % 2 ? 10 : -10));
-    const ev = c.feed(seq).filter((e) => e.type === 'rmssd');
-    expect(ev[0].valid).toBe(false);
-    expect(ev[2].checkStrap).toBe(true);
-  });
   it('α1 bei T = 120, 140 … s mit Fenster (T − 120, T], mindestens 50 Schläge', () => {
     const c = new LiveCalc({ rmssd: false, alpha: true });
     let s = 1; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
@@ -85,6 +62,74 @@ describe('Live-Fenster', () => {
     expect(ev[0].n).toBeGreaterThan(190);
     expect(ev[0].valid).toBe(true);
     expect(Number.isFinite(ev[0].value)).toBe(true);
+  });
+});
+
+/** Live-RMSSD Schlag für Schlag wie im Betrieb; der Taktstart kommt erst, wenn die Gurtzeit ihn erreicht */
+function liveRmssd(rr, { settle = 0, pacer = null } = {}) {
+  const c = new LiveCalc({ sections: [pacer == null ? settle : 0] }), ev = []; let t = 0, sent = false;
+  for (const r of rr) {
+    if (pacer != null && !sent && t + r / 1000 > pacer) { c.set({ sections: [0, pacer] }); sent = true; }
+    t += r / 1000; ev.push(...c.feed([r]));
+  }
+  return { ev, c, vals: ev.filter((e) => e.type === 'rmssd') };
+}
+const alt = (n, a, b) => Array.from({ length: n }, (_, i) => (i % 2 ? b : a));
+const near = (v, lo, hi) => { expect(v).toBeGreaterThanOrEqual(lo - 1); expect(v).toBeLessThanOrEqual(hi + 1); };
+
+describe('Live-RMSSD: Sitzung und letzte 60 s', () => {
+  it('A: nach dem Einschwingen zählt davor nichts mit, beide Werte immer 40', () => {
+    const { vals } = liveRmssd([800, 700, 700, 710, 720, 950, 1050, 980, 900, 450, 430, 900, ...alt(220, 920, 880)], { settle: 30 });
+    expect(vals[0].T).toBe(60); expect(vals.map((e) => e.T)).toEqual(vals.map((_, i) => 60 + 5 * i)); expect(vals.length).toBeGreaterThan(25);
+    for (const e of vals) { near(e.session.value, 40, 40); near(e.last60.value, 40, 40); expect(e.session.valid && e.last60.valid).toBe(true); }
+  });
+  it('B: ein doppelt langer 3. Abstand wird nachträglich ersetzt', () => {
+    const rr = alt(200, 920, 880); rr[2] = 1800;
+    const { vals, c } = liveRmssd(rr);
+    expect(c.rm.beats.filter((b) => b.replaced)).toHaveLength(1); expect(c.rm.beats[2].replaced).toBe(true);
+    expect(vals[0].T).toBe(60);
+    for (const e of vals) { near(e.session.value, 39, 40); near(e.last60.value, 39, 40); }
+    expect(c.beats[2].rr).toBe(1800); // der gemeinsame Live-Filter (α1, Puls-Hub) bleibt unverändert
+  });
+  it('C: Atemübung mit zwei getrennten Abschnitten', () => {
+    const { ev, vals } = liveRmssd([...alt(67, 910, 890), ...alt(200, 940, 860)], { pacer: 60.3 });
+    expect(vals.slice(0, 2).map((e) => e.T)).toEqual([60, 95]); // T = 65 bis 90: kein Wert
+    near(vals[0].session.value, 20, 20); near(vals[0].last60.value, 20, 20);
+    for (const e of vals.slice(1)) { near(e.session.value, 79, 80); near(e.last60.value, 79, 80); near(e.before.value, 20, 20); }
+    const coll = ev.filter((e) => e.type === 'collect' && e.t0 === 60.3);
+    expect(coll[0].left).toBeGreaterThan(30); expect(coll[0].left).toBeLessThanOrEqual(35); expect(coll.at(-1).left).toBe(1);
+  });
+  it('sammelt bis 60 s, mit längerem Einschwingen bis 30 s danach', () => {
+    const e = liveRmssd(alt(120, 1010, 990)).ev; expect(e[0]).toMatchObject({ type: 'collect', left: 59 });
+    const l = liveRmssd(alt(120, 1010, 990), { settle: 60 }); expect(l.vals[0].T).toBe(90); expect(l.ev[0].left).toBe(89);
+  });
+  it('Einschwingen überspringen setzt den Startpunkt vor', () => {
+    const c = new LiveCalc({ sections: [60] }); c.feed(alt(20, 1010, 990)); c.set({ sections: [20] });
+    expect(c.feed(alt(60, 1010, 990)).find((e) => e.type === 'rmssd')).toMatchObject({ T: 60, t0: 20 });
+  });
+  it('grau über 5 % je Fenster getrennt; nach 3 Werten „Gurt prüfen“', () => {
+    const rr = alt(300, 1010, 990); for (let i = 200; i < 240; i += 8) rr[i] = 2000;
+    const { vals } = liveRmssd(rr), bad = vals.filter((e) => !e.last60.valid);
+    expect(bad.length).toBeGreaterThan(2); expect(bad.every((e) => e.last60.replacedPct > 5 && e.session.valid)).toBe(true); expect(bad[2].checkStrap).toBe(true);
+    expect(vals.at(-1).last60.valid).toBe(true); expect(vals.at(-1).checkStrap).toBe(false);
+    expect(vals.every((e) => e.last60.valid === e.last60.replacedPct <= 5)).toBe(true);
+  });
+  it('nach einer Verbindungslücke (base) beginnt das Raster neu', () => {
+    const r = new LiveRmssd({ sections: [100.4], base: 100.4 }), f = new LiveFilter(); f.cum = 100400;
+    const ev = []; for (const x of alt(100, 1010, 990)) { r.add(f.push(x)); ev.push(...r.poll(f.cum / 1000)); }
+    expect(ev.find((e) => e.type === 'rmssd').T).toBeCloseTo(160.4);
+  });
+  // Sollwerte aus reference/live_metrics.py (unabhängig in Python gerechnet)
+  const exp = JSON.parse(fs.readFileSync(path.join(FIX, 'expected_live.json'), 'utf8'));
+  for (const [name, x] of Object.entries(exp.cases)) it(`Referenz: ${name}`, () => {
+    const { vals, c } = liveRmssd(x.rr_ms, { settle: x.settle_seconds, pacer: x.pacer_start_seconds });
+    expect(c.rm.beats.filter((b) => b.replaced).length).toBe(x.replaced);
+    expect(vals.map((e) => e.T)).toEqual(x.values.map((v) => v.T));
+    x.values.forEach((v, i) => {
+      for (const k of ['session', 'last60']) {
+        expect(vals[i][k].value).toBeCloseTo(v[k].rmssd, 2); expect(vals[i][k].n).toBe(v[k].n); expect(!vals[i][k].valid).toBe(v[k].grey);
+      }
+    });
   });
 });
 

@@ -115,9 +115,10 @@ eine Ruhemessung.
 - **Letzte Minute der Erholung** (Puls, RMSSD der letzten 60 s, nur wenn das Fenster ≥ 30 s nach dem
   Stehenbleiben beginnt und ≥ 20 Schläge enthält): nur in der App, Spalten `erholung_puls_60s`,
   `erholung_rmssd_60s`.
-- **Live-Werte** (Live-Filter, Live-RMSSD, Live-α1, Puls-Hub der Atemübung) gibt es in der Referenz nicht.
-  Geprüft werden sie mit eigenen Unit-Tests gegen die Gesamtauswertung derselben synthetischen Folge
-  (`tests/unit/live.test.js`); ein Paket mit Sollwerten `expected_live.json` lag nicht vor.
+- **Live-Werte** (Live-Filter, Live-RMSSD, Live-α1, Puls-Hub der Atemübung) gibt es in `kardio_report.py` nicht.
+  Für Live-Filter und Live-RMSSD (ab App 3.7.1) gibt es ein eigenes Referenzskript, `live_metrics` in
+  `reference/live_metrics.py`. Es schreibt die Sollwerte `tests/fixtures/synthetic/expected_live.json` aus rein
+  synthetischen Folgen; `tests/unit/live.test.js` vergleicht die App damit. Neu erzeugen: `python3 reference/live_metrics.py`.
 - **Puls-Hub im Takt** (`puls_hub_takt`, `puls_hub_vorher`): eigene Auswertung der App aus den RR-Abständen
   nach dem Live-Filter, Median je Atemzyklus ab `pacer_start_seconds`; Ausgangswert als Median über
   10-s-Abschnitte vor dem Taktstart.

@@ -17,7 +17,7 @@ import { BREATH, BREATH_WORD, phaseAt as breathPhase, bowl, setCustomBreath, inh
 import * as prefs from './prefs.js';
 import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
 import { buildReport, reportName } from './report.js';
-import { liveVals, livePast, pastText } from './kpi.js';
+import { liveVals, rmssdVals, livePast, pastText } from './kpi.js';
 import { setChartWidth } from './charts.js';
 import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
@@ -373,7 +373,7 @@ const CURVE_SPAN = { hr: 10, rmssd: 10, alpha: 0.2, si: 20 };
 function paintDash(p, cfg, st, { hrLine = null, own = {} } = {}) {
   const D = dash, thr = liveOpts().alphaThreshold, box = $(`${p}tiles`), keys = cfg.tiles, range = rangeOf(st)[0];
   if (!box) return;
-  const vals = liveVals(D, keys, { thr, lastHr: lastHrBpm, first: { rmssd: DASH.rmssdFirst, alpha: DASH.alphaFirst, si: DASH.siFirst },
+  const vals = liveVals(D, keys, { thr, lastHr: lastHrBpm, first: { alpha: DASH.alphaFirst, si: DASH.siFirst },
     past: p === 'ms-' && rec?.meta.standAt != null ? {} : past[p] }); // im Stehen kein Vergleich: Der Ø stammt aus dem Liegen
   // gemeinsame Zeitachse für alle Kurven des Reiters „Live“: Beginn beim ersten Wert überhaupt
   const t0All = cfg.all && D ? Math.min(D.T, ...keys.map((k) => D.points(k, range).find((x) => x[1] != null)?.[0] ?? D.T)) : 0;
@@ -381,7 +381,9 @@ function paintDash(p, cfg, st, { hrLine = null, own = {} } = {}) {
     const v = { ...vals[k], ...own[k] }, el = box.querySelector(`[data-c="${k}"]`), big = cfg.all || k === st.chart;
     el.querySelector('.mt-v b').textContent = v.text;
     el.querySelector('.mt-n').textContent = [v.note, big ? v.past : ''].filter(Boolean).join(' · ');
-    el.classList.toggle('stale', !!v.stale); el.classList.toggle('over', !!v.over);
+    // RMSSD: beide Werte sind getrennt grau, sonst die ganze Kachel
+    const sub = el.querySelector('.mt-s'); if (sub) { sub.textContent = v.sub; sub.classList.toggle('stale', !!v.subStale); el.querySelector('.mt-v').classList.toggle('stale', !!v.stale); }
+    el.classList.toggle('stale', !sub && !!v.stale); el.classList.toggle('over', !!v.over);
     if (!big || !D) continue;
     const pts = v.pts || D.points(k, range), T = v.pts ? pts.at(-1)?.[0] ?? 0 : D.T, first = cfg.all ? t0All : pts.find((x) => x[1] != null)?.[0] ?? T;
     const T0 = Math.max(T - range, Math.min(first, T - 30));
@@ -404,7 +406,7 @@ function liveTick() {
 const msVisible = () => !!(rec && msCfg?.tiles.length && !$('live').hidden);
 function msTick() {
   if (!msVisible()) return;
-  paintDash('ms-', msCfg, msSt, { hrLine: msCfg.hrLine ? rec.meta.hrLimit || hrLimit() : null, own: rec.walk?.own });
+  paintDash('ms-', msCfg, msSt, { hrLine: msCfg.hrLine ? rec.meta.hrLimit || hrLimit() : null, own: rec.walk?.own ?? { rmssd: { ...rmssdVals(rec.rm, { moved: dash?.moved('rmssd'), past: rec.meta.standAt != null ? [] : past['ms-'].rmssd }), pts: rec.rmPts } } });
 }
 function msSetup(protocol) {
   msCfg = dashConfig(protocol); msSt = { chart: 'hr', range: 300 };
@@ -999,14 +1001,22 @@ $('bp-open').onclick = () => {
 };
 
 // ---------- Live-Werte (Worker live-worker.js, nur Anzeige)
+/** Startpunkte t0 der Live-RMSSD (Gurtzeit): Atemübung ab 0 und ab Taktstart, sonst nach dem Einschwingen, im Stehtest neu ab dem Aufstehen */
+function rmssdSections() {
+  const m = rec.meta;
+  return (m.protocol === 'uebung' ? [0, m.pacerStart] : [m.settle, m.standAt]).filter((x) => x != null);
+}
+const sendSections = () => rec.live?.postMessage({ type: 'set', opts: { sections: rmssdSections() } });
 function startLive({ protocol }) {
-  const rmssd = (protocol === 'frei' && !!pv('display.live_rmssd_free')) || (protocol === 'uebung' && !!pv('display.live_rmssd_exercise'));
+  rec.rm = null; rec.rmPts = [];
+  const box = (protocol === 'frei' && !!pv('display.live_rmssd_free')) || (protocol === 'uebung' && !!pv('display.live_rmssd_exercise'));
   const alpha = (protocol === 'gehen' || protocol === 'aktivitaet') && !!pv('display.live_alpha1_walk');
   const breathing = protocol === 'uebung';
-  $('live-vals').hidden = !rmssd && !breathing; $('lv-rmssd-box').hidden = !rmssd; $('lv-hub-box').hidden = !breathing;
+  $('live-vals').hidden = !box && !breathing; $('lv-rmssd-box').hidden = !box; $('lv-hub-box').hidden = !breathing; $('live-vals').classList.toggle('c1', !breathing);
   if (rec.walk) rec.walk.alpha = { text: '–', note: 'sammelt …', past: '', pts: [] };
-  $('lv-rmssd').textContent = '–'; $('lv-rmssd').classList.remove('stale'); $('lv-note').textContent = rmssd ? 'sammelt …' : '';
-  $('lv-first').textContent = ''; $('lv-hub').textContent = '–'; $('lv-hub-base').textContent = '';
+  const rmssd = box || msCfg.tiles.includes('rmssd');
+  paintRmssdBox();
+  $('lv-hub').textContent = '–'; $('lv-hub-base').textContent = '';
   // Gehen und Aktivität: Gurtkontakt immer prüfen (Hinweis „Gurt prüfen“), auch ohne Live-α1
   const strap = protocol === 'gehen' || protocol === 'aktivitaet';
   $('walk-strap').hidden = true;
@@ -1014,22 +1024,32 @@ function startLive({ protocol }) {
   const w = new Worker(new URL('./live-worker.js', import.meta.url), { type: 'module' });
   rec.live = w;
   w.onmessage = (e) => onLive(e.data);
-  w.postMessage({ type: 'start', opts: { rmssd, alpha, strap, alphaThreshold: Number(pv('walk.alpha1_threshold')), alphaAlert: !!pv('walk.alpha1_alert'), walkEnd: null, pacer: null } });
+  w.postMessage({ type: 'start', opts: { rmssd, sections: rmssdSections(), alpha, strap, alphaThreshold: Number(pv('walk.alpha1_threshold')), alphaAlert: !!pv('walk.alpha1_alert'), walkEnd: null, pacer: null } });
 }
 const f1 = (v) => (v == null || !Number.isFinite(v) ? '–' : v.toFixed(1).replace('.', ','));
 const f2 = (v) => (v == null || !Number.isFinite(v) ? '–' : v.toFixed(2).replace('.', ','));
+/** Kachel RMSSD bei Atemübung und Ruhe ohne feste Dauer: groß die Sitzung, klein die letzten 60 s mit Verlauf */
+function paintRmssdBox() {
+  const e = rec.rm, v = rmssdVals(e), uebung = rec.meta.protocol === 'uebung', P = rec.rmPts, box = $('lv-rmssd-box');
+  if (box.hidden) return;
+  $('lv-rmssd').textContent = v.text; $('lv-rmssd').classList.toggle('stale', v.stale);
+  $('lv-rmssd60').textContent = v.sub; $('lv-rmssd60').classList.toggle('stale', v.subStale);
+  $('lv-note').textContent = e?.checkStrap ? 'Gurt prüfen (anfeuchten, Sitz)' : v.note;
+  $('lv-first').textContent = e?.before ? `· vorher ${Math.round(e.before.value)}` : !uebung && e?.first ? `· zu Beginn ${Math.round(e.first.value)}` : '';
+  const T = P.at(-1)?.[0] ?? 0;
+  $('lv-rmssd-c').innerHTML = P.length ? lineChartSvg(P, Math.min(P[0][0], T - 30), T, { w: Math.max(120, box.clientWidth - 32), h: 70, axis: false, span: CURVE_SPAN.rmssd }) : '';
+}
 function onLive(d) {
   if (!rec) return;
   if (d.type === 'baseline') { rec.hubBase = d.value; $('lv-hub-base').textContent = d.value != null ? `vorher ${f1(d.value)}` : ''; return; }
   for (const e of d.events) {
-    if (e.type === 'collect') {
-      if (e.what === 'rmssd') $('lv-note').textContent = `noch ${e.left} s`;
-      else if (rec.walk) rec.walk.alpha.note = `noch ${e.left} s`;
-    } else if (e.type === 'rmssd') {
-      $('lv-rmssd').textContent = e.value != null ? Math.round(e.value) : '–';
-      $('lv-rmssd').classList.toggle('stale', !e.valid);
-      $('lv-note').textContent = e.checkStrap ? 'Gurt prüfen (anfeuchten, Sitz)' : e.valid ? '' : 'zu viele Störungen in dieser Minute';
-      if (e.first) $('lv-first').textContent = `zu Beginn ${Math.round(e.first.value)}`;
+    if (e.type === 'rmssd' || e.what === 'rmssd') {
+      const P = rec.rmPts;
+      if (e.type === 'rmssd') P.push([e.T, e.last60?.value ?? null, dash?.moved('rmssd') ? 2 : e.last60?.valid ? 0 : 1]);
+      else if (P.length && P.at(-1)[1] != null) P.push([e.T, null]); // neuer Abschnitt: Kurve unterbrechen
+      rec.rm = e; paintRmssdBox();
+    } else if (e.type === 'collect') {
+      if (rec.walk) rec.walk.alpha.note = `noch ${e.left} s`;
     } else if (e.type === 'alpha') {
       const thr = f2(Number(pv('walk.alpha1_threshold'))), pa = past['ms-'].alpha, a = rec.walk?.alpha;
       if (a) {
@@ -1059,6 +1079,7 @@ function pacer(t) {
     const m = addMarker('takt_start');
     rec.meta.pacerStart = Math.round(m.t_ms) / 1000;
     rec.live?.postMessage({ type: 'set', opts: { pacer: { start_s: rec.meta.pacerStart, cycle_s: cycleS(b.key) } } });
+    sendSections();
     if (rec.meta.settle) rec.live?.postMessage({ type: 'baseline', from: Math.max(0, rec.meta.pacerStart - rec.meta.settle), to: rec.meta.pacerStart });
     dev?.notify?.({ type: 'pacer', cycle_s: cycleS(b.key) });
   }
@@ -1081,6 +1102,7 @@ $('skip-settle').onclick = () => {
   if (rec.sw) { rec.sw.lieStart -= shift; rec.sw.lieEnd -= shift; }
   rec.meta.settle = rec.phases[0].dur;
   rec.meta.settleSkipped = true;
+  sendSections();
   if (rec.meta.planned) rec.meta.planned = rec.phases.reduce((a, p) => a + p.dur, 0);
   addMarker('Einschwingen übersprungen');
   $('skip-settle').hidden = true;
@@ -1091,6 +1113,7 @@ function standSignal() {
   // Aufstehzeitpunkt auf der RR-Zeitachse t_ms: letzter Schlag + seitdem vergangene Zeit; mit Bewegungssensor der Beginn der Bewegung
   const sw = rec.sw, onset = sw?.done ? sw.onsetAxis : null;
   rec.meta.standAt = onset ?? rrAxisNow();
+  sendSections();
   const m = addMarker('Aufstehen');
   if (onset != null) { m.t_ms = Math.round(onset * 1000); m.ecg_sample = Math.max(0, m.ecg_sample - Math.round(sw.ago * (rec.fs || ECG_FS))); }
   rec.meta.standMethod = !sw ? 'timer' : sw.auto ? 'motion' : 'manual';

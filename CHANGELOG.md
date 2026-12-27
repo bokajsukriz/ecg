@@ -2,6 +2,18 @@
 
 ## Unveröffentlicht
 
+### Live-RMSSD: Sitzung und letzte 60 s (App 3.7.1)
+- Während der Messung stehen jetzt zwei Werte: groß „Sitzung“ (alle Schläge seit dem Startpunkt), klein mit Verlauf „letzte 60 s“, beide alle 5 s ab 60 s.
+- Startpunkt ist das Ende des Einschwingens. Die Atemübung hat zwei getrennte Abschnitte (Ausgangswert und ab dem Takt), der Stehtest beginnt beim Aufstehen neu. Kein Fenster reicht über den Startpunkt zurück.
+  Bisher zählten Einschwingen und Ausgangswert bis zu einer Minute lang mit, bei Ruhe und Morgen sogar Schläge von vor dem Messstart.
+- Ein Wert erscheint erst 30 s nach dem Startpunkt und mit 20 Schlägen, vorher steht dort „sammelt … noch X s“.
+- Ein Wert wird grau, wenn mehr als 5 % der Schläge in seinem Fenster ersetzt wurden (bisher 3 %).
+- Die ersten 5 Schläge prüft die App nachträglich gegen den Median der Abstände 6 bis 16; bisher gingen sie ungeprüft ein. Der übrige Live-Filter ist unverändert.
+- Im Reiter „Live“ zählt die Sitzung ab dem Verbinden, nach einer Verbindungslücke neu.
+- Rohdaten, Bericht, Live-α1, Stressindex und Puls-Hub sind unverändert.
+- Neu: Referenzskript `reference/live_metrics.py` mit Sollwerten `tests/fixtures/synthetic/expected_live.json`.
+- Service-Worker-Cache v112.
+
 ### Atemübung: 5 oder 10 Minuten (App 3.7.0)
 - Vor dem Start der Atemübung ist die Dauer wählbar: 10 Minuten (neuer Standard) oder 5 Minuten, mit und ohne Gurt. Die letzte Wahl bleibt gespeichert.
 - Mit Gurt kommt wie bisher vorher 1 Minute Ausgangswert ohne Takt dazu.

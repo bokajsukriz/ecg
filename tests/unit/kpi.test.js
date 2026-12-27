@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { compare, usualRange, sparkline, kpiTile, standRise, restKpis, riseZones, liveVals, metricCls, livePast, pastText } from '../../docs/kpi.js';
+import { compare, usualRange, sparkline, kpiTile, standRise, restKpis, riseZones, liveVals, rmssdVals, metricCls, livePast, pastText } from '../../docs/kpi.js';
 import { pastValues } from '../../docs/history.js';
 
 const DAY = 86400000;
@@ -68,6 +68,16 @@ describe('Ergebnis-Kacheln (kpi.js)', () => {
     // ungültiges Fenster: der letzte gültige Wert bleibt stehen, aber gekennzeichnet
     expect(liveVals(D(false), ['alpha']).alpha).toMatchObject({ text: '0,70', note: 'unsicher (Störungen)', stale: true });
     expect(liveVals(null, ['si', 'hr'], { first: { si: 300 }, lastHr: 61 })).toMatchObject({ si: { text: '–', note: 'noch 300 s' }, hr: { text: '61', note: '' } });
+  });
+
+  it('rmssdVals: Sitzung groß, letzte 60 s klein, jeder Wert für sich grau', () => {
+    const w = (value, valid = true) => ({ value, valid }), e = (a, b) => ({ type: 'rmssd', session: a, last60: b });
+    expect(rmssdVals(null)).toMatchObject({ text: '–', note: 'sammelt …', sub: '' });
+    expect(rmssdVals({ type: 'collect', left: 12 })).toMatchObject({ text: '–', note: 'sammelt … noch 12 s', stale: false });
+    expect(rmssdVals(e(w(41.2), w(37.8)), { past: [40, 40] })).toMatchObject({ text: '41', note: 'Sitzung', sub: 'letzte 60 s: 38 ms', stale: false, subStale: false, past: 'Ø 40 (2×) · +1' });
+    expect(rmssdVals(e(w(41), w(60, false)))).toMatchObject({ stale: false, subStale: true, note: 'Sitzung' });
+    expect(rmssdVals(e(w(41, false), w(40)))).toMatchObject({ stale: true, subStale: false, note: 'Sitzung · unsicher (Störungen)' });
+    expect(rmssdVals(e(w(41), w(40)), { moved: true })).toMatchObject({ stale: true, subStale: true, note: 'Sitzung · unsicher (Bewegung)' });
   });
 
   it('metricCls: jeder Messwert hat überall dieselbe Farbklasse, gleich wie er beschriftet ist', () => {

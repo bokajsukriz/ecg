@@ -1,12 +1,12 @@
 // Live-Dashboard: laufende Werte (Puls, RMSSD, DFA α1, Stressindex), Alarm und der Zwischenspeicher für „Capture“.
 // Reine Funktionen und Klassen ohne Browser-Bezug, damit sie getestet werden können. Nur Anzeige: Der Bericht nach einer
 // Aufnahme rechnet weiter mit der vollständigen Fehlerkorrektur (kardio_report.py bzw. analysis/auswertung.js).
-import { LiveFilter, rmssdOf, alphaAlertStep, LIVE } from './live.js';
+import { LiveFilter, LiveRmssd, alphaAlertStep, LIVE } from './live.js';
 import { dfaAlpha1, detrendRr, baevsky } from './analysis/hrv.js';
 
 export const DASH = {
   hrWin: 10, hrStep: 2, hrFirst: 6,
-  rmssdWin: 60, rmssdStep: 5, rmssdFirst: 60, rmssdMin: 20,
+  rmssdWin: LIVE.rmssdWin, // Rechnung: LiveRmssd in live.js
   alphaWin: 120, alphaStep: 20, alphaFirst: 120, alphaMin: 50,
   siWin: 300, siStep: 10, siFirst: 300, siMin: 100, // Stressindex nur mit vollem 5-min-Fenster: kürzere Fenster ergeben deutlich höhere Werte
   maxReplacedPct: 3, siUnsurePct: 5, pulseGap: 60,
@@ -44,14 +44,15 @@ const mean = (a) => a.reduce((p, q) => p + q, 0) / a.length;
 
 /**
  * Laufende Werte aus den RR-Abständen. Zeitachse T = Summe der RR-Abstände seit dem Start (Gurtzeit, s).
- * Reihen: hr, rmssd, alpha, si als [T, Wert | null] (null = ungültiges Fenster).
+ * Reihen: hr, rmssd (letzte 60 s), alpha, si als [T, Wert | null] (null = ungültiges Fenster). rm.state: Live-RMSSD „Sitzung“ seit dem Verbinden
+ * bzw. seit der letzten Lücke und „letzte 60 s“.
  */
 export class LiveDash {
   constructor(opts = {}) {
     this.o = { alphaThreshold: 0.75, hrLimit: null, alarm: false, ...opts };
-    this.f = new LiveFilter(); this.beats = [];
+    this.f = new LiveFilter(); this.beats = []; this.rm = new LiveRmssd();
     this.s = { hr: [], rmssd: [], alpha: [], si: [] };
-    this.next = { hr: DASH.hrFirst, rmssd: DASH.rmssdFirst, alpha: DASH.alphaFirst, si: DASH.siFirst };
+    this.next = { hr: DASH.hrFirst, alpha: DASH.alphaFirst, si: DASH.siFirst };
     this.al = { belowRun: 0, lastAlertT: -Infinity }; this.pulseT = -Infinity;
     this.moves = []; this.gaps = 0; this.lastQ = { n: 0, pct: 0 };
   }
@@ -62,8 +63,8 @@ export class LiveDash {
     this.gaps++;
     const T = this.T;
     for (const k of Object.keys(this.s)) this.s[k].push([T, null]);
-    this.f = new LiveFilter(); this.f.cum = T * 1000; this.beats = [];
-    this.next = { hr: T + DASH.hrFirst, rmssd: T + DASH.rmssdFirst, alpha: T + DASH.alphaFirst, si: T + DASH.siFirst };
+    this.f = new LiveFilter(); this.f.cum = T * 1000; this.beats = []; this.rm = new LiveRmssd({ sections: [T], base: T });
+    this.next = { hr: T + DASH.hrFirst, alpha: T + DASH.alphaFirst, si: T + DASH.siFirst };
     this.al.belowRun = 0;
   }
   /** Eine Sekunde mit (true) oder ohne Bewegung laut Beschleunigungssensor; ohne Sensor nie aufgerufen, dann gilt nichts als bewegt */
@@ -85,10 +86,10 @@ export class LiveDash {
   /** rrList in ms; gibt Alarm-Ereignisse zurück: { type: 'alpha' | 'pulse', T, value } */
   feed(rrList) {
     const ev = [];
-    for (const rr of rrList) this.beats.push(...this.f.push(rr));
+    for (const rr of rrList) { const done = this.f.push(rr); this.beats.push(...done); this.rm.add(done); }
     const end = this.T; // der letzte Abstand ist noch offen
     while (end > this.next.hr) { const e = this._hr(this.next.hr); if (e) ev.push(e); this.next.hr += DASH.hrStep; }
-    while (end > this.next.rmssd) { this._rmssd(this.next.rmssd); this.next.rmssd += DASH.rmssdStep; }
+    for (const e of this.rm.poll(end)) if (e.type === 'rmssd') this.s.rmssd.push([e.T, e.last60?.value ?? null, this.moved('rmssd', e.T) ? MOVED : e.last60 && !e.last60.valid ? 1 : 0]);
     while (end > this.next.alpha) { const e = this._alpha(this.next.alpha); if (e) ev.push(e); this.next.alpha += DASH.alphaStep; }
     while (end > this.next.si) { this._si(this.next.si); this.next.si += DASH.siStep; }
     const keepFrom = end - DASH.siWin - 30;
@@ -104,11 +105,6 @@ export class LiveDash {
     this.s.hr.push([T, v]);
     if (this.o.alarm && this.o.hrLimit && v > this.o.hrLimit && T - this.pulseT >= DASH.pulseGap) { this.pulseT = T; return { type: 'pulse', T, value: v }; }
     return null;
-  }
-  _rmssd(T) {
-    const w = this._win(T - DASH.rmssdWin, T);
-    const ok = w.n >= DASH.rmssdMin && w.pct <= DASH.maxReplacedPct;
-    this.s.rmssd.push([T, ok ? rmssdOf(w.sel.map((x) => x.rr)) : null, this.moved('rmssd', T) ? MOVED : 0]);
   }
   _alpha(T) {
     const w = this._win(T - DASH.alphaWin, T);
