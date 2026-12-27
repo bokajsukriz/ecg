@@ -185,5 +185,5 @@ export function testState(recs, { test = null, today = null, shown = null } = {}
     else if (next >= full) result = { ...verdict(blocks(full)), days: RES.maxDays };
     else { unclear = true; if (shown && shown === id) result = { early: true, ...verdict(blocks(next)), days: Math.ceil(next / BLOCKS_PER_DAY) }; }
   }
-  return { test: id, next, total: unclear || next > early ? full : early, unclear, result, interim: got.size ? profile([...got.values()].map((x) => x.r.steps)) : null, today: [...got.values()].filter((x) => x.day === today).length, last: own.at(-1) || null };
+  return { test: id, next, total: unclear || next > early ? full : early, unclear, result, blocks: [...got.values()].map((x) => ({ id: x.id, block: x.r.block })), interim: got.size ? profile([...got.values()].map((x) => x.r.steps)) : null, today: [...got.values()].filter((x) => x.day === today).length, last: own.at(-1) || null };
 }

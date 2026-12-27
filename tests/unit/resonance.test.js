@@ -3,7 +3,7 @@ import { RES, BLOCKS_PER_DAY, resonancePlan, stepSwings, blockResult, verdict, t
 import { BREATH, cycleS } from '../../docs/breath.js';
 import { breathDays } from '../../docs/overview.js';
 import { modeLabel } from '../../docs/history.js';
-import { resonanceHtml, verdictText } from '../../docs/resonanceview.js';
+import { resonanceHtml, verdictText, askText } from '../../docs/resonanceview.js';
 
 /** RR-Abstände mit bekannter Pulsschwankung (Tal bis Gipfel) je Tempo; edit verändert einzelne Schläge */
 function series(steps, hr, swing, edit = (r) => r) {
@@ -102,6 +102,12 @@ describe('Stand', () => {
     expect([...three.interim].sort((a, b) => b.swing - a.swing)[0]).toBe(top); expect(top.swing).toBeGreaterThan(8);
     expect(top.per_min).toBe(5.5); expect(three.result).toBeNull(); expect(resonanceHtml(three)).toContain('Vorn liegt gerade 5,5 pro Minute');
     const bad = recs(good.slice(0, 1)); bad[0].r = { ...bad[0].r, valid: false, why: 'x' }; expect(testState(bad).interim).toBeNull();
+  });
+  it('Bewertung bleibt beim Tempo, für das sie abgegeben wurde', () => {
+    const st = stepsOf([7, 4.5, 6]).map((s, i) => ({ ...s, comfort: [1, 3, 2][i] })), r = blockResult(series(st, 65, () => 12), { test: 't', block: 0, steps: st });
+    const P = testState([{ id: 'a', time: 1, day: '2027-01-01', r }]).interim, of = (p) => P.find((x) => x.per_min === p).comfort;
+    expect([of(7), of(4.5), of(6)]).toEqual([1, 3, 2]);
+    expect(askText(1, 7, 4.5)).toBe('Wie war Tempo 1, das gerade vorbei ist? Es war schneller als jetzt.'); expect(askText(3, 6, undefined)).not.toContain('als jetzt');
   });
   it('neuer Test: alte Blöcke zählen nicht', () => expect(testState(recs(good), { test: 'neu' })).toMatchObject({ test: 'neu', next: 0, result: null }));
 });

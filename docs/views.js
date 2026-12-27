@@ -69,7 +69,7 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
     ...(a.hub ? [tile('Puls-Hub im Takt', fmt(a.hub.during, 1), '/min je Atemzug, Median', wk('puls_hub_takt', a.hub.during, { dec: 1 })), tile('Puls-Hub vorher', fmt(a.hub.before, 1), '/min, ohne Takt', wk('puls_hub_vorher', a.hub.before, { dec: 1 }))]
       : [tile('Puls-Hub', fmt(r.rsa_bpm, 1), '/min je Atemzug (RSA)', wk('rsa_bpm', r.rsa_bpm, { dec: 1 }))]), tile('Kopplung', fmt(r.kohaerenz, 2), 'Herz–Atmung, 0–1', wk('kohaerenz', r.kohaerenz, { dec: 2 })),
     tile('DFA α1', fmt(a.dfa, 2), 'Kurzzeit-Skalierung', wk('dfa_a1', a.dfa, { dec: 2 })), tile('Extraschläge', String(r.extraschlaege), 'in dieser Messung')];
-  return `${head}${a.resonanz ? blockCard(a.resonanz) : ''}<div class="tiles">${tiles.join('')}</div>
+  return `${head}${a.resonanz ? blockCard(a.resonanz, !!meta.resonance) : ''}<div class="tiles">${tiles.join('')}</div>
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
     ${ectoNote(a.row.extraschlaege)}
     <p class="small muted">${PAST_NOTE}</p>
