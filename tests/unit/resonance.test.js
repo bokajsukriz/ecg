@@ -82,7 +82,7 @@ describe('Stand', () => {
   it('leer, unterwegs und für heute fertig', () => {
     expect(testState([])).toMatchObject({ test: null, next: 0, total: 8, result: null });
     const st = testState(recs(good.slice(0, 2)), { today: '2027-01-01' }); expect(st).toMatchObject({ next: 2, today: BLOCKS_PER_DAY, result: null });
-    expect(resonanceHtml(st)).toContain('Für heute fertig'); expect(resonanceHtml(st)).not.toContain('res-chart');
+    expect(resonanceHtml(st)).toContain('Für heute fertig'); expect(resonanceHtml(testState([]))).not.toContain('res-interim');
   });
   it('ein ungültiger Block wird wiederholt und zählt nicht für heute', () => {
     const r = recs(good.slice(0, 3)); r[2].r = { ...r[2].r, valid: false, why: 'vorzeitig beendet' };
@@ -93,6 +93,15 @@ describe('Stand', () => {
     const u = testState(recs(flat.slice(0, 8))); expect(u).toMatchObject({ result: null, unclear: true, total: 12 });
     expect(testState(recs(flat.slice(0, 8)), { shown: 't' }).result).toMatchObject({ early: true });
     expect(testState(recs(flat)).result).toMatchObject({ days: 6 });
+  });
+  it('Zwischenstand nach jedem gültigen Block, fehlende Tempi ohne Wert', () => {
+    const one = testState(recs(good.slice(0, 1))); expect(one.interim.filter((p) => p.n === 1)).toHaveLength(3);
+    for (const p of one.interim.filter((x) => !x.n)) expect(p).toMatchObject({ rel: null, swing: null, comfort: null });
+    expect(resonanceHtml(one)).toContain('3 Tempi fehlen noch');
+    const three = testState(recs(good.slice(0, 4))), top = [...three.interim].sort((a, b) => b.rel - a.rel)[0];
+    expect([...three.interim].sort((a, b) => b.swing - a.swing)[0]).toBe(top); expect(top.swing).toBeGreaterThan(8);
+    expect(top.per_min).toBe(5.5); expect(three.result).toBeNull(); expect(resonanceHtml(three)).toContain('Vorn liegt gerade 5,5 pro Minute');
+    const bad = recs(good.slice(0, 1)); bad[0].r = { ...bad[0].r, valid: false, why: 'x' }; expect(testState(bad).interim).toBeNull();
   });
   it('neuer Test: alte Blöcke zählen nicht', () => expect(testState(recs(good), { test: 'neu' })).toMatchObject({ test: 'neu', next: 0, result: null }));
 });

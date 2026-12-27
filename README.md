@@ -30,7 +30,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 | Atemübung | erst 1 min Ausgangswert ohne Takt, dann 10 min (Standard) oder 5 min zyklisches Seufzen im Liegen (2 s ein, 1 s weiter ein, 6 s aus). Mit Ton Klangschale, ohne Ton Vibration beim Ein-, Weiter-Ein- und Ausatmen. Live: RMSSD und Puls-Hub je Atemzug (Mittel der letzten 3) neben dem Ausgangswert |
 
 - **Resonanztest** (Atemübung → „Mein bestes Atemtempo finden“, mit Gurt): sechs Tempi von 4,5 bis 7 Atemzügen pro Minute, 2 Blöcke am Tag zu je 8 Minuten, Ergebnis nach 4 oder 6 Tagen:
-  ein Tempo, ein Bereich oder „kein klarer Favorit“. Das Tempo ist danach in der Atemübung wählbar. Es zeigt die stärkste Pulsschwankung im Atemtakt, keinen belegten Vorteil gegenüber 6 pro Minute.
+  ein Tempo, ein Bereich oder „kein klarer Favorit“. Nach jedem Block zeigt ein Zwischenstand, welches Tempo mit welchen Werten vorn liegt. Das Tempo ist danach in der Atemübung wählbar. Es zeigt die stärkste Pulsschwankung im Atemtakt, keinen belegten Vorteil gegenüber 6 pro Minute.
   Rechnung in `docs/resonance.js`, Simulation der Entscheidungsregel mit `node tools/resonanz_simulation.mjs`.
 - **Atemübung ohne Gurt:** Mit der Auswahl „Ohne Gurt“ startet nur der Taktgeber (gleiche Übung und Dauer,
   Klangschale oder Vibration je nach Ton-Schalter) nach der Uhr des Handys, ohne Bluetooth. Es wird nichts gemessen und nichts gespeichert;

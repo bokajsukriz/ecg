@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Resonanztest: laufende Übersicht (App 3.8.1)
+- Nach jedem Block zeigt die Seite „Resonanztest“ den Zwischenstand: welches Tempo gerade vorn liegt, Balken je Tempo und eine Tabelle mit Pulsschwankung (/min), Gefühl und Zahl der Messungen.
+  Bisher war er bis zum Ergebnis verborgen. Während eines Blocks bleiben die Werte ausgeblendet. Messung und Urteil sind unverändert.
+- Auch das Ergebnis zeigt jetzt die Tabelle. Service-Worker-Cache v114.
+
 ### Resonanztest: das eigene Atemtempo finden (App 3.8.0)
 - „Atemübung → Mein bestes Atemtempo finden“: sechs Tempi von 4,5 bis 7 Atemzügen pro Minute, verteilt auf 2 Blöcke am Tag zu je 8 Minuten (15 s normal, 3 × 2:30 min, 15 s normal), mit Gurt, im Liegen.
   Ein- und Ausatmen immer 40:60. Jeder Block enthält ein langsames, ein mittleres und ein schnelles Tempo; die Reihenfolge wechselt, jeder zweite Tag ist die Umkehrung des vorigen.

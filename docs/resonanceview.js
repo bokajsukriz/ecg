@@ -17,15 +17,27 @@ export function verdictText(v) {
   return { head: 'Kein klarer Favorit', body: 'Die Unterschiede zwischen den Tempi sind nicht größer als die üblichen Schwankungen. Nimm, was sich angenehm anfühlt, zum Beispiel 6 pro Minute.' };
 }
 
-/** Balken je Tempo in % des Durchschnitts; hervorgehoben ist das vorgeschlagene Tempo */
-export function profileSvg(v, w = 340) {
-  const P = v.profile, h = 170, top = 24, bot = h - 40, bw = w / P.length, mx = Math.max(...P.map((p) => p.rel)), y = (r) => bot - (bot - top) * r / mx;
+/** Balken je Tempo in % des Durchschnitts; hervorgehoben ist das Tempo pace. Tempi ohne Messung: nur ein Strich */
+export function profileSvg(P, pace, w = 340) {
+  const h = 170, top = 24, bot = h - 40, bw = w / P.length, mx = Math.max(...P.map((p) => p.rel ?? 0)), y = (r) => bot - (bot - top) * r / mx;
   const bars = P.map((p, i) => {
-    const x = i * bw + bw * 0.16, on = v.kind !== 'none' && p.per_min === v.pace;
-    return `<g class="${on ? 'on' : ''}"><rect x="${x.toFixed(1)}" y="${y(p.rel).toFixed(1)}" width="${(bw * 0.68).toFixed(1)}" height="${(bot - y(p.rel)).toFixed(1)}" rx="5"/>
-      <text x="${(i * bw + bw / 2).toFixed(1)}" y="${(y(p.rel) - 7).toFixed(1)}">${Math.round(p.rel * 100)} %</text><text class="ax" x="${(i * bw + bw / 2).toFixed(1)}" y="${bot + 18}">${perMinText(p.per_min)}</text></g>`;
+    const x = i * bw + bw * 0.16, mid = (i * bw + bw / 2).toFixed(1);
+    return `<g class="${p.rel != null && p.per_min === pace ? 'on' : ''}">${p.rel == null ? `<text class="ax" x="${mid}" y="${bot - 6}">–</text>` : `<rect x="${x.toFixed(1)}" y="${y(p.rel).toFixed(1)}" width="${(bw * 0.68).toFixed(1)}" height="${(bot - y(p.rel)).toFixed(1)}" rx="5"/>
+      <text x="${mid}" y="${(y(p.rel) - 7).toFixed(1)}">${Math.round(p.rel * 100)} %</text>`}<text class="ax" x="${mid}" y="${bot + 18}">${perMinText(p.per_min)}</text></g>`;
   }).join('');
-  return `<svg class="res-chart m-hub" viewBox="0 0 ${w} ${h}" role="img" aria-label="Pulsschwankung je Atemtempo: ${P.map((p) => `${perMinText(p.per_min)} pro Minute ${Math.round(p.rel * 100)} Prozent`).join(', ')}">${bars}<text class="ax" x="${w / 2}" y="${h - 4}">Atemzüge pro Minute</text></svg>`;
+  return `<svg class="res-chart m-hub" viewBox="0 0 ${w} ${h}" role="img" aria-label="Pulsschwankung je Atemtempo: ${P.map((p) => `${perMinText(p.per_min)} pro Minute ${p.rel == null ? 'noch nicht gemessen' : `${Math.round(p.rel * 100)} Prozent`}`).join(', ')}">${bars}<text class="ax" x="${w / 2}" y="${h - 4}">Atemzüge pro Minute</text></svg>`;
+}
+const comfortText = (c) => (c == null ? '–' : c >= 2.5 ? 'angenehm' : c >= 1.5 ? 'geht so' : 'unangenehm');
+/** Werte je Tempo als Tabelle */
+const profileTable = (P) => `<div class="scroll"><table class="res-table"><tr><th>Tempo</th><th>Puls schwankt um</th><th>Gefühl</th><th>Messungen</th></tr>${P.map((p) => `<tr><td>${perMinText(p.per_min)}</td><td>${p.swing == null ? '–' : `${fmt(p.swing, 1)}/min`}</td><td>${comfortText(p.comfort)}</td><td>${p.n}</td></tr>`).join('')}</table></div>`;
+const REL_NOTE = '100 % ist der Durchschnitt aller Tempi. Unterschiede zwischen den Blöcken, etwa morgens und abends, sind herausgerechnet.';
+
+/** Zwischenstand: wer liegt gerade vorn? Ohne Urteil, weil die Reihenfolge noch wechseln kann */
+function interimHtml(P, st, width) {
+  const top = [...P].filter((p) => p.rel != null).sort((a, b) => b.rel - a.rel), open = P.length - top.length;
+  return `<div class="card" id="res-interim"><p class="small muted">Zwischenstand nach ${st.next} von ${st.total} Blöcken</p><h2>Vorn liegt gerade ${perMinText(top[0].per_min)} pro Minute</h2>
+    <p>Dahinter kommt ${perMinText(top[1].per_min)} pro Minute. ${open ? `${open} Tempi fehlen noch.` : 'Das ist noch kein Ergebnis, die Reihenfolge kann sich mit jedem Block ändern.'}</p>
+    ${profileSvg(P, top[0].per_min, width)}${profileTable(P)}<p class="small muted">${REL_NOTE}</p></div>`;
 }
 
 const SAFETY = `<p class="small muted">Atme leicht und bequem, nicht extra tief. Bei Schwindel, Kribbeln oder Luftnot aufhören und normal weiteratmen. Bei bekannten Rhythmusstörungen, vielen Extraschlägen oder Kreislaufproblemen im Stehen vorher ärztlich klären.</p>`;
@@ -43,7 +55,7 @@ export function resonanceHtml(st, { width = 340, pace = null } = {}) {
     const v = st.result, t = verdictText(v), un = v.profile.find((p) => p.per_min === v.pace), chosen = pace === v.pace;
     return `<div class="card"><p class="small muted">Ergebnis nach ${v.days} Tagen</p><h2 id="res-head">${esc(t.head)}</h2><p>${esc(t.body)}</p>
       ${un?.comfort != null && un.comfort < 2 ? `<p>Du hast ${perMinText(v.pace)} pro Minute oft als unangenehm bewertet. Dann ist ein bequemeres Tempo die bessere Wahl.</p>` : ''}
-      <h3>So stark schwang dein Puls mit</h3><p class="small muted">100 % ist der Durchschnitt aller Tempi.</p>${profileSvg(v, width)}
+      <h3>So stark schwang dein Puls mit</h3>${profileSvg(v.profile, v.kind === 'none' ? null : v.pace, width)}${profileTable(v.profile)}<p class="small muted">${REL_NOTE}</p>
       ${chosen ? `<p>Die Atemübung läuft jetzt mit ${perMinText(v.pace)} pro Minute.</p>` : `<button id="res-use" class="big" data-pace="${v.pace}">In der Atemübung mit ${perMinText(v.pace)} pro Minute atmen</button>`}
       ${v.early ? '<button id="res-more" class="secondary">Doch zwei Tage weitermessen</button>' : ''}${LIMIT}</div><button id="res-new" class="secondary">Test neu beginnen</button>`;
   }
@@ -55,9 +67,10 @@ export function resonanceHtml(st, { width = 340, pace = null } = {}) {
     ${st.unclear ? `<p>Nach ${RES.days} Tagen ist es noch nicht eindeutig. Zwei weitere Tage machen das Ergebnis sicherer.</p>` : ''}
     ${done ? '<p id="res-today"><b>Für heute fertig.</b> Morgen geht es weiter.</p>' : `<button id="res-start" class="big">Block ${st.next % BLOCKS_PER_DAY + 1} starten</button>`}
     ${st.unclear ? '<button id="res-show" class="secondary">Ergebnis jetzt schon zeigen</button>' : ''}
-    <p class="small">Am besten einen Block morgens und einen abends, jeden Tag zu ähnlichen Zeiten und im Liegen. Nicht direkt nach dem Essen oder nach Kaffee. Zwischenstände zeigt die App nicht, damit sie dein Atmen nicht beeinflussen. Der Gurt ist nötig.</p>
+    ${st.interim ? `</div>${interimHtml(st.interim, st, width)}<div class="card">` : ''}
+    <p class="small">Am besten einen Block morgens und einen abends, jeden Tag zu ähnlichen Zeiten und im Liegen. Nicht direkt nach dem Essen oder nach Kaffee. Atme bei jedem Tempo gleich bequem, auch wenn schon eines vorn liegt. Der Gurt ist nötig.</p>
     ${SAFETY}${LIMIT}</div>${st.next ? '<button id="res-new" class="secondary">Test neu beginnen</button>' : ''}`;
 }
 
-/** Karte im Ergebnis eines einzelnen Blocks: zählt er? Keine Messwerte je Tempo */
-export const blockCard = (r) => `<div class="hint" id="res-block"><p>${r.valid ? `<b>Block gespeichert.</b> Tag ${Math.floor(r.block / BLOCKS_PER_DAY) + 1}, Block ${r.block % BLOCKS_PER_DAY + 1} zählt für den Resonanztest.` : `<b>Dieser Block zählt nicht:</b> ${esc(r.why)}. Er wird wiederholt.`}</p><button type="button" class="secondary" data-go="resonance">Zum Resonanztest</button></div>`;
+/** Karte im Ergebnis eines einzelnen Blocks: zählt er? Die Werte je Tempo stehen auf der Seite des Tests */
+export const blockCard = (r) => `<div class="hint" id="res-block"><p>${r.valid ? `<b>Block gespeichert.</b> Tag ${Math.floor(r.block / BLOCKS_PER_DAY) + 1}, Block ${r.block % BLOCKS_PER_DAY + 1} zählt für den Resonanztest.` : `<b>Dieser Block zählt nicht:</b> ${esc(r.why)}. Er wird wiederholt.`}</p><button type="button" class="secondary" data-go="resonance">Zum Zwischenstand</button></div>`;
