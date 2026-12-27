@@ -199,7 +199,14 @@ test('Atemübung zyklisches Seufzen: 1 min Ausgangswert ohne Takt, dann Taktgebe
   await expect(page.locator('#lv-rmssd-box')).toBeVisible();
   await expect(page.locator('#pacer-txt')).toHaveText(/einatmen|ausatmen/, { timeout: 15000 });
   await expect(page.locator('#lv-hub-box')).toBeVisible();
-  await expect(page.locator('#lv-rmssd')).not.toHaveText('–', { timeout: 15000 });
+  // neuer Abschnitt ab Taktstart: erst sammeln, dann Sitzung groß und letzte 60 s klein mit Verlauf; der Ausgangswert bleibt stehen
+  await expect(page.locator('#lv-note')).toHaveText(/^sammelt … noch \d+ s$/);
+  await expect(page.locator('#lv-first')).toHaveText(/^· vorher \d+$/);
+  await expect(page.locator('#lv-rmssd')).toHaveText(/^\d+$/, { timeout: 15000 });
+  await expect(page.locator('#lv-note')).toHaveText('Sitzung');
+  await expect(page.locator('#lv-rmssd60')).toHaveText(/^letzte 60 s: \d+ ms$/);
+  await expect(page.locator('#lv-rmssd-c svg')).toBeVisible();
+  await page.waitForTimeout(1500); await page.screenshot({ path: 'test-results/live-atemuebung.png', fullPage: true });
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   await expect(page.locator('#result')).toContainText('Puls-Hub im Takt');
   await expect(page.locator('#result')).toContainText('Nicht mit Ruhewerten vergleichen; langsames Atmen verschiebt die Schwankung ins LF-Band und erhöht RMSSD.');
@@ -832,7 +839,7 @@ test('Live: Bewegung blasst RMSSD und Stressindex ab, Puls und α1 nicht, danach
   await expect(page.locator('#lv-tiles .m-si')).toHaveClass(/stale/, { timeout: 30000 });
   await expect(page.locator('#lv-tiles .m-si .mt-n')).toContainText('unsicher (Bewegung)');
   await expect(page.locator('#lv-tiles .m-hr')).not.toHaveClass(/stale/); await expect(page.locator('#lv-tiles .m-alpha')).not.toHaveClass(/stale/);
-  await expect(page.locator('#lv-tiles .m-rmssd')).not.toHaveClass(/stale/); // 1 min nach der Bewegung wieder gültig, Stressindex noch nicht
+  await expect(page.locator('#lv-tiles .m-rmssd .mt-v')).not.toHaveClass(/stale/); await expect(page.locator('#lv-tiles .m-rmssd .mt-s')).not.toHaveClass(/stale/); // 1 min nach der Bewegung wieder gültig, Stressindex noch nicht
   await expect(page.locator('#lv-tiles .m-si')).toHaveClass(/stale/);
   await expect(page.locator('#lv-tiles .m-rmssd .lc-line.off')).toBeAttached();
   await expect(page.locator('#lv-tiles .m-si')).not.toHaveClass(/stale/, { timeout: 15000 });
@@ -847,7 +854,9 @@ test('Live-Bild in der Messung: Ruhe mit Stressindex, große Kachel und Zeitraum
   await page.click('#toggle-live');
   await expect(page.locator('#ms-dash')).toBeVisible();
   await expect(page.locator('#ms-hr')).toHaveText(/^\d+$/, { timeout: 20000 });
+  await expect(page.locator('#ms-tiles .m-rmssd .mt-n')).toHaveText(/^sammelt … noch \d+ s$/); // erst 30 s nach dem Einschwingen
   await expect(page.locator('#ms-rm')).toHaveText(/^\d+$/, { timeout: 30000 });
+  await expect(page.locator('#ms-tiles .m-rmssd .mt-s')).toHaveText(/^letzte 60 s: \d+ ms$/);
   await expect(page.locator('#ms-si')).toBeVisible();
   for (const c of ['rmssd', 'alpha', 'si', 'hr']) {
     await page.locator(`#ms-tiles [data-c="${c}"]:not(.big)`).click();

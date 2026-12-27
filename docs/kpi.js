@@ -91,6 +91,21 @@ export function kpiTile(spec) {
 }
 
 /**
+ * Live-RMSSD (letztes Ereignis von LiveRmssd): groß „Sitzung“ (text), klein „letzte 60 s“ (sub), jeder für sich grau (stale, subStale)
+ * bei mehr als 5 % ersetzten Schlägen im eigenen Fenster; bei Bewegung beide.
+ */
+export function rmssdVals(e, { moved = false, past = [] } = {}) {
+  const o = { text: '–', note: 'sammelt …', past: '', stale: false, sub: '', subStale: false };
+  if (!e) return o;
+  if (e.type === 'collect') { o.note = `sammelt … noch ${e.left} s`; return o; }
+  o.text = fmt(e.session.value, 0); o.stale = moved || !e.session.valid;
+  o.note = `Sitzung${moved ? ' · unsicher (Bewegung)' : o.stale ? ' · unsicher (Störungen)' : ''}`;
+  o.sub = `letzte 60 s: ${e.last60 ? fmt(e.last60.value, 0) : '–'} ms`; o.subStale = moved || !e.last60?.valid;
+  if (past.length) o.past = pastText(past, e.session.value, { log: true });
+  return o;
+}
+
+/**
  * Werte der Live-Kacheln: je Messwert { text, note, past, stale }. note = Hinweis zum Zustand (auch auf der kleinen Kachel),
  * past = Ø aller früheren gleichartigen Messungen und Abstand dazu (nur auf der großen).
  * D: LiveDash, keys: hr, rmssd, alpha, si; lastHr: Puls vor der ersten Auswertung; first: ab wann es Werte gibt (s); past: frühere Werte (livePast).
@@ -98,13 +113,14 @@ export function kpiTile(spec) {
 export function liveVals(D, keys, { thr = 0.75, lastHr = null, first = {}, past = {} } = {}) {
   const out = {};
   for (const k of keys) {
+    if (k === 'rmssd') { out[k] = rmssdVals(D?.rm.state, { moved: D?.moved('rmssd'), past: past.rmssd }); continue; }
     const cur = D?.s[k].at(-1), last = D ? D.s[k].findLast((x) => x[1] != null) : null, v = last && last[0] > D.T - 300 ? last[1] : null, dec = k === 'alpha' ? 2 : 0;
     const o = out[k] = { text: v != null ? fmt(v, dec) : k === 'hr' && lastHr ? String(lastHr) : '–', note: '', past: '', stale: false };
     if (v == null) { if (k !== 'hr') o.note = `noch ${Math.max(0, Math.ceil((first[k] ?? 0) - (D ? D.T : 0)))} s`; }
     else if (D.moved(k) || last[2] === 2) { o.note = 'unsicher (Bewegung)'; o.stale = true; }
     else if (k === 'si' ? D.isUnsure('si') : cur[1] == null) { o.note = 'unsicher (Störungen)'; o.stale = true; }
     else if (k === 'alpha' && v < thr) o.note = `unter ${fmt(thr, 2)}`;
-    if (v != null && past[k]?.length) o.past = pastText(past[k], v, { log: k === 'rmssd', dec });
+    if (v != null && past[k]?.length) o.past = pastText(past[k], v, { dec });
   }
   return out;
 }

@@ -39,9 +39,10 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 - Das Einschwingen lässt sich während der Messung mit „Einschwingen überspringen“ abkürzen (wird in der Aufnahme vermerkt).
 - **Darstellung** („Mehr → Einstellungen“): automatisch wie das Handy, hell oder dunkel. Rückmeldungen erscheinen als Einblendung und verschwinden von selbst, Fehler bleiben bis zum Schließen.
 - Blindmodus (Standard): Puls und EKG sind bei Morgen, Ruhe mit fester Dauer und Atemübung ausgeblendet.
-- **Live-RMSSD** (abschaltbar) bei Ruhe ohne feste Dauer und bei der Atemübung: alle 5 s über die letzte Minute,
-  als Kachel mit dem ersten Wert, ohne Farben für gut oder schlecht. Nach drei ungültigen Minuten (mehr als
-  5 % ersetzte Schläge) erscheint „Gurt prüfen (anfeuchten, Sitz)“.
+- **Live-RMSSD:** groß „Sitzung“ (alle Schläge seit dem Startpunkt), klein mit Verlauf „letzte 60 s“, alle 5 s ab 60 s. Startpunkt ist das Ende des Einschwingens, bei der
+  Atemübung 0 und noch einmal der Taktstart, im Stehtest auch das Aufstehen, im Reiter „Live“ das Verbinden. Werte erscheinen 30 s nach dem Startpunkt und ab 20 Schlägen.
+  Grau heißt: mehr als 5 % der Schläge im Fenster ersetzt. Nach drei solchen Werten in Folge steht bei Ruhe ohne feste Dauer und Atemübung „Gurt prüfen (anfeuchten, Sitz)“;
+  dort ist die Kachel ohne Tippen sichtbar (abschaltbar).
 - **Zeitbasis ist die Gurtzeit:** Dauern und Markierungen richten sich nach den Daten des Gurts, nicht nach dem
   Timer der Seite, den Android im Hintergrund drosselt. Geschätzte Markierungen werden als unsicher vermerkt.
 - Hinweise bei Kontaktverlust, Verbindungsabbruch, stummem Gurt (verbunden, aber keine Daten; die App startet ihn selbst neu) und wenn die App in den Hintergrund geht (wird in der Aufnahme vermerkt).
