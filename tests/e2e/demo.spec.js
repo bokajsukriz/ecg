@@ -189,7 +189,8 @@ test('Einschwingen überspringen und Hintergrund-Ereignis', async ({ page }) => 
 test('Atemübung zyklisches Seufzen: 1 min Ausgangswert ohne Takt, dann Taktgeber, Puls-Hub, eigener Verlauf', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40');
   await page.click('[data-mode="atemuebung"]');
-  await expect(page.locator('#opts [data-set]')).toHaveText(['Mit Gurt', 'Ohne Gurt']);
+  await expect(page.locator('#opts [data-set]')).toHaveText(['5 Minuten', '10 Minuten', 'Mit Gurt', 'Ohne Gurt']);
+  await opt(page, 'breathDur', '5');
   await page.click('#start');
   await expect(page.locator('#pacer')).toBeVisible();
   // erst Ausgangswert: Taktgeber aus
@@ -1120,7 +1121,7 @@ test('Atemübung ohne Gurt: nur Taktgeber, kein Bluetooth, nichts gespeichert', 
   await page.click('#pr-pacer'); await expect(page.locator('#pr-dot .trunk')).toBeAttached();
   expect(await page.evaluate(() => window.__ekg.store.getSetting('breathArt'))).toBe('panda');
   await expect(page.locator('#pr-txt')).toHaveText('ausatmen', { timeout: 6000 });
-  await expect(page.locator('#pr-time')).toHaveText(/^4:5\d$/);
+  await expect(page.locator('#pr-time')).toHaveText(/^9:5\d$/);
   expect(await page.evaluate(() => window.__ekg.dev)).toBeNull();
   await page.click('#pr-stop');
   await expect(page.locator('#pr-summary')).toContainText('Nichts gespeichert');
@@ -1154,9 +1155,18 @@ test('Atemübung ohne Gurt: endet nach der gewählten Dauer von selbst', async (
   await page.click('[data-mode="atemuebung"]');
   await opt(page, 'breathStrap', 'false'); await page.click('#start');
   await expect(page.locator('#pr-txt')).toHaveText('einatmen');
-  await page.clock.runFor(301000);
+  await page.clock.runFor(601000); // Standard: 10 Minuten
   await expect(page.locator('#pr-end')).toBeVisible();
+  await expect(page.locator('#pr-summary')).toHaveText('10:00 min geübt, 66 Atemzüge. Nichts gespeichert.');
+  // 5 Minuten wählen
+  await page.click('#pr-back'); await page.click('[data-mode="atemuebung"]');
+  await opt(page, 'breathDur', '5'); await page.click('#start');
+  await expect(page.locator('#pr-txt')).toHaveText('einatmen');
+  await page.clock.runFor(301000);
   await expect(page.locator('#pr-summary')).toHaveText('5:00 min geübt, 33 Atemzüge. Nichts gespeichert.');
+  // die Wahl übersteht einen Neustart der App
+  await page.goto('./'); await page.click('[data-mode="atemuebung"]');
+  await expect(page.locator('#opts [data-set][aria-checked="true"]')).toHaveText(['5 Minuten', 'Ohne Gurt']);
 });
 
 test('Beenden vor dem Ende: Speichern, Verwerfen (Papierkorb) oder weiter messen', async ({ page }) => {

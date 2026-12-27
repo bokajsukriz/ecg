@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Atemübung: 5 oder 10 Minuten (App 3.7.0)
+- Vor dem Start der Atemübung ist die Dauer wählbar: 10 Minuten (neuer Standard) oder 5 Minuten, mit und ohne Gurt. Die letzte Wahl bleibt gespeichert.
+- Mit Gurt kommt wie bisher vorher 1 Minute Ausgangswert ohne Takt dazu.
+- Service-Worker-Cache v111.
+
 ### Extraschläge im EKG nachsehen (App 3.6.0, Auswertung 3.11.0)
 - Fehlerbehebung: Der Gurt überspringt manche Extraschläge und meldet nur einen etwa doppelt langen Abstand. Die App zählte das als Erkennungsfehler, bei vielen solchen Stellen
   meldete sie „schlechter Gurtkontakt“ und 0 Extraschläge. Jetzt sieht sie bei jedem auffälligen Abstand im rohen EKG nach (`docs/analysis/beatcheck.js`), bei Gehen, Aktivität und Ruhe.
