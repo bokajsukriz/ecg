@@ -18,10 +18,10 @@ export function setCustomBreath(inS, exS) {
   BREATH.eigen.label = `${f(inS)}/${f(exS)}`;
   BREATH.eigen.title = `Eigener Takt ${f(inS)} s ein, ${f(exS)} s aus`;
 }
-/** Feste Tempi des Resonanztests, danach als eigenes Tempo in der Atemübung wählbar: Schlüssel p4.5 … p7 */
-for (const v of RES.paces) {
+/** Langsames Atmen in festen Tempi: 4 pro Minute und die Tempi des Resonanztests. Schlüssel p4 … p7 */
+for (const v of [4, ...RES.paces]) {
   const n = String(v).replace('.', ','), { inhale, exhale } = paceSplit(v);
-  BREATH[`p${v}`] = { label: `${n}/min`, title: `Gleichmäßig atmen, ${n} pro Minute`, phases: [{ kind: 'in', s: inhale }, { kind: 'out', s: exhale }] };
+  BREATH[`p${v}`] = { label: `${n}/min`, title: `Langsam atmen, ${n} pro Minute`, phases: [{ kind: 'in', s: inhale }, { kind: 'out', s: exhale }] };
 }
 /** Aufnahme mit mehreren Tempi (Resonanztest): kein einzelner Takt, daher ohne phases */
 export const RESONANCE = 'resonanz';

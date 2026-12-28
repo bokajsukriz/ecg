@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+### Atemübung: langsam atmen oder seufzen (App 3.11.0)
+- Neue Auswahlseite: „Langsam atmen“ oder „Zyklisch seufzen“, für beide 5, 10, 15 oder 20 Minuten. Voreinstellung ist jetzt langsames Atmen mit 6 pro Minute; gespeicherte Wahlen bleiben.
+- Beim langsamen Atmen ist das Tempo einstellbar: 4 bis 7 Atemzüge pro Minute in halben Schritten, Ein- und Ausatmen 40:60. Eine Atemkurve zeigt es, ein Punkt läuft im echten Tempo mit.
+  Das Tempo bleibt gemerkt, auch wenn zwischendurch das Seufzen gewählt ist.
+- Der Knopf „Gurt verbinden“ fehlt auf dieser Seite: „Starten“ verbindet von selbst. Der Ton steht neben der Gurt-Auswahl, der Resonanztest hinter „Tempo testen“.
+- Neue Icons aus Phosphor (MIT). Service-Worker-Cache v119.
+
 ### Live-RMSSD: Kurve passt zur großen Zahl (App 3.10.2)
 - Die Kurve zeigte nur „letzte 60 s“, die große Zahl darüber aber „Sitzung“. Jetzt ist die kräftige Linie die Sitzung und endet bei der großen Zahl, die letzten 60 s laufen dünn mit.
 - Bewegung vor dem Startpunkt (Einschwingen) macht die ersten Werte nicht mehr grau; das Zeitfenster dafür reicht jetzt wie die Rechnung nicht über den Startpunkt zurück.
