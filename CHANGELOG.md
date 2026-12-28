@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Atemübung: Gongs ohne Verrutscher (App 3.10.1)
+- Mit Gurt lief der Takt nach den Datenpaketen. Kamen sie verspätet oder ungünstig versetzt an, verschob sich ein Gong um 0,2 bis über 0,5 s. Ab dem Taktstart gilt jetzt die Uhr des Handys, auch im
+  Resonanztest. Funkaussetzer halten den Takt nicht mehr an. Markierungen und Auswertung bleiben auf der Zeitachse des Gurts.
+- Tempowechsel und Ende liegen immer am Ende eines Atemzugs. Im Resonanztest dauert ein Tempo dadurch 2:24 bis 2:36 min statt genau 2:30, die Atemübung bis zu einem Atemzug länger als gewählt
+  (Seufzen: 5:06 und 10:03 min). Service-Worker-Cache v117.
+
 ### Offene Messung bei Aktivität (App 3.10.0)
 - Vor dem Start der Aktivität ist wählbar: „Spaziergang“ (wie bisher, mit 2 min Erholung) oder „Offene Messung“. Die letzte Wahl bleibt gespeichert.
 - Die offene Messung läuft ohne Zeitlimit bis „Fertig“ und endet dann sofort, ohne Erholungsphase und ohne Strecke. Live-Puls, α1, Pulsgrenze, Pause und Taschenmodus wie beim Spaziergang.

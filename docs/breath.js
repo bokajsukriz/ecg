@@ -34,6 +34,8 @@ export const inhaleExhale = (key) => {
 export const BREATH_WORD = { in: 'einatmen', top: 'weiter einatmen', out: 'ausatmen' };
 
 export const cycleS = (key) => BREATH[key].phases.reduce((a, p) => a + p.s, 0);
+/** Dauer s auf ganze Atemzüge gebracht, damit Tempowechsel und Ende nie mitten im Atemzug liegen; round: Math.ceil (nie kürzer) oder Math.round */
+export const wholeCycles = (key, s, round = Math.ceil) => { const c = cycleS(key); return round(s / c - 1e-6) * c; };
 export const perMin = (key) => 60 / cycleS(key);
 
 /** Phase zum Zeitpunkt t (s) seit Beginn der Übung */
