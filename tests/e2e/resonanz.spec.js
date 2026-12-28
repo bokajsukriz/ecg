@@ -21,7 +21,7 @@ const fill = (page, n, flat = false) => page.evaluate(async ([n, flat]) => {
 test('Resonanztest: ein Block läuft durch, zählt und steht in study_meta', async ({ page }) => {
   test.setTimeout(120000);
   const errors = await open(page);
-  await page.click('[data-mode="atemuebung"]'); await expect(page.locator('#opts .seg')).toHaveCount(2);
+  await page.click('[data-mode="atemuebung"]'); await expect(page.locator('#res-open')).toHaveText('Tempo testen');
   await page.click('#res-open'); await expect(page.locator('#res-body')).toContainText('Tag 1 von 4, Block 1 von 2');
   await page.click('#res-start');
   await expect(page.locator('#ms-title')).toHaveText('Resonanztest');
@@ -48,14 +48,14 @@ test('Resonanztest: vorzeitig beendet zählt nicht', async ({ page }) => {
   await page.click('#stop'); await page.click('#stop-save');
   await expect(page.locator('#res-block')).toContainText('zählt nicht: vorzeitig beendet', { timeout: 30000 });
   await page.click('#res-block [data-go="resonance"]'); await expect(page.locator('#res-body')).toContainText('Tag 1 von 4, Block 1 von 2');
-  // eine normale Atemübung danach ist wieder das Seufzen
+  // eine normale Atemübung danach ist wieder eine einzelne Übung
   await page.click('#res-close'); await page.click('#start'); await expect(page.locator('#ms-title')).toHaveText('Atemübung'); await expect(page.locator('#live-vals')).toBeVisible();
 });
 
 test('Resonanztest: Fortschritt, Ergebnis und Tempo in der Atemübung', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const errors = await open(page, '');
-  await fill(page, 5); await page.click('[data-mode="atemuebung"]'); await expect(page.locator('#res-open')).toContainText('5 von 8 Blöcken');
+  await fill(page, 5); await page.click('[data-mode="atemuebung"]'); await expect(page.locator('#res-open')).toContainText('Test: 5 von 8');
   await page.screenshot({ path: 'test-results/resonanz-auswahl.png' });
   await page.click('#res-open'); await expect(page.locator('#res-body')).toContainText('Tag 3 von 4, Block 2 von 2'); await expect(page.locator('#res-interim h2')).toHaveText(/^Vorn liegt gerade (5,5|6) pro Minute$/); await expect(page.locator('#res-interim .res-table tr')).toHaveCount(7);
   await noOverflow(page); await page.screenshot({ path: 'test-results/resonanz-fortschritt.png', fullPage: true });
@@ -63,14 +63,14 @@ test('Resonanztest: Fortschritt, Ergebnis und Tempo in der Atemübung', async ({
   await expect(page.locator('#res-head')).toHaveText('Etwa 5,5 Atemzüge pro Minute'); await noOverflow(page); await page.screenshot({ path: 'test-results/resonanz-ergebnis.png' });
   await page.click('#res-use'); await expect(page.locator('#res-body')).toContainText('läuft jetzt mit 5,5 pro Minute');
   await page.reload(); await page.click('#res-close');
-  await expect(page.locator('#opts [data-set="breathPace"][aria-checked="true"]')).toHaveText('5,5 pro Minute');
+  await expect(page.locator('#bp-num')).toHaveText('5,5');
   await page.screenshot({ path: 'test-results/resonanz-tempo.png' });
   await page.click('[data-set="breathStrap"][data-val="false"]'); await page.click('#start');
-  await expect(page.locator('#pr-title')).toHaveText('Gleichmäßig atmen, 5,5 pro Minute'); await page.click('#pr-stop'); await page.click('#pr-back');
+  await expect(page.locator('#pr-title')).toHaveText('Langsam atmen, 5,5 pro Minute'); await page.click('#pr-stop'); await page.click('#pr-back');
   // neu beginnen: Fortschritt leer, gewähltes Tempo bleibt
   await page.click('[data-mode="atemuebung"]'); await page.click('#res-open'); page.on('dialog', (d) => d.accept()); await page.click('#res-new');
   await expect(page.locator('#res-body')).toContainText('Tag 1 von 4, Block 1 von 2'); await page.click('#res-close');
-  await expect(page.locator('#opts [data-set="breathPace"][aria-checked="true"]')).toHaveText('5,5 pro Minute');
+  await expect(page.locator('#bp-num')).toHaveText('5,5');
   expect(errors).toEqual([]);
 });
 
@@ -101,7 +101,7 @@ test('Gongs bleiben im Takt, auch wenn Pakete des Gurts spät kommen oder fehlen
     };
   });
   const run = async (s) => { for (let i = 0; i < s; i++) await page.clock.runFor(1000); };
-  const click = async (sel) => { await page.evaluate((x) => document.querySelector(x).click(), sel); await run(1); };
+  const click = async (sel) => { await page.locator(sel).waitFor(); await page.evaluate((x) => document.querySelector(x).click(), sel); await run(1); };
   await page.goto('./?demo'); await run(3);
   await click('#welcome-empty'); await click('[data-mode="atemuebung"]'); await click('#res-open'); await click('#res-start');
   await expect(page.locator('#ms-title')).toHaveText('Resonanztest');

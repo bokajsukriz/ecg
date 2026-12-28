@@ -191,8 +191,9 @@ test('Einschwingen überspringen und Hintergrund-Ereignis', async ({ page }) => 
 test('Atemübung zyklisches Seufzen: 1 min Ausgangswert ohne Takt, dann Taktgeber, Puls-Hub, eigener Verlauf', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40');
   await page.click('[data-mode="atemuebung"]');
-  await expect(page.locator('#opts [data-set]')).toHaveText(['5 Minuten', '10 Minuten', 'Mit Gurt', 'Ohne Gurt']);
-  await opt(page, 'breathDur', '5');
+  await expect(page.locator('#opts [data-set]')).toHaveText(['Langsam atmen', 'Zyklisch seufzen', '5 min', '10 min', '15 min', '20 min', 'Mit Gurt', 'Ohne Gurt']);
+  await expect(page.locator('#strap')).toBeHidden(); // „Starten“ verbindet von selbst
+  await opt(page, 'breathPace', 'seufzen'); await opt(page, 'breathDur', '5');
   await page.click('#start');
   await expect(page.locator('#pacer')).toBeVisible();
   // erst Ausgangswert: Taktgeber aus
@@ -1162,7 +1163,7 @@ test('Tageswerte eintragen: Garmin-Stress für mehrere Tage, vorhandene Werte bl
 test('Atemübung ohne Gurt: nur Taktgeber, kein Bluetooth, nichts gespeichert', async ({ page }) => {
   await emptyStart(page);
   await page.click('[data-mode="atemuebung"]');
-  await opt(page, 'breathStrap', 'false'); await page.click('#start');
+  await opt(page, 'breathPace', 'seufzen'); await opt(page, 'breathStrap', 'false'); await page.click('#start');
   await expect(page.locator('[data-view="practice"]')).toBeVisible();
   await expect(page.locator('nav')).toBeHidden();
   await expect(page.locator('#pr-title')).toContainText('Zyklisches Seufzen');
@@ -1190,7 +1191,7 @@ test('Atemübung: mit Ton keine Vibration, ohne Ton vibrieren Ein- und Ausatmen'
   await page.addInitScript(() => { window.__buzz = []; Object.defineProperty(navigator, 'vibrate', { value: (p) => { window.__buzz.push(p); return true; } }); });
   await emptyStart(page);
   await page.click('[data-mode="atemuebung"]');
-  await opt(page, 'breathStrap', 'false'); await page.click('#start');
+  await opt(page, 'breathPace', 'seufzen'); await opt(page, 'breathStrap', 'false'); await page.click('#start');
   await page.clock.runFor(9500);
   expect(await page.evaluate(() => window.__buzz)).toEqual([]);
   await page.click('#pr-stop'); await page.click('#pr-back');
@@ -1205,7 +1206,7 @@ test('Atemübung ohne Gurt: endet nach der gewählten Dauer von selbst', async (
   await page.clock.install();
   await emptyStart(page);
   await page.click('[data-mode="atemuebung"]');
-  await opt(page, 'breathStrap', 'false'); await page.click('#start');
+  await opt(page, 'breathPace', 'seufzen'); await opt(page, 'breathStrap', 'false'); await page.click('#start');
   await expect(page.locator('#pr-txt')).toHaveText('einatmen');
   await page.clock.runFor(604000); // Standard: 10 Minuten
   await expect(page.locator('#pr-end')).toBeVisible();
@@ -1218,7 +1219,35 @@ test('Atemübung ohne Gurt: endet nach der gewählten Dauer von selbst', async (
   await expect(page.locator('#pr-summary')).toHaveText('5:06 min geübt, 34 Atemzüge. Nichts gespeichert.');
   // die Wahl übersteht einen Neustart der App
   await page.goto('./'); await page.click('[data-mode="atemuebung"]');
-  await expect(page.locator('#opts [data-set][aria-checked="true"]')).toHaveText(['5 Minuten', 'Ohne Gurt']);
+  await expect(page.locator('#opts [data-set][aria-checked="true"]')).toHaveText(['Zyklisch seufzen', '5 min', 'Ohne Gurt']);
+});
+
+test('Atemübung langsam: Tempo einstellen, bleibt neben dem Seufzen gemerkt, Ton neben der Gurt-Auswahl', async ({ page }) => {
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    if (width === 390) { await emptyStart(page, '?demo&speed=40'); await page.click('[data-mode="atemuebung"]'); await expect(page.locator('.bpace-h')).toBeVisible(); }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => { const h = document.querySelector('.bpace-h'); return h.scrollWidth - h.clientWidth; })).toBeLessThanOrEqual(0); // Knopf bleibt in der Karte
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('#bp-num')).toHaveText('6'); await expect(page.locator('.bw-k')).toHaveText('4 s ein6 s aus');
+  const at = await page.getAttribute('#bw-dot', 'transform'); await expect.poll(() => page.getAttribute('#bw-dot', 'transform')).not.toBe(at);
+  await page.screenshot({ path: 'test-results/atem-langsam.png' });
+  await page.click('[aria-label="Langsamer"]'); await expect(page.locator('#bp-num')).toHaveText('5,5');
+  await page.focus('#bp-range'); for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#bp-num')).toHaveText('4'); await expect(page.locator('.bw-k')).toHaveText('6 s ein9 s aus'); await expect(page.locator('#bp-range')).toBeFocused();
+  await page.click('[aria-label="Schneller"]'); await expect(page.locator('#bp-range')).toHaveValue('4.5');
+  await page.click('[data-val="seufzen"]'); await expect(page.locator('#bp-num')).toHaveText('6,7'); await expect(page.locator('#bp-range')).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/atem-seufzen.png' });
+  await page.click('#setup-sound'); await expect(page.locator('#setup-sound')).toHaveAttribute('aria-checked', 'false');
+  // Seufzen und das langsame Tempo überstehen einen Neustart
+  await page.goto('./?demo&speed=40'); await page.click('[data-mode="atemuebung"]');
+  await expect(page.locator('#setup-sound')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('#opts [data-set="breathPace"][aria-checked="true"]')).toHaveText('Zyklisch seufzen');
+  await page.click('text=Langsam atmen'); await expect(page.locator('#bp-num')).toHaveText('4,5');
+  await opt(page, 'breathDur', '5'); await page.click('#start');
+  await expect(page.locator('#phase')).toHaveText('Langsam atmen, 4,5 pro Minute', { timeout: 15000 });
+  expect(await page.evaluate(() => window.__ekg.rec.meta.breathing)).toBe('p4.5');
 });
 
 test('Beenden vor dem Ende: Speichern, Verwerfen (Papierkorb) oder weiter messen', async ({ page }) => {
