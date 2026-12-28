@@ -113,7 +113,7 @@ export function rmssdVals(e, { moved = false, past = [] } = {}) {
 export function liveVals(D, keys, { thr = 0.75, lastHr = null, first = {}, past = {} } = {}) {
   const out = {};
   for (const k of keys) {
-    if (k === 'rmssd') { out[k] = rmssdVals(D?.rm.state, { moved: D?.moved('rmssd'), past: past.rmssd }); continue; }
+    if (k === 'rmssd') { out[k] = rmssdVals(D?.rm.state, { moved: D?.moved('rmssd', D.T, D.rm.state?.t0), past: past.rmssd }); continue; }
     const cur = D?.s[k].at(-1), last = D ? D.s[k].findLast((x) => x[1] != null) : null, v = last && last[0] > D.T - 300 ? last[1] : null, dec = k === 'alpha' ? 2 : 0;
     const o = out[k] = { text: v != null ? fmt(v, dec) : k === 'hr' && lastHr ? String(lastHr) : '–', note: '', past: '', stale: false };
     if (v == null) { if (k !== 'hr') o.note = `noch ${Math.max(0, Math.ceil((first[k] ?? 0) - (D ? D.T : 0)))} s`; }
