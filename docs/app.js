@@ -11,6 +11,7 @@ import { setCompareFrom } from './start.js';
 import { setStartMark } from './charts.js';
 import { overviewDays, overviewCalc } from './overview.js';
 import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay, homeTrend, HOME_TABS, homeTrendDay, homeTrendGeom, homeTrendSvg, homeTrendKey, homeTrendHtml } from './overviewview.js';
+import { extraBeats, extraBeatsHtml } from './extrabeats.js';
 import { eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
 import { Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel } from './survey.js';
 import { BREATH, BREATH_WORD, RESONANCE, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
@@ -1823,11 +1824,12 @@ addEventListener('pagehide', runPendingBackup);
 
 // ---------- Verlauf
 async function renderHistory() {
-  const { rows, entries } = await loadRows();
+  const { rows, entries, analyses } = await loadRows();
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === S.histTab));
   const width = cardW();
   if (S.histTab === 'ueberblick') { renderOverview(rows, entries, width); return; }
-  const out = historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range: S.histRange ?? '91', width, weeks: weeksOf(entries), events: eventsOf(entries) });
+  const range = S.histRange ?? '91';
+  const out = S.histTab === 'extraschlaege' ? extraBeatsHtml(extraBeats(rows, analyses, { range, today: today() }), { range, width }) : historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range, width, weeks: weeksOf(entries), events: eventsOf(entries) });
   $('hist-filter').innerHTML = out.filter;
   $('history').innerHTML = out.body;
 }

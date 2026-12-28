@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Übersicht über alle Extraschläge (App 3.9.0)
+- Neuer Reiter „Verlauf → Extraschläge“: Zahl über alle Messungen im gewählten Zeitraum, pro 10 min Messzeit, Anteil an allen Schlägen und Form (eher Kammer, eher Vorhof).
+- Dazu der Zeitverlauf (je Tag, bei langen Zeiträumen je Woche oder je 4 Wochen), die Werte je Messart, die letzten 3 EKG-Ausschnitte und alle Messungen mit Extraschlägen zum Antippen.
+- Die Raten beziehen sich auf die Messzeit mit Pulssignal. Unklare Abstände, Demo-Messungen und Messungen mit unregelmäßiger Herzschlagfolge zählen nicht mit.
+- Erkennung und Auswertung sind unverändert, es wird nichts neu berechnet. Service-Worker-Cache v115.
+
 ### Resonanztest: laufende Übersicht (App 3.8.1)
 - Nach jedem Block zeigt die Seite „Resonanztest“ den Zwischenstand: welches Tempo gerade vorn liegt, Balken je Tempo und eine Tabelle mit Pulsschwankung (/min), Gefühl und Zahl der Messungen.
   Bisher war er bis zum Ergebnis verborgen. Während eines Blocks bleiben die Werte ausgeblendet. Messung und Urteil sind unverändert.
