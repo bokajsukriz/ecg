@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Live-RMSSD: Kurve passt zur großen Zahl (App 3.10.2)
+- Die Kurve zeigte nur „letzte 60 s“, die große Zahl darüber aber „Sitzung“. Jetzt ist die kräftige Linie die Sitzung und endet bei der großen Zahl, die letzten 60 s laufen dünn mit.
+- Bewegung vor dem Startpunkt (Einschwingen) macht die ersten Werte nicht mehr grau; das Zeitfenster dafür reicht jetzt wie die Rechnung nicht über den Startpunkt zurück.
+- Der Zeitraum rechts oben heißt „Kurve: 5 min“ statt „letzte 5 min“, denn er gilt für die Kurve und nicht für die Zahl. Die Rechnung selbst ist unverändert. Service-Worker-Cache v118.
+
 ### Atemübung: Gongs ohne Verrutscher (App 3.10.1)
 - Mit Gurt lief der Takt nach den Datenpaketen. Kamen sie verspätet oder ungünstig versetzt an, verschob sich ein Gong um 0,2 bis über 0,5 s. Ab dem Taktstart gilt jetzt die Uhr des Handys, auch im
   Resonanztest. Funkaussetzer halten den Takt nicht mehr an. Markierungen und Auswertung bleiben auf der Zeitachse des Gurts.

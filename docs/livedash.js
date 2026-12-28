@@ -40,11 +40,17 @@ export function dashConfig(protocol) {
   }
 }
 
+/** Kurvenpunkt aus einem Live-RMSSD-Ereignis: [T, letzte 60 s, Kennzeichen, Sitzung, Kennzeichen]; Kennzeichen 0 = gültig, 1 = Störungen, 2 = Bewegung */
+export function rmssdPoint(e, moved) {
+  const flag = (x) => (moved ? MOVED : x && !x.valid ? 1 : 0);
+  return [e.T, e.last60?.value ?? null, flag(e.last60), e.session?.value ?? null, flag(e.session)];
+}
+
 const mean = (a) => a.reduce((p, q) => p + q, 0) / a.length;
 
 /**
  * Laufende Werte aus den RR-Abständen. Zeitachse T = Summe der RR-Abstände seit dem Start (Gurtzeit, s).
- * Reihen: hr, rmssd (letzte 60 s), alpha, si als [T, Wert | null] (null = ungültiges Fenster). rm.state: Live-RMSSD „Sitzung“ seit dem Verbinden
+ * Reihen: hr, rmssd (rmssdPoint), alpha, si als [T, Wert | null] (null = ungültiges Fenster). rm.state: Live-RMSSD „Sitzung“ seit dem Verbinden
  * bzw. seit der letzten Lücke und „letzte 60 s“.
  */
 export class LiveDash {
@@ -73,10 +79,10 @@ export class LiveDash {
     const lim = this.T - DASH.siWin;
     while (this.moves.length && this.moves[0] <= lim) this.moves.shift();
   }
-  /** Steckt im Zeitfenster des Werts, das bei T endet, zu viel Bewegung? */
-  moved(k, T = this.T) {
+  /** Steckt im Zeitfenster des Werts, das bei T endet, zu viel Bewegung? t0: Startpunkt des Abschnitts, davor zählt nichts (Einschwingen) */
+  moved(k, T = this.T, t0 = -Infinity) {
     const need = DASH.moveS[k]; if (!need) return false;
-    const from = T - DASH[`${k}Win`];
+    const from = Math.max(T - DASH[`${k}Win`], t0);
     return this.moves.reduce((n, t) => n + (t > from && t <= T ? 1 : 0), 0) >= need;
   }
   _win(a, b) {
@@ -89,7 +95,7 @@ export class LiveDash {
     for (const rr of rrList) { const done = this.f.push(rr); this.beats.push(...done); this.rm.add(done); }
     const end = this.T; // der letzte Abstand ist noch offen
     while (end > this.next.hr) { const e = this._hr(this.next.hr); if (e) ev.push(e); this.next.hr += DASH.hrStep; }
-    for (const e of this.rm.poll(end)) if (e.type === 'rmssd') this.s.rmssd.push([e.T, e.last60?.value ?? null, this.moved('rmssd', e.T) ? MOVED : e.last60 && !e.last60.valid ? 1 : 0]);
+    for (const e of this.rm.poll(end)) if (e.type === 'rmssd') this.s.rmssd.push(rmssdPoint(e, this.moved('rmssd', e.T, e.t0)));
     while (end > this.next.alpha) { const e = this._alpha(this.next.alpha); if (e) ev.push(e); this.next.alpha += DASH.alphaStep; }
     while (end > this.next.si) { this._si(this.next.si); this.next.si += DASH.siStep; }
     const keepFrom = end - DASH.siWin - 30;

@@ -851,9 +851,9 @@ test('Live-Dashboard: vier Kurven, Zeitraum wechseln, Alarm, Capture als Aufnahm
   await expect(page.locator('#lv-tiles .mt-k')).toHaveText(['Puls', 'RMSSD', 'α1', 'Stress']);
   await expect(page.locator('#lv-tiles .mt-c svg .lc-line')).toHaveCount(4, { timeout: 40000 }); // Stressindex erst nach 5 min
   // beliebige Kachel antippen: nächster Zeitraum für alle, bleibt gespeichert
-  await expect(page.locator('#lv-tiles .m-hr .mt-r')).toHaveText('letzte 5 min');
-  await page.click('#lv-tiles .m-alpha'); await expect(page.locator('#lv-tiles .m-hr .mt-r')).toHaveText('letzte 15 min');
-  await page.click('#lv-tiles .m-hr'); await expect(page.locator('#lv-tiles .m-hr .mt-r')).toHaveText('alles');
+  await expect(page.locator('#lv-tiles .m-hr .mt-r')).toHaveText('Kurve: 5 min');
+  await page.click('#lv-tiles .m-alpha'); await expect(page.locator('#lv-tiles .m-hr .mt-r')).toHaveText('Kurve: 15 min');
+  await page.click('#lv-tiles .m-hr'); await expect(page.locator('#lv-tiles .m-hr .mt-r')).toHaveText('Kurve: alles');
   expect(await page.evaluate(() => window.__ekg.store.getSetting('liveRange'))).toBe(1800);
   // Alarm bleibt erhalten
   await page.click('#lv-alarm'); await expect(page.locator('#lv-alarm')).toHaveAttribute('aria-checked', 'true');
@@ -903,10 +903,11 @@ test('Live-Bild in der Messung: Ruhe mit Stressindex, große Kachel und Zeitraum
   for (const c of ['rmssd', 'alpha', 'si', 'hr']) {
     await page.locator(`#ms-tiles [data-c="${c}"]:not(.big)`).click();
     await expect(page.locator('#ms-tiles .mt.big')).toHaveAttribute('data-c', c);
+    await expect(page.locator('#ms-tiles .mt-c .lc-thin')).toHaveCount(c === 'rmssd' ? 1 : 0); // RMSSD: kräftig Sitzung, dünn letzte 60 s
     await expect(page.locator('#ms-tiles .mt-c svg')).toHaveCount(1); // nur die große Kachel zeigt eine Kurve
   }
   await page.click('#ms-tiles .m-hr');
-  await expect(page.locator('#ms-tiles .m-hr .mt-r')).toHaveText('letzte 15 min');
+  await expect(page.locator('#ms-tiles .m-hr .mt-r')).toHaveText('Kurve: 15 min');
   await expect(page.locator('#ms-tiles .m-hr .mt-c svg path').first()).toBeAttached();
   await page.screenshot({ path: 'test-results/live-messung-ruhe.png', fullPage: true });
 });

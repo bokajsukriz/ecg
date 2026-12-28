@@ -10,11 +10,11 @@ export function niceTicks(lo, hi, n = 4) {
 
 /**
  * Verlaufsdiagramm. pts = [[T, Wert|null, unsicher?]] (unsichere Abschnitte grau), x-Achse von T0 bis T1 (Sekunden, rechts = jetzt).
- * opts: { thr (Schwellenlinie), w, h, axis (Zeitachse beschriften), span (kleinste Spanne der y-Achse, damit kleine Schwankungen nicht wie große aussehen) }
+ * opts: { thr (Schwellenlinie), thin (zweite, dünne Linie im Format von pts), w, h, axis (Zeitachse beschriften), span (kleinste Spanne der y-Achse, damit kleine Schwankungen nicht wie große aussehen) }
  */
-export function lineChartSvg(pts, T0, T1, { thr = null, w = 320, h = 200, axis = true, span: minSpan = 0 } = {}) {
+export function lineChartSvg(pts, T0, T1, { thr = null, thin = null, w = 320, h = 200, axis = true, span: minSpan = 0 } = {}) {
   const L = 30, R = 6, Tp = 8, B = axis ? 20 : 8, pw = w - L - R, ph = h - Tp - B;
-  const val = pts.filter((p) => p[1] != null && p[0] >= T0);
+  const val = [...pts, ...(thin || [])].filter((p) => p[1] != null && p[0] >= T0);
   const X = (t) => L + ((t - T0) / (T1 - T0)) * pw;
   let body = '';
   if (val.length) {
@@ -25,6 +25,11 @@ export function lineChartSvg(pts, T0, T1, { thr = null, w = 320, h = 200, axis =
     const Y = (v) => Tp + ph - ((v - lo) / (hi - lo)) * ph;
     for (const v of niceTicks(lo, hi, 3)) body += `<line class="lc-grid" x1="${L}" x2="${w - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="lc-txt" x="${L - 5}" y="${(Y(v) + 3.5).toFixed(1)}" text-anchor="end">${fmtTick(v)}</text>`;
     if (thr != null) body += `<line class="lc-thr" x1="${L}" x2="${w - R}" y1="${Y(thr).toFixed(1)}" y2="${Y(thr).toFixed(1)}"/><text class="lc-thr-t" x="${w - R - 2}" y="${(Y(thr) - 3).toFixed(1)}" text-anchor="end">${fmtTick(thr)}</text>`;
+    if (thin) {
+      let q = '', on = false;
+      for (const [t, v] of thin) { if (t < T0) continue; if (v == null) { on = false; continue; } q += `${on ? 'L' : 'M'}${X(t).toFixed(1)},${Y(v).toFixed(1)}`; on = true; }
+      if (q) body += `<path class="lc-thin" d="${q}" fill="none"/>`;
+    }
     let d = '', off = '', pen = false, lastP = null;
     for (const [t, v, bad] of pts) {
       if (t < T0) continue;
@@ -45,6 +50,11 @@ export function lineChartSvg(pts, T0, T1, { thr = null, w = 320, h = 200, axis =
   return `<svg class="lc" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Verlauf">${body}</svg>`;
 }
 
+/**
+ * RMSSD-Punkte [T, letzte 60 s, unsicher?, Sitzung, unsicher?] → zwei Linien: kräftig die Sitzung (endet bei der großen Zahl), dünn die letzten 60 s
+ */
+export const rmssdLines = (pts) => ({ pts: pts.map(([t, , , v = null, bad]) => [t, v, bad]), thin: pts.map(([t, v]) => [t, v]) });
+
 /** Lange Verläufe ausdünnen: höchstens etwa max Punkte, je Abschnitt das Mittel; Lücken (null) bleiben erhalten */
 export function thinPts(pts, max) {
   const n = Math.ceil(pts.length / max); if (n <= 1) return pts;
@@ -58,7 +68,7 @@ export function thinPts(pts, max) {
 /** Kacheln: Kennung des Werts, Beschriftung, Einheit; Farben je Messwert über die Klasse m-… (style.css) */
 export const LIVE_TILES = { hr: ['hr', 'Puls', '/min'], rmssd: ['rm', 'RMSSD', 'ms'], alpha: ['al', 'α1', ''], si: ['si', 'Stress', ''] };
 /** Zeiträume der Kurven: Antippen der großen Kachel (Reiter „Live“: jeder Kachel) schaltet weiter */
-export const RANGES = [[300, 'letzte 5 min'], [900, 'letzte 15 min'], [1800, 'alles']];
+export const RANGES = [[300, 'Kurve: 5 min'], [900, 'Kurve: 15 min'], [1800, 'Kurve: alles']];
 
 /**
  * Kacheln eines Live-Bildes. p = Präfix der Element-Kennungen ('lv-' im Reiter „Live“, 'ms-' in der laufenden Messung), cfg aus dashConfig.

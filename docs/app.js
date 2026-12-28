@@ -24,12 +24,12 @@ import { liveVals, rmssdVals, livePast, pastText } from './kpi.js';
 import { setChartWidth } from './charts.js';
 import { ANALYSIS_VERSION, autoContext } from './analysis/auswertung.js';
 import { fmtDur, esc, fmt } from './analysis/format.js';
-import { LiveDash, CaptureBuffer, DASH, dashConfig } from './livedash.js';
+import { LiveDash, CaptureBuffer, DASH, dashConfig, rmssdPoint } from './livedash.js';
 import { limitAlertStep } from './live.js';
 import { StandDetector, MotionMeter } from './motion.js';
 import { BP_PLAN, BP_MIN, STAND_S, LIE_S } from './analysis/orthostase.js';
 const BP_GRACE_S = 180; // so lange darf der Stehtest nach den 10 min für die letzte Blutdruck-Eingabe weiterlaufen
-import { lineChartSvg, dashHtml, thinPts, RANGES } from './liveview.js';
+import { lineChartSvg, rmssdLines, dashHtml, thinPts, RANGES } from './liveview.js';
 import { buzz, BUZZ } from './buzz.js';
 import { BREATH_ART } from './pacerart.js';
 /** Innenbreite einer Karte in CSS-Pixeln: Grafiken werden in dieser Breite gezeichnet */
@@ -391,8 +391,8 @@ function paintDash(p, cfg, st, { hrLine = null, own = {} } = {}) {
     el.classList.toggle('stale', !sub && !!v.stale); el.classList.toggle('over', !!v.over);
     if (!big || !D) continue;
     const pts = v.pts || D.points(k, range), T = v.pts ? pts.at(-1)?.[0] ?? 0 : D.T, first = cfg.all ? t0All : pts.find((x) => x[1] != null)?.[0] ?? T;
-    const T0 = Math.max(T - range, Math.min(first, T - 30));
-    el.querySelector('.mt-c').innerHTML = lineChartSvg(pts, T0, T, { thr: k === 'alpha' ? thr : k === 'hr' ? hrLine : null, w: cardW(), h: !cfg.all ? 170 : k === keys.at(-1) ? 88 : 75, axis: !cfg.all || k === keys.at(-1), span: CURVE_SPAN[k] });
+    const T0 = Math.max(T - range, Math.min(first, T - 30)), line = k === 'rmssd' ? rmssdLines(pts) : { pts };
+    el.querySelector('.mt-c').innerHTML = lineChartSvg(line.pts, T0, T, { thin: line.thin, thr: k === 'alpha' ? thr : k === 'hr' ? hrLine : null, w: cardW(), h: !cfg.all ? 170 : k === keys.at(-1) ? 88 : 75, axis: !cfg.all || k === keys.at(-1), span: CURVE_SPAN[k] });
   }
 }
 const gapText = (n) => (n ? `${n} ${n === 1 ? 'Lücke' : 'Lücken'}` : 'keine Lücken');
@@ -407,11 +407,13 @@ function liveTick() {
   $('lv-q').textContent = `Vorläufige Werte${q.n ? ` · ${q.pct.toFixed(1).replace('.', ',')} % korrigiert` : ''} · ${motionText()} · ${gapText(D.gaps)} · seit ${fmtDur(Math.round((Date.now() - liveStart) / 1000))}`;
   $('lv-capture').disabled = few; $('lv-capture').textContent = few ? 'Sichern ab 1 min' : `${Math.floor(sec / 60)} min sichern`;
 }
+/** Bewegung im RMSSD-Fenster der laufenden Messung: rec.rmFrom = Startpunkt des Abschnitts auf der Zeitachse des Dashboards (läuft seit dem Verbinden) */
+const rmssdMoved = () => !!dash?.moved('rmssd', dash.T, rec.rmFrom);
 /** Live-Bild in der laufenden Messung (hinter „Werte anzeigen“; beim Gehen immer sichtbar) */
 const msVisible = () => !!(rec && msCfg?.tiles.length && !$('live').hidden);
 function msTick() {
   if (!msVisible()) return;
-  paintDash('ms-', msCfg, msSt, { hrLine: msCfg.hrLine ? rec.meta.hrLimit || hrLimit() : null, own: rec.walk?.own ?? { rmssd: { ...rmssdVals(rec.rm, { moved: dash?.moved('rmssd'), past: rec.meta.standAt != null ? [] : past['ms-'].rmssd }), pts: rec.rmPts } } });
+  paintDash('ms-', msCfg, msSt, { hrLine: msCfg.hrLine ? rec.meta.hrLimit || hrLimit() : null, own: rec.walk?.own ?? { rmssd: { ...rmssdVals(rec.rm, { moved: rmssdMoved(), past: rec.meta.standAt != null ? [] : past['ms-'].rmssd }), pts: rec.rmPts } } });
 }
 function msSetup(protocol) {
   msCfg = dashConfig(protocol); msSt = { chart: 'hr', range: 300 };
@@ -1034,7 +1036,7 @@ function rmssdSections() {
 }
 const sendSections = () => rec.live?.postMessage({ type: 'set', opts: { sections: rmssdSections() } });
 function startLive({ protocol }) {
-  rec.rm = null; rec.rmPts = [];
+  rec.rm = null; rec.rmPts = []; rec.rmFrom = undefined;
   if (rec.meta.resonance) { $('live-vals').hidden = true; $('walk-strap').hidden = true; return; } // Zwischenwerte würden das Atmen beeinflussen
   const box = (protocol === 'frei' && !!pv('display.live_rmssd_free')) || (protocol === 'uebung' && !!pv('display.live_rmssd_exercise'));
   const alpha = (protocol === 'gehen' || protocol === 'aktivitaet') && !!pv('display.live_alpha1_walk');
@@ -1055,7 +1057,7 @@ function startLive({ protocol }) {
 }
 const f1 = (v) => (v == null || !Number.isFinite(v) ? '–' : v.toFixed(1).replace('.', ','));
 const f2 = (v) => (v == null || !Number.isFinite(v) ? '–' : v.toFixed(2).replace('.', ','));
-/** Kachel RMSSD bei Atemübung und Ruhe ohne feste Dauer: groß die Sitzung, klein die letzten 60 s mit Verlauf */
+/** Kachel RMSSD bei Atemübung und Ruhe ohne feste Dauer: groß die Sitzung, klein die letzten 60 s mit Verlauf beider Werte */
 function paintRmssdBox() {
   const e = rec.rm, v = rmssdVals(e), uebung = rec.meta.protocol === 'uebung', P = rec.rmPts, box = $('lv-rmssd-box');
   if (box.hidden) return;
@@ -1063,8 +1065,8 @@ function paintRmssdBox() {
   $('lv-rmssd60').textContent = v.sub; $('lv-rmssd60').classList.toggle('stale', v.subStale);
   $('lv-note').textContent = e?.checkStrap ? 'Gurt prüfen (anfeuchten, Sitz)' : v.note;
   $('lv-first').textContent = e?.before ? `· vorher ${Math.round(e.before.value)}` : !uebung && e?.first ? `· zu Beginn ${Math.round(e.first.value)}` : '';
-  const T = P.at(-1)?.[0] ?? 0;
-  $('lv-rmssd-c').innerHTML = P.length ? lineChartSvg(P, Math.min(P[0][0], T - 30), T, { w: Math.max(120, box.clientWidth - 32), h: 70, axis: false, span: CURVE_SPAN.rmssd }) : '';
+  const T = P.at(-1)?.[0] ?? 0, line = rmssdLines(P);
+  $('lv-rmssd-c').innerHTML = P.length ? lineChartSvg(line.pts, Math.min(P[0][0], T - 30), T, { thin: line.thin, w: Math.max(120, box.clientWidth - 32), h: 70, axis: false, span: CURVE_SPAN.rmssd }) : '';
 }
 function onLive(d) {
   if (!rec) return;
@@ -1072,7 +1074,8 @@ function onLive(d) {
   for (const e of d.events) {
     if (e.type === 'rmssd' || e.what === 'rmssd') {
       const P = rec.rmPts;
-      if (e.type === 'rmssd') P.push([e.T, e.last60?.value ?? null, dash?.moved('rmssd') ? 2 : e.last60?.valid ? 0 : 1]);
+      if (dash) rec.rmFrom = dash.T - (e.T - e.t0);
+      if (e.type === 'rmssd') P.push(rmssdPoint(e, rmssdMoved()));
       else if (P.length && P.at(-1)[1] != null) P.push([e.T, null]); // neuer Abschnitt: Kurve unterbrechen
       rec.rm = e; paintRmssdBox();
     } else if (e.type === 'collect') {
