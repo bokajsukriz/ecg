@@ -537,3 +537,9 @@ svg.chart.bp [stroke="#d9534f"] { stroke: var(--fg); } svg.chart.bp [fill="#d953
 .res-days { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; } .res-day { flex: 1; min-width: 44px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; } .res-day i { height: 14px; border-radius: 7px; background: var(--soft); } .res-day i.done { background: var(--btn); } .res-day small { grid-column: 1 / -1; text-align: center; color: var(--mut); }
 .res-ask { margin: 10px 0; text-align: center; } .res-ask .lv-rec { margin-top: 8px; } .res-ask button { padding: 10px 6px; }
 .res-table { width: 100%; } .res-chart { display: block; width: 100%; height: auto; } .res-chart rect { fill: var(--hub); } .res-chart .on rect { fill: var(--hub-s); } .res-chart text { fill: var(--fg); font-size: 13px; font-weight: 700; text-anchor: middle; } .res-chart .ax { fill: var(--mut); font-weight: 500; }
+/* Verlauf → Extraschläge */
+:root { --eb: #cf4a17; } @media (prefers-color-scheme: dark) { :root { --eb: #ff9a6b; } }
+.eb-bar { fill: var(--eb); } .eb-zero { fill: var(--card); stroke: var(--c-dot); stroke-width: 1.8; }
+.tc-legend .k-eb { width: 10px; height: 12px; border-radius: 3px; background: var(--eb); } .tc-legend .k-eb0 { width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--c-dot); }
+.eb-table th, .eb-table td { white-space: normal; vertical-align: top; padding: 8px 4px; } .eb-table th:first-child { text-align: left; padding-left: 0; } .eb-table .n { text-align: right; } .eb-table tr[data-id] { cursor: pointer; }
+.eb-open { background: none; color: var(--fg); padding: 0; min-height: 0; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
