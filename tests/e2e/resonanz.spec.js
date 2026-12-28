@@ -31,8 +31,9 @@ test('Resonanztest: ein Block läuft durch, zählt und steht in study_meta', asy
   await page.click('[data-comfort="3"]'); await expect(page.locator('#res-ask')).toBeHidden();
   await expect(page.locator('#res-block')).toContainText('Tag 1, Block 1 zählt', { timeout: 60000 });
   const m = await page.evaluate(async () => (await window.__ekg.store.allMeta())[0]);
-  expect(m).toMatchObject({ breathing: 'resonanz', status: 'completed', planned: 480 }); expect(m.pacerInhale).toBeUndefined();
+  expect(m).toMatchObject({ breathing: 'resonanz', status: 'completed' }); expect(m.pacerInhale).toBeUndefined();
   expect(m.resonance.steps).toHaveLength(3); expect(m.resonance.steps[0].comfort).toBe(3);
+  expect(Math.abs(m.planned - 480)).toBeLessThan(19);
   for (const s of m.resonance.steps) expect(Math.abs(s.end_s - s.start_s - 150)).toBeLessThan(12);
   const study = await page.evaluate(async () => { const { recordingFiles } = await import('./recfiles.js'); const f = await recordingFiles((await window.__ekg.store.allMeta())[0]); return JSON.parse(f.find((x) => x.name === 'study_meta.json').data); });
   expect(study.resonance).toEqual(m.resonance);
@@ -79,4 +80,45 @@ test('Resonanztest: unklar nach 4 Tagen, vorzeitig zeigen und weitermessen', asy
   await expect(page.locator('#res-body')).toContainText('noch nicht eindeutig'); await expect(page.locator('#res-body')).toContainText('Tag 5 von 6');
   await page.click('#res-show'); await expect(page.locator('#res-head')).toHaveText('Kein klarer Favorit');
   await page.click('#res-more'); await expect(page.locator('#res-start')).toBeVisible();
+});
+
+test('Gongs bleiben im Takt, auch wenn Pakete des Gurts spät kommen oder fehlen; Tempowechsel erst nach dem Atemzug', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-06-01T10:00:00Z') });
+  await page.addInitScript(() => {
+    window.__gongs = [];
+    const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+    window.AudioContext = class {
+      currentTime = 0; destination = {};
+      resume() { return Promise.resolve(); }
+      createGain() { return { gain: param(), connect: (x) => x }; }
+      createOscillator() {
+        const o = { frequency: param(), connect: (x) => x, stop() {}, start() {
+          const kind = { 392: 'in', 262: 'out', 523.25: 'ende' }[o.frequency.value], last = window.__gongs.at(-1);
+          if (kind && !(last?.kind === kind && Date.now() - last.t < 5)) window.__gongs.push({ kind, t: Date.now(), pace: window.__ekg.rec?.meta.resonance.steps.at(-1)?.per_min });
+        } };
+        return o;
+      }
+    };
+  });
+  const run = async (s) => { for (let i = 0; i < s; i++) await page.clock.runFor(1000); };
+  const click = async (sel) => { await page.evaluate((x) => document.querySelector(x).click(), sel); await run(1); };
+  await page.goto('./?demo'); await run(3);
+  await click('#welcome-empty'); await click('[data-mode="atemuebung"]'); await click('#res-open'); await click('#res-start');
+  await expect(page.locator('#ms-title')).toHaveText('Resonanztest');
+  // jedes siebte EKG-Paket 0,8 s später (die folgenden warten), dazu 6 s ganz ohne Daten
+  await page.evaluate(() => {
+    const d = window.__ekg.dev, h = d.h, t0 = Date.now(); let n = 0, free = 0;
+    const gone = () => Date.now() - t0 > 60000 && Date.now() - t0 < 66000;
+    d.h = { ...h, hr: (m, a) => { if (!gone()) h.hr(m, a); }, ecg: (f, a) => { if (gone()) return; free = Math.max(free, Date.now() + (++n % 7 ? 40 : 800)); setTimeout(() => h.ecg(f, a), free - Date.now()); } };
+  });
+  await run(500);
+  const g = await page.evaluate(() => window.__gongs), paced = g.slice(0, -1);
+  expect(g.at(-1).kind).toBe('ende');
+  expect(new Set(paced.map((x) => x.pace)).size).toBe(3);
+  expect(paced.length).toBeGreaterThan(70);
+  for (let i = 1; i < paced.length; i++) {
+    const a = paced[i - 1], b = paced[i];
+    expect(b.kind).not.toBe(a.kind);
+    expect(Math.abs((b.t - a.t) / 1000 - (a.kind === 'in' ? 24 : 36) / a.pace)).toBeLessThan(0.02);
+  }
 });

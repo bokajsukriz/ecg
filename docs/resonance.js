@@ -6,7 +6,7 @@ import { LiveFilter } from './live.js';
 
 export const RES = {
   paces: [4.5, 5, 5.5, 6, 6.5, 7],
-  lead: 15, step: 150, tail: 15,   // s: normal atmen, je Tempo, normal atmen → 3 Tempi in 8 min
+  lead: 15, step: 150, tail: 15,   // s: normal atmen, je Tempo (auf ganze Atemzüge gerundet, 144 bis 156), normal atmen → 3 Tempi in etwa 8 min
   settle: 30,                      // s je Tempo, die nicht zählen (Einschwingen)
   days: 4, maxDays: 6,             // Urteil nach 4 Tagen, wenn nicht eindeutig noch einmal nach 6
   maxReplaced: 0.2, minCycles: 6, maxRest: 0.15, // ersetzte Schläge, ganze Atemzüge, Reststreuung/Puls (z. B. Vorhofflimmern); sonst ist ein Tempo nicht auswertbar

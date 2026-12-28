@@ -14,7 +14,7 @@ import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay, 
 import { extraBeats, extraBeatsHtml } from './extrabeats.js';
 import { eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
 import { Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel } from './survey.js';
-import { BREATH, BREATH_WORD, RESONANCE, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
+import { BREATH, BREATH_WORD, RESONANCE, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS, wholeCycles } from './breath.js';
 import { RES, resonancePlan, testState } from './resonance.js';
 import { resonanceHtml, comfortButtons, perMinText } from './resonanceview.js';
 import * as prefs from './prefs.js';
@@ -503,23 +503,24 @@ function plan(mode) {
         { key: 'recovery', dur: RECOVERY_S, label: 'Erholung – ruhig stehen' }];
     case 'atemuebung': {
       if (resRun) return [{ key: 'baseline', dur: RES.lead, label: 'Normal atmen' },
-        ...resRun.paces.map((p, i) => ({ key: 'measure', dur: RES.step, label: `Tempo ${i + 1} von ${resRun.paces.length}`, pacer: true, pace: p })),
+        ...resRun.paces.map((p, i) => ({ key: 'measure', dur: wholeCycles(`p${p}`, RES.step, Math.round), label: `Tempo ${i + 1} von ${resRun.paces.length}`, pacer: true, pace: p })),
         { key: 'tail', dur: RES.tail, label: 'Wieder normal atmen' }];
       const base = Math.round((Number(pv('breathing.baseline_min')) || 0) * 60);
       return [...(base ? [{ key: 'baseline', dur: base, label: 'Normal atmen – Ausgangswert' }] : []),
-        { key: 'measure', dur: S.breathDur * 60, label: BREATH[S.breath].title, pacer: true }];
+        { key: 'measure', dur: wholeCycles(S.breath, S.breathDur * 60), label: BREATH[S.breath].title, pacer: true }];
     }
     default: return [...settleP, { key: 'measure', dur: (Number(S.restMin) || 0) * 60, label: `Messung – ruhig ${VERB[posture] || 'liegen'}` }];
   }
 }
 
 // ---------- Aufnahme
-const FLUSH_MS = 3000;
+const FLUSH_MS = 3000, TICK_MS = 200;
 /*
  * Zeitbasis = Gurtzeit. Android zählt den Tiefschlaf in performance.now() nicht mit; die Daten des Gurts kommen danach
  * gesammelt an. Deshalb beruhen Messdauer, Abläufe und Markierungen auf den Daten selbst:
  *   strapS()   EKG-Sample-Index / geschätzte Abtastrate, ohne EKG die Summe der RR-Abstände
  *   strapNow() strapS() plus die seit dem letzten Datenpaket vergangene Zeit nach Date.now(), höchstens 3 s (nur für Abläufe)
+ *   breathNow() ab dem Taktstart einer Atemübung: Uhr des Handys. Datenpakete kommen unregelmäßig an, nach strapNow() verrutschten die Gongs
  * performance.now() nur für kurze Abstände in der Oberfläche; Wanduhr Date.now() zusätzlich als wall_duration_seconds.
  */
 const MAX_EXTRAP_S = 3;
@@ -534,6 +535,8 @@ function strapNow() {
   rec.lastNow = Math.max(rec.lastNow || 0, v);
   return rec.lastNow;
 }
+/** Ablauf der Atemübung ab dem Taktstart (rec.breath.t0): gleichmäßig nach Date.now(), auch wenn Pakete spät kommen oder fehlen */
+const breathNow = () => rec.breath.el0 + wallS(Date.now() - rec.breath.t0);
 /** Position für eine Markierung: RR-Achse (t_ms) und EKG-Sample, je letzter Wert plus höchstens 3 s */
 function markPos(label) {
   const now = Date.now();
@@ -578,7 +581,7 @@ async function startRecording() {
       ...(walk ? { walkEnd: null, recoveryPosture: S.recoveryPosture, plannedWalk: phases[0].dur || null } : {}),
     },
     walk: walk || activity ? { activity, endEl: null, lim: { since: null, last: -Infinity }, limOpts: { delayS: Number(pv('walk.hr_limit_delay_s')) || 0, gapS: 60 * (Number(pv('walk.hr_limit_gap_min')) || 1) }, recent: [], hrPts: [] } : null,
-    breath: mode === 'atemuebung' ? { key: S.breath, last: null } : null,
+    breath: mode === 'atemuebung' ? { key: S.breath, last: null, t0: null, el0: 0, timer: null } : null,
     bp: protocol === 'stehtest' ? bpSetup(phases) : null,
     sw: protocol === 'stehtest' && dev.hasAcc ? swSetup(phases) : null,
   };
@@ -608,7 +611,7 @@ async function startRecording() {
   alertMsg(''); $('stand-safe').hidden = true; $('stand-signal').hidden = true; $('stand-wait').hidden = true; $('bp-panel').hidden = !rec.bp; $('bp-entry').hidden = true; $('bp-list').innerHTML = ''; $('bp-open').hidden = !rec.bp;
   await go('measure');
   resRun = null;
-  rec.timer = setInterval(tickRecording, 200);
+  rec.timer = setInterval(tickRecording, TICK_MS);
 }
 
 function recordEcg(f, arrival) {
@@ -766,7 +769,7 @@ function walkStop() {
 const showRecInfo = () => { $('recinfo').textContent = ` · ${rec.meta.rrCount} Herzschläge · ${gapText(rec.meta.gaps)}`; };
 async function tickRecording() {
   if (!rec) return;
-  const el = strapNow();
+  const paced = rec.breath?.t0 != null, el = paced ? breathNow() : strapNow();
   if (rec.walk) {
     await tickWalk(el);
     if (!rec) return;
@@ -774,8 +777,14 @@ async function tickRecording() {
     return flushIfDue();
   }
   if (rec.sw && !rec.sw.done && standWait(el)) return flushIfDue();
+  if (paced && el >= rec.meta.planned) {
+    // Takt zu Ende: Schlusstöne sofort, dann höchstens 10 s auf die letzten Datenpakete des Gurts warten
+    if (!rec.endHold) { rec.endHold = Date.now(); endSignal(); $('countdown').textContent = '0:00'; $('progress').value = 1; $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = 'normal atmen'; }
+    if (strapS() < rec.meta.planned - 1 && wallS(Date.now() - rec.endHold) < 10) return flushIfDue();
+    await stopRecording('completed'); return;
+  }
   // feste Dauer endet, wenn die Gurtzeit (ohne Hochrechnung) sie erreicht
-  if (rec.meta.planned && strapS() >= rec.meta.planned) {
+  if (!paced && rec.meta.planned && strapS() >= rec.meta.planned) {
     // Blutdruck, der gerade gemessen oder eingetragen wird (z. B. „nach 10 min“ bei 9:30), nicht abschneiden: kurz weiterlaufen lassen
     const b = rec.bp, pl = rec.meta.planned;
     if (b && strapS() < pl + BP_GRACE_S && (b.open?.measured || b.open?.min >= 10 || b.items.some((x) => x.state === 'wait' && x.due <= pl))) {
@@ -801,7 +810,10 @@ async function tickRecording() {
   $('progress').value = rec.meta.planned ? Math.min(1, el / rec.meta.planned) : 0; $('progress').hidden = !rec.meta.planned;
   showRecInfo();
   $('skip-settle').hidden = ph.p.key !== 'settle';
-  if (ph.p.pacer) pacer(el - ph.start);
+  if (ph.p.pacer) {
+    if (!paced) { rec.breath.t0 = Date.now(); rec.breath.el0 = ph.start; }
+    pacer(breathNow() - ph.start);
+  }
   if (rec.bp) bpTick(el);
   return flushIfDue();
 }
@@ -1098,10 +1110,12 @@ function pacer(t) {
     if (rec.meta.settle) rec.live?.postMessage({ type: 'baseline', from: Math.max(0, rec.meta.pacerStart - rec.meta.settle), to: rec.meta.pacerStart });
     dev?.notify?.({ type: 'pacer', cycle_s: cycleS(b.key) });
   }
-  const ph = breathPhase(b.key, t), id = `${ph.cycle}-${ph.i}`;
+  const ph = breathPhase(b.key, t), id = `${ph.cycle}-${ph.i}`, ms = 1000 * ph.left / (rec.speed || 1);
+  // der nächste Wechsel liegt vor dem nächsten regulären Durchlauf: genau dann nachsehen
+  if (ms < TICK_MS) { clearTimeout(b.timer); b.timer = setTimeout(tickRecording, Math.ceil(ms)); }
   if (id === b.last) return;
   b.last = id;
-  movePacer($('pacer-dot'), ph.kind, ph.dur / (rec.speed || 1));
+  movePacer($('pacer-dot'), ph.kind, Math.max(0.3, ph.left) / (rec.speed || 1));
   $('pacer-txt').textContent = BREATH_WORD[ph.kind];
   breathCue(ph.kind);
 }
@@ -1197,7 +1211,7 @@ function endSignal() {
 async function stopRecording(reason, { discard = false } = {}) {
   if (!rec) return;
   closeStop();
-  const r = rec; clearInterval(r.timer);
+  const r = rec; clearInterval(r.timer); clearTimeout(r.breath?.timer);
   r.live?.terminate(); r.live = null;
   if (r.walk && !r.walk.activity && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // vorzeitig beendet: Gehen endet hier, keine Erholung
   pocket(false);
@@ -1340,7 +1354,7 @@ window.addEventListener('beforeunload', (e) => { if (rec) { e.preventDefault(); 
 let practice = null;
 function startPractice() {
   unlockAudio(); requestWakeLock();
-  const key = S.breath, dur = S.breathDur * 60;
+  const key = S.breath, dur = wholeCycles(key, S.breathDur * 60);
   practice = { key, dur, t0: performance.now(), last: null, timer: null, done: false };
   $('pr-title').textContent = BREATH[key].title; showArt();
   $('pr-run').hidden = false; $('pr-end').hidden = true;
@@ -1369,7 +1383,7 @@ function finishPractice(auto) {
   const p = practice;
   if (!p || p.done) return;
   clearInterval(p.timer); p.done = true;
-  const t = Math.min((performance.now() - p.t0) / 1000, p.dur || Infinity), n = Math.floor(t / cycleS(p.key));
+  const t = Math.min((performance.now() - p.t0) / 1000, p.dur || Infinity), n = Math.floor(t / cycleS(p.key) + 1e-6);
   if (auto) endSignal();
   if (!rec) { wakeLock?.release().catch(() => {}); wakeLock = null; }
   $('pr-run').hidden = true; $('pr-end').hidden = false;

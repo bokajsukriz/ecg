@@ -1206,15 +1206,15 @@ test('Atemübung ohne Gurt: endet nach der gewählten Dauer von selbst', async (
   await page.click('[data-mode="atemuebung"]');
   await opt(page, 'breathStrap', 'false'); await page.click('#start');
   await expect(page.locator('#pr-txt')).toHaveText('einatmen');
-  await page.clock.runFor(601000); // Standard: 10 Minuten
+  await page.clock.runFor(604000); // Standard: 10 Minuten
   await expect(page.locator('#pr-end')).toBeVisible();
-  await expect(page.locator('#pr-summary')).toHaveText('10:00 min geübt, 66 Atemzüge. Nichts gespeichert.');
+  await expect(page.locator('#pr-summary')).toHaveText('10:03 min geübt, 67 Atemzüge. Nichts gespeichert.');
   // 5 Minuten wählen
   await page.click('#pr-back'); await page.click('[data-mode="atemuebung"]');
   await opt(page, 'breathDur', '5'); await page.click('#start');
   await expect(page.locator('#pr-txt')).toHaveText('einatmen');
-  await page.clock.runFor(301000);
-  await expect(page.locator('#pr-summary')).toHaveText('5:00 min geübt, 33 Atemzüge. Nichts gespeichert.');
+  await page.clock.runFor(307000);
+  await expect(page.locator('#pr-summary')).toHaveText('5:06 min geübt, 34 Atemzüge. Nichts gespeichert.');
   // die Wahl übersteht einen Neustart der App
   await page.goto('./'); await page.click('[data-mode="atemuebung"]');
   await expect(page.locator('#opts [data-set][aria-checked="true"]')).toHaveText(['5 Minuten', 'Ohne Gurt']);
