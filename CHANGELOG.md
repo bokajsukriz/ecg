@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Offene Messung bei Aktivität (App 3.10.0)
+- Vor dem Start der Aktivität ist wählbar: „Spaziergang“ (wie bisher, mit 2 min Erholung) oder „Offene Messung“. Die letzte Wahl bleibt gespeichert.
+- Die offene Messung läuft ohne Zeitlimit bis „Fertig“ und endet dann sofort, ohne Erholungsphase und ohne Strecke. Live-Puls, α1, Pulsgrenze, Pause und Taschenmodus wie beim Spaziergang.
+- Ausgewertet werden Dauer, Pulsverlauf, Mittel, Spitze und Zeit über der Grenze, im Verlauf als eigene Gruppe „Offene Messung“. Sie zählt nicht zu den Spaziergängen und nicht zu den Ruhe-Trends.
+- Aktivität startet damit nicht mehr mit einem Tipp. Neu in `study_meta.json`: `activity: "offen"`. Service-Worker-Cache v116.
+
 ### Übersicht über alle Extraschläge (App 3.9.0)
 - Neuer Reiter „Verlauf → Extraschläge“: Zahl über alle Messungen im gewählten Zeitraum, pro 10 min Messzeit, Anteil an allen Schlägen und Form (eher Kammer, eher Vorhof).
 - Dazu der Zeitverlauf (je Tag, bei langen Zeiträumen je Woche oder je 4 Wochen), die Werte je Messart, die letzten 3 EKG-Ausschnitte und alle Messungen mit Extraschlägen zum Antippen.

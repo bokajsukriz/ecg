@@ -41,7 +41,7 @@ let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
 const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
   mode: 'morgen', morningStand: false, hrLimit: null, age: null,
   sound: true, histTab: 'ueberblick', ovSpan: 14, homeTrend: 'befinden', histLage: '', histSummaries: true, histRange: '91',
-  customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true, breathDur: 10,
+  customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true, breathDur: 10, actKind: 'spaziergang',
   breathPace: 'seufzen', resTest: null, resShow: null }; // Tempo der Atemübung; laufender Resonanztest; Test, dessen Ergebnis vorzeitig gezeigt wird
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
@@ -415,7 +415,7 @@ function msTick() {
 }
 function msSetup(protocol) {
   msCfg = dashConfig(protocol); msSt = { chart: 'hr', range: 300 };
-  if (protocol === 'gehen' && !pv('display.live_alpha1_walk')) msCfg.tiles = ['hr'];
+  if ((protocol === 'gehen' || protocol === 'aktivitaet') && !pv('display.live_alpha1_walk')) msCfg.tiles = ['hr'];
   $('time-slot').append($('time-tile')); // aus dem alten Raster holen, bevor es ersetzt wird
   $('ms-dash').innerHTML = dashHtml('ms-', msCfg);
   if (msCfg.time) $('ms-tiles').prepend($('time-tile'));
@@ -486,7 +486,7 @@ const VERB = { liegend: 'liegen', sitzend: 'sitzen', stehend: 'stehen' };
 /** Protokoll in study_meta (kompatibel zu kardio_report.py) */
 function protocolOf(mode) {
   if (mode === 'morgen') return S.morningStand ? 'stehtest' : 'ruhe';
-  if (mode === 'aktivitaet') return 'gehen';
+  if (mode === 'aktivitaet') return S.actKind === 'offen' ? 'aktivitaet' : 'gehen';
   if (mode === 'atemuebung') return 'uebung';
   return Number(S.restMin) ? 'ruhe' : 'frei'; // Ruhe ohne feste Dauer = früheres „Frei“: nicht im Ruhe-Verlauf
 }
@@ -498,6 +498,7 @@ function plan(mode) {
     case 'morgen': return [...settleP, { key: 'lie', dur: LIE_S, label: 'Liegend messen' },
       ...(S.morningStand ? [{ key: 'stand', dur: STAND_S, label: 'Ruhig stehen, an die Wand lehnen', stand: true }] : [])];
     case 'aktivitaet':
+      if (S.actKind === 'offen') return [{ key: 'activity', dur: 0, label: 'Läuft' }]; // bis „Fertig“, ohne Erholung
       return [{ key: 'walk', dur: 0, label: 'Gehen', walk: true },
         { key: 'recovery', dur: RECOVERY_S, label: 'Erholung – ruhig stehen' }];
     case 'atemuebung': {
@@ -553,11 +554,12 @@ async function startRecording() {
   const planned = phases.every((p) => p.dur) ? phases.reduce((a, p) => a + p.dur, 0) : 0;
   const now = new Date();
   const ctx = {};
-  const walk = protocol === 'gehen';
+  const walk = protocol === 'gehen', activity = protocol === 'aktivitaet';
   if (mode === 'morgen') { ctx.posture = 'liegend'; ctx.context ||= 'morgens'; }
   else if (mode === 'ruhe' || mode === 'atemuebung') ctx.posture = S.restPosture;
   ctx.context ||= autoContext(now.getHours()); // Tageszeit immer speichern
   if (walk) { ctx.posture = 'gehend'; ctx.route = S.route; }
+  else if (activity) ctx.posture = 'aktiv';
   // Der Stehtest ist kein Dauerprogramm: nach jedem Test wieder „nur liegend“
   if (protocol === 'stehtest') { if (standBefore?.length) ctx.stand_symptoms_before = standBefore; S.morningStand = false; await store.setSetting('morningStand', false); }
   standBefore = null;
@@ -570,12 +572,12 @@ async function startRecording() {
       note: '', samples: 0, rrCount: 0, gaps: 0, missingSamples: 0, duplicates: 0,
       disconnects: 0, reconnects: 0, markers: 0, duration: 0, battery: $('lv-battery').textContent.replace(/^ · /, ''), warnings: [],
       protocol, mode, settle: ['settle', 'baseline'].includes(phases[0]?.key) ? phases[0].dur : 0, standAt: null, background: [], patch: ctx, demo: !!dev.isDemo,
-      ...(mode === 'aktivitaet' ? { activity: 'spaziergang', hrLimit: hrLimit() } : {}),
+      ...(mode === 'aktivitaet' ? { activity: activity ? 'offen' : 'spaziergang', hrLimit: hrLimit() } : {}),
       ...(resRun ? { breathing: RESONANCE, resonance: { test: resRun.test, block: resRun.block, steps: [] } } : mode === 'atemuebung' ? { breathing: S.breath, pacerInhale: inhaleExhale(S.breath).inhale, pacerExhale: inhaleExhale(S.breath).exhale, pacerStart: null } : {}),
-      ...(walk && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
+      ...((walk || activity) && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
       ...(walk ? { walkEnd: null, recoveryPosture: S.recoveryPosture, plannedWalk: phases[0].dur || null } : {}),
     },
-    walk: walk ? { endEl: null, lim: { since: null, last: -Infinity }, limOpts: { delayS: Number(pv('walk.hr_limit_delay_s')) || 0, gapS: 60 * (Number(pv('walk.hr_limit_gap_min')) || 1) }, recent: [], hrPts: [] } : null,
+    walk: walk || activity ? { activity, endEl: null, lim: { since: null, last: -Infinity }, limOpts: { delayS: Number(pv('walk.hr_limit_delay_s')) || 0, gapS: 60 * (Number(pv('walk.hr_limit_gap_min')) || 1) }, recent: [], hrPts: [] } : null,
     breath: mode === 'atemuebung' ? { key: S.breath, last: null } : null,
     bp: protocol === 'stehtest' ? bpSetup(phases) : null,
     sw: protocol === 'stehtest' && dev.hasAcc ? swSetup(phases) : null,
@@ -589,7 +591,7 @@ async function startRecording() {
   loadPast('ms-', { id: rec.meta.id, modus: mode, protocol, lage: ctx.posture, atemuebung: rec.meta.breathing, time: Infinity });
   $('live').hidden = live ? false : S.blind || !msCfg.tiles.length; showLiveBtn();
   $('toggle-live').hidden = live || !msCfg.tiles.length;
-  $('ms-title').textContent = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: 'Spaziergang', atemuebung: resRun ? 'Resonanztest' : 'Atemübung' }[mode] || 'Messung';
+  $('ms-title').textContent = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: activity ? 'Offene Messung' : 'Spaziergang', atemuebung: resRun ? 'Resonanztest' : 'Atemübung' }[mode] || 'Messung';
   $('res-ask').hidden = true;
   msTick();
   $('pacer').hidden = !rec.breath; showArt(); $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = phases[0].key === 'baseline' ? 'normal atmen' : 'gleich geht es los';
@@ -599,10 +601,10 @@ async function startRecording() {
   $('skip-settle').hidden = phases[0]?.key !== 'settle';
   $('walk-panel').hidden = !live; $('walk-stop').hidden = false; $('walk-pause').hidden = !live; $('pocket-pause').hidden = !live;
   if (rec.walk) { rec.walk.paused = false; pauseUi(); }
-  $('walk-stop').textContent = 'Stehen bleiben';
-  $('pocket-stop-txt').textContent = 'Stehen bleiben: 2 s halten';
+  $('walk-stop').textContent = activity ? 'Fertig' : 'Stehen bleiben';
+  $('pocket-stop-txt').textContent = `${activity ? 'Fertig' : 'Stehen bleiben'}: 2 s halten`;
   $('walk-limit').textContent = live ? (rec.meta.hrLimit ? `Pulsgrenze ${rec.meta.hrLimit}/min` : 'Keine Pulsgrenze eingestellt') + (ctx.route ? ` · ${ctx.route}` : '') : '';
-  if (walk) dev.notify?.('walk-start');
+  if (rec.walk) dev.notify?.('walk-start');
   alertMsg(''); $('stand-safe').hidden = true; $('stand-signal').hidden = true; $('stand-wait').hidden = true; $('bp-panel').hidden = !rec.bp; $('bp-entry').hidden = true; $('bp-list').innerHTML = ''; $('bp-open').hidden = !rec.bp;
   await go('measure');
   resRun = null;
@@ -707,7 +709,7 @@ async function tickWalk(el) {
   const w = rec.walk;
   let label, left;
   if (w.endEl == null) {
-    label = 'Gehen'; left = null;
+    label = rec.phases[0].label; left = null;
   } else {
     left = Math.max(0, RECOVERY_S - (el - w.endEl));
     if (strapS() - w.endEl >= RECOVERY_S) { endSignal(); await stopRecording('completed'); return; }
@@ -749,8 +751,9 @@ function pauseUi() {
   $('pocket-pause-txt').textContent = `${p ? 'Weiter' : 'Pause'}: 2 s halten`;
 }
 function walkStop() {
-  if (!rec?.walk || rec.walk.endEl != null) return;
-  walkPause(false); // eine laufende Pause endet mit dem Stehenbleiben
+  if (!rec?.walk || rec.walk.endEl != null || rec.stopping) return;
+  walkPause(false); // eine laufende Pause endet mit dem Stehenbleiben bzw. „Fertig“
+  if (rec.walk.activity) { rec.stopping = true; buzz(150); stopRecording('completed').catch(showError); return; }
   rec.walk.endEl = strapNow();
   rec.meta.walkEnd = rrAxisNow();
   addMarker('Stehen bleiben');
@@ -1196,7 +1199,7 @@ async function stopRecording(reason, { discard = false } = {}) {
   closeStop();
   const r = rec; clearInterval(r.timer);
   r.live?.terminate(); r.live = null;
-  if (r.walk && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // vorzeitig beendet: Gehen endet hier, keine Erholung
+  if (r.walk && !r.walk.activity && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // vorzeitig beendet: Gehen endet hier, keine Erholung
   pocket(false);
   while (r.flushing) await new Promise((res) => setTimeout(res, 50));
   r.meta.fsEst = estimateFs(r.reg); r.fs = r.meta.fsEst || r.fs;
@@ -1387,9 +1390,10 @@ $('pr-sound').onclick = toggleSound;
 /** Auswahlknöpfe statt Dropdowns: data-set = Einstellung, data-val = Wert */
 const segBtns = (key, opts, cur) => `<div class="seg" role="radiogroup">${opts.map(([v, l]) =>
   `<button type="button" role="radio" data-set="${key}" data-val="${esc(String(v))}" aria-checked="${String(cur) === String(v)}">${esc(l)}</button>`).join('')}</div>`;
-/** Zwischenansicht vor Morgen und Atemübung: ein oder zwei Fragen, darunter der Startknopf */
+/** Zwischenansicht vor Morgen, Aktivität und Atemübung: ein oder zwei Fragen, darunter der Startknopf */
 const SETUP = {
   morgen: { title: 'Morgen', asks: [['morningStand', [[false, 'Nur liegen'], [true, 'Mit Stehtest']]]] },
+  aktivitaet: { title: 'Aktivität', asks: [['actKind', [['spaziergang', 'Spaziergang'], ['offen', 'Offene Messung']]]] },
   atemuebung: { title: 'Atemübung', asks: [['breathDur', BREATH_MIN.map((m) => [m, `${m} Minuten`])], ['breathStrap', [[true, 'Mit Gurt'], [false, 'Ohne Gurt']]]] },
 };
 function renderSetup(mode) {
@@ -1495,11 +1499,11 @@ document.querySelector('#protocols').onclick = async (e) => {
   const b = e.target.closest('[data-mode]'); if (!b) return;
   if (starting || rec) return; // Gurt wird gerade verbunden
   if (SETUP[b.dataset.mode]) return go('setup', b.dataset.mode);
-  S.mode = b.dataset.mode; await begin(); // Ruhe und Aktivität starten sofort
+  S.mode = b.dataset.mode; await begin(); // Ruhe startet sofort
 };
 $('opts').onclick = async (e) => {
   const b = e.target.closest('[data-set]'); if (!b) return;
-  S[b.dataset.set] = b.dataset.set === 'breathPace' ? b.dataset.val : JSON.parse(b.dataset.val); setPace(); renderSetup(S.mode);
+  S[b.dataset.set] = ['breathPace', 'actKind'].includes(b.dataset.set) ? b.dataset.val : JSON.parse(b.dataset.val); setPace(); renderSetup(S.mode);
   await store.setSetting(b.dataset.set, S[b.dataset.set]);
 };
 function openFromList(e) {
