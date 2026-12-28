@@ -59,6 +59,8 @@ const wheel = async (page, id, v) => {
 };
 /** warten, bis im Demo-Gurt so viele Minuten gegangen sind */
 const walked = (page, min) => expect.poll(async () => Number((await page.locator('#countdown').textContent()).split(':')[0]), { timeout: 90000 }).toBeGreaterThanOrEqual(min);
+/** Aktivität starten: 'spaziergang' oder 'offen' */
+const startActivity = async (page, kind = 'spaziergang') => { await page.click('[data-mode="aktivitaet"]'); await opt(page, 'actKind', kind); await page.click('#start'); };
 const opt = (page, key, val) => page.click(`[data-set="${key}"][data-val="${val}"]`);
 /** Stehtest starten: die Sicherheitsregeln stehen immer davor */
 const startStand = async (page) => { await page.click('#start'); await expect(page.locator('#stand-dialog')).toContainText('Sofort abbrechen und hinlegen'); await page.click('#stand-go'); };
@@ -510,7 +512,7 @@ test('Chat-Paket, Kurzfassung und Bericht', async ({ page, context }) => {
 
 test('Gehen mit Demo-Gurt: Marker, Erholung, Geh-Auswertung, Taschenmodus', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40');
-  await page.click('[data-mode="aktivitaet"]');
+  await startActivity(page);
   await expect(page.locator('#walk-panel')).toBeVisible();
   await expect(page.locator('#ms-hr')).toHaveText(/^\d+$/, { timeout: 10000 });
   await expect(page.locator('#ms-tiles .m-alpha')).toContainText('α1');
@@ -573,7 +575,7 @@ test('Spaziergang mit Pulsgrenze: Grenze sichtbar und gespeichert', async ({ pag
   await page.locator('#pf-walk-hr_limit_bpm').dispatchEvent('change');
   await expect(page.locator('#pf-walk-hr_limit_bpm')).toHaveValue('95');
   await page.click('nav [data-go="home"]');
-  await page.click('[data-mode="aktivitaet"]');
+  await startActivity(page);
   await expect(page.locator('#walk-stop')).toHaveText('Stehen bleiben');
   await expect(page.locator('#walk-limit')).toContainText('95');
   await expect(page.locator('#ms-hr')).not.toHaveText('–', { timeout: 10000 });
@@ -586,6 +588,46 @@ test('Spaziergang mit Pulsgrenze: Grenze sichtbar und gespeichert', async ({ pag
   expect(m.hrLimit).toBe(95);
   const a = await analysis(page, m.id);
   expect(a.kind).toBe('walk');
+});
+
+test('Offene Messung: läuft bis „Fertig“, keine Erholung, eigene Gruppe im Verlauf', async ({ page }) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await emptyStart(page, '?demo&speed=40');
+  await page.click('[data-mode="aktivitaet"]');
+  await expect(page.locator('[data-set="actKind"][data-val="spaziergang"]')).toHaveAttribute('aria-checked', 'true');
+  await opt(page, 'actKind', 'offen');
+  await page.screenshot({ path: 'test-results/aktivitaet-auswahl.png' });
+  await page.click('#start');
+  await expect(page.locator('#ms-title')).toHaveText('Offene Messung');
+  await expect(page.locator('#walk-stop')).toHaveText('Fertig');
+  await expect(page.locator('#walk-limit')).not.toContainText('TT');
+  await expect(page.locator('#ms-tiles .mt-k')).toHaveText(['Läuft', 'Puls', 'α1']);
+  await walked(page, 10); // Pulsverlauf, danach Ende ohne Erholung
+  await page.screenshot({ path: 'test-results/offene-messung.png' });
+  await page.click('#walk-pause'); await page.waitForTimeout(500);
+  await page.dblclick('#walk-stop'); // Doppeltipp beendet nur einmal
+  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('#result')).toContainText('Offene Messung');
+  await expect(page.locator('#result')).not.toContainText('Erholung 1 min');
+  await page.screenshot({ path: 'test-results/offene-messung-ergebnis.png' });
+  const all = await metas(page); expect(all).toHaveLength(1);
+  const [m] = all;
+  expect(m).toMatchObject({ protocol: 'aktivitaet', activity: 'offen', status: 'completed', planned: 0 });
+  expect(m.walkEnd ?? null).toBeNull();
+  const a = await analysis(page, m.id);
+  expect(a.kind).toBe('activity');
+  expect(a.row.lage).toBe('aktiv');
+  expect(a.row.aktiv_dauer_s).toBeGreaterThan(590);
+  expect(a.row.aktiv_puls_spitze).toBeGreaterThan(70);
+  await page.goto('./#history');
+  await page.click('[data-tab="aktivitaet"]');
+  await expect(page.locator('#history')).toContainText('Offene Messung (1)');
+  // Die Wahl bleibt gespeichert
+  await page.reload();
+  await page.click('nav [data-go="home"]');
+  await page.click('[data-mode="aktivitaet"]');
+  await expect(page.locator('[data-set="actKind"][data-val="offen"]')).toHaveAttribute('aria-checked', 'true');
+  expect(errors).toEqual([]);
 });
 
 test('Datenbank von altem Tab blockiert: Hinweis statt stillem Hängen, danach geht es weiter', async ({ context }) => {
@@ -892,7 +934,7 @@ test('Ø und Plus/Minus aus allen früheren gleichartigen Messungen: live, im Er
   await page.screenshot({ path: 'test-results/ergebnis-durchschnitt.png', fullPage: true });
   // Gehen: eigene Gruppe
   await page.click('nav [data-go="home"]');
-  await page.click('[data-mode="aktivitaet"]');
+  await startActivity(page);
   await expect(page.locator('#ms-tiles .m-hr .mt-n')).toContainText('Ø 90 (3×)', { timeout: 20000 });
   await page.screenshot({ path: 'test-results/gehen-durchschnitt.png' });
   await walked(page, 10); await page.click('#walk-stop');
@@ -903,7 +945,7 @@ test('Ø und Plus/Minus aus allen früheren gleichartigen Messungen: live, im Er
 
 test('Live-Bild beim Gehen: Puls mit Pulsgrenze und α1, kein Stressindex, kein RMSSD', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40');
-  await page.click('[data-mode="aktivitaet"]');
+  await startActivity(page);
   await expect(page.locator('#walk-panel')).toBeVisible();
   await expect(page.locator('#ms-dash')).toBeVisible();
   await expect(page.locator('#ms-si')).toHaveCount(0);
