@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Garmin: eigener Server und Verbindungstest
+- Neu: `server/garmin-worker.js`, eine Zwischenstation für Cloudflare Workers. Sie holt Werte über die Garmin Personal API, speichert und protokolliert nichts und antwortet nur auf unterschriebene Anfragen der App.
+- `garmin-test.html` prüft jetzt die Verbindung über diesen Server. Der Garmin-Schlüssel wird dort nicht mehr eingegeben. Anleitung: `doku/GARMIN_SERVER.md`.
+- An der App selbst ändert sich noch nichts. Service-Worker-Cache v120.
+
 ### Atemübung: langsam atmen oder seufzen (App 3.11.0)
 - Neue Auswahlseite: „Langsam atmen“ oder „Zyklisch seufzen“, für beide 5, 10, 15 oder 20 Minuten. Voreinstellung ist jetzt langsames Atmen mit 6 pro Minute; gespeicherte Wahlen bleiben.
 - Beim langsamen Atmen ist das Tempo einstellbar: 4 bis 7 Atemzüge pro Minute in halben Schritten, Ein- und Ausatmen 40:60. Eine Atemkurve zeigt es, ein Punkt läuft im echten Tempo mit.

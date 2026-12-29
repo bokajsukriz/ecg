@@ -6,8 +6,9 @@
 <meta name="theme-color" content="#b3261e">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<!-- Wie index.html, nur für diese Testseite gelockert: Verbindungen ausschließlich zur Garmin Personal API. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src https://personal.connectapi.garmin.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<!-- Wie index.html, nur für diese Testseite gelockert: Verbindungen ausschließlich zu Cloudflare Workers.
+     Die Adresse des eigenen Servers steht erst nach der Einrichtung fest; für die App selbst wird dann genau diese eine freigegeben. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src https://*.workers.dev; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Garmin-Test – EKG-Logger</title>
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
@@ -20,28 +21,32 @@
 <main>
   <div class="card">
     <h2>Garmin-Test</h2>
-    <p>Prüft, ob sich deine Garmin-Werte direkt aus dem Browser abrufen lassen und welche Daten dein Gerät liefert.
-      Die Seite ist ein Versuch: Sie speichert nichts und ändert nichts an der App oder deinen Messungen.</p>
+    <p>Prüft die Verbindung zu deinem eigenen Server und zeigt, welche Daten deine Uhr liefert. Abgerufene Werte werden nicht gespeichert,
+      an der App und deinen Messungen ändert sich nichts.</p>
+    <p class="small">Der Server muss vorher eingerichtet sein:
+      <a href="https://github.com/bokajsukriz/ecg/blob/main/doku/GARMIN_SERVER.md" target="_blank" rel="noopener noreferrer">Anleitung</a>.
+      Deinen Garmin-Schlüssel gibst du nur bei Cloudflare ein, nie hier.</p>
   </div>
 
   <div class="card">
-    <h2>1. Zugang prüfen (ohne Schlüssel)</h2>
-    <p class="small">Fragt Garmin mit einem erfundenen Schlüssel an. Eine Ablehnung ist hier das gute Ergebnis: Dann darf der Browser die Antwort lesen.</p>
-    <div class="btns"><button id="check">Zugang prüfen</button></div>
-    <p id="check-result" class="note" role="status" hidden></p>
+    <h2>1. Handy anmelden</h2>
+    <p class="small">Erzeugt ein Schlüsselpaar. Der private Teil bleibt unauslesbar in diesem Browser. Den öffentlichen Teil trägst du bei Cloudflare als <b>APP_KEY</b> ein, er ist nicht geheim.</p>
+    <div class="btns"><button id="create">Schlüsselpaar erzeugen</button></div>
+    <div id="key-box" hidden>
+      <label>Öffentlicher Schlüssel (APP_KEY)<textarea id="app-key" readonly rows="3"></textarea></label>
+      <div class="btns"><button id="copy-key" class="secondary">Kopieren</button></div>
+      <p id="key-status" class="small muted" role="status"></p>
+    </div>
   </div>
 
   <div class="card">
-    <h2>2. Daten abrufen (mit deinem Schlüssel)</h2>
-    <p class="small">Den Schlüssel erzeugst du am besten mit kurzer Laufzeit in
-      <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener noreferrer">Garmin Connect (Web)</a>.
-      Er geht nur an Garmin, wird nicht gespeichert und nach dem Tippen auf „Daten abrufen“ aus dem Feld gelöscht. Falls der Browser anbietet, ihn als Passwort zu speichern: ablehnen.</p>
+    <h2>2. Verbindung testen</h2>
     <div class="row">
-      <label class="grow">Persönlicher Schlüssel<input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label class="grow">Adresse des Servers<input id="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="name.konto.workers.dev"></label>
       <label>Tag<input id="day" type="date"></label>
     </div>
-    <p class="small muted">Abgerufen werden dieser Tag und die 6 Tage davor.</p>
-    <div class="btns"><button id="load">Daten abrufen</button></div>
+    <p class="small muted">Abgerufen werden dieser Tag und die 6 Tage davor. Standort, Zyklusdaten und Profil fragt der Test nicht ab.</p>
+    <div class="btns"><button id="load">Verbindung testen</button><button id="disconnect" class="secondary" hidden>Verbindung trennen</button></div>
     <p id="status" class="note" role="status" hidden></p>
   </div>
 
