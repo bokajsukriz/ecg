@@ -565,3 +565,4 @@ svg.chart.bp [stroke="#d9534f"] { stroke: var(--fg); } svg.chart.bp [fill="#d953
 
 /* Unterschiede zwischen Android-App und Web-App */
 html.native .web-only, html:not(.native) .native-only { display: none !important; }
+#app-update-notes { white-space: pre-line; } /* Zeilenumbrüche aus der Veröffentlichung */
