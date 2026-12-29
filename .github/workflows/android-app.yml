@@ -27,14 +27,11 @@ jobs:
           curl -sfL --retry 3 -o "$ANDROID_JAR" https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all/14-robolectric-10818077/android-all-14-robolectric-10818077.jar
           keytool -genkeypair -keystore "$KEYSTORE" -storepass "$KS_PASS" -alias t -keyalg RSA -keysize 3072 -validity 30 -dname CN=Wegwerf
           android/app/build.sh
-      # Bis zur Vorabversion gelb statt rot (continue-on-error): Fehlschläge während des Aufbaus lösen sonst jedes Mal eine Mail aus
       - name: Robolectric
         if: matrix.art == 'robolectric'
-        continue-on-error: true
         run: android/app/check/run.sh "$OUT" && echo ERGEBNIS gut
       - name: Emulator
         if: matrix.art == 'emulator'
-        continue-on-error: true
         run: |
           sudo chmod 666 /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
