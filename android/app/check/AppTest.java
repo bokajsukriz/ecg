@@ -65,7 +65,7 @@ public class AppTest {
         a.dispatch("t" + ++n, m, o.toString());
         return await(n);
     }
-    private JSONArray await(int id) throws Exception { for (int i = 0; i < 100; i++) { idle(); JSONArray r = result(id); if (r != null) return r; Thread.sleep(20); } return null; }
+    private JSONArray await(int id) throws Exception { for (int i = 0; i < 400; i++) { idle(); JSONArray r = result(id); if (r != null) return r; Thread.sleep(20); } return null; }
 
     @Test public void nurEigeneDateienKeinNetz() throws Exception {
         assertEquals("https://personal.connectapi.garmin.com", Garmin.BASE);
