@@ -62,5 +62,5 @@ export function garminMoreHtml({ key, since }, info, days, busy) {
     <div class="btns"><button type="button" class="secondary" data-garmin="forget">Verbindung trennen</button><button type="button" class="secondary" data-garmin="wipe">Garmin-Daten löschen</button></div>
     <details><summary>Test: Verläufe über den Tag</summary><p class="small">Prüft, ob Garmin Stress und Puls minutengenau herausgibt. Der Bericht enthält nur Anzahl und Abstand der Punkte, keine Messwerte.</p>
       <div class="btns"><button type="button" class="secondary" data-garmin="probe">Test starten</button></div><pre id="garmin-probe" class="small"></pre></details>
-    <p class="small muted">Beim Öffnen holt die App neue Werte von selbst, höchstens alle 5 Stunden. Schritte, Stress und Nacht-HRV kommen ins Tagebuch; was du dort selbst eingetragen hast, bleibt. Ort und Kontodaten werden schon beim Abruf entfernt. Die übrigen Garmin-Werte sind nicht im Backup, sie lassen sich neu abrufen.</p>`;
+    <p class="small muted">Beim Öffnen holt die App neue Werte von selbst, höchstens alle 5 Stunden. Schritte, Stress und Nacht-HRV kommen ins Tagebuch; was du dort selbst eingetragen hast, bleibt. Ort und Kontodaten werden schon beim Abruf entfernt. Alle geladenen Werte sind im Vollbackup, der Schlüssel nicht: Auf einem neuen Handy gibst du ihn neu ein.</p>`;
 }

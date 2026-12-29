@@ -14,7 +14,7 @@
 - Der Web-Teil hat kein Netz (`setBlockNetworkLoads`, alles außer den eingepackten Dateien ist 404, CSP). Ins Internet geht nur `Garmin.java`, nur verschlüsselt und nur zu `personal.connectapi.garmin.com`.
 - Der Garmin-Schlüssel wird in einem Android-Dialog eingegeben (keine Bildschirmfotos), mit AES-256-GCM verschlüsselt abgelegt; der Schlüssel dafür liegt im Android-Schlüsselspeicher. Der Web-Teil bekommt ihn nie zu sehen.
 - Konto- und Ortsangaben entfernt `Garmin.java`, bevor eine Antwort weitergeht. Keine Protokolle.
-- Android-Backup und Geräteumzug sind ausgeschaltet. Garmin-Daten liegen in einer eigenen Datenbank und kommen nicht ins Vollbackup, außer den drei Tagebuchwerten.
+- Android-Backup und Geräteumzug sind ausgeschaltet. Garmin-Daten liegen in einer eigenen Datenbank und kommen ins Vollbackup (`garmin.json`), nicht ins Chat-Paket. Der Garmin-Schlüssel kommt in keine Datei.
 - Nach einer abgelehnten Anmeldung wartet die App 15 Minuten, nach einem abgelehnten Schlüssel bis zu einem neuen.
 
 ## Bauen und prüfen

@@ -9,6 +9,7 @@ import { ANALYSIS_VERSION } from './analysis/auswertung.js';
 import { standLimit } from './analyzer.js';
 import { fmt } from './analysis/format.js';
 import { Q_ITEMS, W_ITEMS, EV_FIELDS, W_FIELDS, W_NOTE, W_QUESTION, EV_STRENGTH, EV_TYPES, dayOf, addDays, weekLabel, wText, eventsOf, weeksOf } from './survey.js';
+import * as garmin from './garmin.js';
 import { compareFrom } from './start.js';
 import { compareStart, weekSeries, compareWeeks, trendWeeks, lastWeek, evalEvents, eventSummary, ONSET } from './weekly.js';
 
@@ -69,13 +70,17 @@ export async function buildBackup({ ids = null, note = '' } = {}, progress = () 
   // persönliche Einstellungen (hrv-settings) als settings.json; Bedienzustand der App getrennt
   files.push({ name: 'settings.json', data: prefs.settingsJson(await prefs.load()) });
   files.push({ name: 'app_settings.json', data: JSON.stringify(settings, null, 1) });
+  // Garmin-Daten nur ins Vollbackup. Klappt das nicht, sind die eigenen Messungen trotzdem gesichert; der Aufrufer meldet es
+  let gd = null, garminError = null;
+  if (!ids && globalThis.indexedDB) try { gd = await garmin.exportBackup(); } catch (e) { garminError = errText(e); }
+  if (gd) files.push({ name: 'garmin.json', data: JSON.stringify(gd) });
   const manifest = {
     format: 'hrv-backup', format_version: 1, created: new Date().toISOString(), created_by: `${APP} ${APP_VERSION}`,
     note: note || (ids ? 'Backup nach Messung (enthält diese Aufnahme und alle Einträge ohne Rohdaten)' : 'Vollbackup'),
-    recordings: recs, summaries: 'summaries.csv', settings: 'settings.json', app_settings: 'app_settings.json',
+    recordings: recs, summaries: 'summaries.csv', settings: 'settings.json', app_settings: 'app_settings.json', ...(gd ? { garmin: 'garmin.json' } : {}),
   };
   files.push({ name: 'manifest.json', data: JSON.stringify(manifest, null, 1) });
-  return { blob: await makeZipAsync(files), count: recs.length, entries: entries.length };
+  return { blob: await makeZipAsync(files), count: recs.length, entries: entries.length, garminText: garminError ? ` Ohne Garmin-Daten: ${garminError}` : gd?.days.length ? ` Mit Garmin-Daten von ${gd.days.length} Tagen.` : '' };
 }
 export const fullBackupName = () => `hrv-backup_voll_${stamp()}.zip`;
 export const recBackupName = (meta) => `hrv-backup_${stamp(new Date(meta.started))}_${String(meta.id).slice(0, 8)}.zip`;
@@ -204,7 +209,7 @@ export async function autoBackup({ dir = null, force = false } = {}) {
     if (state === 'none') return { ok: false, state, text: 'Kein Backup-Ordner gewählt: unter „Mehr → Sichern“ einmal einrichten, dann sichert die App automatisch.' };
     if (state !== 'granted') return { ok: false, state, text: 'Der Backup-Ordner braucht wieder deine Erlaubnis: „Erlaubnis geben und sichern“ tippen.' };
     const from = new Date().toISOString(); // spätere Änderungen gehören ins nächste Backup
-    const { blob, count, entries } = await buildBackup();
+    const { blob, count, entries, garminText } = await buildBackup();
     let kept;
     try { kept = await keepForeign(dir); } catch (e) {
       return { ok: false, state: 'prompt', text: `Nicht gesichert: Im Ordner liegt ein älteres ${AUTO_BACKUP_NAME}, das sich nicht aufheben ließ (${errText(e)}). Es wurde nicht überschrieben. Bitte einen anderen Ordner wählen.` };
@@ -214,7 +219,7 @@ export async function autoBackup({ dir = null, force = false } = {}) {
     const at = new Date().toISOString();
     await store.setSetting('lastAutoBackup', { at, from, name: AUTO_BACKUP_NAME, how: 'Backup-Ordner', count, entries, size: blob.size });
     await store.setSetting('lastFullBackup', at);
-    return { ok: true, state, text: `Vollbackup aktualisiert: ${AUTO_BACKUP_NAME} (${count} Aufnahmen, ${entries} Einträge, ${(blob.size / 1048576).toFixed(1)} MB).${kept ? ` Das vorher vorhandene Backup liegt weiter im Ordner: ${kept}.` : ''}` };
+    return { ok: true, state, text: `Vollbackup aktualisiert: ${AUTO_BACKUP_NAME} (${count} Aufnahmen, ${entries} Einträge, ${(blob.size / 1048576).toFixed(1)} MB).${garminText}${kept ? ` Das vorher vorhandene Backup liegt weiter im Ordner: ${kept}.` : ''}` };
   })();
   // Hängt ein Schreibvorgang (z. B. Android, App im Hintergrund), blockierte er bisher jedes spätere Backup still. Jetzt: nach 2 min aufgeben.
   let timer;

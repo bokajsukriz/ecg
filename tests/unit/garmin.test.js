@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { plan, advance, readDays, planDiary, addDay, QUERIES, due } from '../../docs/garmin.js';
+import { plan, advance, readDays, planDiary, addDay, QUERIES, due, parseBackup, mergeState } from '../../docs/garmin.js';
 // Alle Werte erfunden.
 const T = '2026-03-10';
 const days = (a, b) => { const o = []; for (let d = a; d <= b; d = addDay(d, 1)) o.push(d); return o; };
@@ -65,4 +65,21 @@ describe('Übernahme ins Tagebuch', () => {
     expect(go(by).write).toEqual([]);
   });
   it('Tage im Papierkorb und der gerade offene Tag bleiben unberührt', () => { expect(go({}, ['2026-03-08'], T).write).toEqual([]); });
+});
+
+describe('Vollbackup', () => {
+  const base = { format: 'garmin-daten', format_version: 1, days: [], raw: [], state: {}, info: {} };
+  it('nur Bekanntes in der erwarteten Form kommt durch', () => {
+    const o = parseBackup(JSON.stringify({ ...base, key: 'geheim', days: [{ date: T, steps: 5, x: '<b>', activities: [{ time: '09:30', type: 'walking', name: 'Ort', id: 1 }, { time: {} }] }, { date: 'x' }, null],
+      raw: [{ key: `hrv|${T}`, from: T, to: T, at: 5, json: { a: 1 } }, { key: `fremd|${T}`, from: T, to: T }, { key: 'hrv|x', from: T, to: T }], state: { hrv: { a: T, b: T, goal: T, z: 1 }, schlaf: { a: T, b: '2026-01-01', goal: T }, fremd: { a: T, b: T, goal: T } }, info: { at: 9e15, used: { day: T, n: 12 } } }));
+    expect(o).toEqual({ days: [{ date: T, steps: 5, activities: [{ time: '09:30', type: 'walking', id: 1 }] }], raw: [{ key: `hrv|${T}`, from: T, to: T, at: 5, json: { a: 1 } }], state: { hrv: { a: T, b: T, goal: T } }, info: { at: 0, tried: 0, used: { day: T, n: 12 } } });
+    expect(() => parseBackup('{}')).toThrow(); expect(() => parseBackup(JSON.stringify({ ...base, format_version: 2 }))).toThrow();
+  });
+  it('Abrufstand: Überlappung verbindet, eine Lücke gilt nie als vorhanden', () => {
+    const s = (a, b, goal = a) => ({ hrv: { a, b, goal } });
+    expect(mergeState({}, s('2026-01-01', '2026-02-01'))).toEqual(s('2026-01-01', '2026-02-01'));
+    expect(mergeState(s('2026-01-20', '2026-03-01', '2025-06-01'), s('2026-01-01', '2026-02-01'))).toEqual(s('2026-01-01', '2026-03-01', '2025-06-01'));
+    expect(mergeState(s('2026-02-02', '2026-03-01'), s('2026-01-01', '2026-02-01'))).toEqual(s('2026-02-02', '2026-03-01')); // 1. Februar war beim Sichern noch nicht zu Ende
+    expect(mergeState(s('2026-01-01', '2026-02-01'), s('2026-02-10', '2026-03-01'))).toEqual(s('2026-02-10', '2026-03-01'));
+  });
 });

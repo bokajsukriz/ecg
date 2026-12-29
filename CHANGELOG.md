@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Garmin-Daten im Vollbackup (App 3.13.0)
+- Das Vollbackup enthält jetzt alle von Garmin geladenen Daten (`garmin.json`), auch die Puls- und HRV-Verläufe. Beim Einspielen werden sie ergänzt; bei verschiedenen Werten gilt der jüngere Abruf. Der Abruf macht dort weiter, wo das Backup aufhört.
+- Die Web-App bewahrt die Daten nach dem Einspielen auf und gibt sie in ihren Backups weiter.
+- Nicht im Backup: der Garmin-Schlüssel. Nicht enthalten sind die Garmin-Daten im Chat-Paket und im Backup einer einzelnen Messung. Service-Worker-Cache v124.
+
 ### PAISPace: Android-App mit Garmin-Anbindung (App 3.12.0)
 - Neu: `android/app` baut die App als APK. Sie enthält dieselbe Web-App; `docs/native.js` ersetzt dort, was sonst Chrome liefert (Gurt, Backup-Ordner, Teilen, Bildschirm anlassen). Der Web-Teil der APK hat kein Internet. Beschreibung: `doku/ANDROID.md`.
 - Nur in der Android-App: Schlaf, Nacht-HRV, Ruhepuls, Body Battery, Stress, Schritte, Aktivitäten und mehr direkt von Garmin Connect. Karte „Letzte Nacht“ auf der Startseite, Reiter „Garmin“ im Verlauf, Einrichtung unter „Mehr → Garmin“.
