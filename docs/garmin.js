@@ -1,78 +1,161 @@
-// Verbindung zur eigenen Garmin-Zwischenstation (server/garmin-worker.js, Einrichtung in doku/GARMIN_SERVER.md).
-// Die App unterschreibt jede Anfrage. Der private Teil des Schlüsselpaars ist als „nicht auslesbar“ erzeugt: Er liegt in einer eigenen
-// kleinen Datenbank, gerät so nie in Backups und lässt sich auch von Skripten nur benutzen, nicht kopieren.
-const DB = 'ekg-garmin', STORE = 'k', ALG = { name: 'ECDSA', namedCurve: 'P-256' };
+// Garmin-Werte in der Android-App: abrufen (über native.js, Schlüssel und Internet kennt nur Android), ordnen, aufheben, ins Tagebuch übernehmen.
+// Eigene Datenbank: Garmin-Daten kommen nie in Backups oder das Chat-Paket und lassen sich für sich allein löschen. Sie sind jederzeit neu abrufbar.
+import { DAY_FIELDS } from './dayvalues.js';
+const DB = 'ekg-garmin-daten';
 
-const rq = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-async function withStore(mode, fn) {
-  const o = indexedDB.open(DB, 1);
-  o.onupgradeneeded = () => o.result.createObjectStore(STORE);
-  const d = await rq(o);
-  try {
-    const t = d.transaction(STORE, mode), done = new Promise((res, rej) => { t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error); });
-    const [v] = await Promise.all([fn(t.objectStore(STORE)), done]);
-    return v;
-  } finally { d.close(); }
-}
-const read = (k) => withStore('readonly', (s) => rq(s.get(k)));
-const write = (k, v) => withStore('readwrite', (s) => rq(s.put(v, k)));
-const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** Abfragen (Namen wie in Garmin.java): step = Tage je Abfrage, depth = Tage zurück beim ersten Abruf */
+export const QUERIES = [
+  ...['tage', 'schlaf', 'hrv', 'stress', 'schritte', 'body-battery', 'aktivitaeten', 'vo2max', 'gewicht', 'trinken', 'wellness'].map((name) => ({ name, step: 28, depth: 365 })),
+  ...['schlaf-nacht', 'hrv-nacht', 'puls-tag', 'spo2-tag', 'ernaehrung'].map((name) => ({ name, step: 1, depth: 30 })),
+  { name: 'fitnessalter', step: 1, depth: 1 }, { name: 'pulszonen', step: 1, depth: 1 }, { name: 'gewichtsziel', step: 28, depth: 1 },
+];
+const DAY = 86400000;
+export const addDay = (k, n) => new Date(Date.parse(k + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
+const min = (a, b) => (a < b ? a : b), max = (a, b) => (a > b ? a : b);
 
-/** Öffentlicher Schlüssel als Text oder null, solange keiner erzeugt ist */
-export async function publicKey() {
-  const p = await read('pair');
-  return p ? b64(await crypto.subtle.exportKey('raw', p.publicKey)) : null;
+/**
+ * Was ist noch abzurufen? state[name] = { a, b, goal }: lückenlos vorhanden von a bis b, erster Abruf reicht bis goal zurück.
+ * Zuerst Neues (ab dem Vortag des letzten Abrufs: der war noch nicht zu Ende), dann schrittweise Älteres.
+ */
+export function plan(state, today) {
+  const fresh = [], old = [];
+  for (const { name, step, depth } of QUERIES) {
+    let { a, b, goal } = state[name] || {}; // depth 1: nur der heutige Stand zählt, einmal am Tag
+    if (!b || depth === 1) { goal = addDay(today, 1 - depth); const from = max(goal, addDay(today, 1 - step)); if (depth > 1 || b !== today) fresh.push({ name, from, to: today }); a = from; }
+    else for (let f = addDay(min(b, today), -1); f <= today; f = addDay(f, step)) fresh.push({ name, from: f, to: min(today, addDay(f, step - 1)) });
+    if (depth > 1) for (let t = addDay(a, -1); t >= goal; t = addDay(t, -step)) old.push({ name, from: max(goal, addDay(t, 1 - step)), to: t });
+  }
+  // Älteres reihum: so sind alle Werte gleich weit zurück da, wenn unterbrochen wird
+  const day = (x) => (Date.parse(today) - Date.parse(x.to)) / (QUERIES.find((q) => q.name === x.name).step === 1 ? DAY / 9 : DAY);
+  return [...fresh, ...old.sort((x, y) => day(x) - day(y))];
 }
-/** Neues Schlüsselpaar erzeugen; ein vorhandenes wird ersetzt */
-export async function createKey() {
-  await write('pair', await crypto.subtle.generateKey(ALG, false, ['sign', 'verify']));
-  return publicKey();
-}
-export const serverUrl = () => read('url').then((u) => u || null);
-/** Adresse prüfen: nur https und nur Cloudflare Workers → 'https://name.konto.workers.dev' oder null */
-export function parseServer(text) {
-  const s = String(text || '').trim();
-  let u;
-  try { u = new URL(/^[a-z]+:\/\//i.test(s) ? s : 'https://' + s); } catch { return null; }
-  return u.protocol === 'https:' && !u.port && !u.username && /^[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(u.hostname) ? u.origin : null;
-}
-export const setServer = (origin) => write('url', origin);
-export const disconnect = () => withStore('readwrite', (s) => rq(s.clear()));
-
-export class GarminError extends Error { constructor(code, info = {}) { super(code); this.code = code; Object.assign(this, info); } }
-
-/** Eine Abfrage stellen: name wie in QUERIES des Servers, params z. B. { from, to }. Antwort: Daten oder null (nichts vorhanden). */
-export async function request(name, params = {}) {
-  const [pair, server] = [await read('pair'), await serverUrl()];
-  if (!pair || !server) throw new GarminError('nicht-eingerichtet');
-  const url = new URL(`/v1/${name}`, server);
-  url.search = new URLSearchParams(params);
-  const time = String(Date.now());
-  const text = ['GET', url.host, url.pathname + url.search, time].join('\n');
-  const sign = b64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, pair.privateKey, new TextEncoder().encode(text)));
-  let res;
-  try {
-    res = await fetch(url, { headers: { 'X-Zeit': time, 'X-Unterschrift': sign }, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', redirect: 'error', signal: AbortSignal.timeout(50000) });
-  } catch { throw new GarminError('nicht-erreichbar'); }
-  const json = await res.json().catch(() => undefined);
-  if (!res.ok) throw new GarminError(json?.error || 'antwort', { status: res.status, garmin: json?.garmin, wait: Number(res.headers.get('Retry-After')) || null });
-  if (json === undefined) throw new GarminError('antwort', { status: res.status });
-  return json;
+/** Stand nach einer gelungenen Abfrage */
+export function advance(state, { name, from, to }, today) {
+  const q = QUERIES.find((x) => x.name === name), s = state[name] || { a: from, b: to, goal: addDay(today, 1 - q.depth) };
+  return { ...state, [name]: { ...s, a: min(s.a, from), b: max(s.b, to) } };
 }
 
-const TEXT = {
-  'nicht-eingerichtet': 'Die Verbindung ist noch nicht eingerichtet.',
-  'nicht-erreichbar': 'Der Server ist nicht erreichbar. Bitte Internetverbindung, Adresse und Werbeblocker prüfen.',
-  einrichtung: 'Auf dem Server fehlt GARMIN_KEY oder APP_KEY.',
-  unterschrift: 'Der Server erkennt dieses Handy nicht. Stimmt APP_KEY mit dem öffentlichen Schlüssel oben überein?',
-  uhrzeit: 'Die Uhr des Handys weicht mehr als 2 Minuten ab. Bitte automatische Uhrzeit einschalten.',
-  herkunft: 'Der Server nimmt nur Anfragen der veröffentlichten App an.',
-  'garmin-schluessel': 'Garmin hat den Garmin-Schlüssel abgelehnt. Abgelaufen, widerrufen oder unvollständig eingetragen?',
-  'garmin-anmeldung': 'Die Anmeldung bei Garmin ist fehlgeschlagen. Bitte später noch einmal versuchen.',
-  'garmin-nicht-erreichbar': 'Der Server erreicht Garmin nicht. Bitte später noch einmal versuchen.',
-  'zu-viele': 'Zu viele Anfragen bei Garmin. Bitte später noch einmal versuchen.',
-  garmin: 'Garmin hat diese Abfrage abgelehnt.',
+// ---------------------------------------------------------------- Ordnen: Garmins Antwort → Werte je Tag
+const num = (v, lo = 0, hi = Infinity) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null); // Garmin meldet „kein Wert“ oft als -1
+const isDay = (s) => typeof s === 'string' && /^\d{4}-\d\d-\d\d/.test(s);
+const list = (j, ...keys) => { for (const k of keys) if (Array.isArray(j?.[k])) return j[k]; return Array.isArray(j) ? j : j ? [j] : []; };
+const READ = {
+  'tage': (j) => list(j, 'data').map((d) => [d.calendarDate, {
+    steps: num(d.movement?.steps?.value), steps_goal: num(d.movement?.steps?.goal, 1), distance_m: num(d.movement?.distanceInMeters ?? d.movement?.steps?.distanceInMeters),
+    stress: num(d.stress?.avgLevel), stress_max: num(d.stress?.maxLevel), rhr: num(d.heartRate?.restingValue, 20, 250), hr_min: num(d.heartRate?.minValue ?? d.heartRate?.min, 20, 250), hr_max: num(d.heartRate?.maxValue ?? d.heartRate?.max, 20, 250),
+    bb_charged: num(d.bodyBattery?.chargedValue), bb_drained: num(d.bodyBattery?.drainedValue), bb_min: num(d.bodyBattery?.minValue), bb_max: num(d.bodyBattery?.maxValue, 1),
+    kcal: num(d.calories?.burnedTotal), kcal_active: num(d.calories?.burnedActive), intensity_min: d.intensityMinutes ? (num(d.intensityMinutes.moderate) ?? 0) + 2 * (num(d.intensityMinutes.vigorous) ?? 0) : null,
+    spo2: num(d.pulseOx?.avgValue, 50, 100), spo2_min: num(d.pulseOx?.minValue, 50, 100), resp: num(d.respiration?.avgValue, 3, 60) }]),
+  'schritte': (j) => list(j).map((d) => [d.calendarDate, { steps: num(d.totalSteps), steps_goal: num(d.stepGoal, 1), distance_m: num(d.totalDistance) }]),
+  'stress': (j) => list(j).map((d) => [d.calendarDate, { stress: num(d.values?.overallStressLevel) }]),
+  'schlaf': (j) => list(j).map((d) => [d.calendarDate, {
+    sleep_s: num(d.sleepTimeSeconds, 1), deep_s: num(d.deepSleepSeconds), light_s: num(d.lightSleepSeconds), rem_s: num(d.remSleepSeconds), awake_s: num(d.awakeSleepSeconds),
+    sleep_score: num(d.sleepScores?.overall?.value, 1, 100), sleep_hr: num(d.avgHeartRate, 20, 250), sleep_stress: num(d.avgSleepStress), sleep_resp: num(d.averageRespirationValue, 3, 60),
+    // „Local“ ist Ortszeit, als wäre sie UTC: Uhrzeit deshalb mit getUTC… lesen
+    sleep_start: num(d.sleepStartTimestampLocal, 1), sleep_end: num(d.sleepEndTimestampLocal, 1) }]),
+  'hrv': (j) => list(j, 'hrvSummaries').map((d) => [d.calendarDate, { hrv: num(d.lastNightAvg, 1, 500), hrv_week: num(d.weeklyAvg, 1, 500), hrv_low: num(d.baseline?.balancedLow, 1, 500), hrv_high: num(d.baseline?.balancedUpper, 1, 500) }]),
+  'body-battery': (j) => list(j).map((d) => [d.date, { bb_charged: num(d.charged), bb_drained: num(d.drained) }]),
+  'vo2max': (j) => list(j).map((d) => [d.generic?.calendarDate, { vo2max: num(d.generic?.vo2MaxPreciseValue ?? d.generic?.vo2MaxValue, 5, 100) }]),
+  'fitnessalter': (j, day) => [[day, { fitness_age: num(j?.fitnessAge, 5, 120) }]],
+  'gewicht': (j) => list(j, 'dailyWeightSummaries').map((d) => [d.summaryDate ?? d.calendarDate, { weight_kg: num((d.latestWeight?.weight ?? d.weight) / 1000, 20, 400) }]),
+  'aktivitaeten': (j) => {
+    const by = {};
+    for (const x of list(j)) if (isDay(x.startTimeLocal)) (by[x.startTimeLocal.slice(0, 10)] ??= []).push({ id: x.activityId, type: x.activityType?.typeKey || '', time: x.startTimeLocal.slice(11, 16), duration_s: num(x.duration), distance_m: num(x.distance, 1), hr: num(x.averageHR, 20, 250), hr_max: num(x.maxHR, 20, 250), kcal: num(x.calories, 1), bb: num(x.differenceBodyBattery, -100, 100) });
+    return Object.entries(by).map(([k, a]) => [k, { activities: a.sort((p, q) => (p.time < q.time ? -1 : 1)) }]);
+  },
 };
-export const errorText = (e) => (TEXT[e?.code] || 'Unerwartete Antwort des Servers.') + (e?.garmin ? ` (Garmin: HTTP ${e.garmin})` : '');
-/** Fehler, bei denen weitere Abfragen zwecklos sind */
-export const isFatal = (e) => e?.code !== 'garmin' && e?.code !== 'garmin-antwort';
+/** → [[Tag, { Feld: Wert }], …]; fehlende Werte entfallen, damit sie nichts Vorhandenes löschen */
+export function readDays(name, json, day) {
+  if (!READ[name] || json == null) return [];
+  return READ[name](json, day).filter(([d]) => isDay(d)).map(([d, f]) => [d.slice(0, 10), Object.fromEntries(Object.entries(f).filter(([, v]) => v != null))]).filter(([, f]) => Object.keys(f).length);
+}
+
+// ---------------------------------------------------------------- Tagebuch
+const FIELDS = { steps: 'steps', garmin_stress: 'stress', garmin_night_hrv_ms: 'hrv' };
+/**
+ * Welche Tagebuchwerte sind zu schreiben? days: [{ date, … }], entries: alle Einträge. garmin_auto im Eintrag merkt sich, was von hier kam:
+ * Nur das wird später erneuert. Von Hand Eingetragenes und Geleertes bleibt. Der laufende Tag bekommt nur die Nacht-HRV.
+ */
+export function planDiary(days, entriesByDate, trashed, today, skip = null) {
+  const out = [], differ = [];
+  for (const d of days) {
+    if (d.date > today || d.date === skip || trashed.has(d.date)) continue;
+    const e = entriesByDate[d.date], auto = e?.garmin_auto || {}, set = {};
+    for (const [field, from] of Object.entries(FIELDS)) {
+      if (d[from] == null || (d.date === today && field !== 'garmin_night_hrv_ms')) continue;
+      const F = DAY_FIELDS[field], v = Math.round(d[from]), old = e?.[field] ?? null;
+      if (v < F.min || v > F.max || v === old) continue;
+      if (old === null ? auto[field] == null : old === auto[field]) set[field] = v; else if (old !== null) differ.push({ date: d.date, field, old, v });
+    }
+    if (Object.keys(set).length) out.push({ date: d.date, entry: e || null, set: { ...set, garmin_auto: { ...auto, ...set } } });
+  }
+  return { write: out, differ };
+}
+
+// ---------------------------------------------------------------- Datenbank
+const rq = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+let dbp = null;
+const db = () => (dbp ??= (async () => {
+  const o = indexedDB.open(DB, 1);
+  o.onupgradeneeded = () => { o.result.createObjectStore('days', { keyPath: 'date' }); o.result.createObjectStore('raw'); o.result.createObjectStore('meta'); };
+  const d = await rq(o);
+  d.onversionchange = () => { d.close(); dbp = null; };
+  return d;
+})().catch((e) => { dbp = null; throw e; }));
+async function tx(stores, mode, fn) {
+  const t = (await db()).transaction(stores, mode), done = new Promise((res, rej) => { t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error ?? new Error('Garmin-Daten nicht gespeichert')); });
+  const [v] = await Promise.all([fn((n) => t.objectStore(n)), done]);
+  return v;
+}
+/** Alle Tage, ältester zuerst */
+export const allDays = () => tx(['days'], 'readonly', (s) => rq(s('days').getAll()));
+export const info = () => tx(['meta'], 'readonly', async (s) => (await rq(s('meta').get('info'))) || {});
+const setInfo = (v) => tx(['meta'], 'readwrite', async (s) => { const m = s('meta'); m.put({ ...((await rq(m.get('info'))) || {}), ...v }, 'info'); });
+export async function wipe() { await stop(); await tx(['days', 'raw', 'meta'], 'readwrite', async (s) => { for (const n of ['days', 'raw', 'meta']) s(n).clear(); }); }
+/** Antwort, geordnete Werte und Stand in einem Zug speichern */
+const save = (job, json, today) => tx(['days', 'raw', 'meta'], 'readwrite', async (s) => {
+  if (json != null) s('raw').put({ from: job.from, to: job.to, at: Date.now(), json }, `${job.name}|${job.from}`);
+  for (const [date, f] of readDays(job.name, json, job.to)) s('days').put({ ...((await rq(s('days').get(date))) || { date }), ...f });
+  const m = s('meta'), state = (await rq(m.get('state'))) || {};
+  m.put(advance(state, job, today), 'state');
+});
+
+// ---------------------------------------------------------------- Verbindung und Abruf
+const N = () => globalThis.ekgNative;
+export const status = () => N().call('garmin.status');
+export const enterKey = () => N().call('garmin.key');
+export const forget = () => N().call('garmin.forget');
+export const PAUSE_MS = 350, AUTO_MS = 3 * 3600000;
+let running = null, cancel = false;
+export const isRunning = () => !!running;
+export async function stop() { cancel = true; await running?.catch(() => {}); }
+/** Alles Fehlende abrufen. Ergebnis { ok, done, text }. Lehnt Garmin eine Gruppe ab, läuft es mit den übrigen weiter. */
+export function sync(today, progress = () => {}, pause = N().pause ?? PAUSE_MS) {
+  if (running) return running;
+  cancel = false;
+  running = (async () => {
+    const jobs = plan((await tx(['meta'], 'readonly', (s) => rq(s('meta').get('state')))) || {}, today), bad = new Map();
+    let done = 0, end = null;
+    for (const [i, job] of jobs.entries()) {
+      if (cancel) { end = { code: 'abbruch', text: 'Abruf angehalten.' }; break; }
+      if (bad.has(job.name)) continue;
+      progress(i, jobs.length);
+      try {
+        const t = await N().call('garmin.get', job);
+        await save(job, t == null ? null : JSON.parse(t), today);
+        done++;
+      } catch (e) {
+        if (e.name !== 'abgelehnt') { end = { code: e.name, text: e.message }; break; } // Schlüssel, Netz, Pause: weitere Abfragen sind zwecklos
+        bad.set(job.name, e.message);
+      }
+      await new Promise((r) => setTimeout(r, pause));
+    }
+    const res = { ok: !end, code: end?.code ?? null, done, text: end?.text ?? '', rejected: [...bad.keys()] };
+    await setInfo({ tried: Date.now(), ...(end ? {} : { at: Date.now() }), last: res });
+    return res;
+  })().finally(() => { running = null; });
+  return running;
+}
+/** Ist ein selbsttätiger Abruf fällig? Nach abgelehntem Schlüssel erst wieder nach einem neuen. */
+export const due = (i, now = Date.now()) => i.last?.code !== 'schluessel' && !(now - (i.at || 0) >= 0 && now - (i.at || 0) < AUTO_MS) && !(now - (i.tried || 0) >= 0 && now - (i.tried || 0) < 20 * 60000);
+export const clearError = () => setInfo({ last: null, tried: 0 });

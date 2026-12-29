@@ -20,6 +20,8 @@ import { RES, resonancePlan, testState } from './resonance.js';
 import { resonanceHtml, comfortButtons } from './resonanceview.js';
 import * as prefs from './prefs.js';
 import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
+import * as garmin from './garmin.js';
+import { nightHtml, garminHistoryHtml, garminMoreHtml } from './garminview.js';
 import { buildReport, reportName } from './report.js';
 import { liveVals, rmssdVals, livePast, pastText } from './kpi.js';
 import { setChartWidth } from './charts.js';
@@ -1496,6 +1498,7 @@ async function renderHome() {
   htData = { days: overviewDays(all, today()), rows: all }; drawHomeTrend();
   $('recent').innerHTML = rows.map((r) => listItem(r, metas.find((m) => m.id === r.id))).join('');
   // abends an die Abendabfrage, von Sonntag bis Dienstag an den Wochenfragebogen erinnern (nur auf der Startseite, ohne Benachrichtigung)
+  await drawNight();
   const now = new Date(), td = today(), asks = [], wk = surveyWeek(td);
   if (now.getHours() >= 17 && !qAnswered(entries.find((e) => e.kind === 'day' && !e.deleted_at && dateKey(new Date(e.datetime)) === td))) asks.push(`<button type="button" class="link" data-go="diary">Abendabfrage ausfüllen</button>`);
   if ([0, 1, 2].includes(now.getDay()) && entries.some((e) => e.kind === 'day' && !e.deleted_at && qAnswered(e)) && !weeksOf(entries).some((w) => w.week_start === wk)) asks.push(`<button type="button" class="link" data-week="${wk}">Wochenfragebogen ausfüllen</button>`);
@@ -1878,6 +1881,7 @@ async function renderHistory() {
   const { rows, entries, analyses } = await loadRows();
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === S.histTab));
   const width = cardW();
+  if (S.histTab === 'garmin' && window.ekgNative) { const o = garminHistoryHtml(await garmin.allDays(), { range: S.histRange ?? '91', width, today: today() }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return; }
   if (S.histTab === 'ueberblick') { renderOverview(rows, entries, width); return; }
   const range = S.histRange ?? '91';
   const out = S.histTab === 'extraschlaege' ? extraBeatsHtml(extraBeats(rows, analyses, { range, today: today() }), { range, width }) : historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range, width, weeks: weeksOf(entries), events: eventsOf(entries) });
@@ -2107,6 +2111,7 @@ $('welcome-empty').onclick = async () => { await store.setSetting('welcomed', tr
 
 // ---------- Mehr
 async function renderMore() {
+  drawGarmin().catch(showError);
   showTheme();
   $('set-settle').value = S.settle; $('set-blind').checked = !!S.blind; $('set-autobackup').checked = !!S.autoBackup;
   const ds = await backup.dirState();
@@ -2192,6 +2197,61 @@ async function renderSettingsInfo() {
   await renderRefInfo();
   await renderHrRules();
 }
+// ---------- Garmin (nur in der Android-App)
+async function drawNight() {
+  const html = window.ekgNative ? nightHtml((await garmin.allDays()).find((d) => d.date === today())) : '';
+  $('garmin-night').hidden = !html; $('garmin-night').innerHTML = html;
+}
+const goGarminTab = async () => { S.histTab = 'garmin'; await store.setSetting('histTab', S.histTab); await go('history'); };
+$('garmin-night').addEventListener('click', (e) => { if (e.target.closest('[data-garmin-tab]')) goGarminTab().catch(showError); });
+async function drawGarmin() {
+  if (!window.ekgNative) return;
+  const [st, info, days] = await Promise.all([garmin.status(), garmin.info(), garmin.allDays()]);
+  $('garmin-more').innerHTML = garminMoreHtml(st, info, days.length, garmin.isRunning());
+}
+/** Schritte, Stress und Nacht-HRV ins Tagebuch. Wird dort gerade getippt, bleibt der offene Tag bis zum nächsten Mal unberührt. */
+async function garminToDiary() {
+  const open = !document.querySelector('[data-view="diary"]').hidden, typing = open && $('diary').contains(document.activeElement);
+  if (open && !typing) await flushDiary();
+  const all = await store.allEntries(), trashed = new Set(all.filter((e) => e.kind === 'day' && e.deleted_at).map((e) => e.entry_id.replace(/^day-/, '')));
+  const { write } = garmin.planDiary(await garmin.allDays(), await dayEntriesByDate(), trashed, today(), typing ? diaryDate : null);
+  for (const w of write) await store.putEntry({ ...(w.entry || newDay(w.date)), ...w.set });
+  if (!write.length) return;
+  scheduleBackup();
+  if (open && !typing && write.some((w) => w.date === diaryDate)) await renderDiary(diaryDate);
+}
+const viewOpen = (v) => !document.querySelector(`[data-view="${v}"]`).hidden;
+async function syncGarmin() {
+  const work = garmin.sync(today(), (i, n) => { const s = $('garmin-status'); if (s) s.textContent = `Lade von Garmin … ${Math.round((100 * i) / n)} %. Du kannst die App dabei weiter benutzen.`; });
+  if (viewOpen('more')) await drawGarmin();
+  const r = await work;
+  await garminToDiary();
+  if (viewOpen('more')) await drawGarmin();
+  if (viewOpen('home')) await drawNight();
+  if (viewOpen('history') && S.histTab === 'garmin') await renderHistory();
+  if (r.code === 'schluessel') banner('Garmin nimmt den Schlüssel nicht mehr an, vermutlich ist er abgelaufen. Unter „Mehr → Garmin“ einen neuen eingeben. Alle geladenen Daten bleiben.');
+  return r;
+}
+/** Beim Öffnen, nie während einer Messung */
+async function autoGarmin() {
+  if (rec || practice || garmin.isRunning() || !(await garmin.status()).key || !garmin.due(await garmin.info())) return;
+  await syncGarmin();
+}
+if (window.ekgNative) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoGarmin().catch((e) => console.warn(e)); });
+$('garmin-more').addEventListener('click', async (e) => {
+  const act = e.target.closest('[data-garmin]')?.dataset.garmin; if (!act) return;
+  try {
+    if (act === 'key') { $('garmin-status').textContent = ''; await garmin.enterKey(); await garmin.clearError(); toast('Mit Garmin verbunden. Die Daten werden geladen.'); await syncGarmin(); }
+    if (act === 'sync') { if (garmin.isRunning()) await garmin.stop(); else await syncGarmin(); }
+    if (act === 'forget') { if (!confirm('Verbindung zu Garmin trennen? Der Schlüssel wird von diesem Handy gelöscht. Geladene Daten bleiben.\n\nWiderrufen kannst du ihn zusätzlich in Garmin Connect.')) return; await garmin.stop(); await garmin.forget(); }
+    if (act === 'wipe') { if (!confirm('Alle geladenen Garmin-Daten von diesem Handy löschen? Was schon im Tagebuch steht, bleibt.')) return; await garmin.wipe(); }
+    await drawGarmin();
+  } catch (x) {
+    if (x.name === 'AbortError') return;
+    await drawGarmin(); $('garmin-status').textContent = x.message;
+  }
+});
+
 // ---------- Tageswerte (z. B. Garmin-Stress) für viele Tage auf einmal ins Tagebuch
 let dvPlan = null;
 async function renderDayValues() {
@@ -2204,6 +2264,10 @@ async function dayEntriesByDate() {
   for (const e of await store.allEntries()) if (e.kind === 'day' && !e.deleted_at) { const k = dateKey(new Date(e.datetime)); if (!out[k] || e.entry_id === 'day-' + k) out[k] = e; }
   return out;
 }
+const newDay = (key) => { const [y, m, d] = key.split('-').map(Number); return {
+  entry_id: 'day-' + key, datetime: new Date(y, m - 1, d, 12).toISOString(), source: 'EKG-Logger (Tagebuch)', quality: 'eigene Angabe', kind: 'day',
+  protocol: null, posture: null, context: null, hr_bpm: null, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null,
+  extra_beats: null, stand_rise_bpm: null, wellbeing_0_10: null, garmin_night_hrv_ms: null, steps: null, garmin_stress: null, note: null, symptoms: null, activities: null }; };
 const DV_WORD = { neu: 'neuer Tag', ergaenzen: 'ergänzen', gleich: 'schon vorhanden', abweichend: 'abweichend' };
 async function checkDayValues() {
   const field = $('dv-field').value, F = DAY_FIELDS[field];
@@ -2225,13 +2289,7 @@ async function applyDayValues() {
   let n = 0;
   for (const r of rows.filter((x) => x.write)) {
     const prev = byDate[r.datum];
-    const [y, m, d] = r.datum.split('-').map(Number);
-    await store.putEntry(prev ? { ...prev, [field]: r.v } : {
-      entry_id: 'day-' + r.datum, datetime: new Date(y, m - 1, d, 12).toISOString(), source: 'EKG-Logger (Tagebuch)', quality: 'eigene Angabe', kind: 'day',
-      protocol: null, posture: null, context: null, hr_bpm: null, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null,
-      extra_beats: null, stand_rise_bpm: null, wellbeing_0_10: null, garmin_night_hrv_ms: null, steps: null, garmin_stress: null, note: null, symptoms: null, activities: null,
-      [field]: r.v,
-    });
+    await store.putEntry({ ...(prev || newDay(r.datum)), [field]: r.v });
     n++;
   }
   scheduleBackup();
@@ -2358,7 +2416,7 @@ $('wipe').onclick = async () => {
     `Letztes Backup im Backup-Ordner: ${last ? new Date(last).toLocaleString('de-DE') : 'keines bekannt'}. Backup-Dateien bleiben erhalten.`)) return;
   if (!confirm('Wirklich endgültig löschen? Ohne Backup sind die Messungen verloren.')) return;
   cancelBackup(); analyzer.cancel();
-  try { await store.wipeAll(); } catch (e) { banner('Nicht gelöscht: ' + backup.errText(e)); return; }
+  try { await store.wipeAll(); if (window.ekgNative) { await garmin.wipe(); await garmin.forget(); } } catch (e) { banner('Nicht gelöscht: ' + backup.errText(e)); return; }
   location.replace(location.pathname + location.search); // frisch starten, nichts Altes bleibt im Speicher der Seite
 };
 
@@ -2421,7 +2479,8 @@ if (canSw) setupSw().then((ok) => { if (!ok) console.warn('Service Worker', swEr
   else await route();
   analyseMissing().catch((e) => console.warn(e));
   planBackup().catch((e) => console.warn(e));
-})();
+  if (window.ekgNative) { await garminToDiary(); await autoGarmin(); }
+})().catch(showError);
 
 window.__ekg = { get rec() { return rec; }, get practice() { return practice; }, get dev() { return dev; }, stopRecording, store, recordingZipBytes, analyzer, backup, importer, estimateFs, fmt };
 window.__ekgReady = true; // Startprüfung (boot-check.js): Programm vollständig geladen

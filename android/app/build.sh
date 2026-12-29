@@ -12,7 +12,7 @@ CODE=${VERSION_CODE:-$(echo "$V" | awk -F. '{ print $1 * 10000 + $2 * 100 + $3 }
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; mkdir -p "$W/classes" "$W/gen" "$W/assets/www"
 cp -r ../../docs/. "$W/assets/www"
 # Nur für die Web-Fassung: Service Worker entfällt, die Referenz-Nachrechnung braucht das Internet
-rm -rf "$W"/assets/www/{garmin-test.*,referenz.*,referenz-worker.js,reference,README.md,LICENSES-ICONS.md,.nojekyll}
+rm -rf "$W"/assets/www/{referenz.*,referenz-worker.js,reference,README.md,LICENSES-ICONS.md,.nojekyll}
 aapt package -f -M AndroidManifest.xml -S res -A "$W/assets" -I "$ANDROID_JAR" -J "$W/gen" --version-code "$CODE" --version-name "$V${VERSION_SUFFIX:-}" ${DEBUG:+--debug-mode} -F "$W/a.apk" 2> >(grep -v 'Picked up' >&2)
 javac -nowarn -encoding UTF-8 --release 8 -cp "$ANDROID_JAR" -d "$W/classes" $(find src "$W/gen" -name '*.java') 2> >(grep -v 'Picked up\|^Note:\|bootstrap\|obsolete\|suppress\|^4 warnings' >&2)
 dalvik-exchange --dex --min-sdk-version=26 --output="$W/classes.dex" "$W/classes"

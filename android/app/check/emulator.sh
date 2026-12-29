@@ -2,7 +2,7 @@
 # Prüft die APK (mit DEBUG=1 gebaut) im laufenden Emulator: check/emulator.sh /pfad/ekg.apk
 set -euo pipefail
 cd "$(dirname "$0")"
-adb shell mkdir -p /sdcard/Documents/Sicherung
+adb shell 'i=0; until mkdir -p /sdcard/Documents/Sicherung 2>/dev/null; do i=$((i+1)); [ $i -gt 60 ] && exit 1; sleep 2; done' # der Speicher ist erst etwas nach dem Start da
 adb install -r "$1"
 adb logcat -c
 adb shell am start -W -n de.ekglogger/.MainActivity

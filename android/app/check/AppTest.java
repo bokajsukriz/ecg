@@ -72,7 +72,7 @@ public class AppTest {
         assertTrue(a.web.getSettings().getBlockNetworkLoads());
         assertEquals(MainActivity.HOME, shadowOf(a.web).getLastLoadedUrl());
         for (String p : new String[] {"", "app.js", "native.js", "analysis/hrv.js", "nunito.woff2"}) assertEquals(p, 200, a.serve(Uri.parse(MainActivity.HOME + p)).getStatusCode());
-        for (String u : new String[] {MainActivity.HOME + "gibtsnicht.js", MainActivity.HOME + "../AndroidManifest.xml", MainActivity.HOME + "garmin-test.html", "https://example.org/app.js", "http://" + MainActivity.HOST + "/app.js", "https://x@" + MainActivity.HOST + "/app.js"})
+        for (String u : new String[] {MainActivity.HOME + "gibtsnicht.js", MainActivity.HOME + "../AndroidManifest.xml", MainActivity.HOME + "referenz.html", "https://example.org/app.js", "http://" + MainActivity.HOST + "/app.js", "https://x@" + MainActivity.HOST + "/app.js"})
             assertEquals(u, 404, a.serve(Uri.parse(u)).getStatusCode());
         assertEquals("text/javascript", a.serve(Uri.parse(MainActivity.HOME + "app.js")).getMimeType());
         assertEquals("\"a\\u2028\\\"\"", MainActivity.js("a\u2028\""));

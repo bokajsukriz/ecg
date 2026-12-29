@@ -27,6 +27,22 @@ function fakeAndroid() {
     'file.remove': ({ name }) => { delete A.dir[name]; return null; },
     'file.read': ({ name }) => { ins[++h] = [A.dir[name]]; return { h, lastModified: 1767225600000, type: 'application/zip' }; },
     'file.next': ({ h: x }) => { const b = ins[x].shift(); return b ? b64(b) : ''; },
+    'garmin.status': () => ({ key: !!A.key, since: A.key ? 1767225600000 : null }),
+    'garmin.key': () => { if (A.keyFails) fail('schluessel', 'Garmin hat den Schlüssel abgelehnt.'); A.key = true; return null; },
+    'garmin.forget': () => { A.key = false; return null; },
+    'garmin.get': ({ name, from, to }) => {
+      if (A.expired) fail('schluessel', 'Garmin hat den Schlüssel abgelehnt. Abgelaufen?');
+      if (name === 'ernaehrung') fail('abgelehnt', 'HTTP 403');
+      const ds = []; for (let t = Date.parse(from); t <= Date.parse(to); t += 86400000) ds.push(new Date(t).toISOString().slice(0, 10));
+      const w = (d, a, b) => a + ((Date.parse(d) / 86400000 * 7) % (b - a)), at = (d) => Date.parse(d) - 3600000;
+      const R = {
+        tage: () => ({ data: ds.map((d) => ({ calendarDate: d, movement: { steps: { value: w(d, 2000, 6000), goal: 5000 } }, stress: { avgLevel: w(d, 20, 45) }, heartRate: { restingValue: w(d, 55, 65) }, bodyBattery: { maxValue: w(d, 40, 90) }, respiration: { avgValue: 14 } })) }),
+        schlaf: () => ds.map((d) => ({ calendarDate: d, sleepTimeSeconds: 22000 + w(d, 0, 9000), sleepScores: { overall: { value: w(d, 50, 90) } }, sleepStartTimestampLocal: at(d), sleepEndTimestampLocal: at(d) + 27000000 })),
+        hrv: () => ({ hrvSummaries: ds.map((d) => ({ calendarDate: d, lastNightAvg: w(d, 30, 50) })) }),
+        aktivitaeten: () => [{ activityId: 1, startTimeLocal: `${to} 10:00:00`, activityType: { typeKey: 'walking' }, duration: 1500, distance: 1600, averageHR: 92, maxHR: 108 }],
+      };
+      return R[name] ? JSON.stringify(R[name]()) : null;
+    },
     'file.share': (a) => { A.share = a; return null; },
   };
   window.EkgNative = { call(id, method, args) {
@@ -102,4 +118,41 @@ test('Große Dateien kommen in Blöcken unverändert an; Statusleiste folgt der 
   await expect.poll(() => A(page, () => window.__android.bar)).toBe('#2b1b35');
   await page.click('[data-theme-val="hell"]');
   await expect.poll(() => A(page, () => window.__android.bar)).toBe('#ffd569');
+});
+
+test('Garmin: verbinden, laden, anzeigen, ins Tagebuch; Handeingaben bleiben, abgelaufener Schlüssel wird gemeldet', async ({ page }) => {
+  await A(page, () => { window.ekgNative.pause = 0; });
+  const key = (n) => page.evaluate((x) => { const d = new Date(); d.setDate(d.getDate() - x); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, n);
+  const entry = (k) => page.evaluate((id) => window.__ekg.store.getEntry(id), 'day-' + k), y = await key(2);
+  await page.evaluate((k) => { location.hash = 'diary/' + k; }, y);
+  await page.fill('[data-d="steps"]', '777');
+  await expect(page.locator('#diary-saved')).toHaveText('gespeichert');
+  await page.evaluate(() => { location.hash = 'more'; });
+  await A(page, () => { window.__android.keyFails = true; });
+  await page.click('[data-garmin="key"]');
+  await expect(page.locator('#garmin-status')).toContainText('abgelehnt');
+  await A(page, () => { window.__android.keyFails = false; });
+  await page.click('[data-garmin="key"]');
+  await expect(page.locator('#garmin-status')).toContainText('Lade von Garmin');
+  await expect(page.locator('#garmin-more')).toContainText('Zuletzt abgerufen', { timeout: 60000 });
+  await expect(page.locator('#garmin-more')).toContainText('365 Tage gespeichert');
+  expect((await entry(y)).steps).toBe(777);
+  expect((await entry(y)).garmin_stress).toBeGreaterThan(0);
+  expect(await entry(await key(0))).toMatchObject({ steps: null });
+  await page.evaluate(() => { location.hash = 'home'; });
+  await expect(page.locator('#garmin-night')).toContainText('Nacht-HRV');
+  if (process.env.BILDER) await page.screenshot({ path: process.env.BILDER + '/start.png', fullPage: true });
+  await page.click('[data-garmin-tab]');
+  await expect(page.locator('#history figure')).toHaveCount(8);
+  await expect(page.locator('#history')).toContainText('Gehen');
+  if (process.env.BILDER) await page.screenshot({ path: process.env.BILDER + '/verlauf.png', fullPage: true });
+  await page.evaluate(() => { location.hash = 'more'; });
+  if (process.env.BILDER) { await page.waitForTimeout(500); await page.screenshot({ path: process.env.BILDER + '/mehr.png', fullPage: true }); }
+  await A(page, () => { window.__android.expired = true; });
+  await page.click('[data-garmin="sync"]');
+  await expect(page.locator('#banner')).toContainText('Mehr → Garmin');
+  page.on('dialog', (d) => d.accept());
+  await page.click('[data-garmin="wipe"]');
+  await expect(page.locator('#garmin-more')).toContainText(' 0 Tage gespeichert');
+  expect((await entry(y)).garmin_stress).toBeGreaterThan(0);
 });
