@@ -36,4 +36,4 @@ let bad = 0;
 export async function check(name, fn) { try { const v = await fn(); console.log(`ok   ${name}${v === undefined ? '' : ': ' + JSON.stringify(v)}`); } catch (e) { bad++; console.log(`FEHL ${name}: ${e.message}`); try { console.log('     zu sehen: ' + (adb('shell', 'uiautomator dump /sdcard/u.xml >/dev/null; cat /sdcard/u.xml').match(/ text="[^"]+"/g) || []).slice(0, 25).join('')); } catch { /* egal */ }; } }
 export const eq = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} statt ${JSON.stringify(b)}`); return a; };
 
-export function finish() { ws.close(); process.exit(bad ? 1 : 0); }
+export function finish() { ws.close(); process.stdout.write('', () => process.exit(bad ? 1 : 0)); }

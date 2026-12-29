@@ -35,11 +35,9 @@ jobs:
           fi
       - name: Robolectric
         if: matrix.art == 'robolectric'
-        continue-on-error: true # vorübergehend
         run: android/app/check/run.sh "$OUT" && echo ERGEBNIS gut
       - name: Emulator
         if: matrix.art == 'emulator'
-        continue-on-error: true # vorübergehend
         run: |
           sudo chmod 666 /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"

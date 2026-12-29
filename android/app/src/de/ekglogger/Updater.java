@@ -127,13 +127,13 @@ class Updater {
         if (code(p) <= code(mine)) throw new Failed("abgelehnt", "Diese Version ist nicht neuer.");
     }
     /** Geladene Datei prüfen und an Android übergeben. Bei Erfolg beendet Android die App; eine Antwort kommt nur, wenn es nicht klappt. */
-    void install(final Reply r) throws Exception {
+    void install(final Reply r, boolean ask) throws Exception {
         final File f = file();
         try { verify(f); } catch (Exception e) { f.delete(); throw e; }
         PackageInstaller pi = a.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         sp.setAppPackageName(a.getPackageName());
-        if (Build.VERSION.SDK_INT >= 31) sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED); // ab dem zweiten Mal ohne Rückfrage
+        if (Build.VERSION.SDK_INT >= 31 && !ask) sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED); // ab Android 12 ohne Rückfrage, weil die App sich selbst aktualisiert
         for (PackageInstaller.SessionInfo old : pi.getMySessions()) try { pi.abandonSession(old.getSessionId()); } catch (RuntimeException e) { /* schon weg */ }
         int id = pi.createSession(sp);
         PackageInstaller.Session s = pi.openSession(id);

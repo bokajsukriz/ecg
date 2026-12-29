@@ -150,11 +150,11 @@ public class MainActivity extends Activity {
             files(r, new Job() { public void run() throws Exception { Vault v = new Vault(MainActivity.this); v.put("probe", "ü1"); r.ok(v.get("probe")); v.clear(); } }); return;
         }
         if (m.equals("debug.update") && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) { // nur in der Prüf-Fassung: hingelegte Datei statt GitHub
-            run(upd, r, new Job() { public void run() throws Exception { updater.permitted(); updater.install(r); } }); return;
+            run(upd, r, new Job() { public void run() throws Exception { updater.permitted(); updater.install(r, a.optBoolean("ask")); } }); return;
         }
         switch (m) {
             case "update.check": run(upd, r, new Job() { public void run() throws Exception { r.ok(updater.check()); } }); return;
-            case "update.install": run(upd, r, new Job() { public void run() throws Exception { updater.permitted(); updater.download(); updater.install(r); } }); return;
+            case "update.install": run(upd, r, new Job() { public void run() throws Exception { updater.permitted(); updater.download(); updater.install(r, false); } }); return;
             case "hello": // Seite neu geladen: nichts Altes weiterlaufen lassen
                 strap.disconnect(); screen(false); files(r, new Job() { public void run() { files.reset(); r.ok(null); } }); return;
             case "bt.devices": r.ok(strap.devices()); return;
