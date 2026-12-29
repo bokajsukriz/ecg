@@ -1,5 +1,5 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
-  <!-- Prüft den Quelltext und die fertige APK mit Robolectric (nachgestelltes Android): mvn -q test -Dapk=/pfad/ekg-test.apk -->
+  <!-- Prüft den Quelltext und die fertige APK mit Robolectric (nachgestelltes Android): run.sh /pfad/ekg-test.apk -->
   <modelVersion>4.0.0</modelVersion>
   <groupId>de.ekglogger</groupId><artifactId>test-check</artifactId><version>1</version>
   <properties><maven.compiler.release>17</maven.compiler.release><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding><apk>${project.basedir}/../ekg-test.apk</apk></properties>

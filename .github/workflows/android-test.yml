@@ -20,7 +20,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq aapt apksigner zipalign dalvik-exchange >/dev/null
           curl -sfL --retry 3 -o "$ANDROID_JAR" https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all/14-robolectric-10818077/android-all-14-robolectric-10818077.jar
       - run: android/test/build.sh
-      - run: mvn -q -B -f android/test/check/pom.xml test -Dapk="$OUT"
+      - run: android/test/check/run.sh "$OUT"
   emulator:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
