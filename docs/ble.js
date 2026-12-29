@@ -208,7 +208,8 @@ export class PolarH10 {
     this._linked = true;
     try {
       const bat = await (await server.getPrimaryService('battery_service')).getCharacteristic('battery_level');
-      this.h.battery?.((await bat.readValue()).getUint8(0));
+      const pct = (await bat.readValue()).getUint8(0);
+      if (pct <= 100) this.h.battery?.(pct); // direkt nach dem Verbinden meldet der H10 manchmal 255 (unbekannt)
     } catch { /* optional */ }
     const hrc = this._hrc = await (await server.getPrimaryService('heart_rate')).getCharacteristic('heart_rate_measurement');
     hrc.removeEventListener('characteristicvaluechanged', this._hrEv);

@@ -230,6 +230,7 @@ function bleHelp(e) {
   const tips = '<ul><li>Gurt anfeuchten und anlegen: Er sendet nur mit Hautkontakt.</li><li>Bluetooth und Standort am Handy einschalten.</li><li>Andere Apps, die den Gurt nutzen (z. B. Elite HRV, Polar Beat), schließen.</li></ul>';
   const msg = !navigator.bluetooth ? '<b>Dieser Browser kann kein Bluetooth.</b> Bitte die App in Chrome auf Android öffnen.'
     : e.name === 'NotFoundError' ? `<b>Kein Gurt ausgewählt.</b> Steht der Polar H10 nicht in der Liste?${tips}Dann erneut tippen.`
+    : e.name === 'NotAllowedError' && window.ekgNative ? '<b>Die App darf keine Geräte in der Nähe nutzen.</b> In den Handy-Einstellungen unter Apps → EKG-Logger → Berechtigungen erlauben, dann erneut tippen.'
     : e.name === 'NotAllowedError' || e.name === 'SecurityError' ? '<b>Bluetooth ist für diese Seite gesperrt.</b> In Chrome: Schloss-Symbol neben der Adresse → Berechtigungen → Bluetooth erlauben, dann erneut tippen.'
     : `<b>Verbindung fehlgeschlagen.</b>${tips}<span class="small muted">Technische Meldung: ${esc(e.message)}</span>`;
   handlers.status(e.name === 'NotFoundError' ? 'Kein Gurt ausgewählt.' : 'Verbindung fehlgeschlagen.');
@@ -2125,13 +2126,14 @@ async function renderMore() {
   if (tryInfo && !tryInfo.ok && (!auto?.at || tryInfo.at > auto.at)) $('backup-status').textContent += ` Letzter Versuch ${new Date(tryInfo.at).toLocaleString('de-DE')} ohne Erfolg: ${tryInfo.text}`;
   let st = '';
   try {
-    const { home, supported, problem, persisted, estimate: est } = await store.storageState();
+    const { native, home, supported, problem, persisted, estimate: est } = await store.storageState();
     const why = { zusage: 'Chrome hat ihn noch nicht zugesagt. App auf dem Startbildschirm installieren und ein paar Mal benutzen, dann klappt es von selbst.',
       fenster: 'Die App ist noch in einem anderen Fenster oder Tab offen. Dort schließen und neu öffnen.', voll: 'Der Platz auf dem Handy reicht nicht für den Umzug.' }[problem] || 'Der Umzug hat nicht geklappt.';
-    st = home === 'bucket' ? 'Geschützter Speicher: an. Chrome lässt die Daten auch bei vollem Handy stehen. Gegen ein verlorenes Handy oder gelöschte Website-Daten hilft nur ein Backup.'
+    st = native ? 'Die Daten liegen im eigenen, verschlüsselten Speicher der App. Gegen ein verlorenes Handy oder das Deinstallieren hilft nur ein Backup.'
+      : home === 'bucket' ? 'Geschützter Speicher: an. Chrome lässt die Daten auch bei vollem Handy stehen. Gegen ein verlorenes Handy oder gelöschte Website-Daten hilft nur ein Backup.'
       : supported ? `Geschützter Speicher: noch nicht. ${why} Deine Daten sind unverändert da, wo sie waren.`
       : `Geschützter Speicher: in diesem Browser nicht möglich (Chrome ab Version 122). Dauerhafte Speicherung: ${persisted ? 'gewährt' : 'nicht gewährt (der Browser darf bei Platzmangel löschen; App installieren hilft)'}.`;
-    $('move-retry').hidden = home === 'bucket' || !supported;
+    $('move-retry').hidden = native || home === 'bucket' || !supported;
     if (est) st += ` Belegt: ${(est.usage / 1048576).toFixed(1)} MB von etwa ${(est.quota / 1073741824).toFixed(1)} GB.`;
   } catch { /* egal */ }
   const metas = await store.allMeta(), entries = await store.allEntries();

@@ -12,6 +12,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
+<script src="native.js"></script>
 <script src="theme.js"></script>
 <script src="boot-check.js"></script>
 <script type="module" src="app.js"></script>
@@ -249,7 +250,7 @@
         <button id="backup-now" class="secondary" hidden>Jetzt sichern</button>
         <button id="full-backup" class="secondary">Vollbackup teilen</button>
       </div>
-      <label class="check"><input id="set-autobackup" type="checkbox"> <span>Automatisch sichern: alle 3 Tage das Vollbackup im Backup-Ordner aktualisieren, wenn es Neues gibt (immer dieselbe Datei hrv-backup.zip). Solange der geschützte Speicher unten noch nicht an ist, nach jeder Messung</span></label>
+      <label class="check"><input id="set-autobackup" type="checkbox"> <span>Automatisch sichern: alle 3 Tage das Vollbackup im Backup-Ordner aktualisieren, wenn es Neues gibt (immer dieselbe Datei hrv-backup.zip). <span class="web-only">Solange der geschützte Speicher unten noch nicht an ist, nach jeder Messung</span></span></label>
       <div class="btns">
         <label class="button secondary">Backup einspielen<input type="file" id="import-file" accept=".zip,.csv,.json,application/zip,text/csv,application/json" multiple hidden></label>
       </div>
@@ -277,8 +278,8 @@
       <p class="small muted">Pulsgrenze, α1-Hinweis, Atemübung, Startwerte für den Vergleich, Live-Anzeigen. Als settings.json im Vollbackup.
         „Tageswerte eintragen“: Stress, Schritte oder Nacht-HRV für viele Tage auf einmal ins Tagebuch übernehmen (z. B. von der Garmin-Uhr).</p>
       <h3>App-Version</h3>
-      <p class="small">Version <b id="ver-app"></b> · Stand <span id="ver-cache">–</span> · Auswertung <span id="ver-analysis"></span></p>
-      <div class="btns"><button id="update-check" class="secondary">Update prüfen</button><button id="update-reload" hidden>Jetzt neu laden</button></div>
+      <p class="small">Version <b id="ver-app"></b> <span class="web-only">· Stand <span id="ver-cache">–</span></span> · Auswertung <span id="ver-analysis"></span></p>
+      <div class="btns web-only"><button id="update-check" class="secondary">Update prüfen</button><button id="update-reload" hidden>Jetzt neu laden</button></div>
       <p id="update-status" class="small muted" role="status"></p>
     </div>
     <div class="card">
@@ -287,7 +288,7 @@
       <div class="btns"><button id="trash-open" class="secondary">Papierkorb</button><button id="reanalyse" class="secondary">Alle neu auswerten</button><button id="move-retry" class="secondary" hidden>In den geschützten Speicher umziehen</button><button id="wipe" class="secondary">Alle Daten löschen</button></div>
       <progress id="reanalyse-progress" max="1" value="0" hidden></progress>
     </div>
-    <div class="card">
+    <div class="card web-only">
       <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#calculator"/></svg>Referenz-Nachrechnung</h2>
       <p class="small">Optional und einmalig: rechnet alle Aufnahmen mit dem Python-Referenzskript nach und vergleicht sie mit der App. Dafür lädt eine eigene Seite
         ca. 50 MB Python (nur Programmcode von cdn.jsdelivr.net; es werden keine Daten gesendet). Das dauert lange: Handy ans Ladegerät, Seite im Vordergrund lassen.</p>
@@ -297,7 +298,8 @@
       <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#info"/></svg>Über</h2>
       <p class="small">EKG-Logger <span id="app-version"></span>, Auswertung <span id="analysis-version"></span> (Definitionen aus kardio_report.py). Alle Daten bleiben auf diesem Gerät; es gibt keinen Server und kein Tracking.
       Nicht ausgewertet werden QT-Zeit und ST-Strecke (ein Brustgurt-Kanal mit 130 Hz reicht dafür nicht) sowie „Emotions“-, Ayurveda- oder TCM-Profile.</p>
-      <p class="small">Alle Website-Daten dieser Adresse zu löschen (Chrome-Einstellungen) löscht auch alle Messungen. Vorher ein Vollbackup sichern.</p>
+      <p class="small native-only">Die App zu deinstallieren löscht auch alle Messungen. Vorher ein Vollbackup sichern.</p>
+      <p class="small web-only">Alle Website-Daten dieser Adresse zu löschen (Chrome-Einstellungen) löscht auch alle Messungen. Vorher ein Vollbackup sichern.</p>
       <p class="small muted">Icons: Phosphor Icons (MIT), Lucide (ISC), Tabler Icons (MIT). Schrift: Nunito (SIL Open Font License).</p>
     </div>
   </section>

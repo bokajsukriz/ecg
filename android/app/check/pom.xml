@@ -1,8 +1,8 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
-  <!-- Prüft den Quelltext und die fertige APK mit Robolectric (nachgestelltes Android): run.sh /pfad/ekg-test.apk -->
+  <!-- Prüft den Quelltext und die fertige APK mit Robolectric (nachgestelltes Android): run.sh /pfad/ekg.apk -->
   <modelVersion>4.0.0</modelVersion>
   <groupId>de.ekglogger</groupId><artifactId>test-check</artifactId><version>1</version>
-  <properties><maven.compiler.release>17</maven.compiler.release><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding><apk>${project.basedir}/../ekg-test.apk</apk></properties>
+  <properties><maven.compiler.release>17</maven.compiler.release><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding><apk>${project.basedir}/../ekg.apk</apk></properties>
   <!-- Googles Spiegel von Maven Central: Central selbst weist GitHubs Rechner zeitweise ab (HTTP 429) -->
   <repositories><repository><id>central</id><url>https://maven-central.storage-download.googleapis.com/maven2</url></repository><repository><id>google</id><url>https://maven.google.com</url></repository></repositories>
   <pluginRepositories><pluginRepository><id>central</id><url>https://maven-central.storage-download.googleapis.com/maven2</url></pluginRepository></pluginRepositories>

@@ -81,6 +81,7 @@ export const fullBackupName = () => `hrv-backup_voll_${stamp()}.zip`;
 export const recBackupName = (meta) => `hrv-backup_${stamp(new Date(meta.started))}_${String(meta.id).slice(0, 8)}.zip`;
 
 export function download(blob, name) {
+  if (globalThis.ekgNative) return void globalThis.ekgNative.save(blob, name).catch((e) => { if (e.name !== 'AbortError') throw e; }); // Fehler meldet die App über unhandledrejection
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Prüft die fertige APK mit Robolectric: check/run.sh /pfad/ekg-test.apk
+# Prüft die fertige APK mit Robolectric: check/run.sh /pfad/ekg.apk
 # Maven nimmt Android-Bibliotheken (.aar) nicht selbst in den Klassenpfad auf, deshalb werden sie hier ausgepackt.
 set -euo pipefail
 apk=$(realpath "$1"); cd "$(dirname "$0")"
