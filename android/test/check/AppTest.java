@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config;
 
 /** Alle Werte erfunden. */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 34)
+@Config(sdk = 33) // im Abbild von Android 14 fehlt eine Klasse, dort startet keine Activity
 public class AppTest {
     static final String KEY = "erfundener-schluessel", TOKEN = "aaa.bbb.ccc";
     HttpServer server; int tokenStatus = 200; final List<String> seen = Collections.synchronizedList(new ArrayList<String>());
