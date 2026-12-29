@@ -6,9 +6,6 @@ export const perMinText = (v) => fmt(v, Number.isInteger(v) ? 0 : 1);
 const COMFORT = [[3, 'Angenehm'], [2, 'Geht so'], [1, 'Unangenehm']];
 export const comfortButtons = () => COMFORT.map(([v, l]) => `<button type="button" class="secondary" data-comfort="${v}">${l}</button>`).join('');
 
-/** Frage nach dem Tempo n, das gerade zu Ende ist; now = laufendes Tempo oder leer am Ende */
-export const askText = (n, prev, now) => `Wie war Tempo ${n}, das gerade vorbei ist?${now ? ` Es war ${prev > now ? 'schneller' : 'langsamer'} als jetzt.` : ''}`;
-
 /** Kurzes Urteil in Worten */
 export function verdictText(v) {
   if (v.kind === 'clear') return { head: `Etwa ${perMinText(v.pace)} Atemzüge pro Minute`, body: 'Bei diesem Tempo schwingt dein Puls derzeit am stärksten mit.' };
@@ -33,7 +30,6 @@ export function profileSvg(P, pace, w = 340) {
 const comfortText = (c) => (c == null ? '–' : c >= 2.5 ? 'angenehm' : c >= 1.5 ? 'geht so' : 'unangenehm');
 /** Werte je Tempo als Tabelle */
 const profileTable = (P) => `<div class="scroll"><table class="res-table"><tr><th>Tempo</th><th>Puls schwankt um</th><th>Gefühl</th><th>Messungen</th></tr>${P.map((p) => `<tr><td>${perMinText(p.per_min)}</td><td>${p.swing == null ? '–' : `${fmt(p.swing, 1)}/min`}</td><td>${comfortText(p.comfort)}</td><td>${p.n}</td></tr>`).join('')}</table></div>`;
-const blockList = (st) => (st.blocks.length ? `<details class="fold" id="res-blocks"><summary><b>Blöcke ansehen, Gefühl ändern</b></summary><div class="btns col">${st.blocks.map((b) => `<button type="button" class="secondary" data-rec="${esc(b.id)}">Tag ${Math.floor(b.block / BLOCKS_PER_DAY) + 1}, Block ${b.block % BLOCKS_PER_DAY + 1}</button>`).join('')}</div></details>` : '');
 const REL_NOTE = '100 % ist der Durchschnitt aller Tempi. Unterschiede zwischen den Blöcken, etwa morgens und abends, sind herausgerechnet.';
 
 /** Zwischenstand: wer liegt gerade vorn? Ohne Urteil, weil die Reihenfolge noch wechseln kann */
@@ -41,7 +37,7 @@ function interimHtml(P, st, width) {
   const top = [...P].filter((p) => p.rel != null).sort((a, b) => b.rel - a.rel), open = P.length - top.length;
   return `<div class="card" id="res-interim"><p class="small muted">Zwischenstand nach ${st.next} von ${st.total} Blöcken</p><h2>Vorn liegt gerade ${perMinText(top[0].per_min)} pro Minute</h2>
     <p>Dahinter kommt ${perMinText(top[1].per_min)} pro Minute. ${open ? `${open} Tempi fehlen noch.` : 'Das ist noch kein Ergebnis, die Reihenfolge kann sich mit jedem Block ändern.'}</p>
-    ${profileSvg(P, top[0].per_min, width)}${profileTable(P)}<p class="small muted">${REL_NOTE}</p>${blockList(st)}</div>`;
+    ${profileSvg(P, top[0].per_min, width)}${profileTable(P)}<p class="small muted">${REL_NOTE}</p></div>`;
 }
 
 const SAFETY = `<p class="small muted">Atme leicht und bequem, nicht extra tief. Bei Schwindel, Kribbeln oder Luftnot aufhören und normal weiteratmen. Bei bekannten Rhythmusstörungen, vielen Extraschlägen oder Kreislaufproblemen im Stehen vorher ärztlich klären.</p>`;
@@ -59,7 +55,7 @@ export function resonanceHtml(st, { width = 340, pace = null } = {}) {
     const v = st.result, t = verdictText(v), un = v.profile.find((p) => p.per_min === v.pace), chosen = pace === v.pace;
     return `<div class="card"><p class="small muted">Ergebnis nach ${v.days} Tagen</p><h2 id="res-head">${esc(t.head)}</h2><p>${esc(t.body)}</p>
       ${un?.comfort != null && un.comfort < 2 ? `<p>Du hast ${perMinText(v.pace)} pro Minute oft als unangenehm bewertet. Dann ist ein bequemeres Tempo die bessere Wahl.</p>` : ''}
-      <h3>So stark schwang dein Puls mit</h3>${profileSvg(v.profile, v.kind === 'none' ? null : v.pace, width)}${profileTable(v.profile)}<p class="small muted">${REL_NOTE}</p>${blockList(st)}
+      <h3>So stark schwang dein Puls mit</h3>${profileSvg(v.profile, v.kind === 'none' ? null : v.pace, width)}${profileTable(v.profile)}<p class="small muted">${REL_NOTE}</p>
       ${chosen ? `<p>Die Atemübung läuft jetzt mit ${perMinText(v.pace)} pro Minute.</p>` : `<button id="res-use" class="big" data-pace="${v.pace}">In der Atemübung mit ${perMinText(v.pace)} pro Minute atmen</button>`}
       ${v.early ? '<button id="res-more" class="secondary">Doch zwei Tage weitermessen</button>' : ''}${LIMIT}</div><button id="res-new" class="secondary">Test neu beginnen</button>`;
   }
@@ -76,9 +72,5 @@ export function resonanceHtml(st, { width = 340, pace = null } = {}) {
     ${SAFETY}${LIMIT}</div>${st.next ? '<button id="res-new" class="secondary">Test neu beginnen</button>' : ''}`;
 }
 
-/** Gefühl je Tempo in der Reihenfolge des Blocks, zum Prüfen und Ändern */
-const rateHtml = (steps) => `<p><b>Wie haben sich die Tempi angefühlt?</b> Antippen ändert es. Die Pulswerte bleiben gleich.</p>${steps.map((s, i) => `<div class="res-rate"><span>Tempo ${i + 1}: <b>${perMinText(s.per_min)} pro Minute</b></span>
-  <div class="seg" role="radiogroup" aria-label="Gefühl bei ${perMinText(s.per_min)} pro Minute">${COMFORT.map(([v, l]) => `<button type="button" role="radio" data-rate="${i}" data-val="${v}" aria-checked="${s.comfort === v}">${l}</button>`).join('')}</div></div>`).join('')}`;
-
-/** Karte im Ergebnis eines einzelnen Blocks: zählt er, und wie war das Gefühl? editable: eigene Aufnahme, keine importierte */
-export const blockCard = (r, editable = false) => `<div class="hint" id="res-block"><p>${r.valid ? `<b>Block gespeichert.</b> Tag ${Math.floor(r.block / BLOCKS_PER_DAY) + 1}, Block ${r.block % BLOCKS_PER_DAY + 1} zählt für den Resonanztest.` : `<b>Dieser Block zählt nicht:</b> ${esc(r.why)}. Er wird wiederholt.`}</p>${r.valid && editable ? rateHtml(r.steps) : ''}<button type="button" class="secondary" data-go="resonance">Zum Zwischenstand</button></div>`;
+/** Karte im Ergebnis eines einzelnen Blocks: zählt er? Die Werte je Tempo stehen auf der Seite des Tests */
+export const blockCard = (r) => `<div class="hint" id="res-block"><p>${r.valid ? `<b>Block gespeichert.</b> Tag ${Math.floor(r.block / BLOCKS_PER_DAY) + 1}, Block ${r.block % BLOCKS_PER_DAY + 1} zählt für den Resonanztest.` : `<b>Dieser Block zählt nicht:</b> ${esc(r.why)}. Er wird wiederholt.`}</p><button type="button" class="secondary" data-go="resonance">Zum Zwischenstand</button></div>`;

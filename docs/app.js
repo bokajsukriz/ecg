@@ -15,7 +15,7 @@ import { eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
 import { Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel } from './survey.js';
 import { BREATH, BREATH_WORD, RESONANCE, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS } from './breath.js';
 import { RES, resonancePlan, testState } from './resonance.js';
-import { resonanceHtml, comfortButtons, askText, perMinText } from './resonanceview.js';
+import { resonanceHtml, comfortButtons, perMinText } from './resonanceview.js';
 import * as prefs from './prefs.js';
 import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
 import { buildReport, reportName } from './report.js';
@@ -797,7 +797,6 @@ async function tickRecording() {
   $('progress').value = rec.meta.planned ? Math.min(1, el / rec.meta.planned) : 0; $('progress').hidden = !rec.meta.planned;
   showRecInfo();
   $('skip-settle').hidden = ph.p.key !== 'settle';
-  if (rec.ask && el >= rec.ask.until) { rec.ask = null; $('res-ask').hidden = true; }
   if (ph.p.pacer) pacer(el - ph.start);
   if (rec.bp) bpTick(el);
   return flushIfDue();
@@ -1106,18 +1105,16 @@ function pacer(t) {
 function resStep(p) {
   const steps = rec.meta.resonance.steps, t = addMarker(p.pace ? `resonanz_${p.pace}` : 'resonanz_normal').t_ms / 1000, prev = steps.at(-1);
   if (prev && prev.end_s == null) prev.end_s = t;
-  // gefragt wird nur, solange das neue Tempo noch nicht zählt, und mit Vergleich zu jetzt: sonst bewertet man leicht das laufende Tempo
-  rec.ask = prev ? { step: prev, until: strapNow() + RES.settle } : null;
-  $('res-ask').hidden = !prev; $('res-ask-q').textContent = prev ? askText(steps.length, prev.per_min, p.pace) : ''; $('res-ask-btns').innerHTML = prev ? comfortButtons() : '';
+  $('res-ask').hidden = !prev; $('res-ask-btns').innerHTML = prev ? comfortButtons() : '';
   if (!p.pace) { $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = 'normal atmen'; return; }
   steps.push({ per_min: p.pace, start_s: t, end_s: null, comfort: null });
   rec.breath.key = `p${p.pace}`; rec.breath.last = null;
   dev?.notify?.({ type: 'pacer', cycle_s: 60 / p.pace });
 }
 $('res-ask-btns').onclick = (e) => {
-  const v = Number(e.target.closest('[data-comfort]')?.dataset.comfort);
-  if (!v || !rec?.ask) return;
-  rec.ask.step.comfort = v; rec.ask = null; $('res-ask').hidden = true;
+  const v = Number(e.target.closest('[data-comfort]')?.dataset.comfort), s = rec?.meta.resonance?.steps.filter((x) => x.end_s != null).at(-1);
+  if (!v || !s) return;
+  s.comfort = v; $('res-ask').hidden = true;
 };
 $('sound-toggle').onclick = toggleSound;
 /** Einschwingen überspringen: Phase endet jetzt, das Auswertefenster beginnt ab hier */
@@ -1407,7 +1404,7 @@ function renderSetup(mode) {
 let resState = null, resRun = null; // resRun: { test, block, paces } nur zwischen Start und Beginn der Aufnahme
 async function loadResonance() {
   const [metas, analyses] = await Promise.all([store.allMeta(), store.allAnalyses()]), by = new Map(analyses.map((a) => [a.id, a]));
-  const recs = metas.filter((m) => !m.deleted_at && by.get(m.id)?.resonanz).map((m) => ({ id: m.id, time: Date.parse(m.started), day: dateKey(new Date(m.started)), r: by.get(m.id).resonanz }));
+  const recs = metas.filter((m) => !m.deleted_at && by.get(m.id)?.resonanz).map((m) => ({ time: Date.parse(m.started), day: dateKey(new Date(m.started)), r: by.get(m.id).resonanz }));
   resState = testState(recs, { test: S.resTest, today: today(), shown: S.resShow });
 }
 const setPace = () => { S.breath = BREATH[S.breathPace]?.phases ? S.breathPace : 'seufzen'; };
@@ -1422,7 +1419,6 @@ function renderResonance() {
 $('res-close').onclick = () => go('setup', 'atemuebung');
 $('res-body').onclick = async (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.rec) return go('result', b.dataset.rec);
   if (b.id === 'res-start') return startResonance();
   if (b.id === 'res-use') { S.breathPace = `p${b.dataset.pace}`; setPace(); await store.setSetting('breathPace', S.breathPace); return renderResonance(); }
   if (b.id === 'res-show') { S.resShow = resState.test; await store.setSetting('resShow', S.resShow); }
@@ -1529,15 +1525,6 @@ async function openResult(id, { fresh = false, backupInfo = '' } = {}) {
   const eff = await effectiveContext(meta).catch(() => ({}));
   $('result').innerHTML = resultHtml({ a, meta: { ...meta, standSym: eff }, rows, fresh, backupInfo });
   $('result').onclick = async (e) => {
-    const rate = e.target.closest('[data-rate]');
-    if (rate) { // Gefühl zu einem Tempo des Resonanztests nachtragen oder ändern
-      try {
-        meta.resonance.steps[Number(rate.dataset.rate)].comfort = Number(rate.dataset.val);
-        await store.putMeta(meta); await analyzer.analyse(meta); scheduleBackup();
-        await openResult(id, { fresh, backupInfo });
-      } catch (err) { log(err.message); }
-      return;
-    }
     const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return;
     try {
       if (act === 'report' || act === 'report-dl') {

@@ -19,7 +19,7 @@ const fill = (page, n, flat = false) => page.evaluate(async ([n, flat]) => {
 }, [n, flat]);
 
 test('Resonanztest: ein Block läuft durch, zählt und steht in study_meta', async ({ page }) => {
-  test.setTimeout(120000); await page.setViewportSize({ width: 390, height: 1500 });
+  test.setTimeout(120000);
   const errors = await open(page);
   await page.click('[data-mode="atemuebung"]'); await expect(page.locator('#opts .seg')).toHaveCount(2);
   await page.click('#res-open'); await expect(page.locator('#res-body')).toContainText('Tag 1 von 4, Block 1 von 2');
@@ -28,28 +28,15 @@ test('Resonanztest: ein Block läuft durch, zählt und steht in study_meta', asy
   await expect(page.locator('#phase')).toHaveText('Tempo 1 von 3', { timeout: 20000 });
   await expect(page.locator('#live-vals')).toBeHidden(); await expect(page.locator('#res-ask')).toBeHidden();
   await expect(page.locator('#res-ask')).toBeVisible({ timeout: 30000 }); await page.screenshot({ path: 'test-results/resonanz-messung.png' });
-  const [p1, p2] = await page.evaluate(async () => { const { resonancePlan } = await import('./resonance.js'); return resonancePlan(await window.__ekg.store.getSetting('resTest'))[0]; });
-  await expect(page.locator('#res-ask-q')).toHaveText(`Wie war Tempo 1, das gerade vorbei ist? Es war ${p1 > p2 ? 'schneller' : 'langsamer'} als jetzt.`);
-  await page.click('[data-comfort="1"]'); await expect(page.locator('#res-ask')).toBeHidden();
-  // ohne Antwort verschwindet die Frage nach 30 s Gurtzeit, lange vor dem Ende des Tempos
-  await expect(page.locator('#res-ask')).toBeVisible({ timeout: 30000 }); await expect(page.locator('#res-ask')).toBeHidden({ timeout: 5000 }); await expect(page.locator('#phase')).toHaveText('Tempo 3 von 3');
+  await page.click('[data-comfort="3"]'); await expect(page.locator('#res-ask')).toBeHidden();
   await expect(page.locator('#res-block')).toContainText('Tag 1, Block 1 zählt', { timeout: 60000 });
   const m = await page.evaluate(async () => (await window.__ekg.store.allMeta())[0]);
   expect(m).toMatchObject({ breathing: 'resonanz', status: 'completed', planned: 480 }); expect(m.pacerInhale).toBeUndefined();
-  expect(m.resonance.steps).toHaveLength(3); expect(m.resonance.steps.slice(0, 2).map((s) => [s.per_min, s.comfort])).toEqual([[p1, 1], [p2, null]]);
+  expect(m.resonance.steps).toHaveLength(3); expect(m.resonance.steps[0].comfort).toBe(3);
   for (const s of m.resonance.steps) expect(Math.abs(s.end_s - s.start_s - 150)).toBeLessThan(12);
   const study = await page.evaluate(async () => { const { recordingFiles } = await import('./recfiles.js'); const f = await recordingFiles((await window.__ekg.store.allMeta())[0]); return JSON.parse(f.find((x) => x.name === 'study_meta.json').data); });
   expect(study.resonance).toEqual(m.resonance);
-  // Bewertung nachtragen und ändern, auch über den Zwischenstand
-  await expect(page.locator('.res-rate').nth(0).locator('[aria-checked="true"]')).toHaveText('Unangenehm');
-  await page.locator('.res-rate').nth(1).getByText('Angenehm', { exact: true }).click(); await expect(page.locator('.res-rate').nth(1).locator('[aria-checked="true"]')).toHaveText('Angenehm');
-  await page.locator('#res-block').screenshot({ path: 'test-results/resonanz-gefuehl.png' });
-  await page.click('#res-block [data-go="resonance"]'); await expect(page.locator('#res-body')).toContainText('Tag 1 von 4, Block 2 von 2');
-  const row = (p) => page.locator('.res-table tr').filter({ has: page.locator(`td:first-child:text-is("${String(p).replace('.', ',')}")`) });
-  await expect(row(p1)).toContainText('unangenehm'); await expect(row(p2)).toContainText('angenehm'); await expect(row(p2)).not.toContainText('unangenehm');
-  await page.click('#res-blocks summary'); await page.click('#res-blocks [data-rec]'); await page.locator('.res-rate').nth(0).getByText('Geht so').click();
-  await expect(page.locator('.res-rate').nth(0).locator('[aria-checked="true"]')).toHaveText('Geht so');
-  await page.click('#res-block [data-go="resonance"]'); await expect(row(p1)).toContainText('geht so'); await expect(page.locator('#res-interim')).toContainText('3 Tempi fehlen noch');
+  await page.click('#res-block [data-go="resonance"]'); await expect(page.locator('#res-body')).toContainText('Tag 1 von 4, Block 2 von 2'); await expect(page.locator('#res-interim')).toContainText('3 Tempi fehlen noch');
   expect(errors).toEqual([]);
 });
 

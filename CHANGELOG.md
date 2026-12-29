@@ -2,12 +2,6 @@
 
 ## Unveröffentlicht
 
-### Resonanztest: Gefühl eindeutig abfragen und ändern (App 3.8.2)
-- Die Frage „Wie war das letzte Tempo?“ stand während des ganzen nächsten Tempos da. Wer dabei an das laufende Tempo dachte, bewertete das falsche. Gespeichert wurde immer das vorige.
-- Jetzt fragt die App „Wie war Tempo 1, das gerade vorbei ist? Es war schneller als jetzt.“ und nur in den ersten 30 s des neuen Tempos.
-- Nach jedem Block stehen alle drei Tempi mit der Bewertung da und lassen sich ändern oder nachtragen, auch später über „Zwischenstand → Blöcke ansehen, Gefühl ändern“. Importierte Aufnahmen sind nicht änderbar.
-- Pulswerte, Reihenfolge der Tempi und Urteil hängen nicht vom Gefühl ab und sind unverändert. Service-Worker-Cache v115.
-
 ### Resonanztest: laufende Übersicht (App 3.8.1)
 - Nach jedem Block zeigt die Seite „Resonanztest“ den Zwischenstand: welches Tempo gerade vorn liegt, Balken je Tempo und eine Tabelle mit Pulsschwankung (/min), Gefühl und Zahl der Messungen.
   Bisher war er bis zum Ergebnis verborgen. Während eines Blocks bleiben die Werte ausgeblendet. Messung und Urteil sind unverändert.
