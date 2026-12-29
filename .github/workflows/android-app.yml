@@ -37,7 +37,7 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME" # sonst suchen avdmanager und emulator an verschiedenen Orten
           trap 'tail -20 /tmp/emu.log' ERR
-          IMG='system-images;android-34;google_apis;x86_64'
+          IMG='system-images;android-34;default;x86_64' # ohne Google-Dienste: Startet Android sie neu, beendet es sonst auch die App
           (yes || true) | sdkmanager --install "$IMG" emulator platform-tools >/dev/null
           echo no | avdmanager create avd -n t -k "$IMG" -d pixel >/dev/null
           emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >/tmp/emu.log 2>&1 &
