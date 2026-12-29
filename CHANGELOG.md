@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Resonanztest: Top 3 pro Tag, keine Bewertung mehr (App 3.11.1)
+- Unter dem Zwischenstand und unter dem Ergebnis stehen für jeden fertigen Tag die drei Tempi mit dem größten Puls-Hub, mit Wert in /min. Schon gemessene Tage erscheinen mit.
+  Verglichen wird jeder Wert mit dem Mittel seines Blocks, damit Unterschiede zwischen morgens und abends nicht entscheiden.
+- Die Frage „Wie war das letzte Tempo?“ und die Spalte „Gefühl“ sind entfernt. Früher gespeicherte Bewertungen bleiben in den Aufnahmen, werden aber nicht mehr angezeigt.
+- Messung und Urteil sind unverändert. Service-Worker-Cache v122.
+
 ### Garmin: eigener Server und Verbindungstest
 - Neu: `server/garmin-worker.js`, eine Zwischenstation für Cloudflare Workers. Sie holt Werte über die Garmin Personal API, speichert und protokolliert nichts und antwortet nur auf unterschriebene Anfragen der App.
 - `garmin-test.html` prüft jetzt die Verbindung über diesen Server. Der Garmin-Schlüssel wird dort nicht mehr eingegeben. Anleitung: `doku/GARMIN_SERVER.md`.

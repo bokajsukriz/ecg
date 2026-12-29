@@ -3,8 +3,6 @@ import { esc, fmt } from './analysis/format.js';
 import { RES, BLOCKS_PER_DAY } from './resonance.js';
 
 export const perMinText = (v) => fmt(v, Number.isInteger(v) ? 0 : 1);
-const COMFORT = [[3, 'Angenehm'], [2, 'Geht so'], [1, 'Unangenehm']];
-export const comfortButtons = () => COMFORT.map(([v, l]) => `<button type="button" class="secondary" data-comfort="${v}">${l}</button>`).join('');
 
 /** Kurzes Urteil in Worten */
 export function verdictText(v) {
@@ -27,9 +25,8 @@ export function profileSvg(P, pace, w = 340) {
   }).join('');
   return `<svg class="res-chart m-hub" viewBox="0 0 ${w} ${h}" role="img" aria-label="Pulsschwankung je Atemtempo: ${P.map((p) => `${perMinText(p.per_min)} pro Minute ${p.rel == null ? 'noch nicht gemessen' : `${Math.round(p.rel * 100)} Prozent`}`).join(', ')}">${bars}<text class="ax" x="${w / 2}" y="${h - 4}">Atemzüge pro Minute</text></svg>`;
 }
-const comfortText = (c) => (c == null ? '–' : c >= 2.5 ? 'angenehm' : c >= 1.5 ? 'geht so' : 'unangenehm');
 /** Werte je Tempo als Tabelle */
-const profileTable = (P) => `<div class="scroll"><table class="res-table"><tr><th>Tempo</th><th>Puls schwankt um</th><th>Gefühl</th><th>Messungen</th></tr>${P.map((p) => `<tr><td>${perMinText(p.per_min)}</td><td>${p.swing == null ? '–' : `${fmt(p.swing, 1)}/min`}</td><td>${comfortText(p.comfort)}</td><td>${p.n}</td></tr>`).join('')}</table></div>`;
+const profileTable = (P) => `<div class="scroll"><table class="res-table"><tr><th>Tempo</th><th>Puls-Hub</th><th>Messungen</th></tr>${P.map((p) => `<tr><td>${perMinText(p.per_min)}</td><td>${p.swing == null ? '–' : `${fmt(p.swing, 1)}/min`}</td><td>${p.n}</td></tr>`).join('')}</table></div>`;
 const REL_NOTE = '100 % ist der Durchschnitt aller Tempi. Unterschiede zwischen den Blöcken, etwa morgens und abends, sind herausgerechnet.';
 
 /** Zwischenstand: wer liegt gerade vorn? Ohne Urteil, weil die Reihenfolge noch wechseln kann */
@@ -39,6 +36,11 @@ function interimHtml(P, st, width) {
     <p>Dahinter kommt ${perMinText(top[1].per_min)} pro Minute. ${open ? `${open} Tempi fehlen noch.` : 'Das ist noch kein Ergebnis, die Reihenfolge kann sich mit jedem Block ändern.'}</p>
     ${profileSvg(P, top[0].per_min, width)}${profileTable(P)}<p class="small muted">${REL_NOTE}</p></div>`;
 }
+
+/** Die drei stärksten Tempi jedes fertigen Tages */
+export const daysHtml = (days) => (!days.length ? '' : `<div class="card" id="res-top"><h2>Top 3 pro Tag</h2>
+    <table class="res-top"><tr><th></th><th>1.</th><th>2.</th><th>3.</th></tr>${days.map((d) => `<tr><td>Tag ${d.day}</td>${d.top.map((p) => `<td><span><b>${perMinText(p.per_min)}</b><small>${fmt(p.swing, 1)}/min</small></span></td>`).join('')}</tr>`).join('')}</table>
+    <p class="small muted">Groß das Tempo in Atemzügen pro Minute, darunter der Puls-Hub: um so viele Schläge pro Minute schwankt dein Puls je Atemzug. Unterschiede zwischen den beiden Blöcken eines Tages sind herausgerechnet.</p></div>`);
 
 const SAFETY = `<p class="small muted">Atme leicht und bequem, nicht extra tief. Bei Schwindel, Kribbeln oder Luftnot aufhören und normal weiteratmen. Bei bekannten Rhythmusstörungen, vielen Extraschlägen oder Kreislaufproblemen im Stehen vorher ärztlich klären.</p>`;
 const LIMIT = `<p class="small muted">Der Test zeigt, bei welchem Tempo dein Puls am stärksten mitschwingt. Dass dieses Tempo besser wirkt als einfach 6 pro Minute, ist nicht belegt. Der Wert kann sich mit der Zeit ändern. Kein Medizinprodukt, keine Diagnose.</p>`;
@@ -52,12 +54,11 @@ function progressHtml(st) {
 /** Inhalt der Seite; st aus testState */
 export function resonanceHtml(st, { width = 340, pace = null } = {}) {
   if (st.result) {
-    const v = st.result, t = verdictText(v), un = v.profile.find((p) => p.per_min === v.pace), chosen = pace === v.pace;
+    const v = st.result, t = verdictText(v), chosen = pace === v.pace;
     return `<div class="card"><p class="small muted">Ergebnis nach ${v.days} Tagen</p><h2 id="res-head">${esc(t.head)}</h2><p>${esc(t.body)}</p>
-      ${un?.comfort != null && un.comfort < 2 ? `<p>Du hast ${perMinText(v.pace)} pro Minute oft als unangenehm bewertet. Dann ist ein bequemeres Tempo die bessere Wahl.</p>` : ''}
       <h3>So stark schwang dein Puls mit</h3>${profileSvg(v.profile, v.kind === 'none' ? null : v.pace, width)}${profileTable(v.profile)}<p class="small muted">${REL_NOTE}</p>
       ${chosen ? `<p>Die Atemübung läuft jetzt mit ${perMinText(v.pace)} pro Minute.</p>` : `<button id="res-use" class="big" data-pace="${v.pace}">In der Atemübung mit ${perMinText(v.pace)} pro Minute atmen</button>`}
-      ${v.early ? '<button id="res-more" class="secondary">Doch zwei Tage weitermessen</button>' : ''}${LIMIT}</div><button id="res-new" class="secondary">Test neu beginnen</button>`;
+      ${v.early ? '<button id="res-more" class="secondary">Doch zwei Tage weitermessen</button>' : ''}${LIMIT}</div>${daysHtml(st.days)}<button id="res-new" class="secondary">Test neu beginnen</button>`;
   }
   const done = st.today >= BLOCKS_PER_DAY, last = st.last;
   return `<div class="card"><h2>Welches Atemtempo passt zu dir?</h2>
@@ -67,7 +68,7 @@ export function resonanceHtml(st, { width = 340, pace = null } = {}) {
     ${st.unclear ? `<p>Nach ${RES.days} Tagen ist es noch nicht eindeutig. Zwei weitere Tage machen das Ergebnis sicherer.</p>` : ''}
     ${done ? '<p id="res-today"><b>Für heute fertig.</b> Morgen geht es weiter.</p>' : `<button id="res-start" class="big">Block ${st.next % BLOCKS_PER_DAY + 1} starten</button>`}
     ${st.unclear ? '<button id="res-show" class="secondary">Ergebnis jetzt schon zeigen</button>' : ''}
-    ${st.interim ? `</div>${interimHtml(st.interim, st, width)}<div class="card">` : ''}
+    ${st.interim ? `</div>${interimHtml(st.interim, st, width)}${daysHtml(st.days)}<div class="card">` : ''}
     <p class="small">Am besten einen Block morgens und einen abends, jeden Tag zu ähnlichen Zeiten und im Liegen. Nicht direkt nach dem Essen oder nach Kaffee. Atme bei jedem Tempo gleich bequem, auch wenn schon eines vorn liegt. Der Gurt ist nötig.</p>
     ${SAFETY}${LIMIT}</div>${st.next ? '<button id="res-new" class="secondary">Test neu beginnen</button>' : ''}`;
 }

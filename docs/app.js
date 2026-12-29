@@ -17,7 +17,7 @@ import { Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf
 import { breathSetupHtml, paceHtml, paceNumber, clampPace, dotAt, waveLoop, SIGH, SLOW } from './breathview.js';
 import { BREATH, BREATH_WORD, RESONANCE, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS, wholeCycles } from './breath.js';
 import { RES, resonancePlan, testState } from './resonance.js';
-import { resonanceHtml, comfortButtons } from './resonanceview.js';
+import { resonanceHtml } from './resonanceview.js';
 import * as prefs from './prefs.js';
 import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
 import { buildReport, reportName } from './report.js';
@@ -596,7 +596,6 @@ async function startRecording() {
   $('live').hidden = live ? false : S.blind || !msCfg.tiles.length; showLiveBtn();
   $('toggle-live').hidden = live || !msCfg.tiles.length;
   $('ms-title').textContent = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: activity ? 'Offene Messung' : 'Spaziergang', atemuebung: resRun ? 'Resonanztest' : 'Atemübung' }[mode] || 'Messung';
-  $('res-ask').hidden = true;
   msTick();
   $('pacer').hidden = !rec.breath; showArt(); $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = phases[0].key === 'baseline' ? 'normal atmen' : 'gleich geht es los';
   $('breath-hint').hidden = !rec.breath;
@@ -1121,21 +1120,15 @@ function pacer(t) {
   $('pacer-txt').textContent = BREATH_WORD[ph.kind];
   breathCue(ph.kind);
 }
-/** Resonanztest: Wechsel zum nächsten Tempo (oder zum normalen Atmen am Ende) auf der RR-Achse festhalten, nach dem vorigen fragen */
+/** Resonanztest: Wechsel zum nächsten Tempo (oder zum normalen Atmen am Ende) auf der RR-Achse festhalten */
 function resStep(p) {
   const steps = rec.meta.resonance.steps, t = addMarker(p.pace ? `resonanz_${p.pace}` : 'resonanz_normal').t_ms / 1000, prev = steps.at(-1);
   if (prev && prev.end_s == null) prev.end_s = t;
-  $('res-ask').hidden = !prev; $('res-ask-btns').innerHTML = prev ? comfortButtons() : '';
   if (!p.pace) { $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = 'normal atmen'; return; }
-  steps.push({ per_min: p.pace, start_s: t, end_s: null, comfort: null });
+  steps.push({ per_min: p.pace, start_s: t, end_s: null });
   rec.breath.key = `p${p.pace}`; rec.breath.last = null;
   dev?.notify?.({ type: 'pacer', cycle_s: 60 / p.pace });
 }
-$('res-ask-btns').onclick = (e) => {
-  const v = Number(e.target.closest('[data-comfort]')?.dataset.comfort), s = rec?.meta.resonance?.steps.filter((x) => x.end_s != null).at(-1);
-  if (!v || !s) return;
-  s.comfort = v; $('res-ask').hidden = true;
-};
 $('sound-toggle').onclick = toggleSound;
 /** Einschwingen überspringen: Phase endet jetzt, das Auswertefenster beginnt ab hier */
 $('skip-settle').onclick = () => {
