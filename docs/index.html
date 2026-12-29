@@ -73,6 +73,12 @@
     </div>
     <p id="ask-hint" class="ask" hidden></p>
     <p id="backup-hint" class="hint" hidden></p>
+    <div class="card" id="app-update" hidden>
+      <h2>Neue Version <span id="app-update-v"></span></h2>
+      <p id="app-update-notes" class="small" style="white-space: pre-line"></p>
+      <p id="app-update-status" class="small" role="status">Deine Daten bleiben erhalten.</p>
+      <div class="btns"><button id="app-update-go">Installieren</button><button id="app-update-later" class="secondary">Später</button></div>
+    </div>
     <div class="card" id="garmin-night" hidden></div>
     <div class="card" id="home-trend" hidden></div>
     <div class="card" id="recent-card" hidden>
@@ -285,7 +291,9 @@
       <h3>App-Version</h3>
       <p class="small">Version <b id="ver-app"></b> <span class="web-only">· Stand <span id="ver-cache">–</span></span> · Auswertung <span id="ver-analysis"></span></p>
       <div class="btns web-only"><button id="update-check" class="secondary">Update prüfen</button><button id="update-reload" hidden>Jetzt neu laden</button></div>
+      <div class="btns native-only"><button id="native-update" class="secondary">Nach Updates suchen</button></div>
       <p id="update-status" class="small muted" role="status"></p>
+      <p class="small muted native-only">PAISPace fragt beim Öffnen höchstens einmal am Tag bei GitHub nach einer neuen Version. Messwerte werden dabei nicht übertragen. Installiert wird nur, was mit dem Schlüssel von PAISPace signiert ist.</p>
     </div>
     <div class="card">
       <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#hard-drives"/></svg>Speicher</h2>

@@ -2254,6 +2254,34 @@ $('garmin-more').addEventListener('click', async (e) => {
   }
 });
 
+// ---------- Updates der Android-App (Updater.java): suchen von selbst, installieren nur auf Tippen
+async function findUpdate() {
+  await store.setSetting('updateTried', Date.now());
+  const u = await window.ekgNative.call('update.check');
+  $('app-update').hidden = !u;
+  if (u) { $('app-update-v').textContent = u.version; $('app-update-notes').textContent = u.notes.slice(0, 800); $('app-update-status').textContent = 'Deine Daten bleiben erhalten.'; }
+  return u;
+}
+/** Höchstens einmal am Tag, nie während einer Messung; ohne Netz still */
+async function autoUpdate() {
+  const ago = Date.now() - ((await store.getSetting('updateTried')) || 0);
+  if (rec || practice || (ago >= 0 && ago < 20 * 3600000)) return;
+  await findUpdate().catch(() => {});
+}
+if (window.ekgNative) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoUpdate().catch((e) => console.warn(e)); });
+$('native-update').onclick = async () => {
+  const st = $('update-status'); st.textContent = 'Suche …';
+  try { const u = await findUpdate(); st.textContent = u ? '' : 'Du hast die neueste Version.'; if (u) await go('home'); } catch (e) { st.textContent = e.message; }
+};
+$('app-update-later').onclick = () => { $('app-update').hidden = true; };
+$('app-update-go').onclick = async () => {
+  const st = $('app-update-status'), b = $('app-update-go');
+  if (rec || practice) { st.textContent = 'Bitte erst die Messung beenden.'; return; }
+  b.disabled = true; st.textContent = 'Wird geladen und installiert. PAISPace schließt sich dabei, danach bitte wieder öffnen.';
+  try { await garmin.stop(); await window.ekgNative.call('update.install'); } catch (e) { st.textContent = e.name === 'AbortError' ? 'Nicht installiert.' : e.message; }
+  b.disabled = false;
+};
+
 // ---------- Tageswerte (z. B. Garmin-Stress) für viele Tage auf einmal ins Tagebuch
 let dvPlan = null;
 async function renderDayValues() {
@@ -2481,7 +2509,7 @@ if (canSw) setupSw().then((ok) => { if (!ok) console.warn('Service Worker', swEr
   else await route();
   analyseMissing().catch((e) => console.warn(e));
   planBackup().catch((e) => console.warn(e));
-  if (window.ekgNative) { await garminToDiary(); await autoGarmin(); }
+  if (window.ekgNative) { autoUpdate().catch((e) => console.warn(e)); await garminToDiary(); await autoGarmin(); }
 })().catch(showError);
 
 window.__ekg = { get rec() { return rec; }, get practice() { return practice; }, get dev() { return dev; }, stopRecording, store, recordingZipBytes, analyzer, backup, importer, estimateFs, fmt };

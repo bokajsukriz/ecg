@@ -28,6 +28,7 @@ function fakeAndroid() {
     'file.remove': ({ name }) => { delete A.dir[name]; return null; },
     'file.read': ({ name }) => { ins[++h] = [A.dir[name]]; return { h, lastModified: 1767225600000, type: 'application/zip' }; },
     'file.next': ({ h: x }) => { const b = ins[x].shift(); return b ? b64(b) : ''; },
+    'update.check': () => { A.checks = (A.checks || 0) + 1; return A.update || null; }, 'update.install': () => { A.tried = (A.tried || 0) + 1; fail(A.denied || 'AbortError', 'Bitte einmal erlauben'); },
     'garmin.status': () => ({ key: !!A.key, since: A.key ? 1767225600000 : null }),
     'garmin.key': () => { if (A.keyFails) fail('schluessel', 'Garmin hat den Schlüssel abgelehnt.'); A.key = true; return null; },
     'garmin.forget': () => { A.key = false; return null; },
@@ -195,4 +196,26 @@ test('Garmin-Daten ziehen mit dem Vollbackup um, auch über die Web-App; der Sch
   await load(neu, '#import-file', zip2); // zweimal einspielen schadet nicht
   expect(JSON.parse(await read(neu)).days.length).toBe(JSON.parse(before).days.length);
   await ctx.close(); await ctx2.close();
+});
+
+test('Update: höchstens einmal am Tag suchen, anzeigen, installieren nur auf Tippen', async ({ page }) => {
+  await expect.poll(() => A(page, () => window.__android.checks)).toBe(1);
+  await expect(page.locator('#app-update')).toBeHidden();
+  await page.reload();
+  await expect(page.locator('#greeting')).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await A(page, () => window.__android.checks ?? 0)).toBe(0);
+  await page.evaluate(() => { location.hash = 'more'; });
+  await page.click('#native-update');
+  await expect(page.locator('#update-status')).toHaveText('Du hast die neueste Version.');
+  await A(page, () => { window.__android.update = { version: '99.1.0', notes: 'Neu: <b>Test</b>' }; window.__android.denied = 'erlaubnis'; });
+  await page.click('#native-update');
+  await expect(page.locator('#app-update')).toContainText('Neue Version 99.1.0');
+  await expect(page.locator('#app-update-notes')).toHaveText('Neu: <b>Test</b>');
+  if (process.env.BILDER) await page.screenshot({ path: process.env.BILDER + '/update.png' });
+  expect(await A(page, () => window.__android.tried ?? 0)).toBe(0);
+  await page.click('#app-update-go');
+  await expect(page.locator('#app-update-status')).toHaveText('Bitte einmal erlauben');
+  await page.click('#app-update-later');
+  await expect(page.locator('#app-update')).toBeHidden();
 });

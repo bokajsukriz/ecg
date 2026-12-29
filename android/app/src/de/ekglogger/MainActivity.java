@@ -21,18 +21,18 @@ import org.json.*;
 
 /**
  * Hülle um die Web-App (docs/, als Assets eingepackt). Der Web-Teil hat kein Netz: Er bekommt nur die eingepackten Dateien; ins Internet geht
- * allein Garmin.java. Was Chrome sonst mitbringt (Bluetooth, Ordner, Teilen, Bildschirm anlassen), stellt „EkgNative“ bereit, siehe docs/native.js.
+ * allein Garmin.java und Updater.java (neue Versionen). Was Chrome sonst mitbringt (Bluetooth, Ordner, Teilen, Bildschirm anlassen), stellt „EkgNative“ bereit, siehe docs/native.js.
  */
 public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net", HOME = "https://" + HOST + "/"; // von Google für diesen Zweck reserviert
-    static String garminBase = Garmin.BASE; // nur Tests ändern das
+    static String garminBase = Garmin.BASE, updateApi = Updater.API; // nur Tests ändern das
 
     interface Result { void on(int code, Intent data); }
     interface Job { void run() throws Exception; }
     private interface Granted { void on(boolean ok); }
 
-    WebView web; Strap strap; Files files; Garmin garmin;
-    private final ExecutorService disk = Executors.newSingleThreadExecutor(), net = Executors.newSingleThreadExecutor();
+    WebView web; Strap strap; Files files; Garmin garmin; Updater updater;
+    private final ExecutorService disk = Executors.newSingleThreadExecutor(), net = Executors.newSingleThreadExecutor(), upd = Executors.newSingleThreadExecutor();
     private final SparseArray<Result> results = new SparseArray<>(); private final SparseArray<Granted> asks = new SparseArray<>();
     private int codes = 100;
 
@@ -40,6 +40,7 @@ public class MainActivity extends Activity {
         super.onCreate(null); // der Web-Teil baut sich selbst wieder auf
         files = new Files(this);
         garmin = new Garmin(garminBase, new Vault(this));
+        updater = new Updater(this, updateApi);
         strap = new Strap(this, new Strap.Events() { public void event(String type, JSONObject data) { send("event(" + JSONObject.quote(type) + "," + js(data) + ")"); } });
         boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         WebView.setWebContentsDebuggingEnabled(debug);
@@ -130,6 +131,7 @@ public class MainActivity extends Activity {
             try { job.run(); }
             catch (Files.Problem e) { r.fail(e.name, e.getMessage()); }
             catch (Garmin.Failed e) { r.fail(e.code, e.getMessage()); }
+            catch (Updater.Failed e) { r.fail(e.code, e.getMessage()); }
             catch (Exception e) { r.fail("Error", e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage())); }
         } });
     }
@@ -147,7 +149,12 @@ public class MainActivity extends Activity {
         if (m.equals("debug.vault") && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) { // nur in der Prüf-Fassung: arbeitet der Schlüsselspeicher?
             files(r, new Job() { public void run() throws Exception { Vault v = new Vault(MainActivity.this); v.put("probe", "ü1"); r.ok(v.get("probe")); v.clear(); } }); return;
         }
+        if (m.equals("debug.update") && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) { // nur in der Prüf-Fassung: hingelegte Datei statt GitHub
+            run(upd, r, new Job() { public void run() throws Exception { updater.permitted(); updater.install(r); } }); return;
+        }
         switch (m) {
+            case "update.check": run(upd, r, new Job() { public void run() throws Exception { r.ok(updater.check()); } }); return;
+            case "update.install": run(upd, r, new Job() { public void run() throws Exception { updater.permitted(); updater.download(); updater.install(r); } }); return;
             case "hello": // Seite neu geladen: nichts Altes weiterlaufen lassen
                 strap.disconnect(); screen(false); files(r, new Job() { public void run() { files.reset(); r.ok(null); } }); return;
             case "bt.devices": r.ok(strap.devices()); return;
@@ -262,7 +269,7 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
     @Override protected void onDestroy() {
-        strap.destroy(); disk.shutdown(); net.shutdown();
+        strap.destroy(); disk.shutdown(); net.shutdown(); upd.shutdown();
         WebView w = web; web = null;
         w.destroy();
         super.onDestroy();
