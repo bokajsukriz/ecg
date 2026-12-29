@@ -85,7 +85,7 @@ endete; danach folgt die Erholung), `hr_limit_bpm` (Pulsgrenze, falls eingestell
 Fehlt `walk_end_seconds`, nimmt das Referenzskript die Aufnahmedauer minus 120 s an.
 
 Ab App 2.1 (nur ergänzt, ältere Dateien bleiben gültig): `mode` (Messmodus der App: morgen, ruhe,
-aktivitaet, atemuebung), `activity` (spaziergang, arztbesuch, haushalt, sonstiges), `breathing_pattern`
+aktivitaet, atemuebung), `activity` (spaziergang, offen, arztbesuch, haushalt, sonstiges), `breathing_pattern`
 (4-6, 4-8, seufzen), `settle_skipped` (true, wenn das Einschwingen übersprungen wurde). Neues Protokoll
 `aktivitaet`: Aufnahme läuft bis „Fertig“, ohne Erholungsphase; `hr_limit_bpm` wie beim Gehen. Das
 Referenzskript kennt dieses Protokoll nicht und wertet solche Aufnahmen wie eine Ruhemessung aus.

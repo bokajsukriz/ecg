@@ -2,6 +2,41 @@
 
 ## Unveröffentlicht
 
+### Garmin: eigener Server und Verbindungstest
+- Neu: `server/garmin-worker.js`, eine Zwischenstation für Cloudflare Workers. Sie holt Werte über die Garmin Personal API, speichert und protokolliert nichts und antwortet nur auf unterschriebene Anfragen der App.
+- `garmin-test.html` prüft jetzt die Verbindung über diesen Server. Der Garmin-Schlüssel wird dort nicht mehr eingegeben. Anleitung: `doku/GARMIN_SERVER.md`.
+- An der App selbst ändert sich noch nichts. Service-Worker-Cache v120.
+
+### Atemübung: langsam atmen oder seufzen (App 3.11.0)
+- Neue Auswahlseite: „Langsam atmen“ oder „Zyklisch seufzen“, für beide 5, 10, 15 oder 20 Minuten. Voreinstellung ist jetzt langsames Atmen mit 6 pro Minute; gespeicherte Wahlen bleiben.
+- Beim langsamen Atmen ist das Tempo einstellbar: 4 bis 7 Atemzüge pro Minute in halben Schritten, Ein- und Ausatmen 40:60. Eine Atemkurve zeigt es, ein Punkt läuft im echten Tempo mit.
+  Das Tempo bleibt gemerkt, auch wenn zwischendurch das Seufzen gewählt ist.
+- Der Knopf „Gurt verbinden“ fehlt auf dieser Seite: „Starten“ verbindet von selbst. Der Ton steht neben der Gurt-Auswahl, der Resonanztest hinter „Tempo testen“.
+- Neue Icons aus Phosphor (MIT). Service-Worker-Cache v119.
+
+### Live-RMSSD: Kurve passt zur großen Zahl (App 3.10.2)
+- Die Kurve zeigte nur „letzte 60 s“, die große Zahl darüber aber „Sitzung“. Jetzt ist die kräftige Linie die Sitzung und endet bei der großen Zahl, die letzten 60 s laufen dünn mit.
+- Bewegung vor dem Startpunkt (Einschwingen) macht die ersten Werte nicht mehr grau; das Zeitfenster dafür reicht jetzt wie die Rechnung nicht über den Startpunkt zurück.
+- Der Zeitraum rechts oben heißt „Kurve: 5 min“ statt „letzte 5 min“, denn er gilt für die Kurve und nicht für die Zahl. Die Rechnung selbst ist unverändert. Service-Worker-Cache v118.
+
+### Atemübung: Gongs ohne Verrutscher (App 3.10.1)
+- Mit Gurt lief der Takt nach den Datenpaketen. Kamen sie verspätet oder ungünstig versetzt an, verschob sich ein Gong um 0,2 bis über 0,5 s. Ab dem Taktstart gilt jetzt die Uhr des Handys, auch im
+  Resonanztest. Funkaussetzer halten den Takt nicht mehr an. Markierungen und Auswertung bleiben auf der Zeitachse des Gurts.
+- Tempowechsel und Ende liegen immer am Ende eines Atemzugs. Im Resonanztest dauert ein Tempo dadurch 2:24 bis 2:36 min statt genau 2:30, die Atemübung bis zu einem Atemzug länger als gewählt
+  (Seufzen: 5:06 und 10:03 min). Service-Worker-Cache v117.
+
+### Offene Messung bei Aktivität (App 3.10.0)
+- Vor dem Start der Aktivität ist wählbar: „Spaziergang“ (wie bisher, mit 2 min Erholung) oder „Offene Messung“. Die letzte Wahl bleibt gespeichert.
+- Die offene Messung läuft ohne Zeitlimit bis „Fertig“ und endet dann sofort, ohne Erholungsphase und ohne Strecke. Live-Puls, α1, Pulsgrenze, Pause und Taschenmodus wie beim Spaziergang.
+- Ausgewertet werden Dauer, Pulsverlauf, Mittel, Spitze und Zeit über der Grenze, im Verlauf als eigene Gruppe „Offene Messung“. Sie zählt nicht zu den Spaziergängen und nicht zu den Ruhe-Trends.
+- Aktivität startet damit nicht mehr mit einem Tipp. Neu in `study_meta.json`: `activity: "offen"`. Service-Worker-Cache v116.
+
+### Übersicht über alle Extraschläge (App 3.9.0)
+- Neuer Reiter „Verlauf → Extraschläge“: Zahl über alle Messungen im gewählten Zeitraum, pro 10 min Messzeit, Anteil an allen Schlägen und Form (eher Kammer, eher Vorhof).
+- Dazu der Zeitverlauf (je Tag, bei langen Zeiträumen je Woche oder je 4 Wochen), die Werte je Messart, die letzten 3 EKG-Ausschnitte und alle Messungen mit Extraschlägen zum Antippen.
+- Die Raten beziehen sich auf die Messzeit mit Pulssignal. Unklare Abstände, Demo-Messungen und Messungen mit unregelmäßiger Herzschlagfolge zählen nicht mit.
+- Erkennung und Auswertung sind unverändert, es wird nichts neu berechnet. Service-Worker-Cache v115.
+
 ### Resonanztest: laufende Übersicht (App 3.8.1)
 - Nach jedem Block zeigt die Seite „Resonanztest“ den Zwischenstand: welches Tempo gerade vorn liegt, Balken je Tempo und eine Tabelle mit Pulsschwankung (/min), Gefühl und Zahl der Messungen.
   Bisher war er bis zum Ergebnis verborgen. Während eines Blocks bleiben die Werte ausgeblendet. Messung und Urteil sind unverändert.

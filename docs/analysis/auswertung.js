@@ -395,7 +395,7 @@ function analyseWalk(rec, { art: art0, rrClean, when, kontext, notiz, tz }) {
   };
 }
 
-const ACTIVITY_LABEL = { arztbesuch: 'Arztbesuch', haushalt: 'Haushalt', sonstiges: 'Sonstiges', spaziergang: 'Spaziergang' };
+const ACTIVITY_LABEL = { offen: 'Offene Messung', arztbesuch: 'Arztbesuch', haushalt: 'Haushalt', sonstiges: 'Sonstiges', spaziergang: 'Spaziergang' };
 /** Aktivität ohne Erholungsphase (Arztbesuch, Haushalt, Sonstiges): Pulsverlauf, Mittel, Spitze, Zeit über der Grenze.
  *  Eigene Auswertung der App, nicht Teil von kardio_report.py (dort würde die Aufnahme wie eine Ruhemessung gelesen). */
 function analyseActivity(rec, { art: art0, rrClean, when, kontext, notiz, tz }) {

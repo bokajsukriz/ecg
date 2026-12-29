@@ -18,7 +18,7 @@ Aufnahme-ZIPs oder `summaries.csv`; Mehrfachauswahl) oder „Leer starten“. Vo
 ist und was schon vorhanden ist. Vorhandene Einträge werden Angabe für Angabe abgeglichen (jede Frage, Beschwerde, Aktivität, Notiz einzeln): Die Vorschau
 zeigt „bisher → neu“, das Backup überschreibt Abweichendes oder ergänzt ohne Häkchen nur Leeres. Leere Felder im Backup löschen nichts.
 
-**Messen:** Messmodus antippen, Ruhe und Aktivität starten sofort, Morgen und Atemübung nach einer Rückfrage. Beim
+**Messen:** Messmodus antippen, Ruhe startet sofort, Morgen, Aktivität und Atemübung nach einer Rückfrage. Beim
 ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt direkt.
 Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (z. B. nach Nutzung in einer anderen App).
 
@@ -26,10 +26,11 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 |---|---|
 | Morgen | liegend, Einschwingen (Standard 60 s) + 5 min; optional mit Stehtest zur Abklärung (nicht regelmäßig): vor dem Start Sicherheitsregeln und Beschwerden, danach Signal „Jetzt aufstehen“ (Vibration, Ton, Vollbild), 10 min stehen. „Ich muss mich hinlegen“ beendet sofort; ein Abbruch wegen Beschwerden gilt immer als auffällig |
 | Ruhe | liegend, Einschwingen + 5 min |
-| Aktivität | Spaziergang auf der Strecke „TT“: Start mit einem Tipp, sofort losgehen, Dauer offen. Großer Knopf „Stehen bleiben“, danach 2 min Erholung im Stehen, automatisches Ende 125 s nach dem Marker |
-| Atemübung | erst 1 min Ausgangswert ohne Takt, dann 10 min (Standard) oder 5 min zyklisches Seufzen im Liegen (2 s ein, 1 s weiter ein, 6 s aus). Mit Ton Klangschale, ohne Ton Vibration beim Ein-, Weiter-Ein- und Ausatmen. Live: RMSSD und Puls-Hub je Atemzug (Mittel der letzten 3) neben dem Ausgangswert |
+| Aktivität · Spaziergang | Strecke „TT“, nach „Starten“ sofort losgehen, Dauer offen. Großer Knopf „Stehen bleiben“, danach 2 min Erholung im Stehen, automatisches Ende 125 s nach dem Marker |
+| Aktivität · Offene Messung | läuft ohne Zeitlimit bis „Fertig“, ohne Erholungsphase. Live-Puls, α1, Pulsgrenze, Pause und Taschenmodus wie beim Spaziergang; ausgewertet werden Pulsverlauf, Mittel, Spitze (10-s-Mittel) und Zeit über der Grenze |
+| Atemübung | erst 1 min Ausgangswert ohne Takt, dann 5, 10 (Standard), 15 oder 20 min im Liegen: langsam atmen mit 4 bis 7 Atemzügen pro Minute (Standard 6, Ein- zu Ausatmen 40:60) oder zyklisches Seufzen (2 s ein, 1 s weiter ein, 6 s aus). „Starten“ verbindet den Gurt. Mit Ton Klangschale, ohne Ton Vibration beim Ein-, Weiter-Ein- und Ausatmen. Live: RMSSD und Puls-Hub je Atemzug (Mittel der letzten 3) neben dem Ausgangswert |
 
-- **Resonanztest** (Atemübung → „Mein bestes Atemtempo finden“, mit Gurt): sechs Tempi von 4,5 bis 7 Atemzügen pro Minute, 2 Blöcke am Tag zu je 8 Minuten, Ergebnis nach 4 oder 6 Tagen:
+- **Resonanztest** (Atemübung → „Langsam atmen“ → „Tempo testen“, mit Gurt): sechs Tempi von 4,5 bis 7 Atemzügen pro Minute, 2 Blöcke am Tag zu je 8 Minuten, Ergebnis nach 4 oder 6 Tagen:
   ein Tempo, ein Bereich oder „kein klarer Favorit“. Nach jedem Block zeigt ein Zwischenstand, welches Tempo mit welchen Werten vorn liegt. Das Tempo ist danach in der Atemübung wählbar. Es zeigt die stärkste Pulsschwankung im Atemtakt, keinen belegten Vorteil gegenüber 6 pro Minute.
   Rechnung in `docs/resonance.js`, Simulation der Entscheidungsregel mit `node tools/resonanz_simulation.mjs`.
 - **Atemübung ohne Gurt:** Mit der Auswahl „Ohne Gurt“ startet nur der Taktgeber (gleiche Übung und Dauer,
@@ -47,9 +48,9 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
   Grau heißt: mehr als 5 % der Schläge im Fenster ersetzt. Nach drei solchen Werten in Folge steht bei Ruhe ohne feste Dauer und Atemübung „Gurt prüfen (anfeuchten, Sitz)“;
   dort ist die Kachel ohne Tippen sichtbar (abschaltbar).
 - **Zeitbasis ist die Gurtzeit:** Dauern und Markierungen richten sich nach den Daten des Gurts, nicht nach dem
-  Timer der Seite, den Android im Hintergrund drosselt. Geschätzte Markierungen werden als unsicher vermerkt.
+  Timer der Seite, den Android im Hintergrund drosselt. Ausnahme: Der Takt der Atemübung (Gongs, Tempowechsel, Ende) läuft gleichmäßig nach der Uhr des Handys. Geschätzte Markierungen werden als unsicher vermerkt.
 - Hinweise bei Kontaktverlust, Verbindungsabbruch, stummem Gurt (verbunden, aber keine Daten; die App startet ihn selbst neu) und wenn die App in den Hintergrund geht (wird in der Aufnahme vermerkt).
-- **Start:** Ruhe und Aktivität beginnen mit einem Tipp. Morgen (nur liegen oder mit Stehtest) und Atemübung (5 oder 10 Minuten, mit oder ohne Gurt) fragen vorher einmal nach.
+- **Start:** Ruhe beginnt mit einem Tipp. Morgen (nur liegen oder mit Stehtest), Aktivität (Spaziergang oder offene Messung) und Atemübung (5 oder 10 Minuten, mit oder ohne Gurt) fragen vorher einmal nach.
   Der Bluetooth-Knopf neben dem Lautsprecher zeigt, ob der Gurt verbunden ist, und verbindet oder trennt ihn.
 - **Reiter „Live“:** Puls, RMSSD, α1 und Stressindex gleichzeitig, jeder mit Kurve auf gemeinsamer Zeitachse; Antippen wechselt den Zeitraum.
   Bei Bewegung (Beschleunigungssensor des Gurts) sind RMSSD und Stressindex abgeblasst, bis die Bewegung aus ihrem Zeitfenster gefallen ist (1 bzw. 5 min).
@@ -60,7 +61,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 - Ältere Aufnahmen der früheren Messarten „Stehtest“, „Frei“ und „Gehen“ bleiben erhalten und erscheinen unter
   Morgen, Ruhe bzw. Aktivität.
 
-**Live-α1 bei Aktivität (Spaziergang, Arztbesuch, Haushalt, Sonstiges), groß angezeigt:** ab Minute 2 alle 20 s „über der Schwelle – keine Entwarnung“ oder „unter der Schwelle“ (DFA α1 über 2 min, trendbereinigt wie im Bericht,
+**Live-α1 bei Aktivität (Spaziergang, offene Messung, früher auch Arztbesuch, Haushalt, Sonstiges), groß angezeigt:** ab Minute 2 alle 20 s „über der Schwelle – keine Entwarnung“ oder „unter der Schwelle“ (DFA α1 über 2 min, trendbereinigt wie im Bericht,
 Schwelle 0,75 einstellbar). Nach zwei gültigen Fenstern unter der Schwelle drei kurze Vibrationen, danach 120 s
 Pause; abschaltbar. Jeder Hinweis wird als Marker gespeichert und in der Pulsgrafik des Geh-Berichts gezeigt.
 
@@ -137,6 +138,9 @@ Wischen nach links oder rechts zeigt stattdessen RMSSD am Morgen und bei der Ate
 und morgens, Puls morgens), dazu die letzten Werte als Kacheln, die Tage rund um jeden Einbruch und eine Tabelle aller Tage. Ein Tipp auf einen Tag zeigt die Einzelheiten. Beerenrot steht
 nur für Einbrüche; einzelne Werte werden nicht bewertet, unbekannte Tage sind schraffiert. Einen gemeinsamen Verlauf rund um Einbrüche gibt es ab 5 Einbrüchen, den
 üblichen Bereich ab 14 Tagen (morgens ohne Einbruchstage und die 3 Tage danach). Ab wie vielen Punkten ein Tag als belastend zählt (7), steht in den Einstellungen.
+
+**Verlauf → Extraschläge:** alle erkannten Extraschläge im gewählten Zeitraum: Zahl, pro 10 min Messzeit, Anteil an allen Schlägen, Form, Zeitverlauf, Werte je Messart,
+die letzten 3 EKG-Ausschnitte und die Messungen zum Antippen. Mittelwerte erst ab 10 min Messzeit. Unklare Abstände, Demo-Messungen und Messungen mit unregelmäßiger Herzschlagfolge zählen nicht mit.
 
 **Verlauf, übrige Reiter:** oben Tabs je Modus und Zeitraum (4 Wochen, 3 Monate, 1 Jahr, Alles). Morgen und Ruhe: RMSSD
 (logarithmische Achse), Puls und Stehtest-Anstieg als Punkte mit 7-Tage-Mittel (ein Wert je Tag, RMSSD auf ln

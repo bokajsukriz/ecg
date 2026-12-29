@@ -1,6 +1,7 @@
 // Live-Dashboard: Reihen, Alarm, Zwischenspeicher für Capture. Nur synthetische Folgen.
 import { describe, it, expect } from 'vitest';
 import { LiveDash, CaptureBuffer, DASH } from '../../docs/livedash.js';
+import { lineChartSvg, rmssdLines } from '../../docs/liveview.js';
 import { baevsky } from '../../docs/analysis/hrv.js';
 
 function seq(n, { hr = 70, amp = 30, f = 0.2, seed = 3 } = {}) {
@@ -60,6 +61,22 @@ describe('LiveDash', () => {
     step(30, false); expect(d.s.rmssd.at(-1)[1]).not.toBeNull(); expect(d.s.rmssd.at(-1)[2]).toBe(2);
     step(40, false); expect(d.moved('rmssd')).toBe(false); expect(d.s.rmssd.at(-1)[2]).toBe(0); expect(d.s.si.at(-1)[2]).toBe(2);
     step(260, false); expect(d.moved('si')).toBe(false); expect(d.s.si.at(-1)[2]).toBe(0);
+  });
+  it('Bewegung vor dem Startpunkt (Einschwingen) macht RMSSD nicht unsicher', () => {
+    const d = new LiveDash(); d.feed(seq(20)); for (let i = 0; i < 6; i++) d.motion(true);
+    d.feed(seq(20)); const t0 = d.T - 5; d.feed(seq(10));
+    expect(d.moved('rmssd')).toBe(true); expect(d.moved('rmssd', d.T, t0)).toBe(false);
+    for (let i = 0; i < 6; i++) d.motion(true);
+    expect(d.moved('rmssd', d.T, t0)).toBe(true);
+  });
+  it('RMSSD-Kurve: kräftige Linie endet beim Sitzungswert, auch wenn die letzten 60 s davon abweichen', () => {
+    // unruhiger Beginn (große Sprünge), danach ruhig: Die letzten 60 s fallen steil ab, die Sitzung nicht
+    const d = new LiveDash(); d.feed([...Array.from({ length: 10 }, (_, i) => (i % 2 ? 1000 : 900)), ...Array.from({ length: 90 }, (_, i) => (i % 2 ? 965 : 935))]);
+    const { pts, thin } = rmssdLines(d.points('rmssd', 300)), st = d.rm.state;
+    expect(pts.at(-1)[1]).toBe(st.session.value); expect(thin.at(-1)[1]).toBe(st.last60.value);
+    expect(st.session.value - st.last60.value).toBeGreaterThan(3);
+    const svg = lineChartSvg(pts, 60, d.T, { thin }), y = (re) => Number(svg.match(re)[1]);
+    expect(y(/class="lc-dot" cx="[\d.]+" cy="([\d.]+)"/)).toBeLessThan(y(/class="lc-thin" d="[^"]*,([\d.]+)"/)); // größerer Wert liegt höher
   });
   it('Lücke markiert alle Verläufe und startet die Fenster neu', () => {
     const d = new LiveDash(); d.feed(seq(200)); d.gap();

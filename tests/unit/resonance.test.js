@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { RES, BLOCKS_PER_DAY, resonancePlan, stepSwings, blockResult, verdict, testState, seeded, paceSplit } from '../../docs/resonance.js';
-import { BREATH, cycleS } from '../../docs/breath.js';
+import { BREATH, cycleS, wholeCycles } from '../../docs/breath.js';
 import { breathDays } from '../../docs/overview.js';
 import { modeLabel } from '../../docs/history.js';
 import { resonanceHtml, verdictText } from '../../docs/resonanceview.js';
@@ -31,6 +31,15 @@ describe('Plan', () => {
       for (const b of p) expect([...b].sort((x, y) => x - y).map((v) => Math.floor(RES.paces.indexOf(v) / 2))).toEqual([0, 1, 2]);
       expect([...p[2], ...p[3]]).toEqual([...p[0], ...p[1]].reverse());
     }
+  });
+  it('Tempi und Übungen enden mit einem ganzen Atemzug', () => {
+    for (const p of RES.paces) {
+      const d = wholeCycles(`p${p}`, RES.step, Math.round), n = d / cycleS(`p${p}`);
+      expect(Math.abs(n - Math.round(n))).toBeLessThan(1e-9); expect(Math.abs(d - RES.step)).toBeLessThanOrEqual(6 + 1e-9);
+    }
+    expect(wholeCycles('p6', RES.step, Math.round)).toBe(150);
+    expect([300, 600].map((s) => wholeCycles('seufzen', s))).toEqual([306, 603]);
+    expect(wholeCycles('p5.5', 600)).toBeCloseTo(600, 6); // Rundungsfehler ergibt keinen Atemzug mehr
   });
   it('ein Block dauert 8 Minuten', () => expect(RES.lead + 3 * RES.step + RES.tail).toBe(480));
   it('Takt je Tempo im Verhältnis 40:60', () => {
