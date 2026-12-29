@@ -39,10 +39,13 @@ jobs:
         run: |
           sudo chmod 666 /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME" # sonst suchen avdmanager und emulator an verschiedenen Orten
+          trap 'tail -40 /tmp/emu.log' ERR
           IMG='system-images;android-34;google_apis;x86_64'
           (yes || true) | sdkmanager --install "$IMG" emulator platform-tools >/dev/null
           echo no | avdmanager create avd -n t -k "$IMG" >/dev/null
           emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >/tmp/emu.log 2>&1 &
+          sleep 10; kill -0 $! # läuft der Emulator?
           timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           adb install "$OUT"
           adb logcat -c
