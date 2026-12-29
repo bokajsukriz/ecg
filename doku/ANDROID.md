@@ -18,5 +18,5 @@
 - Nach einer abgelehnten Anmeldung wartet die App 15 Minuten, nach einem abgelehnten Schlüssel bis zu einem neuen.
 
 ## Bauen und prüfen
-`android/app/build.sh` (Voraussetzungen im Kopf der Datei). `VORAB=1` baut eine Vorabversion mit eigenem Paketnamen. Der Signaturschlüssel gehört nie ins Repository.
+`android/app/build.sh` (Voraussetzungen im Kopf der Datei). `VORAB=1` baut eine Vorabversion mit eigenem Paketnamen. `android/app/final.sh` baut und signiert die endgültige App (`de.paispace`); vorher alle Änderungen seit der letzten Version durchsehen. Schlüssel und Passwort gehören nie ins Repository.
 `check/run.sh` prüft mit Robolectric, `check/emulator.sh` im Emulator, `tests/e2e/android_huelle.spec.js` den Web-Teil gegen eine nachgestellte Brücke.
