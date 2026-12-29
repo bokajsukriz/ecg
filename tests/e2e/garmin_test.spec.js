@@ -1,90 +1,93 @@
-// Garmin-Testseite (docs/garmin-test.html) gegen eine nachgestellte Garmin-API mit erfundenen Werten.
+// Garmin-Verbindungstest (docs/garmin-test.html) mit dem echten Server-Code (server/garmin-worker.js) und nachgestelltem Garmin.
 import { test, expect } from '@playwright/test';
+import worker from '../../server/garmin-worker.js';
 
-const HOST = 'https://personal.connectapi.garmin.com/**';
-const CORS = { 'access-control-allow-origin': '*' };
-// Fehlt der Header ganz, ergänzt Playwright ihn selbst; ein fremder Ursprung sperrt wirklich
-const BLOCKED = { 'access-control-allow-origin': 'https://example.org' };
-const KEY = 'erfundener-schluessel', TOKEN = 'aaa.bbb.ccc';
+const ORIGIN = 'https://bokajsukriz.github.io', SERVER = 'https://test.konto.workers.dev', KEY = 'erfundener-schluessel';
+const env = { GARMIN_KEY: KEY, APP_KEY: '' };
+const garminFetch = globalThis.fetch;
+test.describe.configure({ mode: 'serial' }); // gemeinsames env und fetch
+test.beforeAll(() => {
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith('https://personal.connectapi.garmin.com')) return garminFetch(url, init);
+    if (url.endsWith('/token')) return new Response('aaa.bbb.ccc');
+    if (url.includes('/dailySleep?')) return new Response(JSON.stringify({ dto: { deepSeconds: 4321, note: 'Geheimtext', none: null }, byDay: { '2026-01-02': 77 }, levels: [[1, 2]] }));
+    if (url.includes('/stress/')) return new Response('', { status: 400 });
+    if (url.includes('/hrv/daily/')) return new Response(null, { status: 204 });
+    if (url.includes('/steps/')) return new Response('[]');
+    return new Response('{"value":5}');
+  };
+});
+test.afterAll(() => { globalThis.fetch = garminFetch; });
 
-/** cors: Antworten lesbar; seen: mitgeschriebene Anfragen */
-async function mock(page, { cors = true, seen = [] } = {}) {
-  await page.route(HOST, (route) => {
-    const req = route.request(), url = new URL(req.url()), auth = req.headers().authorization;
-    seen.push({ method: req.method(), path: url.pathname + url.search, auth });
-    const answer = (status, body) => route.fulfill({ status, headers: cors ? CORS : BLOCKED, contentType: 'application/json', body });
-    if (url.pathname.endsWith('/token')) return auth === `ApiKey ${KEY}` ? answer(200, TOKEN) : answer(401, '{}');
-    if (auth !== `Bearer ${TOKEN}`) return answer(401, '{}');
-    if (url.pathname.endsWith('/dailySleep')) return answer(200, JSON.stringify({ dto: { deepSeconds: 4321, note: 'Geheimtext', none: null }, byDay: { '2026-01-02': 77 }, levels: [[1, 2], [3, 4]] }));
-    if (url.pathname.includes('/stress/')) return answer(400, '{"message":"abgelehnt"}');
-    if (url.pathname.includes('/hrv/daily/')) return answer(200, '');
-    if (url.pathname.includes('/steps/')) return answer(200, '[]');
-    return answer(200, '{"value":5}');
+/** Der Server lässt nur die veröffentlichte Adresse zu; hier wird die Herkunft der lokalen Testseite übersetzt. */
+async function connect(page, seen = []) {
+  await page.route(`${SERVER}/**`, async (route) => {
+    const req = route.request();
+    seen.push(req.url());
+    const res = await worker.fetch(new Request(req.url(), { method: req.method(), headers: { ...req.headers(), origin: ORIGIN } }), env);
+    await route.fulfill({ status: res.status, headers: { ...Object.fromEntries(res.headers), 'access-control-allow-origin': '*' }, body: await res.text() });
   });
-  return seen;
+  await page.goto('./garmin-test.html');
 }
 const row = (page, name) => page.locator('#summary tr', { has: page.locator(`td:text-is("${name}")`) });
 
-test('Zugang ohne Schlüssel: lesbare Ablehnung gilt als offen', async ({ page }) => {
-  await mock(page);
-  await page.goto('./garmin-test.html');
-  await page.click('#check');
-  await expect(page.locator('#check-result')).toContainText('darf Garmins Antworten lesen');
-  await expect(page.locator('#check-result')).toContainText('HTTP 401');
-});
-
-test('Zugang ohne Schlüssel: Browser-Sperre und fehlendes Netz werden unterschieden', async ({ page }) => {
-  await mock(page, { cors: false });
-  await page.goto('./garmin-test.html');
-  await page.click('#check');
-  await expect(page.locator('#check-result')).toContainText('erreichbar, aber der Browser darf die Antwort nicht lesen');
-  await page.unroute(HOST);
-  await page.route(HOST, (r) => r.abort('internetdisconnected'));
-  await page.click('#check');
-  await expect(page.locator('#check-result')).toContainText('nicht erreichbar');
-});
-
-test('Datenabruf: Ergebnis je Abfrage, Bericht ohne Werte, nichts gespeichert', async ({ page }) => {
+test('Anmelden, abrufen, Bericht ohne Werte, trennen', async ({ page }) => {
   const csp = [];
   page.on('console', (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) csp.push(m.text()); });
-  const seen = await mock(page);
-  await page.goto('./garmin-test.html');
-  await page.fill('#key', ` ${KEY}\n`);
+  const seen = [];
+  await connect(page, seen);
+  await page.click('#create');
+  await expect(page.locator('#app-key')).toHaveValue(/^[\w-]{87}$/);
+  const key = await page.locator('#app-key').inputValue();
+  env.APP_KEY = key;
+  await page.fill('#url', 'test.konto.workers.dev');
   await page.fill('#day', '2026-03-02');
   await page.click('#load');
-  await expect(page.locator('#status')).toContainText('Fertig: 6 von 9');
-  await expect(page.locator('#key')).toHaveValue('');
-  await expect(row(page, 'Schlaf, eine Nacht')).toContainText('Daten da');
-  await expect(row(page, 'Stress')).toContainText('HTTP 400');
+  await expect(page.locator('#status')).toContainText('Fertig: 16 von 19');
+  await expect(row(page, 'Stress')).toContainText('Garmin: HTTP 400');
   await expect(row(page, 'HRV, Übersicht')).toContainText('leer');
   await expect(row(page, 'Schritte')).toContainText('keine Werte');
-  // 7 Tage über den Monatswechsel, nur lesende Abfragen
-  expect(seen.map((s) => s.path)).toContain('/usersummary-service/stats/steps/daily/2026-02-24/2026-03-02');
-  expect(seen.filter((s) => !s.path.endsWith('/token')).every((s) => s.method === 'GET')).toBe(true);
-
+  expect(seen).toContain(`${SERVER}/v1/schritte?from=2026-02-24&to=2026-03-02`);
+  expect(seen.join()).not.toMatch(/ort|zyklus|profil|datei/);
   const report = await page.locator('#report').inputValue();
   expect(report).toContain('dto.deepSeconds: Zahl');
-  expect(report).toContain('dto.none: leer');
   expect(report).toContain('byDay.<variabel>: Zahl');
-  expect(report).toContain('levels[][]: Zahl');
-  for (const secret of ['4321', 'Geheimtext', '2026-01-02', KEY, TOKEN, 'abgelehnt"']) expect(report).not.toContain(secret);
-  await expect(page.locator('#raw')).toContainText('4321');
-  expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).toBe('{}');
+  for (const secret of ['4321', 'Geheimtext', '2026-01-02', KEY, key, 'workers.dev']) expect(report).not.toContain(secret);
+  // Der private Schlüssel lässt sich nicht auslesen, sonst ist nichts gespeichert
+  const stored = await page.evaluate(async () => {
+    const d = await new Promise((r) => { const o = indexedDB.open('ekg-garmin'); o.onsuccess = () => r(o.result); });
+    const get = (q) => new Promise((r) => { q.onsuccess = () => r(q.result); });
+    const s = d.transaction('k').objectStore('k'), keys = await get(s.getAllKeys()), pair = await get(s.get('pair'));
+    d.close();
+    return { keys, extractable: pair.privateKey.extractable, read: await crypto.subtle.exportKey('pkcs8', pair.privateKey).then(() => true, () => false), ls: { ...localStorage } };
+  });
+  expect(stored).toEqual({ keys: ['pair', 'url'], extractable: false, read: false, ls: {} });
+  // Nach dem Neuladen noch verbunden
+  await page.reload();
+  await expect(page.locator('#app-key')).toHaveValue(key);
+  await expect(page.locator('#url')).toHaveValue(SERVER);
+  await page.click('#disconnect');
+  await expect(page.locator('#status')).toContainText('getrennt');
+  await expect(page.locator('#create')).toBeVisible();
   expect(csp).toEqual([]);
 });
 
-test('Datenabruf: falscher Schlüssel und Browser-Sperre', async ({ page }) => {
-  await mock(page);
-  await page.goto('./garmin-test.html');
+test('Fremdes Handy, falsche Adresse und fehlendes Netz werden erklärt', async ({ page }) => {
+  await connect(page);
   await page.click('#load');
-  await expect(page.locator('#status')).toContainText('zuerst den Schlüssel');
-  await page.fill('#key', 'falsch');
+  await expect(page.locator('#status')).toContainText('zuerst oben das Schlüsselpaar');
+  await page.click('#create');
+  await expect(page.locator('#key-box')).toBeVisible();
+  for (const bad of ['http://test.konto.workers.dev', 'https://example.org', 'test.konto.workers.dev.example.org']) {
+    await page.fill('#url', bad);
+    await page.click('#load');
+    await expect(page.locator('#status')).toContainText('Bitte die Adresse des Servers eintragen');
+  }
+  await page.fill('#url', SERVER);
+  await page.click('#load'); // auf dem Server steht noch der Schlüssel aus dem ersten Test
+  await expect(page.locator('#status')).toContainText('erkennt dieses Handy nicht');
+  await page.unroute(`${SERVER}/**`);
+  await page.route(`${SERVER}/**`, (r) => r.abort('internetdisconnected'));
   await page.click('#load');
-  await expect(page.locator('#status')).toContainText('Schlüssel abgelehnt (HTTP 401)');
-  await page.unroute(HOST);
-  await mock(page, { cors: false });
-  await page.fill('#key', KEY);
-  await page.click('#load');
-  await expect(page.locator('#status')).toContainText('darf die Antwort nicht lesen');
-  await expect(page.locator('#result')).toBeHidden();
+  await expect(page.locator('#status')).toContainText('nicht erreichbar');
 });
