@@ -9,9 +9,8 @@ import java.io.*;
 
 /** Reicht Dateien aus dem Teilen-Ordner im Cache nur lesend und nur an die App weiter, die der Nutzer im Teilen-Dialog wählt. */
 public class ShareProvider extends ContentProvider {
-    static final String AUTHORITY = "de.ekglogger.teilen";
     static File dir(Context c) { return new File(c.getCacheDir(), "teilen"); }
-    static Uri uri(File f) { return new Uri.Builder().scheme("content").authority(AUTHORITY).appendPath(f.getName()).build(); }
+    static Uri uri(Context c, File f) { return new Uri.Builder().scheme("content").authority(c.getPackageName() + ".teilen").appendPath(f.getName()).build(); }
     private File file(Uri u) throws FileNotFoundException {
         String n = u.getLastPathSegment();
         File f = new File(dir(getContext()), n == null ? "" : n);

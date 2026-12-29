@@ -28,10 +28,13 @@ describe('Abrufplan', () => {
     const n = new Set([...(a.got['schlaf-nacht'] || []), ...b.got['schlaf-nacht']]);
     for (const d of days(addDay(T, -29), later)) expect(n.has(d), d).toBe(true);
   });
-  it('Neues zuerst', () => { const p = plan({}, T), i = p.findIndex((j) => j.to !== T); expect(p.slice(i).every((j) => j.to < T)).toBe(true); });
-  it('selbsttätig nur alle 3 Stunden und nie mit abgelehntem Schlüssel', () => {
+  it('Neues zuerst und sparsam: der tägliche Teil passt mehrfach in die Tagesgrenze', () => {
+    const p = plan({}, T), i = p.findIndex((j) => j.old); expect(p.slice(i).every((j) => j.old && j.to < T)).toBe(true); expect(i).toBeLessThan(20);
+    expect(plan(run({}, T).state, T).length).toBeLessThanOrEqual(11);
+  });
+  it('selbsttätig nur alle 5 Stunden und nie mit abgelehntem Schlüssel', () => {
     const now = 1e12, h = 3600000;
-    expect(due({}, now)).toBe(true); expect(due({ at: now - h, tried: now - h }, now)).toBe(false); expect(due({ at: now - 4 * h, tried: now - 4 * h }, now)).toBe(true);
+    expect(due({}, now)).toBe(true); expect(due({ at: now - h, tried: now - h }, now)).toBe(false); expect(due({ at: now - 6 * h, tried: now - 6 * h }, now)).toBe(true);
     expect(due({ at: now - 9 * h, tried: now - 60000 }, now)).toBe(false); expect(due({ last: { code: 'schluessel' } }, now)).toBe(false);
   });
 });

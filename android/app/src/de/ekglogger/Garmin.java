@@ -136,7 +136,7 @@ class Garmin {
         Answer a = call("GET", path, "Bearer " + token(false));
         if (a.status == 401) a = call("GET", path, "Bearer " + token(true)); // Zugang vorzeitig ungültig: einmal neu anmelden
         if (a.status == 401) { vault.put("fehlversuch", String.valueOf(System.currentTimeMillis())); throw new Failed("pause", "Garmin nimmt den Zugang nicht an."); }
-        if (a.status == 429) throw new Failed("pause", "Zu viele Anfragen bei Garmin. Bitte später noch einmal versuchen.");
+        if (a.status == 429) throw new Failed("grenze", "Garmin erlaubt heute keine weiteren Abfragen. Morgen geht es von selbst weiter.");
         if (a.status == 204 || a.status == 404 || (a.status == 200 && a.body.trim().isEmpty())) return null;
         if (a.status != 200) throw new Failed("abgelehnt", "Garmin hat die Abfrage „" + name + "“ abgelehnt (HTTP " + a.status + ").");
         try {
@@ -145,6 +145,50 @@ class Garmin {
             clean(v);
             return v.toString();
         } catch (JSONException e) { throw new Failed("abgelehnt", "Garmins Antwort auf „" + name + "“ ist nicht lesbar."); }
+    }
+    /**
+     * Welche Verläufe über den Tag gibt Garmin heraus? Bericht ohne Messwerte: HTTP-Status, Zahl der Punkte, typischer Abstand, Zahl leerer oder
+     * negativer Werte. Die unteren drei Pfade stehen nicht in Garmins eigenem Client; ob die Personal API sie freigibt, soll der Test zeigen.
+     */
+    synchronized String probe(String d) throws Exception {
+        day(d);
+        String[][] q = {{"Puls", QUERIES.get("puls-tag")}, {"Body Battery", QUERIES.get("body-battery")}, {"HRV der Nacht", QUERIES.get("hrv-nacht")}, {"Stress über den Tag", "/wellness-service/wellness/dailyStress/{b}"},
+            {"Body-Battery-Ereignisse", "/wellness-service/wellness/bodyBattery/events/{b}"}, {"Tagesdatei", "/download-service/files/wellness/{b}"}};
+        String t = token(false);
+        StringBuilder out = new StringBuilder("Verläufe über den Tag, Test 1\n");
+        for (String[] x : q) {
+            Answer a = call("GET", x[1].replace("{a}", d).replace("{b}", d), "Bearer " + t);
+            out.append(x[0]).append(": HTTP ").append(a.status);
+            if (a.status == 429) { out.append(" (Tagesgrenze, Test beendet)\n"); break; }
+            if (a.status == 200) {
+                StringBuilder s = new StringBuilder();
+                try { series(new JSONTokener(a.body).nextValue(), "", s); } catch (JSONException e) { /* keine Textantwort */ }
+                out.append(", ").append(a.body.length() / 1024).append(" kB").append(s.length() == 0 ? ", keine Reihe" : s.toString());
+            }
+            out.append('\n');
+            Thread.sleep(400);
+        }
+        return out.toString();
+    }
+    private static void series(Object v, String path, StringBuilder out) throws JSONException {
+        if (v instanceof JSONObject) { JSONObject o = (JSONObject) v; for (Iterator<String> it = o.keys(); it.hasNext(); ) { String k = it.next(); series(o.get(k), k, out); } }
+        if (!(v instanceof JSONArray)) return;
+        JSONArray a = (JSONArray) v;
+        if (a.length() < 10) { for (int i = 0; i < a.length(); i++) if (!(a.get(i) instanceof JSONArray)) series(a.get(i), path, out); return; }
+        int bad = 0; List<Long> gaps = new ArrayList<>(); long last = 0;
+        for (int i = 0; i < a.length(); i++) {
+            Object p = a.get(i);
+            if (!(p instanceof JSONArray)) continue;
+            JSONArray r = (JSONArray) p;
+            boolean ok = r.length() > 1;
+            for (int k = 1; k < r.length(); k++) if (r.isNull(k) || r.get(k) instanceof Number && r.getDouble(k) < 0) ok = false;
+            if (!ok) bad++;
+            long t = r.optLong(0);
+            if (t > 100000000000L) { if (last > 0) gaps.add((t - last) / 1000); last = t; }
+        }
+        Collections.sort(gaps);
+        out.append("\n  ").append(path).append(": ").append(a.length()).append(" Punkte");
+        if (!gaps.isEmpty()) out.append(", Abstand meist ").append(gaps.get(gaps.size() / 2)).append(" s, leer oder negativ ").append(bad);
     }
     static void clean(Object v) throws JSONException {
         if (v instanceof JSONArray) { JSONArray a = (JSONArray) v; for (int i = 0; i < a.length(); i++) clean(a.get(i)); }

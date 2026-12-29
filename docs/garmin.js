@@ -5,10 +5,14 @@ const DB = 'ekg-garmin-daten';
 
 /** Abfragen (Namen wie in Garmin.java): step = Tage je Abfrage, depth = Tage zurück beim ersten Abruf */
 export const QUERIES = [
-  ...['tage', 'schlaf', 'hrv', 'stress', 'schritte', 'body-battery', 'aktivitaeten', 'vo2max', 'gewicht', 'trinken', 'wellness'].map((name) => ({ name, step: 28, depth: 365 })),
-  ...['schlaf-nacht', 'hrv-nacht', 'puls-tag', 'spo2-tag', 'ernaehrung'].map((name) => ({ name, step: 1, depth: 30 })),
-  { name: 'fitnessalter', step: 1, depth: 1 }, { name: 'pulszonen', step: 1, depth: 1 }, { name: 'gewichtsziel', step: 28, depth: 1 },
+  ...['tage', 'schlaf', 'hrv', 'body-battery', 'aktivitaeten'].map((name) => ({ name, step: 28, depth: 365 })), // „tage“ enthält Stress und Schritte
+  ...['puls-tag', 'schlaf-nacht', 'hrv-nacht'].map((name) => ({ name, step: 1, depth: 30 })),
+  ...['vo2max', 'gewicht'].map((name) => ({ name, step: 28, depth: 365, daily: true })),
+  ...['trinken', 'wellness'].map((name) => ({ name, step: 28, depth: 28, daily: true })), // daily: einmal am Tag genügt
+  ...['fitnessalter', 'pulszonen', 'spo2-tag', 'ernaehrung'].map((name) => ({ name, step: 1, depth: 1 })), { name: 'gewichtsziel', step: 28, depth: 1 },
 ];
+/** Garmin sperrt laut Berichten nach etwa 47 Abfragen am Tag (HTTP 429). Älteres lädt deshalb über mehrere Tage nach und lässt Platz für Neues. */
+export const BUDGET = 40, BUDGET_OLD = 28;
 const DAY = 86400000;
 export const addDay = (k, n) => new Date(Date.parse(k + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
 const min = (a, b) => (a < b ? a : b), max = (a, b) => (a > b ? a : b);
@@ -19,15 +23,15 @@ const min = (a, b) => (a < b ? a : b), max = (a, b) => (a > b ? a : b);
  */
 export function plan(state, today) {
   const fresh = [], old = [];
-  for (const { name, step, depth } of QUERIES) {
+  for (const { name, step, depth, daily } of QUERIES) {
     let { a, b, goal } = state[name] || {}; // depth 1: nur der heutige Stand zählt, einmal am Tag
     if (!b || depth === 1) { goal = addDay(today, 1 - depth); const from = max(goal, addDay(today, 1 - step)); if (depth > 1 || b !== today) fresh.push({ name, from, to: today }); a = from; }
-    else for (let f = addDay(min(b, today), -1); f <= today; f = addDay(f, step)) fresh.push({ name, from: f, to: min(today, addDay(f, step - 1)) });
+    else if (!daily || b !== today) for (let f = addDay(min(b, today), -1); f <= today; f = addDay(f, step)) fresh.push({ name, from: f, to: min(today, addDay(f, step - 1)) });
     if (depth > 1) for (let t = addDay(a, -1); t >= goal; t = addDay(t, -step)) old.push({ name, from: max(goal, addDay(t, 1 - step)), to: t });
   }
   // Älteres reihum: so sind alle Werte gleich weit zurück da, wenn unterbrochen wird
   const day = (x) => (Date.parse(today) - Date.parse(x.to)) / (QUERIES.find((q) => q.name === x.name).step === 1 ? DAY / 9 : DAY);
-  return [...fresh, ...old.sort((x, y) => day(x) - day(y))];
+  return [...fresh, ...old.sort((x, y) => day(x) - day(y)).map((j) => ({ ...j, old: true }))];
 }
 /** Stand nach einer gelungenen Abfrage */
 export function advance(state, { name, from, to }, today) {
@@ -125,7 +129,7 @@ const N = () => globalThis.ekgNative;
 export const status = () => N().call('garmin.status');
 export const enterKey = () => N().call('garmin.key');
 export const forget = () => N().call('garmin.forget');
-export const PAUSE_MS = 350, AUTO_MS = 3 * 3600000;
+export const PAUSE_MS = 350, AUTO_MS = 5 * 3600000;
 let running = null, cancel = false;
 export const isRunning = () => !!running;
 export async function stop() { cancel = true; await running?.catch(() => {}); }
@@ -135,26 +139,37 @@ export function sync(today, progress = () => {}, pause = N().pause ?? PAUSE_MS) 
   cancel = false;
   running = (async () => {
     const jobs = plan((await tx(['meta'], 'readonly', (s) => rq(s('meta').get('state')))) || {}, today), bad = new Map();
-    let done = 0, end = null;
+    const u = (await info()).used, used = u?.day === today ? u.n : 0;
+    let done = 0, sent = 0, end = null, later = 0;
     for (const [i, job] of jobs.entries()) {
       if (cancel) { end = { code: 'abbruch', text: 'Abruf angehalten.' }; break; }
       if (bad.has(job.name)) continue;
+      if (used + sent >= (job.old ? BUDGET_OLD : BUDGET)) { later++; continue; }
       progress(i, jobs.length);
+      sent++;
+      await setInfo({ used: { day: today, n: used + sent } });
       try {
-        const t = await N().call('garmin.get', job);
+        const { name, from, to } = job, t = await N().call('garmin.get', { name, from, to });
         await save(job, t == null ? null : JSON.parse(t), today);
         done++;
       } catch (e) {
+        if (e.name === 'grenze') await setInfo({ used: { day: today, n: Infinity } });
         if (e.name !== 'abgelehnt') { end = { code: e.name, text: e.message }; break; } // Schlüssel, Netz, Pause: weitere Abfragen sind zwecklos
         bad.set(job.name, e.message);
       }
       await new Promise((r) => setTimeout(r, pause));
     }
-    const res = { ok: !end, code: end?.code ?? null, done, text: end?.text ?? '', rejected: [...bad.keys()] };
+    const res = { ok: !end, code: end?.code ?? null, done, text: end?.text ?? '', later, rejected: [...bad.keys()] };
     await setInfo({ tried: Date.now(), ...(end ? {} : { at: Date.now() }), last: res });
     return res;
   })().finally(() => { running = null; });
   return running;
+}
+/** Bericht ohne Messwerte: welche Verläufe über den Tag Garmin herausgibt (6 Abfragen) */
+export async function probe(today) {
+  const u = (await info()).used, n = u?.day === today ? u.n : 0;
+  await setInfo({ used: { day: today, n: n + 6 } });
+  return N().call('garmin.probe', { day: addDay(today, -1) });
 }
 /** Ist ein selbsttätiger Abruf fällig? Nach abgelehntem Schlüssel erst wieder nach einem neuen. */
 export const due = (i, now = Date.now()) => i.last?.code !== 'schluessel' && !(now - (i.at || 0) >= 0 && now - (i.at || 0) < AUTO_MS) && !(now - (i.tried || 0) >= 0 && now - (i.tried || 0) < 20 * 60000);

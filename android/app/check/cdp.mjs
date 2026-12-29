@@ -30,7 +30,7 @@ async function tap(re) {
   throw new Error(`Schaltfläche ${re} nicht gefunden`);
 }
 let bad = 0;
-async function check(name, fn) { try { const v = await fn(); console.log(`ok   ${name}${v === undefined ? '' : ': ' + JSON.stringify(v)}`); } catch (e) { bad++; console.log(`FEHL ${name}: ${e.message}`); } }
+async function check(name, fn) { try { const v = await fn(); console.log(`ok   ${name}${v === undefined ? '' : ': ' + JSON.stringify(v)}`); } catch (e) { bad++; console.log(`FEHL ${name}: ${e.message}`); try { console.log('     zu sehen: ' + (adb('shell', 'uiautomator dump /sdcard/u.xml >/dev/null; cat /sdcard/u.xml').match(/ text="[^"]+"/g) || []).slice(0, 25).join('')); } catch { /* egal */ }; } }
 const eq = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} statt ${JSON.stringify(b)}`); return a; };
 
 await attach();
@@ -61,6 +61,14 @@ await check('Rückfrage und Neustart: Daten sind noch da', async () => {
   adb('shell', 'am', 'force-stop', 'de.ekglogger'); adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity'); await sleep(5000); await attach();
   await until('Start', 'window.__ekgReady'); return eq(await js('Promise.all([__ekg.store.allMeta().then((m) => m.length), __ekg.backup.dirState()])'), [1, 'granted']);
 });
+await check('Umzug: neue Installation, Backup über die Dateiauswahl einspielen', async () => {
+  adb('shell', 'pm', 'clear', 'de.ekglogger'); adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity'); await sleep(5000); await attach();
+  await until('Willkommen', '!document.querySelector("[data-view=welcome]").hidden');
+  await js('document.getElementById("welcome-file").click()');
+  await tap(/hrv-backup/);
+  return eq(await until('Import', '__ekg.store.allMeta().then((m) => m.length)', 60000), 1);
+});
+await js('void (location.hash = "home")').catch(() => {}); await sleep(1500);
 const shot = (await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 45 })).result?.data;
 if (shot) console.log(`BILD ${shot}`);
 ws.close();

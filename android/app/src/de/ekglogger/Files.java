@@ -92,7 +92,7 @@ class Files {
         for (int i = 0; names != null && i < names.length(); i++) {
             File f = new File(ShareProvider.dir(act), safeName(names.getString(i)));
             if (!f.isFile()) throw new Problem("NotFoundError", "Datei fehlt");
-            uris.add(ShareProvider.uri(f));
+            uris.add(ShareProvider.uri(act, f));
             type = type == null || type.equals(type(f.getName())) ? type(f.getName()) : "*/*";
         }
         final Intent i = new Intent(uris.size() > 1 ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND).setType(type == null ? "text/plain" : type);

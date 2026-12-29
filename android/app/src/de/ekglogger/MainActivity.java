@@ -188,6 +188,7 @@ public class MainActivity extends Activity {
             switch (m) {
                 case "status": r.ok(garmin.status()); return;
                 case "forget": garmin.forget(); r.ok(null); return;
+                case "probe": r.ok(garmin.probe(a.getString("day"))); return;
                 case "get": r.ok(garmin.get(a.getString("name"), a.getString("from"), a.getString("to"))); return; // JSON als Text
                 default: r.fail("NotSupportedError", "Unbekannter Aufruf " + m);
             }

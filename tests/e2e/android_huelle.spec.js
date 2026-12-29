@@ -1,5 +1,6 @@
 // Android-App: docs/native.js gegen ein nachgestelltes „EkgNative“ (Gegenstück zu android/app/…/MainActivity.dispatch). Alle Werte erfunden.
 import { test, expect } from '@playwright/test';
+test.use({ actionTimeout: 10000 });
 
 function fakeAndroid() {
   const A = window.__android = { log: [], dir: {}, saved: {}, shared: {}, copied: null, screen: false, connected: false, on: {}, granted: true };
@@ -31,6 +32,7 @@ function fakeAndroid() {
     'garmin.key': () => { if (A.keyFails) fail('schluessel', 'Garmin hat den Schlüssel abgelehnt.'); A.key = true; return null; },
     'garmin.forget': () => { A.key = false; return null; },
     'garmin.get': ({ name, from, to }) => {
+      A.asked = (A.asked || 0) + 1;
       if (A.expired) fail('schluessel', 'Garmin hat den Schlüssel abgelehnt. Abgelaufen?');
       if (name === 'ernaehrung') fail('abgelehnt', 'HTTP 403');
       const ds = []; for (let t = Date.parse(from); t <= Date.parse(to); t += 86400000) ds.push(new Date(t).toISOString().slice(0, 10));
@@ -58,7 +60,7 @@ function fakeAndroid() {
   setInterval(() => { if (A.connected && A.on[U('2a37')]) emit(U('180d'), U('2a37'), new Uint8Array([0x16, 60, 0, 4])); }, 1000);
 }
 const A = (page, fn) => page.evaluate(fn);
-test.beforeEach(async ({ page }) => { await page.addInitScript(fakeAndroid); await page.goto('./'); await page.click('#welcome-empty'); });
+test.beforeEach(async ({ page }) => { await page.addInitScript(fakeAndroid); await page.goto('./'); await page.click('#welcome-empty'); await expect(page.locator('[data-view="home"]')).toBeVisible(); });
 
 test('Messen über die Android-Brücke, Verbindung bricht ab und kommt wieder', async ({ page }) => {
   await page.click('[data-mode="ruhe"]');
@@ -135,7 +137,8 @@ test('Garmin: verbinden, laden, anzeigen, ins Tagebuch; Handeingaben bleiben, ab
   await page.click('[data-garmin="key"]');
   await expect(page.locator('#garmin-status')).toContainText('Lade von Garmin');
   await expect(page.locator('#garmin-more')).toContainText('Zuletzt abgerufen', { timeout: 60000 });
-  await expect(page.locator('#garmin-more')).toContainText('365 Tage gespeichert');
+  await expect(page.locator('#garmin-more')).toContainText('Ältere Tage folgen');
+  expect(await A(page, () => window.__android.asked)).toBeLessThanOrEqual(40);
   expect((await entry(y)).steps).toBe(777);
   expect((await entry(y)).garmin_stress).toBeGreaterThan(0);
   expect(await entry(await key(0))).toMatchObject({ steps: null });

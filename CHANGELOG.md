@@ -2,10 +2,12 @@
 
 ## Unveröffentlicht
 
-### Garmin: eigener Server und Verbindungstest
-- Neu: `server/garmin-worker.js`, eine Zwischenstation für Cloudflare Workers. Sie holt Werte über die Garmin Personal API, speichert und protokolliert nichts und antwortet nur auf unterschriebene Anfragen der App.
-- `garmin-test.html` prüft jetzt die Verbindung über diesen Server. Der Garmin-Schlüssel wird dort nicht mehr eingegeben. Anleitung: `doku/GARMIN_SERVER.md`.
-- An der App selbst ändert sich noch nichts. Service-Worker-Cache v120.
+### Android-App mit Garmin-Anbindung (App 3.12.0)
+- Neu: `android/app` baut die App als APK. Sie enthält dieselbe Web-App; `docs/native.js` ersetzt dort, was sonst Chrome liefert (Gurt, Backup-Ordner, Teilen, Bildschirm anlassen). Der Web-Teil der APK hat kein Internet. Beschreibung: `doku/ANDROID.md`.
+- Nur in der Android-App: Schlaf, Nacht-HRV, Ruhepuls, Body Battery, Stress, Schritte, Aktivitäten und mehr direkt von Garmin Connect. Karte „Letzte Nacht“ auf der Startseite, Reiter „Garmin“ im Verlauf, Einrichtung unter „Mehr → Garmin“.
+- Schritte, Stress und Nacht-HRV kommen von selbst ins Tagebuch. Von Hand Eingetragenes bleibt unverändert.
+- Der Weg über einen eigenen Server (Cloudflare) und die Testseite `garmin-test.html` entfallen.
+- Akkustand des Gurts: Der Wert 255 (unbekannt) wird nicht mehr angezeigt. Service-Worker-Cache v121.
 
 ### Atemübung: langsam atmen oder seufzen (App 3.11.0)
 - Neue Auswahlseite: „Langsam atmen“ oder „Zyklisch seufzen“, für beide 5, 10, 15 oder 20 Minuten. Voreinstellung ist jetzt langsames Atmen mit 6 pro Minute; gespeicherte Wahlen bleiben.

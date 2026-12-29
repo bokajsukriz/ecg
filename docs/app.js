@@ -2243,6 +2243,11 @@ $('garmin-more').addEventListener('click', async (e) => {
   try {
     if (act === 'key') { $('garmin-status').textContent = ''; await garmin.enterKey(); await garmin.clearError(); toast('Mit Garmin verbunden. Die Daten werden geladen.'); await syncGarmin(); }
     if (act === 'sync') { if (garmin.isRunning()) await garmin.stop(); else await syncGarmin(); }
+    if (act === 'probe') {
+      const out = $('garmin-probe'); out.textContent = 'Läuft …';
+      try { out.textContent = await garmin.probe(today()); await navigator.clipboard.writeText(out.textContent); toast('Bericht in die Zwischenablage kopiert.'); } catch (x) { out.textContent = x.message; }
+      return;
+    }
     if (act === 'forget') { if (!confirm('Verbindung zu Garmin trennen? Der Schlüssel wird von diesem Handy gelöscht. Geladene Daten bleiben.\n\nWiderrufen kannst du ihn zusätzlich in Garmin Connect.')) return; await garmin.stop(); await garmin.forget(); }
     if (act === 'wipe') { if (!confirm('Alle geladenen Garmin-Daten von diesem Handy löschen? Was schon im Tagebuch steht, bleibt.')) return; await garmin.wipe(); }
     await drawGarmin();

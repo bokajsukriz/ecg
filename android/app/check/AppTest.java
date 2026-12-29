@@ -98,6 +98,9 @@ public class AppTest {
         assertEquals("[{\"calendarDate\":\"2026-01-02\",\"values\":{\"overallStressLevel\":25}}]", r.getString(1));
         assertEquals("GET /usersummary-service/stats/stress/daily/2026-01-01/2026-01-28 Bearer " + TOKEN + " EKG-Logger", seen.get(1));
         assertEquals(2, seen.size()); // derselbe Zugang, keine neue Anmeldung
+        data = "{\"stressValuesArray\":[[1767225600000,7]" + String.join("", Collections.nCopies(11, ",[1767225780000,-1]")) + "]}";
+        String rep = call("garmin.probe", "day", "2026-01-02").getString(1);
+        assertTrue(rep, rep.contains("stressValuesArray: 12 Punkte") && rep.contains("negativ 11"));
         dataStatus = 204;
         r = call("garmin.get", "name", "hrv", "from", "2026-01-01", "to", "2026-01-01");
         assertTrue(r.getBoolean(0)); assertTrue(r.isNull(1));
