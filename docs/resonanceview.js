@@ -40,6 +40,16 @@ function interimHtml(P, st, width) {
     ${profileSvg(P, top[0].per_min, width)}${profileTable(P)}<p class="small muted">${REL_NOTE}</p></div>`;
 }
 
+/** Sieger je Runde (= Block): alle drei Tempi mit Wert, das stärkste hervorgehoben. Knapp heißt Vorsprung unter 10 % */
+export function roundsHtml(rounds) {
+  if (!rounds.length) return '';
+  const wins = RES.paces.map((p) => [p, rounds.filter((r) => r.winner === p).length]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
+  return `<div class="card" id="res-rounds"><h2>Sieger je Runde</h2><p>Siege bisher: ${wins.map(([p, n]) => `<b>${perMinText(p)}</b> pro Minute ${n}-mal`).join(', ')}.</p>
+    ${rounds.map((r) => `<div class="res-round"><div class="res-round-h"><b>Runde ${r.block + 1}</b><span class="small muted">Tag ${Math.floor(r.block / BLOCKS_PER_DAY) + 1}, Block ${r.block % BLOCKS_PER_DAY + 1}</span><span class="res-win">Sieger ${perMinText(r.winner)}${r.lead < RES.minGain ? ' (knapp)' : ''}</span></div>
+      <div class="res-trio">${[...r.steps].sort((a, b) => a.per_min - b.per_min).map((s) => `<div class="${s.per_min === r.winner ? 'on' : ''}"><b>${perMinText(s.per_min)}</b><span>${fmt(s.swing, 1)}/min</span><small>${comfortText(s.comfort)}</small></div>`).join('')}</div></div>`).join('')}
+    <p class="small muted">Oben das Tempo in Atemzügen pro Minute, darunter, um wie viel dein Puls schwankte, und dein Gefühl. Sieger ist die stärkste Schwankung, nicht das beste Gefühl. In jeder Runde treten nur drei der sechs Tempi an, ein einzelner Sieg sagt deshalb wenig.</p></div>`;
+}
+
 const SAFETY = `<p class="small muted">Atme leicht und bequem, nicht extra tief. Bei Schwindel, Kribbeln oder Luftnot aufhören und normal weiteratmen. Bei bekannten Rhythmusstörungen, vielen Extraschlägen oder Kreislaufproblemen im Stehen vorher ärztlich klären.</p>`;
 const LIMIT = `<p class="small muted">Der Test zeigt, bei welchem Tempo dein Puls am stärksten mitschwingt. Dass dieses Tempo besser wirkt als einfach 6 pro Minute, ist nicht belegt. Der Wert kann sich mit der Zeit ändern. Kein Medizinprodukt, keine Diagnose.</p>`;
 
@@ -57,7 +67,7 @@ export function resonanceHtml(st, { width = 340, pace = null } = {}) {
       ${un?.comfort != null && un.comfort < 2 ? `<p>Du hast ${perMinText(v.pace)} pro Minute oft als unangenehm bewertet. Dann ist ein bequemeres Tempo die bessere Wahl.</p>` : ''}
       <h3>So stark schwang dein Puls mit</h3>${profileSvg(v.profile, v.kind === 'none' ? null : v.pace, width)}${profileTable(v.profile)}<p class="small muted">${REL_NOTE}</p>
       ${chosen ? `<p>Die Atemübung läuft jetzt mit ${perMinText(v.pace)} pro Minute.</p>` : `<button id="res-use" class="big" data-pace="${v.pace}">In der Atemübung mit ${perMinText(v.pace)} pro Minute atmen</button>`}
-      ${v.early ? '<button id="res-more" class="secondary">Doch zwei Tage weitermessen</button>' : ''}${LIMIT}</div><button id="res-new" class="secondary">Test neu beginnen</button>`;
+      ${v.early ? '<button id="res-more" class="secondary">Doch zwei Tage weitermessen</button>' : ''}${LIMIT}</div>${roundsHtml(st.rounds)}<button id="res-new" class="secondary">Test neu beginnen</button>`;
   }
   const done = st.today >= BLOCKS_PER_DAY, last = st.last;
   return `<div class="card"><h2>Welches Atemtempo passt zu dir?</h2>
@@ -67,7 +77,7 @@ export function resonanceHtml(st, { width = 340, pace = null } = {}) {
     ${st.unclear ? `<p>Nach ${RES.days} Tagen ist es noch nicht eindeutig. Zwei weitere Tage machen das Ergebnis sicherer.</p>` : ''}
     ${done ? '<p id="res-today"><b>Für heute fertig.</b> Morgen geht es weiter.</p>' : `<button id="res-start" class="big">Block ${st.next % BLOCKS_PER_DAY + 1} starten</button>`}
     ${st.unclear ? '<button id="res-show" class="secondary">Ergebnis jetzt schon zeigen</button>' : ''}
-    ${st.interim ? `</div>${interimHtml(st.interim, st, width)}<div class="card">` : ''}
+    ${st.interim ? `</div>${interimHtml(st.interim, st, width)}${roundsHtml(st.rounds)}<div class="card">` : ''}
     <p class="small">Am besten einen Block morgens und einen abends, jeden Tag zu ähnlichen Zeiten und im Liegen. Nicht direkt nach dem Essen oder nach Kaffee. Atme bei jedem Tempo gleich bequem, auch wenn schon eines vorn liegt. Der Gurt ist nötig.</p>
     ${SAFETY}${LIMIT}</div>${st.next ? '<button id="res-new" class="secondary">Test neu beginnen</button>' : ''}`;
 }

@@ -112,6 +112,13 @@ describe('Stand', () => {
     expect(top.per_min).toBe(5.5); expect(three.result).toBeNull(); expect(resonanceHtml(three)).toContain('Vorn liegt gerade 5,5 pro Minute');
     const bad = recs(good.slice(0, 1)); bad[0].r = { ...bad[0].r, valid: false, why: 'x' }; expect(testState(bad).interim).toBeNull();
   });
+  it('Sieger je Runde: stärkste Pulsschwankung, in der Reihenfolge der Blöcke, ungültige fehlen', () => {
+    const mk = (block, sw, valid = true) => ({ time: 10 - block, day: '2027-01-01', r: { test: 't', block, valid, why: null, steps: Object.entries(sw).map(([p, v]) => ({ per_min: Number(p), swing: v, comfort: 1 })) } });
+    const st = testState([mk(1, { 5: 10, 5.5: 10.5, 7: 8 }), mk(0, { 6.5: 9, 4.5: 14, 6: 10 }), mk(2, { 5: 1, 6: 2, 7: 3 }, false)]);
+    expect(st.rounds.map((r) => [r.block, r.winner])).toEqual([[0, 4.5], [1, 5.5]]); expect(st.rounds[0].lead).toBeCloseTo(0.4, 9);
+    const h = resonanceHtml(st); expect(h).toContain('Sieger 4,5<'); expect(h).toContain('Sieger 5,5 (knapp)'); expect(h).not.toContain('Runde 3');
+    expect(resonanceHtml(testState([]))).not.toContain('res-rounds'); expect(resonanceHtml(testState(recs(good.slice(0, 8))))).toContain('Runde 8');
+  });
   it('neuer Test: alte Blöcke zählen nicht', () => expect(testState(recs(good), { test: 'neu' })).toMatchObject({ test: 'neu', next: 0, result: null }));
 });
 

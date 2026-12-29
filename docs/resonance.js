@@ -157,6 +157,12 @@ export function verdict(blocks, { runs = 999, seed = 'urteil' } = {}) {
 }
 
 // ---------- Stand des Tests
+/** Ein Block für sich: Tempi nach Pulsschwankung sortiert, Sieger zuerst; lead = Vorsprung vor dem zweiten (0,1 = 10 %) */
+export function roundOf(r) {
+  const order = [...r.steps].sort((a, b) => b.swing - a.swing);
+  return { block: r.block, steps: order, winner: order[0].per_min, lead: order[0].swing / order[1].swing - 1 };
+}
+
 /** Ergebnis je Aufnahme für die Auswertung; res = study_meta.resonance { test, block, steps }; Störungen machen den Block ungültig */
 export function blockResult(rrMs, res, { reason = 'completed', disconnects = 0, extra = 0 } = {}) {
   const steps = stepSwings(rrMs, (res.steps || []).filter((s) => s.end_s != null));
@@ -171,6 +177,7 @@ export function blockResult(rrMs, res, { reason = 'completed', disconnects = 0, 
  * Stand des laufenden Tests aus allen Aufnahmen: recs = [{ time, day, r: blockResult }] (ohne Papierkorb). Zählt je Block die erste
  * gültige Aufnahme. Nach 4 Tagen Urteil; ist es nicht eindeutig, laufen 2 weitere Tage. shown = Test, dessen Urteil schon vorher
  * gezeigt werden soll. interim = Zwischenstand je Tempo nach jedem gültigen Block (profile), null ohne Block.
+ * rounds = gültige Blöcke in ihrer Reihenfolge, jeder mit seinen drei Tempi und dem Sieger (roundOf).
  */
 export function testState(recs, { test = null, today = null, shown = null } = {}) {
   const sorted = [...recs].sort((a, b) => a.time - b.time), id = test || sorted.at(-1)?.r.test || null;
@@ -185,5 +192,6 @@ export function testState(recs, { test = null, today = null, shown = null } = {}
     else if (next >= full) result = { ...verdict(blocks(full)), days: RES.maxDays };
     else { unclear = true; if (shown && shown === id) result = { early: true, ...verdict(blocks(next)), days: Math.ceil(next / BLOCKS_PER_DAY) }; }
   }
-  return { test: id, next, total: unclear || next > early ? full : early, unclear, result, interim: got.size ? profile([...got.values()].map((x) => x.r.steps)) : null, today: [...got.values()].filter((x) => x.day === today).length, last: own.at(-1) || null };
+  const rounds = [...got.values()].sort((a, b) => a.r.block - b.r.block).map((x) => roundOf(x.r));
+  return { test: id, next, rounds, total: unclear || next > early ? full : early, unclear, result, interim: got.size ? profile([...got.values()].map((x) => x.r.steps)) : null, today: [...got.values()].filter((x) => x.day === today).length, last: own.at(-1) || null };
 }

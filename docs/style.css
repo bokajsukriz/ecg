@@ -537,6 +537,8 @@ svg.chart.bp [stroke="#d9534f"] { stroke: var(--fg); } svg.chart.bp [fill="#d953
 [data-view="resonance"] .mhead { margin: 16px 0 4px; } #res-new, #res-show, #res-more { width: 100%; } #res-start, #res-use { margin: 10px 0; } #res-show { margin-bottom: 10px; }
 .res-days { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; } .res-day { flex: 1; min-width: 44px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; } .res-day i { height: 14px; border-radius: 7px; background: var(--soft); } .res-day i.done { background: var(--btn); } .res-day small { grid-column: 1 / -1; text-align: center; color: var(--mut); }
 .res-ask { margin: 10px 0; text-align: center; } .res-ask .lv-rec { margin-top: 8px; } .res-ask button { padding: 10px 6px; }
+.res-round { padding: 10px 0; border-top: 1px solid var(--line); } .res-round-h { display: flex; align-items: baseline; gap: 8px; } .res-win { margin-left: auto; font-weight: 800; }
+.res-trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; } .res-trio div { display: grid; justify-items: center; padding: 8px 2px; border-radius: 14px; background: var(--hub); color: var(--fg); font-size: .85rem; } .res-trio b { font-size: 1.15rem; } .res-trio .on { background: var(--hub-s); color: var(--card); font-weight: 700; }
 .res-table { width: 100%; } .res-chart { display: block; width: 100%; height: auto; } .res-chart rect { fill: var(--hub); } .res-chart .on rect { fill: var(--hub-s); } .res-chart text { fill: var(--fg); font-size: 13px; font-weight: 700; text-anchor: middle; } .res-chart .ax { fill: var(--mut); font-weight: 500; }
 /* Verlauf → Extraschläge */
 :root { --eb: #cf4a17; } @media (prefers-color-scheme: dark) { :root { --eb: #ff9a6b; } }

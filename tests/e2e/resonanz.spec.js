@@ -37,7 +37,7 @@ test('Resonanztest: ein Block läuft durch, zählt und steht in study_meta', asy
   for (const s of m.resonance.steps) expect(Math.abs(s.end_s - s.start_s - 150)).toBeLessThan(12);
   const study = await page.evaluate(async () => { const { recordingFiles } = await import('./recfiles.js'); const f = await recordingFiles((await window.__ekg.store.allMeta())[0]); return JSON.parse(f.find((x) => x.name === 'study_meta.json').data); });
   expect(study.resonance).toEqual(m.resonance);
-  await page.click('#res-block [data-go="resonance"]'); await expect(page.locator('#res-body')).toContainText('Tag 1 von 4, Block 2 von 2'); await expect(page.locator('#res-interim')).toContainText('3 Tempi fehlen noch');
+  await page.click('#res-block [data-go="resonance"]'); await expect(page.locator('#res-body')).toContainText('Tag 1 von 4, Block 2 von 2'); await expect(page.locator('#res-interim')).toContainText('3 Tempi fehlen noch'); await expect(page.locator('.res-round .res-win')).toHaveText(/^Sieger [4-7](,5)?( \(knapp\))?$/);
   expect(errors).toEqual([]);
 });
 
@@ -58,9 +58,11 @@ test('Resonanztest: Fortschritt, Ergebnis und Tempo in der Atemübung', async ({
   await fill(page, 5); await page.click('[data-mode="atemuebung"]'); await expect(page.locator('#res-open')).toContainText('Test: 5 von 8');
   await page.screenshot({ path: 'test-results/resonanz-auswahl.png' });
   await page.click('#res-open'); await expect(page.locator('#res-body')).toContainText('Tag 3 von 4, Block 2 von 2'); await expect(page.locator('#res-interim h2')).toHaveText(/^Vorn liegt gerade (5,5|6) pro Minute$/); await expect(page.locator('#res-interim .res-table tr')).toHaveCount(7);
-  await noOverflow(page); await page.screenshot({ path: 'test-results/resonanz-fortschritt.png', fullPage: true });
+  await expect(page.locator('.res-round')).toHaveCount(5); await expect(page.locator('.res-round .on')).toHaveCount(5); await expect(page.locator('.res-round').nth(4)).toContainText('Tag 3, Block 1');
+  await noOverflow(page); await page.locator('#res-rounds').screenshot({ path: 'test-results/resonanz-runden.png' });
+  await page.setViewportSize({ width: 340, height: 900 }); await noOverflow(page); await page.setViewportSize({ width: 390, height: 900 });
   await fill(page, 8); await page.reload();
-  await expect(page.locator('#res-head')).toHaveText('Etwa 5,5 Atemzüge pro Minute'); await noOverflow(page); await page.screenshot({ path: 'test-results/resonanz-ergebnis.png' });
+  await expect(page.locator('#res-head')).toHaveText('Etwa 5,5 Atemzüge pro Minute'); await expect(page.locator('.res-round')).toHaveCount(8); await noOverflow(page); await page.screenshot({ path: 'test-results/resonanz-ergebnis.png' });
   await page.click('#res-use'); await expect(page.locator('#res-body')).toContainText('läuft jetzt mit 5,5 pro Minute');
   await page.reload(); await page.click('#res-close');
   await expect(page.locator('#bp-num')).toHaveText('5,5');

@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### Resonanztest: Sieger je Runde (App 3.11.1)
+- Unter dem Zwischenstand und unter dem Ergebnis steht jetzt jede Runde (jeder gültige Block) einzeln: alle drei Tempi mit Pulsschwankung und Gefühl, der Sieger hervorgehoben, dazu die Zahl der Siege je Tempo.
+- „Knapp“ heißt: weniger als 10 % Vorsprung vor dem zweiten Tempo der Runde. Schon gemachte Blöcke erscheinen mit. Messung und Urteil sind unverändert. Service-Worker-Cache v122.
+
 ### Garmin: eigener Server und Verbindungstest
 - Neu: `server/garmin-worker.js`, eine Zwischenstation für Cloudflare Workers. Sie holt Werte über die Garmin Personal API, speichert und protokolliert nichts und antwortet nur auf unterschriebene Anfragen der App.
 - `garmin-test.html` prüft jetzt die Verbindung über diesen Server. Der Garmin-Schlüssel wird dort nicht mehr eingegeben. Anleitung: `doku/GARMIN_SERVER.md`.
