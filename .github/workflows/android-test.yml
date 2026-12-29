@@ -6,9 +6,9 @@ on:
 permissions:
   contents: read
 jobs:
-  bauen-und-pruefen:
+  robolectric:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 20
     env:
       ANDROID_JAR: /tmp/android-all.jar
       KEYSTORE: /tmp/wegwerf.jks # nur für diesen Lauf
@@ -18,9 +18,23 @@ jobs:
       - name: Werkzeuge
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq aapt apksigner zipalign dalvik-exchange >/dev/null
-          curl -sfL -o "$ANDROID_JAR" https://repo1.maven.org/maven2/org/robolectric/android-all/14-robolectric-10818077/android-all-14-robolectric-10818077.jar
+          curl -sfL --retry 3 -o "$ANDROID_JAR" https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all/14-robolectric-10818077/android-all-14-robolectric-10818077.jar
       - run: android/test/build.sh
       - run: mvn -q -B -f android/test/check/pom.xml test -Dapk="$OUT"
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ANDROID_JAR: /tmp/android-all.jar
+      KEYSTORE: /tmp/wegwerf.jks # nur für diesen Lauf
+      OUT: /tmp/ekg-test.apk
+    steps:
+      - uses: actions/checkout@v4
+      - name: Werkzeuge
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq aapt apksigner zipalign dalvik-exchange >/dev/null
+          curl -sfL --retry 3 -o "$ANDROID_JAR" https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all/14-robolectric-10818077/android-all-14-robolectric-10818077.jar
+      - run: android/test/build.sh
       - name: Im Emulator installieren und starten
         run: |
           sudo chmod 666 /dev/kvm
@@ -38,5 +52,3 @@ jobs:
           adb logcat -d -s AndroidRuntime:E | tee /tmp/crash.txt
           grep -q 'Garmin testen' /tmp/ui.txt
           ! grep -q FATAL /tmp/crash.txt
-      - if: always()
-        run: pkill -f qemu-system || true
