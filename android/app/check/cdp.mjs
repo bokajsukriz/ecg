@@ -69,6 +69,7 @@ await check('Umzug: neue Installation, Backup über die Dateiauswahl einspielen'
   await until('Willkommen', '!document.querySelector("[data-view=welcome]").hidden');
   await js('document.getElementById("welcome-file").click()');
   await tap(/hrv-backup/);
+  await until('Vorschau', '(() => { const b = document.getElementById("import-go"); if (!b || b.disabled) return false; b.click(); return true; })()');
   return eq(await until('Import', '__ekg.store.allMeta().then((m) => m.length)', 60000), 1);
 });
 await js('void (location.hash = "home")').catch(() => {}); await sleep(1500);
