@@ -10,11 +10,14 @@ async function attach() {
   const list = await (await fetch('http://127.0.0.1:9222/json')).json();
   ws = new WebSocket(list.find((x) => x.type === 'page').webSocketDebuggerUrl);
   ws.onmessage = (m) => { const d = JSON.parse(m.data); wait.get(d.id)?.(d); wait.delete(d.id); };
+  ws.onclose = () => { for (const f of wait.values()) f({ closed: true }); wait.clear(); };
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
 }
-const cmd = (method, params = {}) => new Promise((res) => { const id = ++seq; wait.set(id, res); ws.send(JSON.stringify({ id, method, params })); });
+const cmd = (method, params = {}) => new Promise((res) => { if (ws.readyState !== 1) return res({ closed: true }); const id = ++seq; wait.set(id, res); ws.send(JSON.stringify({ id, method, params })); });
 async function js(expression) {
-  const r = (await cmd('Runtime.evaluate', { expression: `(async()=>(${expression}))()`, awaitPromise: true, returnByValue: true, userGesture: true })).result;
+  const a = await cmd('Runtime.evaluate', { expression: `(async()=>(${expression}))()`, awaitPromise: true, returnByValue: true, userGesture: true });
+  if (a.closed) { console.log('     Verbindung zur Seite neu aufgebaut'); await attach(); throw new Error('Verbindung zur Seite getrennt'); }
+  const r = a.result; if (!r) throw new Error(JSON.stringify(a.error));
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || JSON.stringify(r.exceptionDetails.exception));
   return r.result.value;
 }

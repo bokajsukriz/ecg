@@ -9,5 +9,5 @@ adb shell am start -W -n de.ekglogger/.MainActivity
 sleep 5
 code=0
 node cdp.mjs || code=$?
-adb logcat -d -s AndroidRuntime:E chromium:W | tail -60
+adb logcat -d -s AndroidRuntime:E DEBUG:F ActivityManager:I | grep -i 'fatal\|ekglogger' | tail -40
 exit $code
