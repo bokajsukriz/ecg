@@ -27,6 +27,12 @@ jobs:
           curl -sfL --retry 3 -o "$ANDROID_JAR" https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all/14-robolectric-10818077/android-all-14-robolectric-10818077.jar
           keytool -genkeypair -keystore "$KEYSTORE" -storepass "$KS_PASS" -alias t -keyalg RSA -keysize 3072 -validity 30 -dname CN=Wegwerf
           android/app/build.sh
+          if [ ${{ matrix.art }} = emulator ]; then # Fassungen für die Update-Prüfung
+            C=$(aapt dump badging "$OUT" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+            for i in 1 2; do VERSION_CODE=$((C + i)) OUT="$OUT.neu$i" android/app/build.sh; done
+            keytool -genkeypair -keystore /tmp/fremd.jks -storepass "$KS_PASS" -alias t -keyalg RSA -keysize 3072 -validity 30 -dname CN=Fremd
+            KEYSTORE=/tmp/fremd.jks VERSION_CODE=$((C + 3)) OUT="$OUT.fremd" android/app/build.sh
+          fi
       - name: Robolectric
         if: matrix.art == 'robolectric'
         run: android/app/check/run.sh "$OUT" && echo ERGEBNIS gut

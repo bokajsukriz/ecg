@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### PAISPace aktualisiert sich selbst (App 3.15.0)
+- Nur in der Android-App: Beim Öffnen fragt sie höchstens einmal am Tag bei GitHub nach einer neuen Version. Auf der Startseite steht dann, was neu ist; „Installieren“ lädt und installiert sie. Von Hand unter „Mehr → App-Version“.
+- Angenommen wird nur eine neuere Version mit derselben Signatur. Die App sendet dabei weder Messwerte noch eine Kennung. Service-Worker-Cache v126.
+
 ### Garmin-Daten im Vollbackup (App 3.13.0)
 - Das Vollbackup enthält jetzt alle von Garmin geladenen Daten (`garmin.json`), auch die Puls- und HRV-Verläufe. Beim Einspielen werden sie ergänzt; bei verschiedenen Werten gilt der jüngere Abruf. Der Abruf macht dort weiter, wo das Backup aufhört.
 - Die Web-App bewahrt die Daten nach dem Einspielen auf und gibt sie in ihren Backups weiter.

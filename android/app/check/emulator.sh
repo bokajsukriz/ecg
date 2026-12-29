@@ -9,5 +9,7 @@ adb shell am start -W -n de.ekglogger/.MainActivity
 sleep 5
 code=0
 node cdp.mjs || code=$?
+# Update: Dateien „neu1“, „neu2“ (höhere Nummern), „fremd“ (anderer Schlüssel) liegen neben der App
+[ $code != 0 ] || [ ! -f "$1.neu1" ] || node update.mjs "$1" || code=$?
 adb logcat -d -s AndroidRuntime:E DEBUG:F ActivityManager:I | grep -i 'fatal\|ekglogger' | tail -40
 exit $code

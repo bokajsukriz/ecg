@@ -27,7 +27,7 @@ const stamp = (d = new Date()) => {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
 };
-const SKIP_SETTINGS = new Set(['backupDir', 'lastFullBackup', 'lastAutoBackup', 'lastAutoBackupTry', 'backupChanged', 'welcomed', 'prefs']);
+const SKIP_SETTINGS = new Set(['backupDir', 'lastFullBackup', 'lastAutoBackup', 'lastAutoBackupTry', 'backupChanged', 'welcomed', 'prefs', 'updateTried']);
 
 // Cache der Aufnahme-ZIPs fürs Vollbackup: id → { sig, bytes, sha256 }. Der ZIP-Inhalt hängt nur von meta (inkl. patch, Notiz,
 // appVersion) und den unveränderlichen Datenblöcken bzw. dem Import-ZIP ab; Uhrzeit/Analysen/Einstellungen fließen nicht ein
