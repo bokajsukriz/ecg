@@ -7,7 +7,13 @@
 - Nur in der Android-App: Schlaf, Nacht-HRV, Ruhepuls, Body Battery, Stress, Schritte, Aktivitäten und mehr direkt von Garmin Connect. Karte „Letzte Nacht“ auf der Startseite, Reiter „Garmin“ im Verlauf, Einrichtung unter „Mehr → Garmin“.
 - Schritte, Stress und Nacht-HRV kommen von selbst ins Tagebuch. Von Hand Eingetragenes bleibt unverändert.
 - Der Weg über einen eigenen Server (Cloudflare) und die Testseite `garmin-test.html` entfallen.
-- Akkustand des Gurts: Der Wert 255 (unbekannt) wird nicht mehr angezeigt. Service-Worker-Cache v121.
+- Akkustand des Gurts: Der Wert 255 (unbekannt) wird nicht mehr angezeigt. Service-Worker-Cache v123.
+
+### Resonanztest: Top 3 pro Tag, keine Bewertung mehr (App 3.11.1)
+- Unter dem Zwischenstand und unter dem Ergebnis stehen für jeden fertigen Tag die drei Tempi mit dem größten Puls-Hub, mit Wert in /min. Schon gemessene Tage erscheinen mit.
+  Verglichen wird jeder Wert mit dem Mittel seines Blocks, damit Unterschiede zwischen morgens und abends nicht entscheiden.
+- Die Frage „Wie war das letzte Tempo?“ und die Spalte „Gefühl“ sind entfernt. Früher gespeicherte Bewertungen bleiben in den Aufnahmen, werden aber nicht mehr angezeigt.
+- Messung und Urteil sind unverändert. Service-Worker-Cache v122.
 
 ### Atemübung: langsam atmen oder seufzen (App 3.11.0)
 - Neue Auswahlseite: „Langsam atmen“ oder „Zyklisch seufzen“, für beide 5, 10, 15 oder 20 Minuten. Voreinstellung ist jetzt langsames Atmen mit 6 pro Minute; gespeicherte Wahlen bleiben.

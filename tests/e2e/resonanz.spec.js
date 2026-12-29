@@ -12,7 +12,7 @@ const fill = (page, n, flat = false) => page.evaluate(async ([n, flat]) => {
   const noise = [0.05, -0.08, 0.03, 0.09, -0.04, -0.06, 0.07, -0.02];
   for (const [i, ps] of resonancePlan('demo-test').slice(0, n).entries()) {
     const day = addDays(dayOf(Date.now()), -7 + (i >> 1)), id = 'res-' + i, started = new Date(day + (i % 2 ? 'T19:00:00' : 'T08:00:00')).toISOString();
-    const steps = ps.map((f, k) => ({ per_min: f, comfort: 3, swing: 10 * (flat ? 1 : 1 + Math.exp(-(((f - 5.5) / 0.8) ** 2) / 2)) * Math.exp(noise[(i * 3 + k) % 8] * (flat ? 2 : 1)) }));
+    const steps = ps.map((f, k) => ({ per_min: f, swing: 10 * (flat ? 1 : 1 + Math.exp(-(((f - 5.5) / 0.8) ** 2) / 2)) * Math.exp(noise[(i * 3 + k) % 8] * (flat ? 2 : 1)) }));
     await window.__ekg.store.putMeta({ id, started, status: 'completed', protocol: 'uebung', mode: 'atemuebung', breathing: 'resonanz', duration: 480, planned: 480, patch: { posture: 'liegend' } });
     await window.__ekg.store.putAnalysis({ id, analysis_version: ANALYSIS_VERSION, resonanz: { test: 'demo-test', block: i, steps, valid: true, why: null }, row: { modus: 'atemuebung', atemuebung: 'resonanz', protocol: 'uebung', rmssd: 60, puls: 58, rohdaten: 1 } });
   }
@@ -26,18 +26,17 @@ test('Resonanztest: ein Block läuft durch, zählt und steht in study_meta', asy
   await page.click('#res-start');
   await expect(page.locator('#ms-title')).toHaveText('Resonanztest');
   await expect(page.locator('#phase')).toHaveText('Tempo 1 von 3', { timeout: 20000 });
-  await expect(page.locator('#live-vals')).toBeHidden(); await expect(page.locator('#res-ask')).toBeHidden();
-  await expect(page.locator('#res-ask')).toBeVisible({ timeout: 30000 }); await page.screenshot({ path: 'test-results/resonanz-messung.png' });
-  await page.click('[data-comfort="3"]'); await expect(page.locator('#res-ask')).toBeHidden();
+  await expect(page.locator('#live-vals')).toBeHidden();
+  await expect(page.locator('#phase')).toHaveText('Tempo 2 von 3', { timeout: 30000 }); await expect(page.locator('body')).not.toContainText('Wie war'); await page.screenshot({ path: 'test-results/resonanz-messung.png' });
   await expect(page.locator('#res-block')).toContainText('Tag 1, Block 1 zählt', { timeout: 60000 });
   const m = await page.evaluate(async () => (await window.__ekg.store.allMeta())[0]);
   expect(m).toMatchObject({ breathing: 'resonanz', status: 'completed' }); expect(m.pacerInhale).toBeUndefined();
-  expect(m.resonance.steps).toHaveLength(3); expect(m.resonance.steps[0].comfort).toBe(3);
+  expect(m.resonance.steps).toHaveLength(3); expect(m.resonance.steps[0]).not.toHaveProperty('comfort');
   expect(Math.abs(m.planned - 480)).toBeLessThan(19);
   for (const s of m.resonance.steps) expect(Math.abs(s.end_s - s.start_s - 150)).toBeLessThan(12);
   const study = await page.evaluate(async () => { const { recordingFiles } = await import('./recfiles.js'); const f = await recordingFiles((await window.__ekg.store.allMeta())[0]); return JSON.parse(f.find((x) => x.name === 'study_meta.json').data); });
   expect(study.resonance).toEqual(m.resonance);
-  await page.click('#res-block [data-go="resonance"]'); await expect(page.locator('#res-body')).toContainText('Tag 1 von 4, Block 2 von 2'); await expect(page.locator('#res-interim')).toContainText('3 Tempi fehlen noch');
+  await page.click('#res-block [data-go="resonance"]'); await expect(page.locator('#res-body')).toContainText('Tag 1 von 4, Block 2 von 2'); await expect(page.locator('#res-interim')).toContainText('3 Tempi fehlen noch'); await expect(page.locator('#res-top')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -58,9 +57,11 @@ test('Resonanztest: Fortschritt, Ergebnis und Tempo in der Atemübung', async ({
   await fill(page, 5); await page.click('[data-mode="atemuebung"]'); await expect(page.locator('#res-open')).toContainText('Test: 5 von 8');
   await page.screenshot({ path: 'test-results/resonanz-auswahl.png' });
   await page.click('#res-open'); await expect(page.locator('#res-body')).toContainText('Tag 3 von 4, Block 2 von 2'); await expect(page.locator('#res-interim h2')).toHaveText(/^Vorn liegt gerade (5,5|6) pro Minute$/); await expect(page.locator('#res-interim .res-table tr')).toHaveCount(7);
-  await noOverflow(page); await page.screenshot({ path: 'test-results/resonanz-fortschritt.png', fullPage: true });
+  await expect(page.locator('#res-top tr')).toHaveCount(3); await expect(page.locator('#res-top tr').nth(1).locator('span')).toHaveCount(3); await expect(page.locator('#res-top small').first()).toHaveText(/^\d+,\d\/min$/); // zwei fertige Tage
+  await noOverflow(page); await page.locator('#res-top').screenshot({ path: 'test-results/resonanz-top3.png' });
+  await page.setViewportSize({ width: 340, height: 900 }); await noOverflow(page); await page.setViewportSize({ width: 390, height: 900 });
   await fill(page, 8); await page.reload();
-  await expect(page.locator('#res-head')).toHaveText('Etwa 5,5 Atemzüge pro Minute'); await noOverflow(page); await page.screenshot({ path: 'test-results/resonanz-ergebnis.png' });
+  await expect(page.locator('#res-head')).toHaveText('Etwa 5,5 Atemzüge pro Minute'); await expect(page.locator('#res-top tr')).toHaveCount(5); await noOverflow(page); await page.screenshot({ path: 'test-results/resonanz-ergebnis.png' });
   await page.click('#res-use'); await expect(page.locator('#res-body')).toContainText('läuft jetzt mit 5,5 pro Minute');
   await page.reload(); await page.click('#res-close');
   await expect(page.locator('#bp-num')).toHaveText('5,5');
