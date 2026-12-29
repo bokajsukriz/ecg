@@ -202,12 +202,14 @@ async function cleanUp() {
   await new Promise((res, rej) => { const r = indexedDB.deleteDatabase(DB_NAME); r.onsuccess = r.onblocked = res; r.onerror = () => rej(r.error); });
 }
 /** Liegen die Daten im geschützten Speicher? */
-export const isProtected = async () => { await db(); return home === 'bucket'; };
+/** Die Android-App hat einen eigenen Speicher, den das Handy nie von selbst leert */
+const native = () => !!globalThis.ekgNative;
+export const isProtected = async () => { await db(); return home === 'bucket' || native(); };
 /** Für die Anzeige unter „Mehr → Speicher“ */
 export async function storageState() {
   await db();
   const s = home === 'bucket' ? bucket : globalThis.navigator?.storage;
-  return { home, supported: !!api(), problem: moveProblem, persisted: !!(await s?.persisted?.()), estimate: (await s?.estimate?.()) ?? null };
+  return { native: native(), home, supported: !!api(), problem: moveProblem, persisted: !!(await s?.persisted?.()), estimate: (await s?.estimate?.()) ?? null };
 }
 
 async function tx(store, mode, fn) {
@@ -246,6 +248,7 @@ export const deleteEntryForever = (id) => tx('entries', 'readwrite', (s) => s.de
 // ---- Einstellungen
 export async function getSetting(key, fallback = null) {
   const r = await tx('settings', 'readonly', (s) => s.get(key));
+  if (r?.value?.ekgDir) return globalThis.ekgNative?.dir(r.value) ?? fallback; // Backup-Ordner der Android-App (native.js)
   return r === undefined ? fallback : r.value;
 }
 export const setSetting = (key, value) => tx('settings', 'readwrite', (s) => s.put({ key, value }));

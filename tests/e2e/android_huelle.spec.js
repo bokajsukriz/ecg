@@ -1,0 +1,163 @@
+// Android-App: docs/native.js gegen ein nachgestelltes „EkgNative“ (Gegenstück zu android/app/…/MainActivity.dispatch). Alle Werte erfunden.
+import { test, expect } from '@playwright/test';
+test.use({ actionTimeout: 10000 });
+
+function fakeAndroid() {
+  const A = window.__android = { log: [], dir: {}, saved: {}, shared: {}, copied: null, screen: false, connected: false, on: {}, granted: true };
+  const PMD = (n) => `fb005c8${n}-02e7-f387-1cad-8acd2d8df0c8`, U = (s) => `0000${s}-0000-1000-8000-00805f9b34fb`;
+  const b64 = (u8) => { let s = ''; for (const x of u8) s += String.fromCharCode(x); return btoa(s); }, un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const emit = (s, c, u8) => window.ekgNative._event('bt.value', { s, c, v: b64(u8) });
+  const outs = {}, ins = {}; let h = 0;
+  const fail = (name, message = name) => { throw { name, message }; };
+  const M = {
+    hello: () => null,
+    'bt.devices': () => (A.known ? [A.known] : []),
+    'bt.choose': ({ prefix }) => { if (A.cancel) fail('NotFoundError'); return A.known = { id: '00:11:22:33:44:02', name: `${prefix} H10 TEST` }; },
+    'bt.connect': () => { A.connected = true; return null; },
+    'bt.disconnect': () => { A.connected = false; A.on = {}; return null; },
+    'bt.has': () => true,
+    'bt.read': () => b64(new Uint8Array([255])),
+    'bt.write': ({ s, c, v }) => { const b = un(v); setTimeout(() => emit(s, c, new Uint8Array([0xf0, b[0], b[1], 0])), 5); return null; },
+    'bt.notify': ({ c, on }) => { A.on[c] = on; return null; },
+    screen: ({ on }) => { A.screen = on; return null; }, bar: ({ color }) => { A.bar = color; return null; }, copy: ({ text }) => { A.copied = text; return null; },
+    'dir.pick': () => ({ uri: 'content://baum', name: 'Sicherung' }),
+    'file.open': (t) => { outs[++h] = { t, parts: [] }; return h; },
+    'file.write': ({ h: x, v }) => { outs[x].parts.push(un(v)); return null; },
+    'file.close': async ({ h: x }) => { const { t, parts } = outs[x]; const u = new Uint8Array(await new Blob(parts).arrayBuffer()); ({ dir: A.dir, share: A.shared, save: A.saved })[t.kind][t.name] = u; return null; },
+    'file.granted': () => A.granted, 'file.exists': ({ name }) => name in A.dir,
+    'file.remove': ({ name }) => { delete A.dir[name]; return null; },
+    'file.read': ({ name }) => { ins[++h] = [A.dir[name]]; return { h, lastModified: 1767225600000, type: 'application/zip' }; },
+    'file.next': ({ h: x }) => { const b = ins[x].shift(); return b ? b64(b) : ''; },
+    'garmin.status': () => ({ key: !!A.key, since: A.key ? 1767225600000 : null }),
+    'garmin.key': () => { if (A.keyFails) fail('schluessel', 'Garmin hat den Schlüssel abgelehnt.'); A.key = true; return null; },
+    'garmin.forget': () => { A.key = false; return null; },
+    'garmin.get': ({ name, from, to }) => {
+      A.asked = (A.asked || 0) + 1;
+      if (A.expired) fail('schluessel', 'Garmin hat den Schlüssel abgelehnt. Abgelaufen?');
+      if (name === 'ernaehrung') fail('abgelehnt', 'HTTP 403');
+      const ds = []; for (let t = Date.parse(from); t <= Date.parse(to); t += 86400000) ds.push(new Date(t).toISOString().slice(0, 10));
+      const w = (d, a, b) => a + ((Date.parse(d) / 86400000 * 7) % (b - a)), at = (d) => Date.parse(d) - 3600000;
+      const R = {
+        tage: () => ({ data: ds.map((d) => ({ calendarDate: d, movement: { steps: { value: w(d, 2000, 6000), goal: 5000 } }, stress: { avgLevel: w(d, 20, 45) }, heartRate: { restingValue: w(d, 55, 65) }, bodyBattery: { maxValue: w(d, 40, 90) }, respiration: { avgValue: 14 } })) }),
+        schlaf: () => ds.map((d) => ({ calendarDate: d, sleepTimeSeconds: 22000 + w(d, 0, 9000), sleepScores: { overall: { value: w(d, 50, 90) } }, sleepStartTimestampLocal: at(d), sleepEndTimestampLocal: at(d) + 27000000 })),
+        hrv: () => ({ hrvSummaries: ds.map((d) => ({ calendarDate: d, lastNightAvg: w(d, 30, 50) })) }),
+        aktivitaeten: () => [{ activityId: 1, startTimeLocal: `${to} 10:00:00`, activityType: { typeKey: 'walking' }, duration: 1500, distance: 1600, averageHR: 92, maxHR: 108 }],
+      };
+      return R[name] ? JSON.stringify(R[name]()) : null;
+    },
+    'file.share': (a) => { A.share = a; return null; },
+  };
+  window.EkgNative = { call(id, method, args) {
+    A.log.push(method);
+    setTimeout(async () => {
+      let ok = true, v;
+      try { v = await (M[method] || (() => fail('NotSupportedError', method)))(JSON.parse(args)); } catch (e) { ok = false; v = { name: e.name || 'Error', message: e.message }; }
+      window.ekgNative._answer(id, ok, JSON.parse(JSON.stringify(v ?? null)));
+    });
+  } };
+  let ts = 0n;
+  setInterval(() => { if (!A.connected || !A.on[PMD(2)]) return; const b = new Uint8Array(10 + 3 * 65); new DataView(b.buffer).setBigUint64(1, ts += 500000000n, true); emit(PMD(0), PMD(2), b); }, 500);
+  setInterval(() => { if (A.connected && A.on[U('2a37')]) emit(U('180d'), U('2a37'), new Uint8Array([0x16, 60, 0, 4])); }, 1000);
+}
+const A = (page, fn) => page.evaluate(fn);
+test.beforeEach(async ({ page }) => { await page.addInitScript(fakeAndroid); await page.goto('./'); await page.click('#welcome-empty'); await expect(page.locator('[data-view="home"]')).toBeVisible(); });
+
+test('Messen über die Android-Brücke, Verbindung bricht ab und kommt wieder', async ({ page }) => {
+  await page.click('[data-mode="ruhe"]');
+  const samples = () => page.evaluate(() => window.__ekg.rec?.meta.samples ?? 0);
+  await expect.poll(samples, { timeout: 15000 }).toBeGreaterThan(100);
+  expect(await A(page, () => window.__android.screen)).toBe(true);
+  await A(page, () => { window.__android.connected = false; window.__android.on = {}; window.ekgNative._event('bt.gone', {}); });
+  await expect(page.locator('#alert')).toBeVisible();
+  const n = await samples();
+  await expect.poll(samples, { timeout: 15000 }).toBeGreaterThan(n + 100);
+  const m = await page.evaluate(() => ({ d: window.__ekg.rec.meta.disconnects, bat: window.__ekg.rec.meta.battery ?? null }));
+  expect(m.d).toBe(1);
+  await page.evaluate(() => window.__ekg.stopRecording('stopped'));
+  await expect.poll(() => A(page, () => window.__android.screen)).toBe(false);
+});
+
+test('Gurtauswahl abgebrochen: gleiche Hilfe wie im Browser', async ({ page }) => {
+  await A(page, () => { window.__android.cancel = true; });
+  await page.click('#strap');
+  await expect(page.locator('#ble-help')).toContainText('Kein Gurt ausgewählt');
+});
+
+test('Backup-Ordner, Teilen, Speichern unter; Ordner übersteht den Neustart', async ({ page }) => {
+  await page.evaluate(() => { location.hash = 'more'; });
+  await expect(page.locator('#storage-info')).toContainText('eigenen, verschlüsselten Speicher');
+  await expect(page.locator('#update-check')).toBeHidden();
+  await expect(page).toHaveTitle('PAISPace');
+  await expect(page.locator('.app-name').last()).toHaveText('PAISPace');
+  await A(page, () => { window.__android.dir['hrv-backup.zip'] = new Uint8Array(900000).fill(7); }); // von früher: muss erhalten bleiben
+  await page.click('#backup-dir');
+  await expect(page.locator('#toast')).toContainText('Vollbackup aktualisiert');
+  const names = await A(page, () => Object.entries(window.__android.dir).map(([n, b]) => [n, b.length, b[0]]));
+  expect(names.find(([n]) => n === 'hrv-backup.zip').slice(2)).toEqual([0x50]); // „PK“: ZIP
+  expect(names.find(([n]) => n.startsWith('hrv-backup_alt_')).slice(1)).toEqual([900000, 7]);
+  await expect(page.locator('#backup-status')).toContainText('Backup-Ordner: Sicherung.');
+  await page.reload();
+  await expect(page.locator('#backup-status')).toContainText('Backup-Ordner: Sicherung.');
+  const state = () => page.evaluate(() => window.__ekg.backup.dirState());
+  expect(await state()).toBe('granted');
+  await A(page, () => { window.__android.granted = false; });
+  expect(await state()).toBe('prompt');
+  await page.click('#full-backup');
+  await expect.poll(() => A(page, () => Object.keys(window.__android.shared).length + (window.__android.share?.names.length ?? 0))).toBe(2);
+  await page.click('#chat-pack-dl');
+  await expect.poll(() => A(page, () => Object.values(window.__android.saved).map((b) => b[0]))).toEqual([0x50]);
+  await page.click('#copy-short');
+  await expect.poll(() => A(page, () => typeof window.__android.copied)).toBe('string');
+});
+
+test('Große Dateien kommen in Blöcken unverändert an; Statusleiste folgt der Darstellung', async ({ page }) => {
+  expect(await page.evaluate(async () => {
+    const u = crypto.getRandomValues(new Uint8Array(60000)), big = new Blob(Array(40).fill(u)); // 2,4 MB
+    await window.ekgNative.save(big, 'gross.zip');
+    const a = new Uint8Array(await big.arrayBuffer()), b = window.__android.saved['gross.zip'];
+    return a.length === b.length && a.every((x, i) => x === b[i]);
+  })).toBe(true);
+  await page.evaluate(() => { location.hash = 'more'; });
+  await page.click('[data-theme-val="dunkel"]');
+  await expect.poll(() => A(page, () => window.__android.bar)).toBe('#2b1b35');
+  await page.click('[data-theme-val="hell"]');
+  await expect.poll(() => A(page, () => window.__android.bar)).toBe('#ffd569');
+});
+
+test('Garmin: verbinden, laden, anzeigen, ins Tagebuch; Handeingaben bleiben, abgelaufener Schlüssel wird gemeldet', async ({ page }) => {
+  await A(page, () => { window.ekgNative.pause = 0; });
+  const key = (n) => page.evaluate((x) => { const d = new Date(); d.setDate(d.getDate() - x); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, n);
+  const entry = (k) => page.evaluate((id) => window.__ekg.store.getEntry(id), 'day-' + k), y = await key(2);
+  await page.evaluate((k) => { location.hash = 'diary/' + k; }, y);
+  await page.fill('[data-d="steps"]', '777');
+  await expect(page.locator('#diary-saved')).toHaveText('gespeichert');
+  await page.evaluate(() => { location.hash = 'more'; });
+  await A(page, () => { window.__android.keyFails = true; });
+  await page.click('[data-garmin="key"]');
+  await expect(page.locator('#garmin-status')).toContainText('abgelehnt');
+  await A(page, () => { window.__android.keyFails = false; });
+  await page.click('[data-garmin="key"]');
+  await expect(page.locator('#garmin-status')).toContainText('Lade von Garmin');
+  await expect(page.locator('#garmin-more')).toContainText('Zuletzt abgerufen', { timeout: 60000 });
+  await expect(page.locator('#garmin-more')).toContainText('Ältere Tage folgen');
+  expect(await A(page, () => window.__android.asked)).toBeLessThanOrEqual(40);
+  expect((await entry(y)).steps).toBe(777);
+  expect((await entry(y)).garmin_stress).toBeGreaterThan(0);
+  expect(await entry(await key(0))).toMatchObject({ steps: null });
+  await page.evaluate(() => { location.hash = 'home'; });
+  await expect(page.locator('#garmin-night')).toContainText('Nacht-HRV');
+  if (process.env.BILDER) await page.screenshot({ path: process.env.BILDER + '/start.png', fullPage: true });
+  await page.click('[data-garmin-tab]');
+  await expect(page.locator('#history figure')).toHaveCount(8);
+  await expect(page.locator('#history')).toContainText('Gehen');
+  if (process.env.BILDER) await page.screenshot({ path: process.env.BILDER + '/verlauf.png', fullPage: true });
+  await page.evaluate(() => { location.hash = 'more'; });
+  if (process.env.BILDER) { await page.waitForTimeout(500); await page.screenshot({ path: process.env.BILDER + '/mehr.png', fullPage: true }); }
+  await A(page, () => { window.__android.expired = true; });
+  await page.click('[data-garmin="sync"]');
+  await expect(page.locator('#banner')).toContainText('Mehr → Garmin');
+  page.on('dialog', (d) => d.accept());
+  await page.click('[data-garmin="wipe"]');
+  await expect(page.locator('#garmin-more')).toContainText(' 0 Tage gespeichert');
+  expect((await entry(y)).garmin_stress).toBeGreaterThan(0);
+});

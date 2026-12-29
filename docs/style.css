@@ -562,3 +562,6 @@ svg.chart.bp [stroke="#d9534f"] { stroke: var(--fg); } svg.chart.bp [fill="#d953
 #bp-range::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 34px; margin-top: -11px; border: 4px solid var(--fg); border-radius: 50%; background: var(--btn); } #bp-range::-moz-range-thumb { box-sizing: border-box; width: 34px; height: 34px; border: 4px solid var(--fg); border-radius: 50%; background: var(--btn); }
 .iseg { display: flex; align-items: center; gap: 4px; padding-left: 12px; border-radius: 20px; background: var(--soft); } .iseg > .pi { width: 28px; height: 28px; } .iseg .seg { flex: 1; min-width: 0; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; background: none; }
 #opts .iseg .seg button { min-height: 48px; padding: 0; border-radius: 16px; font-size: 1rem; white-space: nowrap; } .bstrap { margin-top: 12px; } #ctl.bare .ctl { display: none; } #setup-msg { font-weight: 700; }
+
+/* Unterschiede zwischen Android-App und Web-App */
+html.native .web-only, html:not(.native) .native-only { display: none !important; }

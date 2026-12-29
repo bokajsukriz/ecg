@@ -1,0 +1,68 @@
+import { describe, it, expect } from 'vitest';
+import { plan, advance, readDays, planDiary, addDay, QUERIES, due } from '../../docs/garmin.js';
+// Alle Werte erfunden.
+const T = '2026-03-10';
+const days = (a, b) => { const o = []; for (let d = a; d <= b; d = addDay(d, 1)) o.push(d); return o; };
+/** Pläne so lange ausführen, bis nichts Älteres mehr offen ist; liefert die abgefragten Tage je Name */
+function run(state, today, n = Infinity) {
+  const got = {};
+  for (const j of plan(state, today).slice(0, n)) { state = advance(state, j, today); (got[j.name] ??= []).push(...days(j.from, j.to)); }
+  return { state, got };
+}
+describe('Abrufplan', () => {
+  it('erster Abruf: lückenlos, ohne Doppelte, höchstens 28 Tage je Abfrage', () => {
+    for (const j of plan({}, T)) { expect(j.from <= j.to && j.to <= T).toBe(true); expect(days(j.from, j.to).length).toBeLessThanOrEqual(28); }
+    const { state, got } = run({}, T);
+    for (const q of QUERIES) { expect(got[q.name].length).toBe(new Set(got[q.name]).size); }
+    expect([...got.schlaf].sort()).toEqual(days(addDay(T, -364), T));
+    expect([...got['hrv-nacht']].sort()).toEqual(days(addDay(T, -29), T));
+    expect(got.pulszonen).toEqual([T]);
+    // danach nur noch gestern und heute
+    expect(run(state, T).got.schlaf).toEqual([addDay(T, -1), T]);
+    expect(run(state, T).got.pulszonen).toBeUndefined();
+  });
+  it('abgebrochen und nach 40 Tagen fortgesetzt: keine Lücke', () => {
+    const a = run({}, T, 30), later = addDay(T, 40), b = run(a.state, later);
+    const all = new Set([...(a.got.schlaf || []), ...b.got.schlaf]);
+    for (const d of days(addDay(T, -364), later)) expect(all.has(d), d).toBe(true);
+    const n = new Set([...(a.got['schlaf-nacht'] || []), ...b.got['schlaf-nacht']]);
+    for (const d of days(addDay(T, -29), later)) expect(n.has(d), d).toBe(true);
+  });
+  it('Neues zuerst und sparsam: der tägliche Teil passt mehrfach in die Tagesgrenze', () => {
+    const p = plan({}, T), i = p.findIndex((j) => j.old); expect(p.slice(i).every((j) => j.old && j.to < T)).toBe(true); expect(i).toBeLessThan(20);
+    expect(plan(run({}, T).state, T).length).toBeLessThanOrEqual(11);
+  });
+  it('selbsttätig nur alle 5 Stunden und nie mit abgelehntem Schlüssel', () => {
+    const now = 1e12, h = 3600000;
+    expect(due({}, now)).toBe(true); expect(due({ at: now - h, tried: now - h }, now)).toBe(false); expect(due({ at: now - 6 * h, tried: now - 6 * h }, now)).toBe(true);
+    expect(due({ at: now - 9 * h, tried: now - 60000 }, now)).toBe(false); expect(due({ last: { code: 'schluessel' } }, now)).toBe(false);
+  });
+});
+describe('Antworten lesen', () => {
+  it('Tagesübersicht, Schlaf, HRV; -1 und Fehlendes entfallen', () => {
+    expect(readDays('tage', { data: [{ calendarDate: T, movement: { steps: { value: 1234, goal: 5000 } }, stress: { avgLevel: -1 }, heartRate: { restingValue: 61 }, bodyBattery: { maxValue: 55 }, intensityMinutes: { moderate: 3, vigorous: 2 } }, { calendarDate: '2026-03-09' }] }))
+      .toEqual([[T, { steps: 1234, steps_goal: 5000, rhr: 61, bb_max: 55, intensity_min: 7 }]]);
+    expect(readDays('schlaf', [{ calendarDate: T, sleepTimeSeconds: 25200, sleepScores: { overall: { value: 70 } }, sleepStartTimestampLocal: null }])).toEqual([[T, { sleep_s: 25200, sleep_score: 70 }]]);
+    expect(readDays('hrv', { hrvSummaries: [{ calendarDate: T, lastNightAvg: 40, baseline: { balancedLow: 35, balancedUpper: 50 } }] })).toEqual([[T, { hrv: 40, hrv_low: 35, hrv_high: 50 }]]);
+  });
+  it('Aktivitäten je Tag, leere und unbekannte Antworten', () => {
+    const r = readDays('aktivitaeten', [{ activityId: 2, startTimeLocal: `${T} 15:00:00`, activityType: { typeKey: 'walking' }, duration: 600, averageHR: 90 }, { activityId: 1, startTimeLocal: `${T} 09:30:00`, duration: 60 }]);
+    expect(r[0][1].activities.map((a) => a.time)).toEqual(['09:30', '15:00']);
+    for (const j of [null, [], {}, { data: [] }, [{}], [{ calendarDate: 5 }]]) for (const q of QUERIES) expect(readDays(q.name, j, T)).toEqual([]);
+  });
+});
+describe('Übernahme ins Tagebuch', () => {
+  const D = [{ date: '2026-03-08', steps: 4000, stress: 30, hrv: 41.6 }, { date: T, steps: 100, stress: 10, hrv: 38 }];
+  const go = (by, trash = [], skip = null) => planDiary(D, by, new Set(trash), T, skip);
+  it('neue Tage; heute nur die Nacht-HRV', () => {
+    expect(go({}).write.map((w) => w.set)).toEqual([{ steps: 4000, garmin_stress: 30, garmin_night_hrv_ms: 42, garmin_auto: { steps: 4000, garmin_stress: 30, garmin_night_hrv_ms: 42 } }, { garmin_night_hrv_ms: 38, garmin_auto: { garmin_night_hrv_ms: 38 } }]);
+  });
+  it('von Hand Eingetragenes und Geleertes bleibt, eigene Werte werden erneuert, zweiter Lauf schreibt nichts', () => {
+    const e = { steps: 3500, garmin_stress: null, garmin_night_hrv_ms: 40, garmin_auto: { garmin_stress: 28, garmin_night_hrv_ms: 40 } }, r = go({ '2026-03-08': e });
+    expect(r.write[0].set).toEqual({ garmin_night_hrv_ms: 42, garmin_auto: { garmin_stress: 28, garmin_night_hrv_ms: 42 } });
+    expect(r.differ).toEqual([{ date: '2026-03-08', field: 'steps', old: 3500, v: 4000 }]);
+    const by = {}; for (const w of go({}).write) by[w.date] = w.set;
+    expect(go(by).write).toEqual([]);
+  });
+  it('Tage im Papierkorb und der gerade offene Tag bleiben unberührt', () => { expect(go({}, ['2026-03-08'], T).write).toEqual([]); });
+});

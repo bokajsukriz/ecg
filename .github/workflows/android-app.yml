@@ -1,0 +1,46 @@
+name: Android-App
+# Baut die App als APK (android/app) und prüft sie mit Robolectric und im Emulator. Läuft nur, wenn sich dort oder am Web-Teil der Brücke etwas ändert.
+on:
+  pull_request:
+    paths: ['android/app/**', 'docs/native.js', '.github/workflows/android-app.yml']
+permissions:
+  contents: read
+env:
+  ANDROID_JAR: /tmp/android-all.jar
+  KEYSTORE: /tmp/wegwerf.jks # nur für diesen Lauf
+  KS_PASS: wegwerf
+  OUT: /tmp/ekg.apk
+  DEBUG: 1
+jobs:
+  pruefen:
+    strategy:
+      fail-fast: false
+      matrix: { art: [robolectric, emulator] }
+    name: ${{ matrix.art }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bauen
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq aapt apksigner zipalign dalvik-exchange >/dev/null
+          curl -sfL --retry 3 -o "$ANDROID_JAR" https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all/14-robolectric-10818077/android-all-14-robolectric-10818077.jar
+          keytool -genkeypair -keystore "$KEYSTORE" -storepass "$KS_PASS" -alias t -keyalg RSA -keysize 3072 -validity 30 -dname CN=Wegwerf
+          android/app/build.sh
+      - name: Robolectric
+        if: matrix.art == 'robolectric'
+        run: android/app/check/run.sh "$OUT" && echo ERGEBNIS gut
+      - name: Emulator
+        if: matrix.art == 'emulator'
+        run: |
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME" # sonst suchen avdmanager und emulator an verschiedenen Orten
+          trap 'tail -20 /tmp/emu.log' ERR
+          IMG='system-images;android-34;default;x86_64' # ohne Google-Dienste: Startet Android sie neu, beendet es sonst auch die App
+          (yes || true) | sdkmanager --install "$IMG" emulator platform-tools >/dev/null
+          echo no | avdmanager create avd -n t -k "$IMG" -d pixel >/dev/null
+          emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >/tmp/emu.log 2>&1 &
+          sleep 10; kill -0 $! # läuft der Emulator?
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          android/app/check/emulator.sh "$OUT" && echo ERGEBNIS gut
