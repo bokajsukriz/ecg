@@ -2,9 +2,11 @@
 
 ## Unveröffentlicht
 
-### Resonanztest: Sieger je Runde (App 3.11.1)
-- Unter dem Zwischenstand und unter dem Ergebnis steht jetzt jede Runde (jeder gültige Block) einzeln: alle drei Tempi mit Pulsschwankung und Gefühl, der Sieger hervorgehoben, dazu die Zahl der Siege je Tempo.
-- „Knapp“ heißt: weniger als 10 % Vorsprung vor dem zweiten Tempo der Runde. Schon gemachte Blöcke erscheinen mit. Messung und Urteil sind unverändert. Service-Worker-Cache v122.
+### Resonanztest: Top 3 pro Tag, keine Bewertung mehr (App 3.11.1)
+- Unter dem Zwischenstand und unter dem Ergebnis stehen für jeden fertigen Tag die drei Tempi mit dem größten Puls-Hub, mit Wert in /min. Schon gemessene Tage erscheinen mit.
+  Verglichen wird jeder Wert mit dem Mittel seines Blocks, damit Unterschiede zwischen morgens und abends nicht entscheiden.
+- Die Frage „Wie war das letzte Tempo?“ und die Spalte „Gefühl“ sind entfernt. Früher gespeicherte Bewertungen bleiben in den Aufnahmen, werden aber nicht mehr angezeigt.
+- Messung und Urteil sind unverändert. Service-Worker-Cache v122.
 
 ### Garmin: eigener Server und Verbindungstest
 - Neu: `server/garmin-worker.js`, eine Zwischenstation für Cloudflare Workers. Sie holt Werte über die Garmin Personal API, speichert und protokolliert nichts und antwortet nur auf unterschriebene Anfragen der App.

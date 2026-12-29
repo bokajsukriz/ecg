@@ -100,7 +100,7 @@ u. a. `Stehen bleiben`, `Aufstehen`, `Markierung`, `takt_start`, `alarm_alpha1`,
 
 Ab App 3.8 (nur ergänzt): `breathing_pattern` auch `p4.5` bis `p7` (gleichmäßiges Tempo in Atemzügen pro Minute, 40:60) und
 `resonanz` (Resonanztest). Dann steht in `resonance` der Block: `test` (Kennung des Tests), `block` (0 bis 11, zwei je Tag) und
-`steps` mit `per_min`, `start_s`, `end_s` (RR-Achse) und `comfort` (3 angenehm, 2 geht so, 1 unangenehm, null ohne Antwort);
+`steps` mit `per_min`, `start_s`, `end_s` (RR-Achse) (bis App 3.11.0 auch `comfort`, 1 bis 3 oder null, seitdem ohne Bedeutung);
 `pacer_*` fehlt, weil das Tempo wechselt. Marker `resonanz_<Tempo>` und `resonanz_normal`.
 
 Ab Auswertung 3.3 (nur ergänzt, ältere Dateien bleiben gültig, fehlende Angaben werden wie bisher behandelt):

@@ -73,7 +73,7 @@ export function stepSwings(rrMs, steps) {
   return steps.map((s) => {
     const L = 60 / s.per_min, from = s.start_s + Math.ceil(RES.settle / L) * L, cycles = Math.floor((s.end_s - from) / L + 0.02), to = from + cycles * L;
     const all = beats.filter((b) => b.t > from && b.t <= to), ok = all.filter((b) => !b.replaced);
-    const res = { per_min: s.per_min, comfort: s.comfort ?? null, cycles: Math.max(0, cycles), replaced: all.length ? 1 - ok.length / all.length : null, swing: null };
+    const res = { per_min: s.per_min, cycles: Math.max(0, cycles), replaced: all.length ? 1 - ok.length / all.length : null, swing: null };
     // fehlen Schläge (Lücke), deckt ihre Summe das Fenster nicht ab
     const covered = all.reduce((a, b) => a + b.raw / 1000, 0) / (cycles * L);
     if (cycles < RES.minCycles || covered < 0.9 || res.replaced > RES.maxReplaced) return res;
@@ -116,7 +116,7 @@ const half = (v) => Math.round(v * 2) / 2;
 
 /**
  * Stand je Tempo: rel = Anteil am Durchschnitt der gemessenen Tempi, um das Niveau der Blöcke bereinigt; swing = dasselbe
- * in /min (rel mal mittlere Pulsschwankung); n = Zahl der Messungen; comfort 1–3. Noch nicht gemessene Tempi: null.
+ * in /min (rel mal mittlere Pulsschwankung); n = Zahl der Messungen. Noch nicht gemessene Tempi: null.
  */
 export function profile(blocks) {
   const all = blocks.flat(), P = RES.paces.filter((p) => all.some((s) => s.per_min === p));
@@ -128,13 +128,13 @@ export function profile(blocks) {
   }
   const mid = Math.exp(avg(all.map((s) => Math.log(s.swing))));
   return RES.paces.map((p) => {
-    const own = all.filter((s) => s.per_min === p), c = own.filter((s) => s.comfort != null).map((s) => s.comfort);
-    return { per_min: p, rel: own.length ? Math.exp(eff.get(p)) : null, swing: own.length ? mid * Math.exp(eff.get(p)) : null, n: own.length, comfort: c.length ? avg(c) : null };
+    const own = all.filter((s) => s.per_min === p);
+    return { per_min: p, rel: own.length ? Math.exp(eff.get(p)) : null, swing: own.length ? mid * Math.exp(eff.get(p)) : null, n: own.length };
   });
 }
 
 /**
- * Urteil über gültige Blöcke [[{ per_min, swing, comfort }]]:
+ * Urteil über gültige Blöcke [[{ per_min, swing }]]:
  *   kind 'clear' (ein Tempo), 'range' (Bereich from–to) oder 'none' (kein klarer Favorit); pace = Vorschlag für die Atemübung.
  * Mischtest: Ist die Kurve stärker gebogen als bei zufällig vertauschten Tempi? Dann 80-%-Bereich des Gipfels aus den Abweichungen.
  */
@@ -157,10 +157,15 @@ export function verdict(blocks, { runs = 999, seed = 'urteil' } = {}) {
 }
 
 // ---------- Stand des Tests
-/** Ein Block für sich: Tempi nach Pulsschwankung sortiert, Sieger zuerst; lead = Vorsprung vor dem zweiten (0,1 = 10 %) */
-export function roundOf(r) {
-  const order = [...r.steps].sort((a, b) => b.swing - a.swing);
-  return { block: r.block, steps: order, winner: order[0].per_min, lead: order[0].swing / order[1].swing - 1 };
+/**
+ * Ein ganzer Tag: die drei stärksten der sechs Tempi. Jeder Wert zählt im Verhältnis zum Mittel seines Blocks, weil der Puls morgens und
+ * abends verschieden stark schwankt; beide Blöcke enthalten je ein langsames, mittleres und schnelles Tempo. Spätere Tage ändern nichts daran.
+ * swing = so bereinigter Puls-Hub in /min.
+ */
+export function dayTop(blocks, n = 3) {
+  const level = (b) => b.reduce((a, s) => a + Math.log(s.swing), 0) / b.length, day = level(blocks.flat());
+  return blocks.flatMap((b) => { const m = level(b); return b.map((s) => ({ per_min: s.per_min, swing: s.swing * Math.exp(day - m) })); })
+    .sort((a, b) => b.swing - a.swing).slice(0, n);
 }
 
 /** Ergebnis je Aufnahme für die Auswertung; res = study_meta.resonance { test, block, steps }; Störungen machen den Block ungültig */
@@ -177,7 +182,7 @@ export function blockResult(rrMs, res, { reason = 'completed', disconnects = 0, 
  * Stand des laufenden Tests aus allen Aufnahmen: recs = [{ time, day, r: blockResult }] (ohne Papierkorb). Zählt je Block die erste
  * gültige Aufnahme. Nach 4 Tagen Urteil; ist es nicht eindeutig, laufen 2 weitere Tage. shown = Test, dessen Urteil schon vorher
  * gezeigt werden soll. interim = Zwischenstand je Tempo nach jedem gültigen Block (profile), null ohne Block.
- * rounds = gültige Blöcke in ihrer Reihenfolge, jeder mit seinen drei Tempi und dem Sieger (roundOf).
+ * days = fertige Tage mit ihren Top 3 (dayTop).
  */
 export function testState(recs, { test = null, today = null, shown = null } = {}) {
   const sorted = [...recs].sort((a, b) => a.time - b.time), id = test || sorted.at(-1)?.r.test || null;
@@ -192,6 +197,7 @@ export function testState(recs, { test = null, today = null, shown = null } = {}
     else if (next >= full) result = { ...verdict(blocks(full)), days: RES.maxDays };
     else { unclear = true; if (shown && shown === id) result = { early: true, ...verdict(blocks(next)), days: Math.ceil(next / BLOCKS_PER_DAY) }; }
   }
-  const rounds = [...got.values()].sort((a, b) => a.r.block - b.r.block).map((x) => roundOf(x.r));
-  return { test: id, next, rounds, total: unclear || next > early ? full : early, unclear, result, interim: got.size ? profile([...got.values()].map((x) => x.r.steps)) : null, today: [...got.values()].filter((x) => x.day === today).length, last: own.at(-1) || null };
+  const days = Array.from({ length: RES.maxDays }, (_, d) => Array.from({ length: BLOCKS_PER_DAY }, (_, k) => got.get(d * BLOCKS_PER_DAY + k)?.r.steps))
+    .map((b, d) => (b.every(Boolean) ? { day: d + 1, top: dayTop(b) } : null)).filter(Boolean);
+  return { test: id, next, days, total: unclear || next > early ? full : early, unclear, result, interim: got.size ? profile([...got.values()].map((x) => x.r.steps)) : null, today: [...got.values()].filter((x) => x.day === today).length, last: own.at(-1) || null };
 }

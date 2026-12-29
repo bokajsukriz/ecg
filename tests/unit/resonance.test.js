@@ -15,12 +15,12 @@ function series(steps, hr, swing, edit = (r) => r) {
   }
   return rr;
 }
-const stepsOf = (paces) => paces.map((p, i) => ({ per_min: p, start_s: 15 + 150 * i, end_s: 165 + 150 * i, comfort: 3 }));
+const stepsOf = (paces) => paces.map((p, i) => ({ per_min: p, start_s: 15 + 150 * i, end_s: 165 + 150 * i }));
 const bell = (f0, h) => (f) => 1 + h * Math.exp(-(((f - f0) / 0.8) ** 2) / 2);
 /** Blöcke eines ganzen Tests mit Streuung sd */
 function blocksFor(fn, sd, n = 8, id = 'x') {
   const r = seeded('rauschen' + id), norm = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
-  return resonancePlan(id).slice(0, n).map((ps, b) => ps.map((f) => ({ per_min: f, comfort: 3, swing: (b % 2 ? 8 : 13) * fn(f) * Math.exp(sd * norm()) })));
+  return resonancePlan(id).slice(0, n).map((ps, b) => ps.map((f) => ({ per_min: f, swing: (b % 2 ? 8 : 13) * fn(f) * Math.exp(sd * norm()) })));
 }
 
 describe('Plan', () => {
@@ -105,19 +105,23 @@ describe('Stand', () => {
   });
   it('Zwischenstand nach jedem gültigen Block, fehlende Tempi ohne Wert', () => {
     const one = testState(recs(good.slice(0, 1))); expect(one.interim.filter((p) => p.n === 1)).toHaveLength(3);
-    for (const p of one.interim.filter((x) => !x.n)) expect(p).toMatchObject({ rel: null, swing: null, comfort: null });
+    for (const p of one.interim.filter((x) => !x.n)) expect(p).toMatchObject({ rel: null, swing: null });
     expect(resonanceHtml(one)).toContain('3 Tempi fehlen noch');
     const three = testState(recs(good.slice(0, 4))), top = [...three.interim].sort((a, b) => b.rel - a.rel)[0];
     expect([...three.interim].sort((a, b) => b.swing - a.swing)[0]).toBe(top); expect(top.swing).toBeGreaterThan(8);
     expect(top.per_min).toBe(5.5); expect(three.result).toBeNull(); expect(resonanceHtml(three)).toContain('Vorn liegt gerade 5,5 pro Minute');
     const bad = recs(good.slice(0, 1)); bad[0].r = { ...bad[0].r, valid: false, why: 'x' }; expect(testState(bad).interim).toBeNull();
   });
-  it('Sieger je Runde: stärkste Pulsschwankung, in der Reihenfolge der Blöcke, ungültige fehlen', () => {
-    const mk = (block, sw, valid = true) => ({ time: 10 - block, day: '2027-01-01', r: { test: 't', block, valid, why: null, steps: Object.entries(sw).map(([p, v]) => ({ per_min: Number(p), swing: v, comfort: 1 })) } });
-    const st = testState([mk(1, { 5: 10, 5.5: 10.5, 7: 8 }), mk(0, { 6.5: 9, 4.5: 14, 6: 10 }), mk(2, { 5: 1, 6: 2, 7: 3 }, false)]);
-    expect(st.rounds.map((r) => [r.block, r.winner])).toEqual([[0, 4.5], [1, 5.5]]); expect(st.rounds[0].lead).toBeCloseTo(0.4, 9);
-    const h = resonanceHtml(st); expect(h).toContain('Sieger 4,5<'); expect(h).toContain('Sieger 5,5 (knapp)'); expect(h).not.toContain('Runde 3');
-    expect(resonanceHtml(testState([]))).not.toContain('res-rounds'); expect(resonanceHtml(testState(recs(good.slice(0, 8))))).toContain('Runde 8');
+  it('Top 3 je fertigem Tag: im Verhältnis zum eigenen Block, später gemessene Tage ändern nichts', () => {
+    const mk = (block, sw, valid = true) => ({ time: block, day: '2027-01-01', r: { test: 't', block, valid, why: null, steps: Object.entries(sw).map(([p, v]) => ({ per_min: Number(p), swing: v })) } });
+    // abends alles doppelt so stark: ohne Bezug auf den Block lägen alle drei Abendtempi vorn
+    const day = [mk(0, { 4.5: 9, 5.5: 14, 7: 7 }), mk(1, { 5: 22, 6: 24, 6.5: 16 })], st = testState([...day, mk(2, { 5: 9, 6: 10, 6.5: 3 })]);
+    expect(st.days.map((d) => [d.day, d.top.map((p) => p.per_min)])).toEqual([[1, [5.5, 6, 5]]]);
+    const v = st.days[0].top.map((p) => p.swing); expect(v[0]).toBeGreaterThan(v[1]); expect(v[1]).toBeGreaterThan(v[2]); expect(v[1] / v[2]).toBeCloseTo(24 / 22, 9); // im Block bleibt das Verhältnis
+    expect(testState([...day, mk(2, { 5: 9, 6: 10, 6.5: 3 }), mk(3, { 4.5: 9, 5.5: 1, 7: 7 })]).days[0]).toEqual(st.days[0]);
+    expect(resonanceHtml(st)).toContain('Top 3 pro Tag'); expect(resonanceHtml(testState(day.slice(0, 1)))).not.toContain('res-top');
+    expect(testState([day[0], mk(1, { 5: 1, 6: 2, 6.5: 3 }, false)]).days).toEqual([]);
+    expect(testState(recs(good.slice(0, 8))).days).toHaveLength(4); expect(resonanceHtml(testState(recs(good.slice(0, 8))))).toContain('Tag 4');
   });
   it('neuer Test: alte Blöcke zählen nicht', () => expect(testState(recs(good), { test: 'neu' })).toMatchObject({ test: 'neu', next: 0, result: null }));
 });

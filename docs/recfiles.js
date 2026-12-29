@@ -71,7 +71,7 @@ function ownFiles(meta, chunks) {
     // ab App 2.2: Wanduhr-Dauer (actual_duration_seconds ist Gurtzeit: EKG-Samples / geschätzte Rate)
     ...(meta.wallDuration != null ? { wall_duration_seconds: Math.round(meta.wallDuration * 10) / 10, time_base: 'strap' } : {}),
     ...(meta.pacerInhale ? { pacer_inhale_s: meta.pacerInhale, pacer_exhale_s: meta.pacerExhale, pacer_start_seconds: meta.pacerStart ?? null } : {}),
-    // ab App 3.8: Resonanztest, Tempi mit Beginn und Ende auf der RR-Achse, comfort 3 = angenehm bis 1 = unangenehm
+    // ab App 3.8: Resonanztest, Tempi mit Beginn und Ende auf der RR-Achse
     ...(meta.resonance ? { resonance: meta.resonance } : {}),
     ...(meta.alpha1Threshold ? { alpha1_threshold: meta.alpha1Threshold, alpha1_alert: !!meta.alpha1Alert } : {}),
     ...(meta.capture ? { capture_from_live_buffer: true } : {}),
