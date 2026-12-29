@@ -1,6 +1,6 @@
-# Android-App
+# Android-App „PAISPace“
 
-`android/app` verpackt die Web-App (`docs/`) unverändert in eine APK. Der Code ist derselbe; `docs/native.js` tut im Browser nichts.
+`android/app` verpackt die Web-App (`docs/`) unverändert in eine APK. Sie heißt dort PAISPace, im Browser weiter EKG-Logger. Der Code ist derselbe; `docs/native.js` tut im Browser nichts.
 
 ## Aufbau
 - `MainActivity`: WebView, liefert die eingepackten Dateien unter `https://appassets.androidplatform.net/` aus und verteilt die Aufrufe der Brücke `EkgNative`.

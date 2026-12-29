@@ -87,6 +87,8 @@ test('Backup-Ordner, Teilen, Speichern unter; Ordner übersteht den Neustart', a
   await page.evaluate(() => { location.hash = 'more'; });
   await expect(page.locator('#storage-info')).toContainText('eigenen, verschlüsselten Speicher');
   await expect(page.locator('#update-check')).toBeHidden();
+  await expect(page).toHaveTitle('PAISPace');
+  await expect(page.locator('.app-name').last()).toHaveText('PAISPace');
   await A(page, () => { window.__android.dir['hrv-backup.zip'] = new Uint8Array(900000).fill(7); }); // von früher: muss erhalten bleiben
   await page.click('#backup-dir');
   await expect(page.locator('#toast')).toContainText('Vollbackup aktualisiert');

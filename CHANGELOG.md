@@ -2,7 +2,7 @@
 
 ## Unveröffentlicht
 
-### Android-App mit Garmin-Anbindung (App 3.12.0)
+### PAISPace: Android-App mit Garmin-Anbindung (App 3.12.0)
 - Neu: `android/app` baut die App als APK. Sie enthält dieselbe Web-App; `docs/native.js` ersetzt dort, was sonst Chrome liefert (Gurt, Backup-Ordner, Teilen, Bildschirm anlassen). Der Web-Teil der APK hat kein Internet. Beschreibung: `doku/ANDROID.md`.
 - Nur in der Android-App: Schlaf, Nacht-HRV, Ruhepuls, Body Battery, Stress, Schritte, Aktivitäten und mehr direkt von Garmin Connect. Karte „Letzte Nacht“ auf der Startseite, Reiter „Garmin“ im Verlauf, Einrichtung unter „Mehr → Garmin“.
 - Schritte, Stress und Nacht-HRV kommen von selbst ins Tagebuch. Von Hand Eingetragenes bleibt unverändert.

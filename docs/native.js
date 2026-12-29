@@ -140,6 +140,9 @@
   listeners['bt.value'] = ({ s, c, v }) => { const ch = live?.chars.get(`${s} ${c}`); if (ch) { ch.value = new DataView(bytes(v).buffer); ch.dispatchEvent(new Event('characteristicvaluechanged')); } };
   listeners['bt.gone'] = () => { const d = live?.device; live = null; if (d) { d._try = null; d.dispatchEvent(new Event('gattserverdisconnected')); } };
 
+  // ---- Name der Android-App. In Dateien und Backups bleibt „EKG-Logger“, damit beide Fassungen sie lesen
+  document.addEventListener('readystatechange', () => { document.title = 'PAISPace'; for (const e of document.querySelectorAll('.app-name')) e.textContent = 'PAISPace'; }, { once: true });
+
   // ---- Farbe der Statusleiste wie <meta name="theme-color">, auch nach dem Umschalten der Darstellung
   let shown = null;
   function bar() {

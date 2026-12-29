@@ -160,7 +160,7 @@ public class MainActivity extends Activity {
             case "bt.notify": strap.notify(a.getString("s"), a.getString("c"), a.getBoolean("on"), r); return;
             case "screen": screen(a.getBoolean("on")); r.ok(null); return;
             case "bar": bar(a.getString("color")); r.ok(null); return;
-            case "copy": ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("EKG-Logger", a.getString("text"))); r.ok(null); return;
+            case "copy": ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("PAISPace", a.getString("text"))); r.ok(null); return;
             case "dir.pick": files.pick(a.isNull("start") ? null : a.getString("start"), r); return;
             default: r.fail("NotSupportedError", "Unbekannter Aufruf " + m);
         }

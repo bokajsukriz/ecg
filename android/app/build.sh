@@ -16,7 +16,7 @@ cp -r ../../docs/. "$W/assets/www"
 rm -rf "$W"/assets/www/{referenz.*,referenz-worker.js,reference,README.md,LICENSES-ICONS.md,.nojekyll}
 cp -r AndroidManifest.xml res "$W"
 if [ -n "${VORAB:-}" ]; then
-  sed -i 's/de\.ekglogger\.teilen/de.ekglogger.vorab.teilen/' "$W/AndroidManifest.xml"; sed -i 's/>EKG-Logger</>EKG Vorab</' "$W/res/values/strings.xml"
+  sed -i 's/de\.ekglogger\.teilen/de.ekglogger.vorab.teilen/' "$W/AndroidManifest.xml"; sed -i 's/>PAISPace</>PAISPace Vorab</' "$W/res/values/strings.xml"
 fi
 aapt package -f -M "$W/AndroidManifest.xml" -S "$W/res" ${VORAB:+--rename-manifest-package de.ekglogger.vorab} -A "$W/assets" -I "$ANDROID_JAR" -J "$W/gen" --version-code "$CODE" --version-name "$V${VERSION_SUFFIX:-}" ${DEBUG:+--debug-mode} -F "$W/a.apk" 2> >(grep -v 'Picked up' >&2)
 javac -nowarn -encoding UTF-8 --release 8 -cp "$ANDROID_JAR" -d "$W/classes" $(find src "$W/gen" -name '*.java') 2> >(grep -v 'Picked up\|^Note:\|bootstrap\|obsolete\|suppress\|^4 warnings' >&2)

@@ -88,7 +88,7 @@ public class AppTest {
         giveKey(" " + KEY + "\n");
         assertTrue(await(n).getBoolean(0));
         assertEquals("", a.keyField.getText().toString());
-        assertEquals("POST " + Garmin.TOKEN_PATH + " ApiKey " + KEY + " EKG-Logger", seen.get(0));
+        assertEquals("POST " + Garmin.TOKEN_PATH + " ApiKey " + KEY + " PAISPace", seen.get(0));
         JSONObject s = call("garmin.status").getJSONObject(1);
         assertTrue(s.getBoolean("key")); assertTrue(s.getLong("since") > 0); assertEquals(2, s.length());
         for (Object v : a.getSharedPreferences("tresor", 0).getAll().values()) { assertFalse(String.valueOf(v).contains(KEY)); assertFalse(String.valueOf(v).contains(TOKEN)); }
@@ -96,7 +96,7 @@ public class AppTest {
         data = "[{\"calendarDate\":\"2026-01-02\",\"values\":{\"overallStressLevel\":25},\"ownerFullName\":\"X\",\"startLatitude\":1.5,\"activityName\":\"Ort\",\"userProfilePK\":9}]";
         JSONArray r = call("garmin.get", "name", "stress", "from", "2026-01-01", "to", "2026-01-28");
         assertEquals("[{\"calendarDate\":\"2026-01-02\",\"values\":{\"overallStressLevel\":25}}]", r.getString(1));
-        assertEquals("GET /usersummary-service/stats/stress/daily/2026-01-01/2026-01-28 Bearer " + TOKEN + " EKG-Logger", seen.get(1));
+        assertEquals("GET /usersummary-service/stats/stress/daily/2026-01-01/2026-01-28 Bearer " + TOKEN + " PAISPace", seen.get(1));
         assertEquals(2, seen.size()); // derselbe Zugang, keine neue Anmeldung
         data = "{\"stressValuesArray\":[[1767225600000,7]" + String.join("", Collections.nCopies(11, ",[1767225780000,-1]")) + "]}";
         String rep = call("garmin.probe", "day", "2026-01-02").getString(1);
@@ -124,7 +124,7 @@ public class AppTest {
         giveKey(KEY); assertTrue(await(n).getBoolean(0));
         dataStatus = 401; seen.clear();
         for (int i = 0; i < 3; i++) assertEquals("pause", call("garmin.get", "name", "hrv", "from", "2026-01-01", "to", "2026-01-01").getJSONObject(1).getString("name"));
-        assertTrue(seen.toString(), Collections.frequency(seen, "POST " + Garmin.TOKEN_PATH + " ApiKey " + KEY + " EKG-Logger") <= 2);
+        assertTrue(seen.toString(), Collections.frequency(seen, "POST " + Garmin.TOKEN_PATH + " ApiKey " + KEY + " PAISPace") <= 2);
     }
 
     static UUID id(String s) { return UUID.fromString(s); }

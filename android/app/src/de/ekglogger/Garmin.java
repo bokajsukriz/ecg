@@ -65,7 +65,7 @@ class Garmin {
             c.setRequestMethod(method);
             c.setRequestProperty("Authorization", auth);
             c.setRequestProperty("Accept", method.equals("POST") ? "*/*" : "application/json");
-            c.setRequestProperty("User-Agent", "EKG-Logger"); // die Voreinstellung nennt das Handymodell
+            c.setRequestProperty("User-Agent", "PAISPace"); // die Voreinstellung nennt das Handymodell
             if (method.equals("POST")) { c.setDoOutput(true); c.setFixedLengthStreamingMode(0); c.getOutputStream().close(); }
             int status = c.getResponseCode();
             return new Answer(status, status == 200 ? read(c.getInputStream()) : "");

@@ -48,6 +48,7 @@ const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx:
   breathPace: SLOW.start, breathSlow: null, resTest: null, resShow: null }; // Tempo der Atemübung ('seufzen' oder p + Atemzüge pro Minute); zuletzt gewähltes langsames Tempo; laufender Resonanztest; Test, dessen Ergebnis vorzeitig gezeigt wird
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
+const APP_TITLE = document.title; // „EKG-Logger“, in der Android-App „PAISPace“ (native.js)
 const RECOVERY_S = 125; // Erholung nach dem Stehenbleiben, danach automatisches Ende
 /** Seit 3.0 fest statt wählbar. Nicht in DEFAULTS: früher gespeicherte Werte gelten damit nicht mehr */
 const FIXED = { restPosture: 'liegend', restMin: 5, route: 'TT', recoveryPosture: 'stehend', breath: 'seufzen' };
@@ -232,7 +233,7 @@ function bleHelp(e) {
   const tips = '<ul><li>Gurt anfeuchten und anlegen: Er sendet nur mit Hautkontakt.</li><li>Bluetooth und Standort am Handy einschalten.</li><li>Andere Apps, die den Gurt nutzen (z. B. Elite HRV, Polar Beat), schließen.</li></ul>';
   const msg = !navigator.bluetooth ? '<b>Dieser Browser kann kein Bluetooth.</b> Bitte die App in Chrome auf Android öffnen.'
     : e.name === 'NotFoundError' ? `<b>Kein Gurt ausgewählt.</b> Steht der Polar H10 nicht in der Liste?${tips}Dann erneut tippen.`
-    : e.name === 'NotAllowedError' && window.ekgNative ? '<b>Die App darf keine Geräte in der Nähe nutzen.</b> In den Handy-Einstellungen unter Apps → EKG-Logger → Berechtigungen erlauben, dann erneut tippen.'
+    : e.name === 'NotAllowedError' && window.ekgNative ? '<b>Die App darf keine Geräte in der Nähe nutzen.</b> In den Handy-Einstellungen unter Apps → PAISPace → Berechtigungen erlauben, dann erneut tippen.'
     : e.name === 'NotAllowedError' || e.name === 'SecurityError' ? '<b>Bluetooth ist für diese Seite gesperrt.</b> In Chrome: Schloss-Symbol neben der Adresse → Berechtigungen → Bluetooth erlauben, dann erneut tippen.'
     : `<b>Verbindung fehlgeschlagen.</b>${tips}<span class="small muted">Technische Meldung: ${esc(e.message)}</span>`;
   handlers.status(e.name === 'NotFoundError' ? 'Kein Gurt ausgewählt.' : 'Verbindung fehlgeschlagen.');
@@ -1963,7 +1964,7 @@ let jobLock = null, anaSeq = 0;
 function setJob(kind, job) { jobs[kind] = job; drawJob(); keepAwake(); }
 function drawJob() {
   const el = $('job'), j = jobs.import ?? jobs.ana, pct = j?.part != null ? Math.floor(100 * j.part) : null;
-  document.title = j?.busy && pct != null ? `${pct} % · EKG-Logger` : 'EKG-Logger'; // auch in der Tab-Übersicht von Chrome zu sehen
+  document.title = j?.busy && pct != null ? `${pct} % · ${APP_TITLE}` : APP_TITLE; // auch in der Tab-Übersicht von Chrome zu sehen
   el.hidden = !j || !document.querySelector('[data-view="measure"]').hidden || (j.go === 'import' && !document.querySelector('[data-view="import"]').hidden);
   if (!j) return;
   $('job-ring').style.strokeDashoffset = String(100 - 100 * (j.part ?? 1));
