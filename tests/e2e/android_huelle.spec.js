@@ -161,3 +161,38 @@ test('Garmin: verbinden, laden, anzeigen, ins Tagebuch; Handeingaben bleiben, ab
   await expect(page.locator('#garmin-more')).toContainText(' 0 Tage gespeichert');
   expect((await entry(y)).garmin_stress).toBeGreaterThan(0);
 });
+
+test('Garmin-Daten ziehen mit dem Vollbackup um, auch über die Web-App; der Schlüssel nicht', async ({ page, browser, baseURL }) => {
+  await A(page, () => { window.ekgNative.pause = 0; location.hash = 'more'; });
+  await page.click('[data-garmin="key"]');
+  await expect(page.locator('#garmin-more')).toContainText('Zuletzt abgerufen', { timeout: 60000 });
+  const make = (p, o = {}) => p.evaluate(async (x) => [...new Uint8Array(await (await window.__ekg.backup.buildBackup(x)).blob.arrayBuffer())], o).then((a) => Buffer.from(a));
+  const read = (p) => p.evaluate(async () => { const { exportBackup } = await import('./garmin.js'); return JSON.stringify(await exportBackup()); });
+  const names = (b) => b.toString('latin1');
+  const before = await read(page), zip = await make(page);
+  expect(JSON.parse(before).days.length).toBeGreaterThan(20);
+  expect(names(zip)).toContain('garmin.json');
+  expect(names(await make(page, { ids: [] }))).not.toContain('garmin.json');
+  // Web-App: bewahrt alles auf und gibt es weiter
+  const ctx = await browser.newContext({ baseURL }), web = await ctx.newPage();
+  await web.goto('./'); await expect(web.locator('#welcome-empty')).toBeVisible();
+  const load = async (p, sel, buffer) => { await p.setInputFiles(sel, { name: 'b.zip', mimeType: 'application/zip', buffer }); await expect(p.locator('#import-body')).toContainText('Garmin-Daten'); await p.click('#import-go'); await expect(p.locator('#import-body')).toContainText('Auswertung fertig', { timeout: 20000 }); };
+  await load(web, '#welcome-file', zip);
+  expect(JSON.parse(await read(web))).toEqual(JSON.parse(before));
+  const zip2 = await make(web);
+  // neues Handy
+  const ctx2 = await browser.newContext({ baseURL }), neu = await ctx2.newPage();
+  await neu.addInitScript(fakeAndroid);
+  await neu.goto('./'); await expect(neu.locator('#welcome-empty')).toBeVisible();
+  await load(neu, '#welcome-file', zip2);
+  expect(JSON.parse(await read(neu))).toEqual(JSON.parse(before));
+  await neu.evaluate(() => { window.ekgNative.pause = 0; location.hash = 'more'; });
+  await expect(neu.locator('#garmin-more')).toContainText('Mit Garmin verbinden');
+  await neu.click('[data-garmin="key"]');
+  await expect(neu.locator('#garmin-more')).toContainText('Verbunden');
+  await expect.poll(() => neu.evaluate(async () => (await import('./garmin.js')).isRunning())).toBe(false);
+  expect(await neu.evaluate(() => window.__android.asked || 0)).toBeLessThanOrEqual(40 - (await page.evaluate(() => window.__android.asked))); // die Tagesgrenze zählt weiter
+  await load(neu, '#import-file', zip2); // zweimal einspielen schadet nicht
+  expect(JSON.parse(await read(neu)).days.length).toBe(JSON.parse(before).days.length);
+  await ctx.close(); await ctx2.close();
+});

@@ -40,8 +40,14 @@ Ein Container darf auch nur `settings.json` enthalten (reiner Einstellungs-Expor
 }
 ```
 
-`settings`, `app_settings` (ab 2.2) und `synthetic` (true bei Testdaten) sind optional. Backups älterer
+`garmin` (ab 3.13, Datei `garmin.json`), `settings`, `app_settings` (ab 2.2) und `synthetic` (true bei Testdaten) sind optional. Backups älterer
 Versionen ohne diese Schlüssel bleiben gültig.
+
+## garmin.json (`garmin-daten`, Version 1, optional)
+
+Von Garmin geladene Daten: `days` (Werte je Tag, `date` als Datum), `raw` (Garmins Antworten ohne Konto- und Ortsangaben: `key` =
+Abfrage und erster Tag, `from`, `to`, `at` = Abrufzeit in ms, `json`), `state` (je Abfrage lückenlos vorhanden von `a` bis `b`, Ziel `goal`)
+und `info` (letzter Abruf). Unbekanntes wird beim Einspielen verworfen. Der Garmin-Schlüssel ist nie enthalten.
 
 ## settings.json (`hrv-settings`, Version 1)
 

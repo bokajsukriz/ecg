@@ -1,5 +1,5 @@
 // Garmin-Werte in der Android-App: abrufen (über native.js, Schlüssel und Internet kennt nur Android), ordnen, aufheben, ins Tagebuch übernehmen.
-// Eigene Datenbank: Garmin-Daten kommen nie in Backups oder das Chat-Paket und lassen sich für sich allein löschen. Sie sind jederzeit neu abrufbar.
+// Eigene Datenbank: lässt sich für sich allein löschen. Sie kommt ins Vollbackup, nie ins Chat-Paket. Die Web-App bewahrt sie nach dem Einspielen nur auf.
 import { DAY_FIELDS } from './dayvalues.js';
 const DB = 'ekg-garmin-daten';
 
@@ -123,6 +123,54 @@ const save = (job, json, today) => tx(['days', 'raw', 'meta'], 'readwrite', asyn
   const m = s('meta'), state = (await rq(m.get('state'))) || {};
   m.put(advance(state, job, today), 'state');
 });
+
+// ---------------------------------------------------------------- Vollbackup (garmin.json, IMPORT_FORMAT.md)
+export const BACKUP_FORMAT = 'garmin-daten';
+/** Inhalt von garmin.json oder null, wenn es nichts zu sichern gibt. Der Garmin-Schlüssel gehört nicht dazu: Diese Datei kennt ihn nicht. */
+export async function exportBackup() {
+  const o = await tx(['days', 'raw', 'meta'], 'readonly', async (s) => {
+    const [days, keys, raw, state, i] = await Promise.all([rq(s('days').getAll()), rq(s('raw').getAllKeys()), rq(s('raw').getAll()), rq(s('meta').get('state')), rq(s('meta').get('info'))]);
+    return { days, raw: keys.map((k, n) => ({ key: k, ...raw[n] })), state: state || {}, info: { at: i?.at || 0, tried: i?.tried || 0, used: i?.used ? { day: i.used.day, n: Math.min(i.used.n, 999) } : null } };
+  });
+  return o.days.length || o.raw.length ? { format: BACKUP_FORMAT, format_version: 1, ...o } : null;
+}
+const obj = (o) => o && typeof o === 'object' && !Array.isArray(o), day10 = (s) => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(Date.parse(s)), text = (s, n) => typeof s === 'string' && s.length <= n;
+const pick = (o, ok) => Object.fromEntries(Object.entries(o).filter(([k, v]) => ok(v, k)));
+/** garmin.json prüfen: Nur Bekanntes in der erwarteten Form kommt weiter */
+export function parseBackup(json) {
+  const o = JSON.parse(json);
+  if (o?.format !== BACKUP_FORMAT || o.format_version !== 1 || !Array.isArray(o.days) || !Array.isArray(o.raw)) throw new Error('unbekanntes Format');
+  const ms = (v) => (Number.isFinite(v) && v > 0 && v <= Date.now() ? v : 0), names = new Set(QUERIES.map((q) => q.name)), u = o.info?.used;
+  return {
+    days: o.days.filter((d) => obj(d) && day10(d.date)).map((d) => ({ ...pick(d, (v) => Number.isFinite(v)), date: d.date,
+      ...(Array.isArray(d.activities) ? { activities: d.activities.filter((a) => obj(a) && text(a.time, 5) && text(a.type, 80)).map((a) => pick(a, (v, key) => v === null || Number.isFinite(v) || key === 'time' || key === 'type')) } : {}) })),
+    raw: o.raw.filter((r) => obj(r) && text(r.key, 60) && day10(r.from) && day10(r.to) && names.has(r.key.split('|')[0]) && r.key.endsWith(`|${r.from}`)).map((r) => ({ key: r.key, from: r.from, to: r.to, at: ms(r.at), json: r.json })),
+    state: Object.fromEntries(Object.entries(obj(o.state) ? o.state : {}).filter(([n, s]) => names.has(n) && [s?.a, s?.b, s?.goal].every(day10) && s.a <= s.b).map(([n, { a, b, goal }]) => [n, { a, b, goal }])),
+    info: { at: ms(o.info?.at), tried: ms(o.info?.tried), used: day10(u?.day) && Number.isFinite(u.n) ? { day: u.day, n: u.n } : null },
+  };
+}
+/** Abrufstand zusammenführen: Überlappen sich beide, gilt die ganze Spanne; sonst die neuere, damit keine Lücke als vorhanden gilt */
+export function mergeState(own, other) {
+  const out = { ...own };
+  for (const [n, y] of Object.entries(other)) {
+    const x = own[n];
+    out[n] = !x ? y : x.a <= y.b && y.a <= x.b ? { a: min(x.a, y.a), b: max(x.b, y.b), goal: min(x.goal, y.goal) } : y.b > x.b ? y : x;
+  }
+  return out;
+}
+/** Geprüfte Garmin-Daten aus einem Backup ergänzen. Bei verschiedenen Werten gilt der jüngere Abruf. */
+export async function mergeBackup(b) {
+  await stop();
+  await tx(['days', 'raw', 'meta'], 'readwrite', async (s) => {
+    const m = s('meta'), [days, keys, raw, state, i = {}] = await Promise.all([rq(s('days').getAll()), rq(s('raw').getAllKeys()), rq(s('raw').getAll()), rq(m.get('state')), rq(m.get('info'))]);
+    const have = new Map(days.map((d) => [d.date, d])), at = new Map(keys.map((k, n) => [k, raw[n].at || 0])), last = (x) => Math.max(x.at || 0, x.tried || 0), newer = last(b.info) > last(i);
+    for (const d of b.days) s('days').put(newer ? { ...have.get(d.date), ...d } : { ...d, ...have.get(d.date) });
+    for (const { key, ...r } of b.raw) if (!at.has(key) || r.at > at.get(key)) s('raw').put(r, key);
+    m.put(mergeState(state || {}, b.state), 'state');
+    const u = i.used, v = b.info.used; // Garmin zählt je Konto: heute schon verbrauchte Abfragen gelten weiter
+    m.put({ ...i, at: Math.max(i.at || 0, b.info.at), tried: Math.max(i.tried || 0, b.info.tried), used: !u || v?.day > u.day ? v : v?.day === u.day ? { day: u.day, n: Math.max(u.n, v.n) } : u }, 'info');
+  });
+}
 
 // ---------------------------------------------------------------- Verbindung und Abruf
 const N = () => globalThis.ekgNative;

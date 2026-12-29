@@ -6,6 +6,7 @@ import { parseCsv } from './analysis/parse.js';
 import { SETTINGS_FORMAT, parseSettings, mergeSettings, emptySettings } from './prefs.js';
 import { mergeEntry, mergeContext, findEntry, isFragment } from './merge.js';
 import { effectiveContext, PATCH_KEYS } from './recfiles.js';
+import * as garmin from './garmin.js';
 import { SURVEY_COLS, SURVEY_NUM_COLS, SURVEY_KINDS, W_FIELDS, parseW } from './survey.js';
 
 const dec = new TextDecoder();
@@ -54,7 +55,7 @@ async function inspectRecordingZip(bytes, label, expectSha) {
  * → { recordings, entries, newRecordings, newEntries, merges, settings, errors, range: [von, bis] }
  */
 export async function inspect(files, onProgress = () => {}) {
-  const out = { recordings: [], entries: [], settings: null, prefs: null, errors: [], containers: 0, singles: 0, settingsOnly: 0 };
+  const out = { recordings: [], entries: [], settings: null, prefs: null, garmin: [], errors: [], containers: 0, singles: 0, settingsOnly: 0 };
   let i = 0;
   for (const file of files) {
     onProgress(i++, files.length, file.name);
@@ -91,6 +92,8 @@ export async function inspect(files, onProgress = () => {}) {
         }
         const ap = z.get(m.app_settings || 'app_settings.json');
         if (ap) { try { out.settings = JSON.parse(text(await ap.read())); } catch { out.errors.push(`${file.name}: app_settings.json nicht lesbar`); } }
+        const ga = z.get(m.garmin || 'garmin.json');
+        if (ga) { try { out.garmin.push({ ...garmin.parseBackup(text(await ga.read())), created: m.created }); } catch (e) { out.errors.push(`${file.name}: Garmin-Daten nicht lesbar (${e.message})`); } }
       } else if (findByBase(z, 'study_meta.json')) {
         out.singles++;
         out.recordings.push(await inspectRecordingZip(bytes, file.name));
@@ -106,6 +109,7 @@ export async function inspect(files, onProgress = () => {}) {
   }
   // Mehrere Backups auf einmal: das neuere zählt. Aufnahmen: neueste Fassung zuerst; Einträge: nacheinander abgeglichen
   const at = (x) => Date.parse(x.created) || 0;
+  out.garmin.sort((a, b) => at(a) - at(b));
   const recs = new Map();
   for (const r of [...out.recordings].sort((a, b) => at(b) - at(a))) if (!recs.has(r.study_id)) recs.set(r.study_id, r);
   out.recordings = [...recs.values()];
@@ -181,7 +185,13 @@ export async function apply(preview, { applySettings = false, overwrite = true }
   await store.addAll({ metas: [...metas, ...changedRecs], blobs, entries: [...entries, ...merges.filter((m) => m.entry).map((m) => m.entry)], dropAnalyses: changedRecs.map((m) => m.id),
     dropEntries: have.filter(isFragment).map((e) => e.entry_id),
     settings: { ...(applySettings ? preview.settings : {}), welcomed: true } });
-  return { recordings: metas.length, entries: entries.length, merged: merges.length };
+  return { recordings: metas.length, entries: entries.length, merged: merges.length, garminError: await applyGarmin(preview) };
+}
+
+/** Garmin-Daten liegen in einer eigenen Datenbank und kommen deshalb nach den Messungen dran. Ergebnis: Fehlertext oder null */
+async function applyGarmin(preview, fresh = false) {
+  if (!preview.garmin?.length) return null;
+  try { if (fresh) await garmin.wipe(); for (const g of preview.garmin) await garmin.mergeBackup(g); return null; } catch (e) { return e.message || e.name; }
 }
 
 /** Nur ein vollständig lesbarer Backup-Container darf alles ersetzen */
@@ -199,5 +209,5 @@ export async function replaceAll(preview) {
     // ohne „zuletzt gesichert“ hebt das nächste automatische Backup die Datei im Backup-Ordner auf (backup.keepForeign)
     dropSettings: ['lastAutoBackup', 'lastFullBackup', 'lastAutoBackupTry', 'backupChanged'],
   });
-  return { recordings: recs.size, entries: entries.size };
+  return { recordings: recs.size, entries: entries.size, garminError: await applyGarmin(preview, true) };
 }

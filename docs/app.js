@@ -2020,6 +2020,7 @@ async function startImport(files, { firstStart = false } = {}) {
   prog.hidden = true;
   const range = pv.range ? `${pv.range[0].toLocaleDateString('de-DE')} bis ${pv.range[1].toLocaleDateString('de-DE')}` : '–';
   const dupR = pv.recordings.length - pv.newRecordings.length, dupE = pv.entries.length - pv.newEntries.length;
+  const gDays = new Set(pv.garmin.flatMap((g) => g.days.map((d) => d.date))).size;
   let replaceBox = '', lost = '';
   if (!firstStart && pv.containers) {
     const ids = new Set(pv.recordings.map((r) => r.study_id)), eids = new Set(pv.entries.map((e) => e.entry_id));
@@ -2035,11 +2036,12 @@ async function startImport(files, { firstStart = false } = {}) {
   body.innerHTML = `<table>
     <tr><td>Aufnahmen mit Rohdaten</td><td class=n>${pv.recordings.length}</td><td>davon neu ${pv.newRecordings.length}${dupR ? `, ${dupR} schon vorhanden` : ''}</td></tr>
     <tr><td>Einträge ohne Rohdaten</td><td class=n>${pv.entries.length}</td><td>davon neu ${pv.newEntries.length}${dupE ? `, ${dupE} schon vorhanden` : ''}</td></tr>
-    <tr><td>Zeitraum</td><td colspan=2>${range}</td></tr></table>
+    <tr><td>Zeitraum</td><td colspan=2>${range}</td></tr>
+    ${gDays ? `<tr><td>Garmin-Daten</td><td class=n>${gDays}</td><td>Tage${window.ekgNative ? '' : ', hier nur aufbewahrt'}</td></tr>` : ''}</table>
     ${pv.errors.length ? `<p class="warn">Probleme (diese Teile werden nicht übernommen):</p><ul class="small">${pv.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
     ${mergeBox(pv.merges)}
     <p class="small muted">${pv.merges.length ? 'Alles andere bleibt, wie es ist.' : 'Vorhandenes bleibt, wie es ist.'} Nach dem Import werden alle neuen Aufnahmen ausgewertet.</p>
-    <div class="btns"><button id="import-go"${pv.newRecordings.length + pv.newEntries.length + pv.merges.length ? '' : ' disabled'}>Aufnahmen und Einträge importieren</button><button id="import-cancel" class="secondary">Abbrechen</button></div>
+    <div class="btns"><button id="import-go"${pv.newRecordings.length + pv.newEntries.length + pv.merges.length + pv.garmin.length ? '' : ' disabled'}>${pv.garmin.length ? 'Alles importieren' : 'Aufnahmen und Einträge importieren'}</button><button id="import-cancel" class="secondary">Abbrechen</button></div>
     ${replaceBox}
     <div id="import-prefs"></div>`;
   // auf einer anderen Seite: Anzeige führt zurück zur Vorschau
@@ -2087,7 +2089,7 @@ async function startImport(files, { firstStart = false } = {}) {
   }
   async function finish(res) {
     await loadSettings();
-    const done = `<p>${res.recordings} Aufnahmen und ${res.entries} Einträge übernommen${res.merged ? `, ${res.merged} schon vorhandene abgeglichen` : ''}.`;
+    const done = `<p>${res.recordings} Aufnahmen und ${res.entries} Einträge übernommen${res.merged ? `, ${res.merged} schon vorhandene abgeglichen` : ''}.${res.garminError ? ` <span class="warn">Garmin-Daten nicht übernommen: ${esc(res.garminError)}</span>` : ''}`;
     if (current()) {
       step(null);
       body.innerHTML = `${done} Auswertung läuft …</p><p class="small muted">Du kannst die App währenddessen weiter benutzen; der Fortschritt bleibt unten rechts zu sehen. Wird die App geschlossen, geht es beim nächsten Öffnen von selbst weiter.</p>`;
@@ -2220,6 +2222,7 @@ async function syncGarmin() {
   if (viewOpen('more')) await drawGarmin();
   const r = await work;
   await garminToDiary();
+  if (r.done) await scheduleBackup();
   if (viewOpen('more')) await drawGarmin();
   if (viewOpen('home')) await drawNight();
   if (viewOpen('history') && S.histTab === 'garmin') await renderHistory();
@@ -2347,10 +2350,10 @@ $('chat-n').onchange = async () => { S.chatN = +$('chat-n').value; await store.s
 
 async function fullBackup(share) {
   banner(''); toast('Vollbackup wird erstellt …', { stay: true });
-  const { blob, count, entries } = await backup.buildBackup();
+  const { blob, count, entries, garminText } = await backup.buildBackup();
   const name = backup.fullBackupName();
   if (share) await offerShare(blob, name); else backup.download(blob, name);
-  toast(`Vollbackup mit ${count} Aufnahmen und ${entries} Einträgen (${(blob.size / 1048576).toFixed(1)} MB) erstellt.`);
+  toast(`Vollbackup mit ${count} Aufnahmen und ${entries} Einträgen (${(blob.size / 1048576).toFixed(1)} MB) erstellt.${garminText}`);
   renderMore();
 }
 $('full-backup').onclick = () => fullBackup(true).catch((e) => log(e.message));
@@ -2415,7 +2418,7 @@ $('wipe').onclick = async () => {
     `Letztes Backup im Backup-Ordner: ${last ? new Date(last).toLocaleString('de-DE') : 'keines bekannt'}. Backup-Dateien bleiben erhalten.`)) return;
   if (!confirm('Wirklich endgültig löschen? Ohne Backup sind die Messungen verloren.')) return;
   cancelBackup(); analyzer.cancel();
-  try { await store.wipeAll(); if (window.ekgNative) { await garmin.wipe(); await garmin.forget(); } } catch (e) { banner('Nicht gelöscht: ' + backup.errText(e)); return; }
+  try { await store.wipeAll(); await garmin.wipe(); if (window.ekgNative) await garmin.forget(); } catch (e) { banner('Nicht gelöscht: ' + backup.errText(e)); return; }
   location.replace(location.pathname + location.search); // frisch starten, nichts Altes bleibt im Speicher der Seite
 };
 
