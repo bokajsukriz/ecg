@@ -25,7 +25,7 @@ import org.json.*;
  */
 public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net", HOME = "https://" + HOST + "/"; // von Google für diesen Zweck reserviert
-    static String garminBase = Garmin.BASE, updateApi = Updater.API; // nur Tests ändern das
+    static String garminBase = Garmin.BASE, updateBase = Updater.BASE; // nur Tests ändern das
 
     interface Result { void on(int code, Intent data); }
     interface Job { void run() throws Exception; }
@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
         super.onCreate(null); // der Web-Teil baut sich selbst wieder auf
         files = new Files(this);
         garmin = new Garmin(garminBase, new Vault(this));
-        updater = new Updater(this, updateApi);
+        updater = new Updater(this, updateBase);
         strap = new Strap(this, new Strap.Events() { public void event(String type, JSONObject data) { send("event(" + JSONObject.quote(type) + "," + js(data) + ")"); } });
         boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         WebView.setWebContentsDebuggingEnabled(debug);

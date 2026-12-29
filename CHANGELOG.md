@@ -3,7 +3,7 @@
 ## Unveröffentlicht
 
 ### PAISPace aktualisiert sich selbst (App 3.15.0)
-- Nur in der Android-App: Beim Öffnen fragt sie höchstens einmal am Tag bei GitHub nach einer neuen Version. Auf der Startseite steht dann, was neu ist; „Installieren“ lädt und installiert sie. Von Hand unter „Mehr → App-Version“.
+- Nur in der Android-App: Beim Öffnen fragt sie höchstens einmal am Tag bei GitHub nach einer neuen Version. Auf der Startseite steht dann, was neu ist; „Installieren“ lädt und installiert sie. Von Hand unter „Mehr → App-Version“. Die Datei liegt neben der Web-App in `docs/apk`.
 - Angenommen wird nur eine neuere Version mit derselben Signatur. Die App sendet dabei weder Messwerte noch eine Kennung. Service-Worker-Cache v126.
 
 ### Garmin-Daten im Vollbackup (App 3.13.0)
