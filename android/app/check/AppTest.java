@@ -27,13 +27,18 @@ import org.robolectric.shadows.ShadowBluetoothGatt;
 public class AppTest {
     static final String KEY = "erfundener-schluessel", TOKEN = "aaa.bbb.ccc";
     HttpServer server; int tokenStatus = 200, dataStatus = 200; String data = "{}"; final List<String> seen = Collections.synchronizedList(new ArrayList<String>());
-    MainActivity a;
+    volatile String release, away; MainActivity a;
 
     @Before public void up() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", x -> {
             String path = x.getRequestURI().toString(), auth = x.getRequestHeaders().getFirst("Authorization");
             seen.add(x.getRequestMethod() + " " + path + " " + auth + " " + x.getRequestHeaders().getFirst("User-Agent"));
+            if (path.startsWith("/gh/")) { // nachgestelltes GitHub
+                if (path.equals("/gh/weg")) { x.getResponseHeaders().set("Location", away); x.sendResponseHeaders(302, -1); x.close(); return; }
+                byte[] g = (path.equals("/gh/api") ? String.valueOf(release) : "keine App").getBytes("UTF-8");
+                x.sendResponseHeaders(release == null ? 404 : 200, g.length); x.getResponseBody().write(g); x.close(); return;
+            }
             boolean login = path.equals(Garmin.TOKEN_PATH);
             int status = login ? tokenStatus : !("Bearer " + TOKEN).equals(auth) ? 401 : dataStatus;
             if (status == 302) x.getResponseHeaders().set("Location", "/weg");
@@ -44,6 +49,7 @@ public class AppTest {
         });
         server.start();
         MainActivity.garminBase = "http://127.0.0.1:" + server.getAddress().getPort();
+        MainActivity.updateApi = MainActivity.garminBase + "/gh/api";
         Vault.forTest = new javax.crypto.spec.SecretKeySpec(new byte[32], "AES");
         a = Robolectric.buildActivity(MainActivity.class).setup().get();
     }
@@ -125,6 +131,32 @@ public class AppTest {
         dataStatus = 401; seen.clear();
         for (int i = 0; i < 3; i++) assertEquals("pause", call("garmin.get", "name", "hrv", "from", "2026-01-01", "to", "2026-01-01").getJSONObject(1).getString("name"));
         assertTrue(seen.toString(), Collections.frequency(seen, "POST " + Garmin.TOKEN_PATH + " ApiKey " + KEY + " PAISPace") <= 2);
+    }
+
+    private String release(String tag, String version, String digest) throws Exception {
+        String u = MainActivity.garminBase + "/gh/weg";
+        return new JSONObject().put("tag_name", tag).put("body", "Neu: Test").put("assets", new JSONArray().put(new JSONObject().put("name", "paispace-" + version + ".apk").put("browser_download_url", u).put("digest", digest))).toString();
+    }
+    @Test public void updateNurNeueresUndUnversehrtes() throws Exception {
+        assertEquals("https://api.github.com/repos/bokajsukriz/ecg/releases/latest", Updater.API);
+        Updater real = new Updater(a, Updater.API);
+        for (String u : new String[] {"https://github.com/x", "https://api.github.com/x", "https://release-assets.githubusercontent.com/x"}) assertTrue(u, real.allowed(new java.net.URL(u)));
+        for (String u : new String[] {"http://github.com/x", "https://github.com.example.org/x", "https://evilgithubusercontent.com/x", "https://github.com:8443/x", "https://x@github.com/x", "https://example.org/github.com"}) assertFalse(u, real.allowed(new java.net.URL(u)));
+
+        release = release("app-99.1.2", "99.1.2", "sha256:00");
+        JSONObject o = call("update.check").getJSONObject(1);
+        assertEquals("99.1.2", o.getString("version")); assertEquals("Neu: Test", o.getString("notes")); assertEquals(2, o.length());
+        assertTrue(seen.toString(), seen.contains("GET /gh/api null PAISPace"));
+        for (String[] t : new String[][] {{"app-1.0.0", "1.0.0"}, {"v99.1.2", "99.1.2"}, {"app-99.1.2", "99.1.3"}}) { release = release(t[0], t[1], "sha256:00"); JSONArray r = call("update.check"); assertTrue(t[0], r.getBoolean(0) && r.isNull(1)); }
+
+        release = release("app-99.1.2", "99.1.2", "sha256:00");
+        assertEquals("erlaubnis", call("update.install").getJSONObject(1).getString("name"));
+        shadowOf(a.getPackageManager()).setCanRequestPackageInstalls(true);
+        away = MainActivity.garminBase + "/gh/datei";
+        assertEquals("netz", call("update.install").getJSONObject(1).getString("name")); // Prüfsumme falsch
+        away = "https://example.org/x";
+        assertEquals("abgelehnt", call("update.install").getJSONObject(1).getString("name")); // fremde Adresse
+        assertFalse(a.updater.file().exists());
     }
 
     static UUID id(String s) { return UUID.fromString(s); }
