@@ -35,6 +35,7 @@ const BP_GRACE_S = 180; // so lange darf der Stehtest nach den 10 min für die l
 import { lineChartSvg, rmssdLines, dashHtml, thinPts, RANGES } from './liveview.js';
 import { buzz, BUZZ } from './buzz.js';
 import { BREATH_ART } from './pacerart.js';
+import { PC, PulseTrace, pulseRange, pulseCurveSvg } from './pulsecurve.js';
 /** Innenbreite einer Karte in CSS-Pixeln: Grafiken werden in dieser Breite gezeichnet */
 const cardW = () => Math.max(260, Math.min(720, (document.querySelector('main')?.clientWidth || 400) - 56));
 
@@ -587,6 +588,7 @@ async function startRecording() {
     },
     walk: walk || activity ? { activity, endEl: null, lim: { since: null, last: -Infinity }, limOpts: { delayS: Number(pv('walk.hr_limit_delay_s')) || 0, gapS: 60 * (Number(pv('walk.hr_limit_gap_min')) || 1) }, recent: [], hrPts: [] } : null,
     breath: mode === 'atemuebung' ? { key: S.breath, last: null, t0: null, el0: 0, timer: null } : null,
+    pulse: mode === 'atemuebung' && !resRun ? { trace: new PulseTrace({ speed: dev.speed || 1 }), range: null, last: 0, drawn: 0, raf: 0 } : null,
     bp: protocol === 'stehtest' ? bpSetup(phases) : null,
     sw: protocol === 'stehtest' && dev.hasAcc ? swSetup(phases) : null,
   };
@@ -658,6 +660,7 @@ function recordHr(m, arrival) {
       m.contactSupported, m.contactDetected, (arrival - rec.t0).toFixed(1)]);
   }
   if (m.rr.length) { rec.lastRrArr = arrival; rec.lastRrWall = Date.now(); rec.hiddenSincePacket = false; rec.live?.postMessage({ type: 'rr', rr: m.rr.map((r) => r / 1.024) }); }
+  if (rec.pulse && m.rr.length) { rec.pulse.last = wallS(Date.now() - rec.wall0); rec.pulse.trace.push(m.rr.map((r) => r / 1.024), rec.pulse.last); }
   rec.meta.rrCount = rec.rrIndex;
 }
 
@@ -1098,9 +1101,36 @@ function onLive(d) {
     }
   }
 }
-/** Atembild (Monstera oder Panda) in Messung und Üben; Antippen wechselt */
-function showArt() { for (const id of ['pacer-dot', 'pr-dot']) $(id).innerHTML = BREATH_ART[S.breathArt] || BREATH_ART.monstera; }
-for (const id of ['pacer', 'pr-pacer']) $(id).onclick = async () => { S.breathArt = S.breathArt === 'panda' ? 'monstera' : 'panda'; showArt(); await store.setSetting('breathArt', S.breathArt); };
+/**
+ * Atembilder: Monstera, Panda und mit Gurt die Pulskurve; Antippen oder Wischen wechselt. Ohne Gurt gibt es keinen Puls, und im
+ * Resonanztest würde er das Atmen beeinflussen: Dort fehlt die Kurve, die gespeicherte Wahl bleibt trotzdem.
+ */
+const artList = () => (rec?.pulse ? ['monstera', 'panda', 'puls'] : ['monstera', 'panda']);
+const artNow = () => (artList().includes(S.breathArt) ? S.breathArt : 'monstera');
+function showArt() {
+  const list = artList(), art = artNow();
+  for (const id of ['pacer-dot', 'pr-dot']) $(id).innerHTML = BREATH_ART[art] || '';
+  for (const id of ['pacer', 'pr-pacer']) $(id).querySelector('.art-dots').innerHTML = list.map((k) => `<i${k === art ? ' class="on"' : ''}></i>`).join('');
+  if (art === 'puls') { rec.pulse.range = null; rec.pulse.drawn = 0; cancelAnimationFrame(rec.pulse.raf); drawPulse(); }
+}
+async function flipArt(dir = 1) {
+  const list = artList();
+  S.breathArt = list[(list.indexOf(artNow()) + dir + list.length) % list.length];
+  showArt(); await store.setSetting('breathArt', S.breathArt);
+}
+for (const id of ['pacer', 'pr-pacer']) { $(id).onclick = () => flipArt(); onSwipe($(id), (dir) => flipArt(-dir)); }
+/** Pulskurve zeichnen, etwa 15 Bilder pro Sekunde; hört auf, sobald ein anderes Bild gewählt oder die Messung zu Ende ist */
+function drawPulse(at = performance.now()) {
+  const p = rec?.pulse; if (!p || artNow() !== 'puls') return;
+  p.raf = requestAnimationFrame(drawPulse);
+  if (at - p.drawn < 60) return;
+  p.drawn = at;
+  const now = wallS(Date.now() - rec.wall0), runs = p.trace.runs(now - PC.past), b = rec.breath;
+  p.range = pulseRange(runs, p.range, 0.08);
+  const from = b.t0 != null ? wallS(b.t0 - rec.wall0) : null;
+  $('pacer-dot').innerHTML = pulseCurveSvg({ runs, range: p.range, now, silent: now - p.last > 5 * (rec.speed || 1),
+    breath: from != null ? { key: b.key, from, to: from + rec.meta.planned - b.el0 } : null });
+}
 /** Dauer und Richtung der Bewegung an das Atembild geben */
 function movePacer(dot, kind, s) { dot.style.transitionDuration = dot.style.animationDuration = `${s}s`; dot.className = `pacer-dot ${kind}`; }
 /** Atem-Taktgeber: Das Atembild wächst beim Einatmen und wird beim Ausatmen kleiner; Klangschale bei jedem Wechsel */

@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Atemübung: Pulskurve als drittes Atembild (App 3.14.0)
+- Neben Monstera und Panda gibt es mit Gurt die Pulskurve: oben der Puls Schlag für Schlag, darunter die Atemkurve auf derselben Zeitachse, das Einatmen hell hinterlegt. So ist zu sehen, ob der Puls mit dem Atem steigt und fällt.
+- Antippen oder Wischen wechselt das Bild, Punkte darunter zeigen, welches gerade zu sehen ist. Die Wahl bleibt gemerkt.
+- Fehlerhafte Herzschläge werden wie bei den anderen Live-Werten ersetzt, Funkaussetzer unterbrechen die Kurve. Nur Anzeige: Aufnahme und Auswertung sind unverändert.
+- Ohne Gurt und im Resonanztest gibt es die Kurve nicht; im Test würde sie das Atmen beeinflussen. Service-Worker-Cache v125.
+
 ### Garmin-Daten im Vollbackup (App 3.13.0)
 - Das Vollbackup enthält jetzt alle von Garmin geladenen Daten (`garmin.json`), auch die Puls- und HRV-Verläufe. Beim Einspielen werden sie ergänzt; bei verschiedenen Werten gilt der jüngere Abruf. Der Abruf macht dort weiter, wo das Backup aufhört.
 - Die Web-App bewahrt die Daten nach dem Einspielen auf und gibt sie in ihren Backups weiter.
