@@ -1,5 +1,5 @@
 {
- "version": "3.17.0",
- "notes": "Im Tagebuch gibt es jetzt neben dem Einbruch auch den Dip. Nach einem Einbruch fragt die Startseite jeden Tag kurz nach: Weiter, W&T oder Ende.",
- "sha256": "79aacd6e7a22897e0d544b2dbf42e42babc38b2e31a0093700cea31ab8349e40"
+ "version": "3.18.0",
+ "notes": "Beim Atmen mit Gurt gibt es jetzt deine Pulskurve als drittes Bild: Tippe oder wische dafür auf das Atembild.\n\nIm Tagebuch gibt es neben dem Einbruch auch den Dip. Nach einem Einbruch fragt die Startseite jeden Tag kurz nach: Weiter, W&T oder Ende.",
+ "sha256": "4a4aed65fa1633cefcd01d0b4c94e5e06767d0bdd12cabe2bc1d114e6dc06f8a"
 }
