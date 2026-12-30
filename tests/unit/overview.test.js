@@ -62,7 +62,7 @@ describe('Einbrüche und Belastung', () => {
 describe('Üblicher Bereich', () => {
   it('nachts ab 14 normalen Nächten aus den letzten 90 Tagen, ohne heute; ohne Angabe zählt keine', () => {
     const mk = (n, v = { einbruch: 0 }) => overviewCalc(days(Array.from({ length: n + 1 }, (_, i) => day(i, { garmin_nacht_hrv: i === n ? 200 : 50 + (i % 2), ...v })), n + 1)).night;
-    expect(mk(13)).toMatchObject({ n: 13 }); expect(mk(13).lo).toBeUndefined(); expect(mk(120).n).toBe(90); expect(mk(40).hi).toBeLessThan(52); expect(mk(40, {}).n).toBe(0);
+    expect(mk(6)).toMatchObject({ n: 6, v: null }); expect(mk(6).lo).toBeUndefined(); expect(mk(13).prelim).toBe(true); expect(mk(14).prelim).toBe(false); expect(mk(120).n).toBe(90); expect(mk(40).hi).toBeLessThan(52); expect(mk(40, {}).n).toBe(0);
   });
   it('morgens ohne Einbruchstage, die 3 Tage danach und Tage mit unbekanntem Stand; RMSSD auf dem Logarithmus', () => {
     const rows = Array.from({ length: 21 }, (_, i) => [rec(i, i >= 5 && i <= 8 ? { rmssd: 10, ln_rmssd: Math.log(10) } : i % 2 ? { rmssd: 80, ln_rmssd: Math.log(80) } : { rmssd: 20, ln_rmssd: Math.log(20) }), ...(i === 12 ? [] : [day(i, { einbruch: i === 5 ? 1 : 0 })])]).flat();
@@ -147,8 +147,13 @@ describe('Nacht-HRV und Einbrüche', () => {
   it('Baseline ab 7 Nächten, bleibt in einem langen Einbruch stehen, 90 Tage zurück', () => {
     expect(compareStates(days(many(6, 0, 40, 'none'), 7)).base).toMatchObject({ n: 6, v: null });
     const calm = many(10, 0, 40, 'none'); let b = compareStates(days([...calm, ...many(60, 10, 25, 'crash')], 71)).base;
-    expect(b.n).toBe(10); expect(b.v).toBeCloseTo(40); expect(b.lo).toBeUndefined();
+    expect(b.n).toBe(10); expect(b.v).toBeCloseTo(40); expect(b.prelim).toBe(true);
     b = compareStates(days([...calm, ...many(100, 10, 25, 'crash')], 111)).base; expect(b).toMatchObject({ n: 0, v: null });
+  });
+  it('vorläufiger Korridor aus 8 Tagen: breiter als ± 1 SD und gekennzeichnet, ab 14 Tagen ± 1 SD', () => {
+    const mk = (n) => days(Array.from({ length: n + 1 }, (_, i) => day(i, { einbruch: 0, garmin_stress: i % 2 ? 40 : 20 })), n + 1), half = (n) => { const b = compareStates(mk(n), 'stress').base; return (b.hi - b.lo) / 2; };
+    expect(half(8) / (10 * Math.sqrt(8 / 7))).toBeCloseTo(1.136, 3); expect(half(14)).toBeCloseTo(10 * Math.sqrt(14 / 13));
+    expect(statesHtml(mk(8))).toContain('<small>vorläufig</small>'); expect(statesHtml(mk(14))).not.toContain('orläufig');
   });
   it('ohne Nachtwerte keine Karte, ohne Einbruch kein Vergleich', () => {
     expect(statesHtml(days([day(0, { befinden: 5 })], 2))).toBe(''); expect(compareStates([])).toMatchObject({ calm: { n: 0, v: null }, base: { v: null } });

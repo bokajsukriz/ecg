@@ -304,7 +304,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now(), entries = [], 
   const st = STATE_KEYS.filter(([k]) => od.some((d) => d[k] != null)).map(([k, name, unit, nk]) => ({ name: unit ? `${name} (${unit})` : name, nk, r: compareStates(od, k) }));
   if (st.length) lines.push('', '### Normale Tage und Einbrüche', '', 'In Klammern: Zahl der Tage aus den letzten 12 Monaten, bei der Baseline aus den letzten 90 Tagen. Tage ohne Angabe zählen nicht mit. Normal: ohne Dip, Einbruch, „tired & wired“ und die 3 Tage nach einem Einbruch.', '',
     '| Kennzahl | Normal | Dip | Einbruch | Tired & wired | Baseline | Korridor (± 1 SD) |', '|---|---|---|---|---|---|---|',
-    ...st.map(({ name, nk, r }) => `| ${name} | ${[r.calm, r.dip, r.crash, r.wired, r.base].map((x) => withN(x.v, x.n, nk)).join(' | ')} | ${r.base.lo != null ? `${r1(r.base.lo, nk)} bis ${r1(r.base.hi, nk)}` : '–'} |`));
+    ...st.map(({ name, nk, r }) => `| ${name} | ${[r.calm, r.dip, r.crash, r.wired, r.base].map((x) => withN(x.v, x.n, nk)).join(' | ')} | ${r.base.lo != null ? `${r1(r.base.lo, nk)} bis ${r1(r.base.hi, nk)}${r.base.prelim ? ' (vorläufig)' : ''}` : '–'} |`));
   lines.push(...weeklyMarkdown(rows, entries, today));
   const walks = walkRows(rows);
   if (walks.length) {
