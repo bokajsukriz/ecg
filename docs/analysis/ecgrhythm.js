@@ -18,6 +18,7 @@ export const ER = {
   noise: 0.13, maxAmp: 3, flat: 4, // Störung: Unruhe zwischen den Schlägen (Anteil der Steilheit), Ausschlag, flache Linie (µV)
   ctx: 10, minBeats: 8, // Umgebung für den üblichen Abstand (Schläge davor und danach); darunter keine Einordnung
   fast: 100, slow: 50, rateBeats: 10, rateS: 30, // anhaltend schnell oder langsam: Median über 10 Schläge, mindestens 30 s
+  coreMin: 20, coreNear: 0.7, coreSame: 0.5, // Grundtakt ohne frühe Schläge: Anteil nahe am Median (±10 %) und Anteil ähnlicher Nachbarn (±8 %)
   irrBeats: 100, irrStep: 20, turnMax: 0.85, // unregelmäßig: Fenster von 100 Schlägen; mehr Richtungswechsel hieße abwechselnd kurz und lang
 };
 /** Klassen: N normal, S früh mit normaler Form, V früh und breiter/anders geformt, U nicht einzuordnen, X im gestörten EKG */
@@ -207,10 +208,21 @@ function emptyBetween(S, N, a, b) {
   return true;
 }
 
+/**
+ * Gleichmäßiger Grundtakt mit vielen frühen Schlägen oder wirklich ungeordnet? Ohne die frühen Schläge und den Abstand danach bleiben beim
+ * Grundtakt fast gleiche Abstände übrig, bei Vorhofflimmern nicht. w: Schlagnummern des Fensters
+ */
+function steadyCore(B, w) {
+  const d = w.filter((k) => !isE(B[k]) && !isE(B[k - 1])).map((k) => B[k].dt), n = d.length; if (n < ER.coreMin || n === w.length) return false;
+  let near = 0, same = 0;
+  for (let i = 0; i < n; i++) { const m = median(d.slice(Math.max(0, i - 8), i + 9)); if (Math.abs(d[i] - m) < 0.1 * m) near++; if (i && Math.abs(d[i] - d[i - 1]) < 0.08 * m) same++; }
+  return near / n >= ER.coreNear && same / (n - 1) >= ER.coreSame;
+}
+
 /** Muster aus der Schlagfolge: [{ type, t0, t1, i0, i1, n, … }] nach Beginn sortiert. Gestörtes EKG beendet jedes Muster. */
 export function patterns(S, B, N, mask) {
   const ev = [], add = (type, i0, i1, o = {}) => ev.push({ type, i0, i1, t0: B[i0].t, t1: B[i1].t, ...o });
-  const used = new Set(), soft = new Set(), str = stretches(B);
+  const used = new Set(), soft = new Set(), steady = new Set(), str = stretches(B);
 
   // Unregelmäßige Abschnitte zuerst: Dort sind „frühe“ Schläge mit normaler Form keine Extraschläge
   // Gezählt wird über Störungen hinweg, aber nur Abstände zwischen zwei sicheren Schlägen; breite Schläge bleiben außen vor
@@ -219,13 +231,15 @@ export function patterns(S, B, N, mask) {
   for (let s = 0; s + n <= pairs.length; s += ER.irrStep) {
     const w = pairs.slice(s, s + n), i0 = w[0], i1 = w[n - 1], c = i1 - i0 < 2 * n ? rhythmCheck(w.map((k) => 1000 * B[k].dt)) : null;
     if (!c || c.turns > ER.turnMax) continue;
-    if (c.jumps >= ER.irrSoft && c.turns >= 0.5) for (let k = i0; k <= i1; k++) soft.add(k);
+    if (c.jumps < ER.irrSoft || c.turns < 0.5) continue;
+    if (steadyCore(B, w)) { for (let k = i0; k <= i1; k++) steady.add(k); continue; }
+    for (let k = i0; k <= i1; k++) soft.add(k);
     if (!c.irregular) continue;
     if (cur && i0 <= cur[1]) cur[1] = i1; else { close(); cur = [i0, i1]; }
   }
   close();
-  for (const e of ev) for (let k = e.i0; k <= e.i1; k++) { if (B[k].c === 'S') B[k].c = 'N'; B[k].irr = true; }
-  for (const k of soft) if (B[k].c === 'S') B[k].c = 'U';
+  for (const e of ev) for (let k = e.i0; k <= e.i1; k++) { if (steady.has(k)) continue; if (B[k].c === 'S') B[k].c = 'N'; B[k].irr = true; }
+  for (const k of soft) if (B[k].c === 'S' && !steady.has(k)) B[k].c = 'U';
 
   for (const [a, b] of str) {
     // plötzlich beginnende und endende schnelle Folge mit normaler Form
