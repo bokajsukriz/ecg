@@ -33,7 +33,8 @@ const CHARTS = [
   ['steps', 'Schritte', 'pro Tag', { minSpan: 2000 }], ['resp', 'Atmung', '/min', { decimals: 1, minSpan: 3 }], ['spo2', 'Sauerstoff', '% im Mittel', { minSpan: 4 }],
   ['vo2max', 'VO₂max', 'Schätzung der Uhr', { decimals: 1, minSpan: 4 }], ['weight_kg', 'Gewicht', 'kg', { decimals: 1, minSpan: 3 }],
 ];
-const FROM_DIARY = { hrv: 'night', stress: 'stress', steps: 'steps' }, STATES = { crash: 'Einbruch', dip: 'Dip', wired: 'Tired & wired' };
+const FROM_DIARY = { hrv: 'night', stress: 'stress', steps: 'steps' };
+export const STATES = { crash: 'Einbruch', dip: 'Dip', wired: 'Tired & wired' };
 /** Fehlt ein Wert in den abgerufenen Garmin-Daten, gilt der aus dem Tagebuch (früher von Hand eingetragen oder importiert). diary: Tage aus overviewDays; r.own nennt solche Werte */
 export function withDiary(days, diary) {
   const by = new Map(days.map((d) => [d.date, { ...d }]));
@@ -43,6 +44,10 @@ export function withDiary(days, diary) {
   }
   return [...by.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
 }
+/** Tage mit Dip, Einbruch, „tired & wired“ ab t0 für trendChart */
+export const stateMarks = (diary, t0) => diary.filter((d) => STATES[d.state]).map((d) => ({ date: d.date, time: new Date(d.date + 'T12:00:00').getTime(), state: d.state, est: !!d.est?.has('einbruch') })).filter((k) => k.time >= t0);
+/** Legende dazu, samt Muster für Geschätztes */
+export const marksKey = (marks) => (marks.length ? `<div class="ov-key">${Object.entries(STATES).filter(([s]) => marks.some((k) => k.state === s)).map(([s, l]) => `<span><i class="${s}"></i>${esc(l)}</span>`).join('')}${marks.some((k) => k.est) ? '<span><i class="est"></i>nachgetragen, geschätzt</span>' : ''}</div><svg width="0" height="0" class="tc-defs" aria-hidden="true">${EST_PATTERN}</svg>` : '');
 /** Reiter „Garmin“ im Verlauf; diary: Tage aus overviewDays (Dip, Einbruch, „tired & wired“ und Uhrwerte aus dem Tagebuch) */
 export function garminHistoryHtml(watch, { range = '91', width = 360, today, base = {}, diary = [] } = {}) {
   const days = watch.length ? withDiary(watch, diary) : [];
@@ -50,7 +55,7 @@ export function garminHistoryHtml(watch, { range = '91', width = 360, today, bas
   if (!days.length) return { filter: '', body: '<div class="card"><p class="muted">Noch keine Garmin-Daten. Unter „Mehr → Garmin“ verbinden und abrufen.</p></div>' };
   const at = (k) => new Date(k + 'T12:00:00').getTime(), t1 = at(today) + 43200000, t0 = range ? t1 - Number(range) * 86400000 : at(days[0].date) - 43200000;
   const rows = days.map((d) => ({ ...d, datum: d.date, time: at(d.date), sleep_h: d.sleep_s != null ? d.sleep_s / 3600 : null }));
-  const marks = diary.filter((d) => STATES[d.state]).map((d) => ({ date: d.date, time: at(d.date), state: d.state, est: !!d.est?.has('einbruch') })).filter((k) => k.time >= t0);
+  const marks = stateMarks(diary, t0);
   const note = new Map(marks.map((k) => [k.date, `, ${STATES[k.state]}${k.est ? ' (geschätzt)' : ''}`]));
   // Der laufende Tag ist bei Stress und Schritten noch nicht zu Ende
   const has = (k) => rows.filter((r) => Number.isFinite(r[k]) && !(r.date === today && (k === 'stress' || k === 'steps')));
@@ -58,7 +63,7 @@ export function garminHistoryHtml(watch, { range = '91', width = 360, today, bas
     const all = has(k), points = all.filter((r) => r.time >= t0).map((r) => ({ time: r.time, v: r[k], title: `${dmy(r.date)}: ${k === 'sleep_h' ? hm(r.sleep_s) : fmt(r[k], o.decimals || 0)}${r.own?.includes(k) ? ' (Tagebuch)' : ''}${note.get(r.date) || ''}` }));
     return points.length ? trendChart({ title, unit, points, mean7: k === 'vo2max' || k === 'weight_kg' ? [] : mean7(all, k, { log: !!o.log }), t0, t1, w: width, marks, ...baseRef(base[k], o.decimals), ...o }) : '';
   }).join('');
-  const key = marks.length ? `<div class="ov-key">${Object.entries(STATES).filter(([s]) => marks.some((k) => k.state === s)).map(([s, l]) => `<span><i class="${s}"></i>${esc(l)}</span>`).join('')}${marks.some((k) => k.est) ? '<span><i class="est"></i>nachgetragen, geschätzt</span>' : ''}</div><svg width="0" height="0" class="tc-defs" aria-hidden="true">${EST_PATTERN}</svg>` : '';
+  const key = marksKey(marks);
   const acts = rows.filter((r) => r.time >= t0).flatMap((r) => (r.activities || []).map((a) => ({ ...a, date: r.date }))).reverse();
   return { filter, body: `<div class="card charts2"><h2>Garmin-Uhr</h2><div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Tageswert</span><span><i class="k-mean"></i>7-Tage-Mittel</span></div>${key}${charts || '<p class="muted">In diesem Zeitraum keine Werte.</p>'}
     <p class="small muted">Schätzungen der Uhr am Handgelenk. Sie gehen nicht in deinen üblichen Bereich aus den Gurt-Messungen ein. Fehlen Nacht-HRV, Stress oder Schritte in den Garmin-Daten, stehen hier die Werte aus deinem Tagebuch.</p></div>${acts.length ? `<div class="card"><h2>Aktivitäten</h2><div class="scroll"><table><tr><th>Datum</th><th>Art</th><th>Dauer</th><th>km</th><th>Ø Puls</th><th>max. Puls</th></tr>

@@ -7,6 +7,8 @@
   <!-- Eigene Updates installieren (Updater.java) -->
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
   <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
+  <!-- Bildschirmzeit (Usage.java): gibt der Nutzer selbst in den Android-Einstellungen frei -->
+  <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
@@ -18,6 +20,8 @@
   <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"/>
   <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
+  <!-- Ab Android 11 sieht eine App andere Apps sonst nicht: nur für ihre Namen in der Bildschirmzeit -->
+  <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
   <application android:label="@string/app" android:icon="@drawable/icon" android:theme="@style/App"
       android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/no_backup"
       android:networkSecurityConfig="@xml/network" android:usesCleartextTraffic="false" android:largeHeap="true">
