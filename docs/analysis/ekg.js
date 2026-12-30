@@ -5,6 +5,8 @@ import { fmt, fmtDur } from './format.js';
 import { ecgRhythm, prepare } from './ecgrhythm.js';
 
 export const SYMPTOM = 'gespürt';
+/** Stand der EKG-Rechnung. Hochzählen, wenn ecgrhythm.js oder ectomodel.js andere Ergebnisse liefern: Alte EKG-Aufnahmen werden dann neu ausgewertet */
+export const EKG_VERSION = 2;
 /** SNIP: Beispiel reicht so weit (s) davor und danach; ARZT_*: ab hier „ärztlich zeigen“ */
 export const EKG = { maxS: 1800, snipS: 5, perType: 3, feltBefore: 10, feltAfter: 2, usable: 80, minIrr: 100, manyPct: 5, longS: 30, restS: 300, pauseS: 3, slowest: 40, skips: 3 };
 const EMERGENCY = 'Bei Brustschmerz, Ohnmacht oder starker Atemnot: 112.';
@@ -147,7 +149,7 @@ export function analyseEkg(rec, { when, kontext, notiz, tz, row, version }) {
   });
   const t = [], h = []; B.forEach((b, k) => { t.push(b.t); h.push(b.dt && b.c !== 'X' && B[k - 1].c !== 'X' ? 60 / b.dt : null); });
   return {
-    analysis_version: version, reference: 'eigene Auswertung der App', computed: new Date().toISOString(), timeZone: tz, kind: 'ekg', study_id: meta.study_id, row, msgs, notes: [], fs,
+    analysis_version: version, ekg_version: EKG_VERSION, reference: 'eigene Auswertung der App', computed: new Date().toISOString(), timeZone: tz, kind: 'ekg', study_id: meta.study_id, row, msgs, notes: [], fs,
     beats: { unclear: B.map((b, k) => (b.c === 'U' ? k : -1)).filter((k) => k >= 0) }, ecto_rows: ectoRows,
     ekg: {
       dur, usable, hr, hr_min: ten.length ? Math.min(...ten) : null, hr_max: ten.length ? Math.max(...ten) : null, n: ok.length, findings: found, spots, felt: sym, swing, moved: moving.size,
