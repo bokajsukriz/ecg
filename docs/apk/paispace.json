@@ -1,5 +1,5 @@
 {
- "version": "3.15.0",
- "notes": "PAISPace findet neue Versionen jetzt selbst. Du tippst nur noch auf „Installieren“.",
- "sha256": "102ab87bf0e25173b9065c78b984bda3994d189f58676a2619383b64e9d8c13e"
+ "version": "3.18.0",
+ "notes": "Beim Atmen mit Gurt gibt es jetzt deine Pulskurve als drittes Bild: Tippe oder wische dafür auf das Atembild.\n\nIm Tagebuch gibt es neben dem Einbruch auch den Dip. Nach einem Einbruch fragt die Startseite jeden Tag kurz nach: Weiter, W&T oder Ende.",
+ "sha256": "4a4aed65fa1633cefcd01d0b4c94e5e06767d0bdd12cabe2bc1d114e6dc06f8a"
 }
