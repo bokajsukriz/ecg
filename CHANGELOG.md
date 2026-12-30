@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Weniger falsche breitere Extraschläge durch Bewegung (App 3.30.0)
+- Ein einzelner anders geformter Schlag zählt nur noch als breiterer Extraschlag, wenn er zu früh kommt und eine Pause folgt, wenn ein zweiter ihm ähnlich sieht oder wenn er zu einer Serie gehört. Sonst heißt er „nicht einzuordnen“.
+- European ST-T: 94 % gefunden, 73 % der Meldungen richtig (vorher 95 % und 70 %). Einzelne echte ohne Pause danach können dadurch fehlen. Zahlen: `doku/RHYTHMUS.md`.
+- Alte EKG-Aufnahmen werden einmal neu ausgewertet. Service-Worker-Cache v141.
+
 ### Bildschirmzeit (App 3.29.0, nur Android-App)
 - Neu unter „Mehr → Bildschirmzeit“, von Haus aus ausgeschaltet: Bildschirmzeit pro Tag, am späten Abend (21 bis 4 Uhr) und längste Phase ohne Pause ab 5 Minuten. Im Verlauf der Reiter „Bildschirm“ mit Einbrüchen, Dips und Nacht-HRV auf derselben Zeitachse.
 - Vergleiche: Nacht-HRV nach Abenden mit viel und wenig Bildschirm (ab 14 Nächten) und Mittel an normalen Tagen, an den 3 Tagen vor einem Einbruch, bei Einbruch, Dip und „tired & wired“.
