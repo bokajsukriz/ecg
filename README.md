@@ -56,7 +56,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
   Bei Bewegung (Beschleunigungssensor des Gurts) sind RMSSD und Stressindex abgeblasst, bis die Bewegung aus ihrem Zeitfenster gefallen ist (1 bzw. 5 min).
 - **Kacheln in der laufenden Messung:** eine Kachel ist groß und zeigt ihre Kurve; kleine Kachel antippen macht sie groß, große antippen wechselt den Zeitraum (5 min, 15 min, alles).
   Jeder Messwert hat in allen Ansichten dieselbe Farbe (`metricCls` in `docs/kpi.js`).
-- **Atembild:** Monstera oder Panda im Atemtakt, Antippen wechselt.
+- **Atembild:** Monstera oder Panda im Atemtakt, mit Gurt auch die Pulskurve (Puls Schlag für Schlag über der Atemkurve); Antippen oder Wischen wechselt. Im Resonanztest und ohne Gurt fehlt die Pulskurve.
 - Angaben zu Befinden, Symptomen und Notizen gehören ins Tagebuch. Früher an Messungen gespeicherte Angaben bleiben erhalten und stehen im Ergebnis.
 - Ältere Aufnahmen der früheren Messarten „Stehtest“, „Frei“ und „Gehen“ bleiben erhalten und erscheinen unter
   Morgen, Ruhe bzw. Aktivität.
@@ -139,7 +139,7 @@ Wischen nach links oder rechts zeigt stattdessen RMSSD am Morgen und bei der Ate
 und morgens, Puls morgens), dazu die letzten Werte als Kacheln, die Tage rund um jeden Einbruch und eine Tabelle aller Tage. Ein Tipp auf einen Tag zeigt die Einzelheiten. Beerenrot steht
 nur für Einbrüche; einzelne Werte werden nicht bewertet, unbekannte Tage sind schraffiert. Einen gemeinsamen Verlauf rund um Einbrüche gibt es ab 5 Einbrüchen, den
 üblichen Bereich ab 14 Tagen (nachts und morgens ohne Dips, Einbruchstage, die 3 Tage danach und „tired & wired“). Ab wie vielen Punkten ein Tag als belastend zählt (7), steht in den Einstellungen.
-**Nacht-HRV und Einbrüche** zeigt die Baseline mit Korridor aus den normalen Nächten der letzten 90 Tage, den Schnitt der letzten 7 Tage dagegen und die Mittel an normalen Tagen, bei Dip, Einbruch und „tired & wired“.
+**Normale Tage und Einbrüche** zeigt für Nacht-HRV, HRV und Puls am Morgen, Stress, Ruhepuls, Body Battery und Atmung die Baseline mit Korridor aus den normalen Tagen der letzten 90 Tage, den Schnitt der letzten 7 Tage dagegen und die Mittel an normalen Tagen, bei Dip, Einbruch und „tired & wired“.
 
 **Verlauf → Extraschläge:** alle erkannten Extraschläge im gewählten Zeitraum: Zahl, pro 10 min Messzeit, Anteil an allen Schlägen, Form, Zeitverlauf, Werte je Messart,
 die letzten 3 EKG-Ausschnitte und die Messungen zum Antippen. Mittelwerte erst ab 10 min Messzeit. Unklare Abstände, Demo-Messungen und Messungen mit unregelmäßiger Herzschlagfolge zählen nicht mit.

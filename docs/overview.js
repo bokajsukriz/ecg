@@ -64,7 +64,7 @@ export function overviewDays(rows, today, { events = [] } = {}) {
     out.push({
       date: k, wb: any.befinden?.get(k) ?? null, q: hasQ ? q : null, lv: hasQ ? null : lv, crash, state: stateOf(r, crash), infection: r.infekt === 1,
       syms: r.sym_levels || {}, acts: r.act_levels || {}, load: loadOf(r.act_levels), night: any.garmin_nacht_hrv?.get(k) ?? null,
-      rmssd: fin(m?.rmssd), pulse: fin(m?.puls), lage: m?.lage || '', steps: fin(r.schritte), note: r.notiz || '',
+      rmssd: fin(m?.rmssd), pulse: fin(m?.puls), lage: m?.lage || '', steps: fin(r.schritte), stress: k === today ? null : fin(r.garmin_stress), note: r.notiz || '',
       events: events.filter((e) => dayOf(e.datetime) === k),
     });
   }
@@ -105,27 +105,38 @@ export function overviewCalc(days, { heavy = HEAVY_DEF } = {}) {
   const hit = (i) => [1, 2, 3].some((k) => start.has(i + k));
   const known = days.map((_, i) => i).filter((i) => days[i].load !== null && days[i].crash === 0 && days[i].state !== 'wired' && (hit(i) || [1, 2, 3].every((k) => days[i + k] && days[i + k].crash !== null)));
   const part = (f) => { const a = known.filter((i) => f(days[i].load)); return { n: a.length, hit: a.filter(hit).length }; };
-  return { ep, heavy, night: nightCompare(days).base, rmssd: morning('rmssd', true), pulse: morning('pulse'),
+  return { ep, heavy, night: compareStates(days).base, rmssd: morning('rmssd', true), pulse: morning('pulse'),
     rate: { heavy: part((l) => l >= heavy), rest: part((l) => l < heavy) } };
 }
 
 /** Normaler Tag: gefragt und verneint, also ohne Dip, Einbruch und „tired & wired“, und nicht in den 3 Tagen nach einem Einbruch. Unbekannt zählt nicht als normal */
 const isCalm = (days, i) => days[i].state === 'none' && ![1, 2, 3].some((k) => days[i - k]?.crash === 1);
-/** Nacht-HRV: Nächte für ein Mittel im Vergleich, für die Baseline, Zeitraum des Vergleichs und der Baseline (Tage) */
-export const NIGHT_MIN = 3, BASE_MIN = 7, NIGHT_SPAN = 365, BASE_SPAN = 90;
+/** Werte, die nach Art des Tages getrennt werden: Feld, Name, Einheit, Nachkommastellen, log (RMSSD). Nicht dabei: Schritte, Schlafdauer, Gewicht, VO₂max
+ * (hängen am Verhalten oder ändern sich nicht von Tag zu Tag). Die letzten drei kommen von der Uhr (withWatch) */
+export const STATE_KEYS = [['night', 'Nacht-HRV', 'ms', 0, true], ['rmssd', 'HRV morgens', 'ms', 0, true], ['pulse', 'Puls morgens', '/min', 0, false], ['stress', 'Stress', '', 0, false],
+  ['rhr', 'Ruhepuls (Uhr)', '/min', 0, false], ['bb_max', 'Body Battery', '', 0, false], ['resp', 'Atmung (Uhr)', '/min', 1, false]];
+/** Tage um Werte der Garmin-Uhr ergänzen; heute fehlt die Body Battery, denn ihr Höchstwert steht erst am Abend fest */
+export function withWatch(days, watch = []) {
+  const by = new Map(watch.map((g) => [g.date, g])), last = days.length - 1;
+  return days.map((d, i) => { const g = by.get(d.date) || {}; return { ...d, rhr: fin(g.rhr), resp: fin(g.sleep_resp ?? g.resp), bb_max: i === last ? null : fin(g.bb_max) }; });
+}
+/** Zahl der Werte für ein Mittel im Vergleich und für die Baseline, Zeitraum des Vergleichs und der Baseline (Tage) */
+export const STATE_MIN = 3, BASE_MIN = 7, STATE_SPAN = 365, BASE_SPAN = 90;
 /**
- * Nacht-HRV an normalen Tagen, bei Dip, Einbruch und „tired & wired“, dazu die Baseline mit Korridor (Mittel ± 1 SD) aus den normalen Nächten der
- * letzten 90 Tage. Ähnlich Garmin (ab etwa 3 Wochen, bis zu 90 Tage), dort aber ohne Herausrechnen. Damit verglichen wird der Schnitt der letzten 7 Tage.
- * Es gilt der Tag, an dem die Nacht endet; heute zählt nur im 7-Tage-Schnitt. Gerechnet wird auf ln.
+ * Ein Wert an normalen Tagen, bei Dip, Einbruch und „tired & wired“, dazu die Baseline mit Korridor (Mittel ± 1 SD) aus den normalen Tagen der
+ * letzten 90 Tage. Ähnlich Garmins HRV-Status (ab etwa 3 Wochen, bis zu 90 Tage), dort aber ohne Herausrechnen. Damit verglichen wird der Schnitt der letzten 7 Tage.
+ * Es gilt der Tag des Eintrags, bei der Nacht der, an dem sie endet; heute zählt nur im 7-Tage-Schnitt. RMSSD auf ln.
  */
-export function nightCompare(days) {
-  const prior = days.slice(0, -1), ep = episodes(days), lnMean = (a) => Math.exp(mean(a.map((x) => Math.log(x.v))));
-  const at = prior.map((d, i) => ({ i, date: d.date, v: d.night, s: d.state, calm: isCalm(days, i) })).filter((x) => x.v > 0);
-  const avg = (a, min = NIGHT_MIN) => ({ n: a.length, v: a.length >= min ? lnMean(a) : null });
-  const year = at.filter((x) => x.i >= prior.length - NIGHT_SPAN), of = (s) => year.filter((x) => x.s === s), crash = of('crash');
-  const last = at.filter((x) => x.calm && x.i >= prior.length - BASE_SPAN), week = days.slice(-7).filter((d) => d.night > 0).map((d) => ({ v: d.night }));
+export function compareStates(days, key = 'night') {
+  const log = !!STATE_KEYS.find(([k]) => k === key)?.[4], prior = days.slice(0, -1), ep = episodes(days);
+  const m = (a) => (log ? Math.exp(mean(a.map((x) => Math.log(x.v)))) : mean(a.map((x) => x.v)));
+  const ok = (v) => Number.isFinite(v) && (!log || v > 0);
+  const at = prior.map((d, i) => ({ i, v: d[key], s: d.state, calm: isCalm(days, i) })).filter((x) => ok(x.v));
+  const avg = (a, min = STATE_MIN) => ({ n: a.length, v: a.length >= min ? m(a) : null });
+  const year = at.filter((x) => x.i >= prior.length - STATE_SPAN), of = (s) => year.filter((x) => x.s === s), crash = of('crash');
+  const last = at.filter((x) => x.calm && x.i >= prior.length - BASE_SPAN), week = days.slice(-7).filter((d) => ok(d[key])).map((d) => ({ v: d[key] }));
   return { calm: avg(year.filter((x) => x.calm)), dip: avg(of('dip')), wired: avg(of('wired')), crash: { ...avg(crash), ep: new Set(crash.map((x) => ep.findLast((e) => e <= x.i))).size },
-    unknown: year.filter((x) => x.s === null).length, week: avg(week, 4), base: { ...band(last.map((x) => x.v), true), ...avg(last, BASE_MIN) } };
+    unknown: year.filter((x) => x.s === null).length, week: avg(week, 4), base: { ...band(last.map((x) => x.v), log), ...avg(last, BASE_MIN) } };
 }
 
 /** Mittel je Abstand zum ersten Tag eines Einbruchs; null bei weniger als EP_MIN bekannten Werten */

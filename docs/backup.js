@@ -4,7 +4,7 @@ import * as prefs from './prefs.js';
 import { recordingZipBytes, exportName, APP, APP_VERSION } from './recfiles.js';
 import { makeZipAsync, sha256Hex } from './zip.js';
 import { SUMMARY_COLS } from './importer.js';
-import { overviewDays, nightCompare } from './overview.js';
+import { overviewDays, compareStates, withWatch, STATE_KEYS } from './overview.js';
 import { buildRows, verlaufCsv, meanDays, modeLabel, restRows, walkRows, walkRoutes, refUsable, firstPerDay, rowMode } from './history.js';
 import { ANALYSIS_VERSION } from './analysis/auswertung.js';
 import { standLimit } from './analyzer.js';
@@ -261,7 +261,7 @@ function weeklyMarkdown(rows, entries, today) {
   return out;
 }
 
-export function summaryMarkdown(rows, analyses, now = Date.now(), entries = []) {
+export function summaryMarkdown(rows, analyses, now = Date.now(), entries = [], watch = []) {
   const amap = new Map(analyses.map((a) => [a.id, a]));
   const recs = rows.filter((r) => r.kind === 'rec' && !r.error), failed = rows.filter((r) => r.kind === 'rec' && r.error).length;
   const t0 = rows.length ? rows[0].time : now, t1 = rows.length ? rows[rows.length - 1].time : now;
@@ -300,9 +300,11 @@ export function summaryMarkdown(rows, analyses, now = Date.now(), entries = []) 
     const a = meanDays(rows, k, today), b = meanDays(rows, k, addDays(today, -7));
     lines.push(`| ${lab} | ${withN(a.v, a.n, dd)} | ${withN(b.v, b.n, dd)} |`);
   }
-  const nc = nightCompare(overviewDays(rows, today));
-  if (nc.calm.n + nc.dip.n + nc.crash.n + nc.wired.n) lines.push('', '### Nacht-HRV und Einbrüche (ms)', '', 'In Klammern: Zahl der Nächte aus den letzten 12 Monaten, bei der Baseline aus den letzten 90 Tagen. Tage ohne Angabe zählen nicht mit. Baseline: nur normale Tage, ohne Dip, Einbruch, „tired & wired“ und die 3 Tage nach einem Einbruch.', '',
-    '| Normale Tage | Dip | Einbruch | Tired & wired | Baseline | Korridor (± 1 SD) |', '|---|---|---|---|---|---|', `| ${[nc.calm, nc.dip, nc.crash, nc.wired, nc.base].map((x) => withN(x.v, x.n)).join(' | ')} | ${nc.base.lo != null ? `${r1(nc.base.lo)} bis ${r1(nc.base.hi)}` : '–'} |`);
+  const od = withWatch(overviewDays(rows, today), watch);
+  const st = STATE_KEYS.filter(([k]) => od.some((d) => d[k] != null)).map(([k, name, unit, nk]) => ({ name: unit ? `${name} (${unit})` : name, nk, r: compareStates(od, k) }));
+  if (st.length) lines.push('', '### Normale Tage und Einbrüche', '', 'In Klammern: Zahl der Tage aus den letzten 12 Monaten, bei der Baseline aus den letzten 90 Tagen. Tage ohne Angabe zählen nicht mit. Normal: ohne Dip, Einbruch, „tired & wired“ und die 3 Tage nach einem Einbruch.', '',
+    '| Kennzahl | Normal | Dip | Einbruch | Tired & wired | Baseline | Korridor (± 1 SD) |', '|---|---|---|---|---|---|---|',
+    ...st.map(({ name, nk, r }) => `| ${name} | ${[r.calm, r.dip, r.crash, r.wired, r.base].map((x) => withN(x.v, x.n, nk)).join(' | ')} | ${r.base.lo != null ? `${r1(r.base.lo, nk)} bis ${r1(r.base.hi, nk)}` : '–'} |`));
   lines.push(...weeklyMarkdown(rows, entries, today));
   const walks = walkRows(rows);
   if (walks.length) {
@@ -375,7 +377,7 @@ export async function buildChatPackage(n = 3) {
   const rows = buildRows(metas, analyses, entries);
   const files = [
     { name: 'verlauf.csv', data: verlaufCsv(rows) },
-    { name: 'zusammenfassung.md', data: summaryMarkdown(rows, analyses, Date.now(), entries) },
+    { name: 'zusammenfassung.md', data: summaryMarkdown(rows, analyses, Date.now(), entries, await garmin.allDays().catch(() => [])) },
     ...(eventsOf(entries).length ? [{ name: 'belastungsereignisse.csv', data: eventsCsv(entries) }] : []),
     ...(weeksOf(entries).length ? [{ name: 'wochenfragebogen.csv', data: weeksCsv(entries) }] : []),
   ];

@@ -8,14 +8,15 @@ import { icon } from './icons.js';
 export const hm = (s) => `${Math.floor(Math.round(s / 60) / 60)}:${String(Math.round(s / 60) % 60).padStart(2, '0')}`;
 const dmy = (k) => `${k.slice(8)}.${k.slice(5, 7)}.${k.slice(0, 4)}`, clock = (ms) => new Date(ms).toISOString().slice(11, 16); // Garmins „Local“ ist Ortszeit als UTC
 const tile = (k, v, u = '') => `<div class="tile"><div class="k">${esc(k)}</div><div class="v">${v}</div>${u ? `<div class="u">${esc(u)}</div>` : ''}</div>`;
+const withBase = (unit, b) => (b?.v == null ? unit : `${unit}, Baseline ${fmt(b.v)}`);
 
-/** Karte auf der Startseite (base: Baseline der Nacht-HRV mit Korridor); leer, solange es für heute keine Nachtwerte gibt */
-export function nightHtml(d, base = null) {
+/** Karte auf der Startseite (base: Baseline je Wert); leer, solange es für heute keine Nachtwerte gibt */
+export function nightHtml(d, base = {}) {
   if (!d || (d.sleep_s == null && d.hrv == null)) return '';
   const t = [
     d.sleep_s != null ? tile('Schlaf', hm(d.sleep_s), d.sleep_start && d.sleep_end ? `${clock(d.sleep_start)} bis ${clock(d.sleep_end)}` : 'Stunden') : '',
-    d.hrv != null ? tile('Nacht-HRV', fmt(d.hrv), base?.v == null ? 'ms' : `ms, Baseline ${fmt(base.v)}`) : '',
-    d.rhr != null ? tile('Ruhepuls', fmt(d.rhr), '/min') : '',
+    d.hrv != null ? tile('Nacht-HRV', fmt(d.hrv), withBase('ms', base.hrv)) : '',
+    d.rhr != null ? tile('Ruhepuls', fmt(d.rhr), withBase('/min', base.rhr)) : '',
     d.bb_max != null ? tile('Body Battery', fmt(d.bb_max), 'Höchstwert heute') : '',
     d.sleep_score != null ? tile('Schlafwert', fmt(d.sleep_score), 'von 100') : '',
     d.resp != null || d.sleep_resp != null ? tile('Atmung', fmt(d.sleep_resp ?? d.resp), '/min') : '',
@@ -32,7 +33,7 @@ const CHARTS = [
   ['vo2max', 'VO₂max', 'Schätzung der Uhr', { decimals: 1, minSpan: 4 }], ['weight_kg', 'Gewicht', 'kg', { decimals: 1, minSpan: 3 }],
 ];
 /** Reiter „Garmin“ im Verlauf */
-export function garminHistoryHtml(days, { range = '91', width = 360, today, base = null } = {}) {
+export function garminHistoryHtml(days, { range = '91', width = 360, today, base = {} } = {}) {
   const filter = `<div class="card filter"><div class="seg" role="radiogroup" aria-label="Zeitraum">${HIST_RANGES.map(([v, l]) => `<button type="button" role="radio" data-hrange="${v}" aria-checked="${range === v}">${l}</button>`).join('')}</div></div>`;
   if (!days.length) return { filter: '', body: '<div class="card"><p class="muted">Noch keine Garmin-Daten. Unter „Mehr → Garmin“ verbinden und abrufen.</p></div>' };
   const at = (k) => new Date(k + 'T12:00:00').getTime(), t1 = at(today) + 43200000, t0 = range ? t1 - Number(range) * 86400000 : at(days[0].date) - 43200000;
@@ -41,7 +42,7 @@ export function garminHistoryHtml(days, { range = '91', width = 360, today, base
   const has = (k) => rows.filter((r) => Number.isFinite(r[k]) && !(r.date === today && (k === 'stress' || k === 'steps')));
   const charts = CHARTS.map(([k, title, unit, o]) => {
     const all = has(k), points = all.filter((r) => r.time >= t0).map((r) => ({ time: r.time, v: r[k], title: `${dmy(r.date)}: ${k === 'sleep_h' ? hm(r.sleep_s) : fmt(r[k], o.decimals || 0)}` }));
-    return points.length ? trendChart({ title, unit, points, mean7: k === 'vo2max' || k === 'weight_kg' ? [] : mean7(all, k, { log: !!o.log }), t0, t1, w: width, ...(k === 'hrv' ? baseRef(base) : {}), ...o }) : '';
+    return points.length ? trendChart({ title, unit, points, mean7: k === 'vo2max' || k === 'weight_kg' ? [] : mean7(all, k, { log: !!o.log }), t0, t1, w: width, ...baseRef(base[k], o.decimals), ...o }) : '';
   }).join('');
   const acts = rows.filter((r) => r.time >= t0).flatMap((r) => (r.activities || []).map((a) => ({ ...a, date: r.date }))).reverse();
   return { filter, body: `<div class="card charts2"><h2>Garmin-Uhr</h2><div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Tageswert</span><span><i class="k-mean"></i>7-Tage-Mittel</span></div>${charts || '<p class="muted">In diesem Zeitraum keine Werte.</p>'}

@@ -5,7 +5,7 @@
 import { fmt, esc } from './analysis/format.js';
 import { LEVELS } from './history.js';
 import { Q_ITEMS, addDays, EV_TYPES, EV_STRENGTH, evTypes } from './survey.js';
-import { BAND_MIN, EP_MIN, RATE_MIN, valuesOf, sum3, lastIndex, meanBefore, loadBefore, episodeCurve, wellbeing, breathDays, nightCompare, NIGHT_MIN, BASE_MIN, BASE_SPAN } from './overview.js';
+import { BAND_MIN, EP_MIN, RATE_MIN, valuesOf, sum3, lastIndex, meanBefore, loadBefore, episodeCurve, wellbeing, breathDays, compareStates, STATE_KEYS, STATE_MIN, BASE_MIN, BASE_SPAN } from './overview.js';
 
 export const OV_SPANS = [[14, '14 Tage'], [28, '4 Wochen'], [91, '3 Monate']];
 const OFFS = [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
@@ -211,18 +211,25 @@ function afterHtml(days, calc, width) {
     ${many ? episodeCurves(days, ep, width) : episodeTables(days, ep)}
     ${rate.heavy.n >= RATE_MIN && rate.rest.n >= RATE_MIN ? `<p class="small" id="ov-rate"><b>Nach Tagen ab ${heavy} Punkten</b> begann in den 3 Tagen danach ${times(rate.heavy)} ein Einbruch, <b>nach den übrigen Tagen</b> ${times(rate.rest)}. Das zeigt, was zusammen vorkam, nicht warum.</p>` : ''}</div>`;
 }
-/** Nacht-HRV: Baseline mit Korridor, der Schnitt der letzten 7 Tage dagegen und die Mittel je Art von Tag; leer ohne Nachtwerte */
-export function nightCompareHtml(days) {
-  if (!days.some((d) => d.night !== null)) return '';
-  const { calm, dip, crash, wired, unknown, week, base } = nightCompare(days), nights = (n) => `${n} ${n === 1 ? 'Nacht' : 'Nächte'}`;
-  const tile = (name, r, note = '') => `<div class="ov-tile"><div class="k">${name}</div><b>${fmt(r.v)}</b>${r.v === null ? '' : ' ms'}<div class="c">${r.v === null ? `${r.n} von ${NIGHT_MIN} nötigen Nächten` : nights(r.n) + note}</div></div>`;
-  const c = calm.v !== null && crash.v !== null ? Math.round(crash.v) - Math.round(calm.v) : null, R = Math.round, w = R(week.v);
-  const pos = base.lo == null || week.v === null ? '' : w < R(base.lo) ? ', unter dem Korridor' : w > R(base.hi) ? ', über dem Korridor' : ', im Korridor';
-  return `<div class="card" id="ov-nights"><h2>Nacht-HRV und Einbrüche</h2>
-    <p id="ov-base">${base.v === null ? `Für die Baseline fehlen noch normale Nächte: ${base.n} von ${BASE_MIN}.` : `<b>Baseline ${fmt(base.v)} ms</b>${base.lo != null ? `, Korridor ${fmt(base.lo)} bis ${fmt(base.hi)} ms` : ' (vorläufig)'}. Gerechnet aus ${base.n} normalen Nächten der letzten ${BASE_SPAN} Tage, ohne Dips, Einbrüche und „tired &amp; wired“.`}${week.v === null ? '' : ` Schnitt der letzten 7 Tage: ${fmt(week.v)} ms${pos}.`}</p>
-    <h3>Mittel der letzten 12 Monate</h3><div class="ov-tiles">${tile('Normale Tage', calm)}${tile('Einbruch', crash, crash.ep ? `, ${crash.ep} ${crash.ep === 1 ? 'Einbruch' : 'Einbrüche'}` : '')}${dip.n ? tile('Dip', dip) : ''}${wired.n ? tile(WIRED, wired) : ''}</div>
-    ${c === null ? '' : `<p class="small">An Einbruchstagen lag die Nacht-HRV im Mittel ${c ? `${Math.abs(c)} ms ${c < 0 ? 'unter' : 'über'} dem Wert` : 'gleichauf mit dem Wert'} an normalen Tagen.${crash.ep < EP_MIN ? ` Das ist erst aus ${crash.ep === 1 ? 'einem Einbruch' : `${crash.ep} Einbrüchen`}, also noch kein verlässliches Muster.` : ''}</p>`}
-    ${unknown ? `<p class="small muted">${nights(unknown)} ohne Angabe zu Dip oder Einbruch ${unknown === 1 ? 'zählt' : 'zählen'} nicht mit.</p>` : ''}</div>`;
+/** Werte je Art von Tag, Baseline und Korridor aus normalen Tagen, der Schnitt der letzten 7 Tage dagegen; leer ohne Werte */
+export function statesHtml(days) {
+  const all = STATE_KEYS.map(([k, name, unit, nk]) => ({ k, name, unit, nk, r: compareStates(days, k) })).filter(({ k }) => days.some((d) => d[k] != null));
+  if (!all.length) return '';
+  const cols = [['calm', 'Normal'], ['crash', 'Einbruch'], ['dip', 'Dip'], ['wired', 'W&amp;T']].filter(([c], i) => i < 2 || all.some(({ r }) => r[c].n));
+  const n1 = (v, nk) => fmt(v, nk), th = ({ name, unit }) => `<th scope="row">${name}${unit ? `<small>${unit}</small>` : ''}</th>`;
+  const pos = ({ r: { week, base }, nk }) => { const q = (v) => Number(v.toFixed(nk)); return week.v === null || base.lo == null ? '' : q(week.v) < q(base.lo) ? 'darunter' : q(week.v) > q(base.hi) ? 'darüber' : 'im Korridor'; };
+  const main = all[0], { calm, crash } = main.r, hrv = main.k === 'night' && calm.v !== null && crash.v !== null, c = hrv ? Math.round(crash.v) - Math.round(calm.v) : 0;
+  const ep = Math.max(...all.map(({ r }) => r.crash.ep)), unknown = Math.max(...all.map(({ r }) => r.unknown));
+  return `<div class="card" id="ov-states"><h2>Normale Tage und Einbrüche</h2>
+    <h3>Baseline</h3><p class="small muted">Nur normale Tage der letzten ${BASE_SPAN} Tage, ohne Dips, Einbrüche und „tired &amp; wired“.</p>
+    <table class="ov-st" id="ov-base"><tr><th></th><th scope="col">Baseline</th><th scope="col">Korridor</th><th scope="col">letzte 7 Tage</th></tr>
+    ${all.map((x) => { const { base, week } = x.r; return `<tr>${th(x)}<td>${base.v === null ? `–<small>${base.n} von ${BASE_MIN} Tagen</small>` : `<b>${n1(base.v, x.nk)}</b><small>${base.n} Tage</small>`}</td><td>${base.lo == null ? `–${base.v === null ? '' : `<small>ab ${BAND_MIN} Tagen</small>`}` : `${n1(base.lo, x.nk)} bis ${n1(base.hi, x.nk)}`}</td><td>${n1(week.v, x.nk)}${pos(x) ? `<small>${pos(x)}</small>` : ''}</td></tr>`; }).join('')}</table>
+    <h3>Mittel je Art von Tag</h3><p class="small muted">Letzte 12 Monate, ab ${STATE_MIN} Tagen. Klein: Zahl der Tage.${cols.some(([k]) => k === 'wired') ? ' W&amp;T: tired &amp; wired.' : ''}</p>
+    <table class="ov-st" id="ov-means"><tr><th></th>${cols.map(([, l]) => `<th scope="col">${l}</th>`).join('')}</tr>
+    ${all.map((x) => `<tr>${th(x)}${cols.map(([k]) => `<td>${k === 'calm' ? `<b>${n1(x.r[k].v, x.nk)}</b>` : n1(x.r[k].v, x.nk)}<small>${x.r[k].n}</small></td>`).join('')}</tr>`).join('')}</table>
+    ${hrv ? `<p class="small">An Einbruchstagen lag die Nacht-HRV im Mittel ${c ? `${Math.abs(c)} ms ${c < 0 ? 'unter' : 'über'} dem Wert` : 'gleichauf mit dem Wert'} an normalen Tagen.</p>` : ''}
+    ${ep && ep < EP_MIN ? `<p class="small">Die Werte bei Einbruch stammen erst aus ${ep === 1 ? 'einem Einbruch' : `${ep} Einbrüchen`}, das ist noch kein verlässliches Muster.</p>` : ''}
+    ${unknown ? `<p class="small muted">${unknown} ${unknown === 1 ? 'Tag' : 'Tage'} ohne Angabe zu Dip oder Einbruch ${unknown === 1 ? 'zählt' : 'zählen'} nicht mit.</p>` : ''}</div>`;
 }
 function needHtml(calc) {
   const { rmssd, night, ep, rate, heavy } = calc;
@@ -242,7 +249,7 @@ const howHtml = (heavy) => `<details class="fold"><summary>So wird gerechnet</su
   <p class="small"><b>Dip und tired &amp; wired:</b> Ein Dip ist eine kurze Erschöpfung nach zu viel und zählt nicht als Einbruch. Tired &amp; wired sind Tage nach einem Einbruch, an denen der Körper noch erschöpft, der Kopf aber schon aktiviert ist; der Einbruch endet erst mit „Ende“.</p>
   <p class="small"><b>Belastung:</b> Summe der Stufen aller Aktivitäten eines Tages (leicht 1, mittel 2, schwer 3), ohne „Hinlegen/Pause“. Dunkle Balken ab ${heavy} Punkten; die Grenze änderst du unter „Mehr → Einstellungen“.</p>
   <p class="small"><b>Üblicher Bereich:</b> Mittel ± 1 Standardabweichung, ab ${BAND_MIN} Tagen und ohne heute. Nachts und morgens gilt dasselbe: letzte 90 Tage, nur normale Tage, also ohne Dip, Einbruch, „tired &amp; wired“ und die 3 Tage nach einem Einbruch; Tage ohne Angabe zählen nicht. Die Ergebniskarte nach einer Messung lässt dieselben Tage aus, rechnet aber mit den letzten 60 Tagen und zählt Tage ohne Angabe mit. Ihre Zahlen können deshalb abweichen.</p>
-  <p class="small"><b>Nacht-HRV und Einbrüche:</b> Jede Nacht gehört zu dem Tag, an dem sie endet; am ersten Einbruchstag ist das also die Nacht davor. Baseline ab ${BASE_MIN} normalen Nächten, Korridor ab ${BAND_MIN}, beides aus den letzten ${BASE_SPAN} Tagen und ohne heute. Mittel je Art von Tag ab ${NIGHT_MIN} Nächten. Gerechnet wird auf dem Logarithmus.</p>
+  <p class="small"><b>Normale Tage und Einbrüche:</b> Eine Nacht gehört zu dem Tag, an dem sie endet; am ersten Einbruchstag ist das also die Nacht davor. Baseline ab ${BASE_MIN} normalen Tagen, Korridor (Mittel ± 1 Standardabweichung) ab ${BAND_MIN}, ohne heute. HRV wird auf dem Logarithmus gerechnet. Schritte und Schlafdauer fehlen, weil sie davon abhängen, wie sehr du dich schonst.</p>
   <p class="small"><b>Morgens:</b> je Tag die erste Morgenmessung oder Ruhemessung am Morgen, nur in der Lage, in der du am häufigsten misst; ohne unsichere Messungen und ohne Messungen nach Essen oder Koffein.</p>
   <p class="small"><b>Unbekannt:</b> Ein Tag ohne Eintrag zählt nie als beschwerdefrei und nie als 0.</p></details>`;
 
@@ -255,7 +262,7 @@ export function overviewHtml(days, calc, { width = 360, span = 14, sel = days.le
       <div class="ov-key"><span><i class="crash"></i>Einbruch</span>${stateKey(days)}<span><i class="hatch"></i>unbekannt</span><span><i class="grad"></i>Beschwerden 0 bis 10</span>${days.some((d) => d.lv) ? '<span><i class="old"></i>frühere Stufen leicht bis schwer</span>' : ''}<span><i class="heavy"></i>ab ${calc.heavy} Punkten</span><span><i class="night"></i>Garmin, nachts</span><span><i class="morn"></i>Brustgurt, morgens</span>${calc.night.lo != null ? '<span><i class="band"></i>üblicher Bereich nachts</span>' : ''}</div>
       <svg id="ov-big" class="ov-svg ovs" tabindex="0" role="img" aria-label="Befinden, Beschwerden, Belastung, HRV und Morgenpuls je Tag. Mit den Pfeiltasten den Tag wechseln." viewBox="0 0 ${width} ${svg.height}">${svg.inner}</svg>
       <div id="ov-day" aria-live="polite">${dayHtml(days, sel, sp.n)}</div></div>
-    ${nightCompareHtml(days)}${afterHtml(days, calc, width)}${needHtml(calc)}<div class="card">${tableHtml(days)}${howHtml(calc.heavy)}</div>`;
+    ${statesHtml(days)}${afterHtml(days, calc, width)}${needHtml(calc)}<div class="card">${tableHtml(days)}${howHtml(calc.heavy)}</div>`;
 }
 
 // ------------------------------------------------------------------ Startseite: zwei Graphen, einer davon sichtbar

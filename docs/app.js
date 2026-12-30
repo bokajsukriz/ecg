@@ -9,7 +9,7 @@ import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, referenceFor, setR
 import { resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips } from './views.js';
 import { setCompareFrom } from './start.js';
 import { setStartMark } from './charts.js';
-import { overviewDays, overviewCalc, nightCompare } from './overview.js';
+import { overviewDays, overviewCalc, compareStates, withWatch } from './overview.js';
 import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay, homeTrend, HOME_TABS, homeTrendDay, homeTrendGeom, homeTrendSvg, homeTrendKey, homeTrendHtml } from './overviewview.js';
 import { extraBeats, extraBeatsHtml } from './extrabeats.js';
 import { followHtml, readState, eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
@@ -35,6 +35,7 @@ const BP_GRACE_S = 180; // so lange darf der Stehtest nach den 10 min für die l
 import { lineChartSvg, rmssdLines, dashHtml, thinPts, RANGES } from './liveview.js';
 import { buzz, BUZZ } from './buzz.js';
 import { BREATH_ART } from './pacerart.js';
+import { PC, PulseTrace, pulseRange, pulseCurveSvg } from './pulsecurve.js';
 /** Innenbreite einer Karte in CSS-Pixeln: Grafiken werden in dieser Breite gezeichnet */
 const cardW = () => Math.max(260, Math.min(720, (document.querySelector('main')?.clientWidth || 400) - 56));
 
@@ -587,6 +588,7 @@ async function startRecording() {
     },
     walk: walk || activity ? { activity, endEl: null, lim: { since: null, last: -Infinity }, limOpts: { delayS: Number(pv('walk.hr_limit_delay_s')) || 0, gapS: 60 * (Number(pv('walk.hr_limit_gap_min')) || 1) }, recent: [], hrPts: [] } : null,
     breath: mode === 'atemuebung' ? { key: S.breath, last: null, t0: null, el0: 0, timer: null } : null,
+    pulse: mode === 'atemuebung' && !resRun ? { trace: new PulseTrace({ speed: dev.speed || 1 }), range: null, last: 0, drawn: 0, raf: 0 } : null,
     bp: protocol === 'stehtest' ? bpSetup(phases) : null,
     sw: protocol === 'stehtest' && dev.hasAcc ? swSetup(phases) : null,
   };
@@ -658,6 +660,7 @@ function recordHr(m, arrival) {
       m.contactSupported, m.contactDetected, (arrival - rec.t0).toFixed(1)]);
   }
   if (m.rr.length) { rec.lastRrArr = arrival; rec.lastRrWall = Date.now(); rec.hiddenSincePacket = false; rec.live?.postMessage({ type: 'rr', rr: m.rr.map((r) => r / 1.024) }); }
+  if (rec.pulse && m.rr.length) { rec.pulse.last = wallS(Date.now() - rec.wall0); rec.pulse.trace.push(m.rr.map((r) => r / 1.024), rec.pulse.last); }
   rec.meta.rrCount = rec.rrIndex;
 }
 
@@ -1098,9 +1101,36 @@ function onLive(d) {
     }
   }
 }
-/** Atembild (Monstera oder Panda) in Messung und Üben; Antippen wechselt */
-function showArt() { for (const id of ['pacer-dot', 'pr-dot']) $(id).innerHTML = BREATH_ART[S.breathArt] || BREATH_ART.monstera; }
-for (const id of ['pacer', 'pr-pacer']) $(id).onclick = async () => { S.breathArt = S.breathArt === 'panda' ? 'monstera' : 'panda'; showArt(); await store.setSetting('breathArt', S.breathArt); };
+/**
+ * Atembilder: Monstera, Panda und mit Gurt die Pulskurve; Antippen oder Wischen wechselt. Ohne Gurt gibt es keinen Puls, und im
+ * Resonanztest würde er das Atmen beeinflussen: Dort fehlt die Kurve, die gespeicherte Wahl bleibt trotzdem.
+ */
+const artList = () => (rec?.pulse ? ['monstera', 'panda', 'puls'] : ['monstera', 'panda']);
+const artNow = () => (artList().includes(S.breathArt) ? S.breathArt : 'monstera');
+function showArt() {
+  const list = artList(), art = artNow();
+  for (const id of ['pacer-dot', 'pr-dot']) $(id).innerHTML = BREATH_ART[art] || '';
+  for (const id of ['pacer', 'pr-pacer']) $(id).querySelector('.art-dots').innerHTML = list.map((k) => `<i${k === art ? ' class="on"' : ''}></i>`).join('');
+  if (art === 'puls') { rec.pulse.range = null; rec.pulse.drawn = 0; cancelAnimationFrame(rec.pulse.raf); drawPulse(); }
+}
+async function flipArt(dir = 1) {
+  const list = artList();
+  S.breathArt = list[(list.indexOf(artNow()) + dir + list.length) % list.length];
+  showArt(); await store.setSetting('breathArt', S.breathArt);
+}
+for (const id of ['pacer', 'pr-pacer']) { $(id).onclick = () => flipArt(); onSwipe($(id), (dir) => flipArt(-dir)); }
+/** Pulskurve zeichnen, etwa 15 Bilder pro Sekunde; hört auf, sobald ein anderes Bild gewählt oder die Messung zu Ende ist */
+function drawPulse(at = performance.now()) {
+  const p = rec?.pulse; if (!p || artNow() !== 'puls') return;
+  p.raf = requestAnimationFrame(drawPulse);
+  if (at - p.drawn < 60) return;
+  p.drawn = at;
+  const now = wallS(Date.now() - rec.wall0), runs = p.trace.runs(now - PC.past), b = rec.breath;
+  p.range = pulseRange(runs, p.range, 0.08);
+  const from = b.t0 != null ? wallS(b.t0 - rec.wall0) : null;
+  $('pacer-dot').innerHTML = pulseCurveSvg({ runs, range: p.range, now, silent: now - p.last > 5 * (rec.speed || 1),
+    breath: from != null ? { key: b.key, from, to: from + rec.meta.planned - b.el0 } : null });
+}
 /** Dauer und Richtung der Bewegung an das Atembild geben */
 function movePacer(dot, kind, s) { dot.style.transitionDuration = dot.style.animationDuration = `${s}s`; dot.className = `pacer-dot ${kind}`; }
 /** Atem-Taktgeber: Das Atembild wächst beim Einatmen und wird beim Ausatmen kleiner; Klangschale bei jedem Wechsel */
@@ -1892,8 +1922,8 @@ async function renderHistory() {
   const { rows, entries, analyses } = await loadRows();
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === S.histTab));
   const width = cardW();
-  if (S.histTab === 'garmin' && window.ekgNative) { const o = garminHistoryHtml(await garmin.allDays(), { range: S.histRange ?? '91', width, today: today(), base: nightBase(rows) }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return; }
-  if (S.histTab === 'ueberblick') { renderOverview(rows, entries, width); return; }
+  if (S.histTab === 'garmin' && window.ekgNative) { const watch = await garmin.allDays(), o = garminHistoryHtml(watch, { range: S.histRange ?? '91', width, today: today(), base: watchBase(rows, watch) }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return; }
+  if (S.histTab === 'ueberblick') { renderOverview(rows, entries, width, await garmin.allDays().catch(() => [])); return; }
   const range = S.histRange ?? '91';
   const out = S.histTab === 'extraschlaege' ? extraBeatsHtml(extraBeats(rows, analyses, { range, today: today() }), { range, width }) : historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range, width, weeks: weeksOf(entries), events: eventsOf(entries) });
   $('hist-filter').innerHTML = out.filter;
@@ -1901,8 +1931,8 @@ async function renderHistory() {
 }
 // Überblick: gewählter Tag und Zeitraum; Antippen oder Pfeiltasten wechseln den Tag, ohne die Seite neu aufzubauen
 let ov = null; // { days, calc, sel, width, date }
-function renderOverview(rows, entries, width) {
-  const days = overviewDays(rows, today(), { events: eventsOf(entries) }), calc = overviewCalc(days, { heavy: pv('overview.load_threshold') });
+function renderOverview(rows, entries, width, watch) {
+  const days = withWatch(overviewDays(rows, today(), { events: eventsOf(entries) }), watch), calc = overviewCalc(days, { heavy: pv('overview.load_threshold') });
   const old = ov?.date ? days.findIndex((d) => d.date === ov.date) : -1;
   ov = { days, calc, width, date: ov?.date ?? null, sel: old >= 0 ? old : defaultDay(days) };
   if (days.length) ov.sel = Math.max(days.length - ovSpan(), ov.sel);
@@ -2211,10 +2241,14 @@ async function renderSettingsInfo() {
   await renderHrRules();
 }
 // ---------- Garmin (nur in der Android-App)
-/** Baseline und Korridor der Nacht-HRV aus normalen Nächten */
-const nightBase = (rows) => nightCompare(overviewDays(rows, today())).base;
+/** Baseline und Korridor aus normalen Tagen für die Werte der Uhr, benannt wie in den Garmin-Daten */
+function watchBase(rows, watch) {
+  const days = withWatch(overviewDays(rows, today()), watch), b = (k) => compareStates(days, k).base;
+  return { hrv: b('night'), rhr: b('rhr'), bb_max: b('bb_max'), stress: b('stress'), resp: b('resp') };
+}
 async function drawNight(rows) {
-  const html = window.ekgNative ? nightHtml((await garmin.allDays()).find((d) => d.date === today()), nightBase(rows || (await loadRows()).rows)) : '';
+  const watch = window.ekgNative ? await garmin.allDays() : [], d = watch.find((x) => x.date === today());
+  const html = d ? nightHtml(d, watchBase(rows || (await loadRows()).rows, watch)) : '';
   $('garmin-night').hidden = !html; $('garmin-night').innerHTML = html;
 }
 const goGarminTab = async () => { S.histTab = 'garmin'; await store.setSetting('histTab', S.histTab); await go('history'); };

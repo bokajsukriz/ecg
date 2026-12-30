@@ -2,11 +2,17 @@
 
 ## Unveröffentlicht
 
-### Nacht-HRV und Einbrüche, Korridor ohne schlechte Tage (App 3.19.0)
-- Überblick: neue Karte mit dem Mittel der Nacht-HRV an normalen Tagen, bei Dip, Einbruch und „tired & wired“, je mit Zahl der Nächte (ab 3 Nächten, letzte 12 Monate).
-- Baseline und Korridor nachts: normale Nächte der letzten 90 Tage (Baseline ab 7, Korridor ab 14), verglichen mit dem Schnitt der letzten 7 Tage. Bisher zählten im Korridor alle Nächte der letzten 30 Tage.
-- Der übliche Bereich lässt nachts und morgens jetzt dieselben Tage aus: Dip, Einbruch, die 3 Tage danach und „tired & wired“. Das gilt auch für die Ergebniskarte nach einer Messung und den Tageshinweis; dort zählen Tage ohne Angabe weiter mit.
-- Die Baseline steht auch auf der Startseite unter „Letzte Nacht“, mit Korridor in den Nacht-HRV-Kurven (Tagebuch, Garmin) und im Chat-Paket. Service-Worker-Cache v130.
+### Normale Tage und Einbrüche getrennt, Korridor ohne schlechte Tage (App 3.19.0)
+- Überblick: neue Karte mit Mitteln an normalen Tagen, bei Dip, Einbruch und „tired & wired“ (ab 3 Tagen, letzte 12 Monate) für Nacht-HRV, HRV und Puls am Morgen und Stress, mit Garmin-Daten auch Ruhepuls, Body Battery und Atmung.
+- Baseline und Korridor für dieselben Werte aus den normalen Tagen der letzten 90 Tage (Baseline ab 7, Korridor ab 14), verglichen mit dem Schnitt der letzten 7 Tage. Nachts zählten im Korridor bisher alle Nächte der letzten 30 Tage.
+- Der übliche Bereich lässt überall dieselben Tage aus: Dip, Einbruch, die 3 Tage danach und „tired & wired“. Das gilt auch für die Ergebniskarte nach einer Messung und den Tageshinweis; dort zählen Tage ohne Angabe weiter mit.
+- Die Baseline steht auch auf der Startseite unter „Letzte Nacht“, mit Korridor in den Kurven (Tagebuch, Garmin) und im Chat-Paket. Service-Worker-Cache v130.
+
+### Atemübung: Pulskurve als drittes Atembild (App 3.18.0)
+- Neben Monstera und Panda gibt es mit Gurt die Pulskurve: oben der Puls Schlag für Schlag, darunter die Atemkurve auf derselben Zeitachse, das Einatmen hell hinterlegt. So ist zu sehen, ob der Puls mit dem Atem steigt und fällt.
+- Antippen oder Wischen wechselt das Bild, Punkte darunter zeigen, welches gerade zu sehen ist. Die Wahl bleibt gemerkt.
+- Fehlerhafte Herzschläge werden wie bei den anderen Live-Werten ersetzt, Funkaussetzer unterbrechen die Kurve. Nur Anzeige: Aufnahme und Auswertung sind unverändert.
+- Ohne Gurt und im Resonanztest gibt es die Kurve nicht; im Test würde sie das Atmen beeinflussen. Service-Worker-Cache v129.
 
 ### Dip und Verlauf nach einem Einbruch (App 3.17.0)
 - Die Abendabfrage unterscheidet jetzt „nein“, „Dip“ (kurze Erschöpfung nach zu viel, erholt sich schnell) und „Einbruch“ (Crash). Ein Dip zählt nirgends als Einbruch.
