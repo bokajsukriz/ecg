@@ -110,6 +110,23 @@ export function overviewCalc(days, { heavy = HEAVY_DEF } = {}) {
     rate: { heavy: part((l) => l >= heavy), rest: part((l) => l < heavy) } };
 }
 
+/** Nacht-HRV: so viele Nächte braucht ein Mittel, so viele zählen zur Baseline, so alt dürfen sie höchstens sein (Tage) */
+export const NIGHT_MIN = 3, BASE_NIGHTS = 7, BASE_AGE = 90, NIGHT_SPAN = 365;
+/**
+ * Nacht-HRV an Tagen mit und ohne Einbruch und Baseline: Mittel der letzten 7 Nächte ohne Einbruch und ohne „tired & wired“.
+ * Die Baseline zählt Nächte statt Kalendertage, sonst fehlte sie gerade während eines langen Einbruchs. Es gilt der Tag, an dem die Nacht endet.
+ * Ein Dip zählt als „ohne Einbruch“, ein Tag ohne Angabe nirgends. Der letzte Tag (heute) bleibt draußen. Mittel auf ln wie beim 7-Tage-Mittel.
+ */
+export function nightCompare(days) {
+  const prior = days.slice(0, -1), from = Math.max(0, prior.length - NIGHT_SPAN), ep = episodes(days);
+  const at = prior.map((d, i) => ({ i, date: d.date, v: d.night, s: d.state })).filter((x) => x.v > 0);
+  const avg = (a) => ({ n: a.length, v: a.length >= NIGHT_MIN ? Math.exp(mean(a.map((x) => Math.log(x.v)))) : null });
+  const isCalm = (x) => x.s === 'none' || x.s === 'dip', year = at.filter((x) => x.i >= from), crash = year.filter((x) => x.s === 'crash');
+  const last = at.filter((x) => isCalm(x) && x.i >= prior.length - BASE_AGE).slice(-BASE_NIGHTS);
+  return { calm: avg(year.filter(isCalm)), crash: { ...avg(crash), ep: new Set(crash.map((x) => ep.findLast((e) => e <= x.i))).size }, wired: avg(year.filter((x) => x.s === 'wired')),
+    unknown: year.filter((x) => x.s === null).length, base: { ...avg(last), from: last[0]?.date ?? null, to: last.at(-1)?.date ?? null } };
+}
+
 /** Mittel je Abstand zum ersten Tag eines Einbruchs; null bei weniger als EP_MIN bekannten Werten */
 export function episodeCurve(days, ep, key, offsets) {
   return offsets.map((o) => { const v = valuesOf(ep.map((i) => days[i + o]).filter(Boolean), key); return v.length >= EP_MIN ? mean(v) : null; });

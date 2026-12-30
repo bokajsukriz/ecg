@@ -4,6 +4,7 @@ import * as prefs from './prefs.js';
 import { recordingZipBytes, exportName, APP, APP_VERSION } from './recfiles.js';
 import { makeZipAsync, sha256Hex } from './zip.js';
 import { SUMMARY_COLS } from './importer.js';
+import { overviewDays, nightCompare } from './overview.js';
 import { buildRows, verlaufCsv, meanDays, modeLabel, restRows, walkRows, walkRoutes, refUsable, firstPerDay, rowMode } from './history.js';
 import { ANALYSIS_VERSION } from './analysis/auswertung.js';
 import { standLimit } from './analyzer.js';
@@ -299,6 +300,9 @@ export function summaryMarkdown(rows, analyses, now = Date.now(), entries = []) 
     const a = meanDays(rows, k, today), b = meanDays(rows, k, addDays(today, -7));
     lines.push(`| ${lab} | ${withN(a.v, a.n, dd)} | ${withN(b.v, b.n, dd)} |`);
   }
+  const nc = nightCompare(overviewDays(rows, today));
+  if (nc.calm.n + nc.crash.n + nc.wired.n) lines.push('', '### Nacht-HRV mit und ohne Einbruch (letzte 12 Monate, ms)', '', 'In Klammern: Zahl der Nächte. Tage ohne Angabe zum Einbruch zählen nicht mit.', '',
+    '| Ohne Einbruch | Einbruch | Tired & wired | Baseline: letzte 7 Nächte ohne Einbruch und „tired & wired“ |', '|---|---|---|---|', `| ${[nc.calm, nc.crash, nc.wired, nc.base].map((x) => withN(x.v, x.n)).join(' | ')} |`);
   lines.push(...weeklyMarkdown(rows, entries, today));
   const walks = walkRows(rows);
   if (walks.length) {

@@ -139,6 +139,7 @@ Wischen nach links oder rechts zeigt stattdessen RMSSD am Morgen und bei der Ate
 und morgens, Puls morgens), dazu die letzten Werte als Kacheln, die Tage rund um jeden Einbruch und eine Tabelle aller Tage. Ein Tipp auf einen Tag zeigt die Einzelheiten. Beerenrot steht
 nur für Einbrüche; einzelne Werte werden nicht bewertet, unbekannte Tage sind schraffiert. Einen gemeinsamen Verlauf rund um Einbrüche gibt es ab 5 Einbrüchen, den
 üblichen Bereich ab 14 Tagen (morgens ohne Einbruchstage, die 3 Tage danach und „tired & wired“). Ab wie vielen Punkten ein Tag als belastend zählt (7), steht in den Einstellungen.
+**Nacht-HRV mit und ohne Einbruch** stellt die Mittel beider Arten von Tagen nebeneinander und nennt die Baseline: das Mittel der letzten 7 Nächte ohne Einbruch und ohne „tired & wired“.
 
 **Verlauf → Extraschläge:** alle erkannten Extraschläge im gewählten Zeitraum: Zahl, pro 10 min Messzeit, Anteil an allen Schlägen, Form, Zeitverlauf, Werte je Messart,
 die letzten 3 EKG-Ausschnitte und die Messungen zum Antippen. Mittelwerte erst ab 10 min Messzeit. Unklare Abstände, Demo-Messungen und Messungen mit unregelmäßiger Herzschlagfolge zählen nicht mit.

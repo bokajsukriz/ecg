@@ -33,7 +33,7 @@ test('Überblick ist der erste Reiter; ohne Daten ein Hinweis', async ({ page })
 test('Wenige Daten: Kacheln, Tag wählen, Zeitraum merken, Tagebuch öffnen, Grenze ändern', async ({ page }) => {
   const errors = await open(page, 30);
   await expect(page.locator('#ov-finding')).toHaveText('Gestern: zweiter Tag mit Einbruch');
-  await expect(page.locator('.ov-tile')).toHaveCount(6); await expect(page.locator('#ov-day')).toContainText('gestern, Einbruch'); await expect(page.locator('#ov-day')).toContainText('Fast nur gelegen.');
+  await expect(page.locator('#ov-finding ~ .ov-tiles .ov-tile')).toHaveCount(6); await expect(page.locator('#ov-day')).toContainText('gestern, Einbruch'); await expect(page.locator('#ov-day')).toContainText('Fast nur gelegen.');
   await expect(page.locator('#ov-need')).toContainText('von 5 Einbrüchen'); await expect(page.locator('.ov-ep')).toHaveCount(1); await noOverflow(page);
   await page.screenshot({ path: 'test-results/ueberblick-handy.png', fullPage: true });
   // Tag wählen: Knopf, Pfeiltaste, Antippen

@@ -1,7 +1,7 @@
 // Überblick: Tage zusammenführen, Einbrüche, Belastung, üblicher Bereich – nur erfundene Werte.
 import { describe, it, expect } from 'vitest';
-import { overviewDays, overviewCalc, episodes, sum3, episodeCurve, loadBefore, wellbeing, breathDays } from '../../docs/overview.js';
-import { overviewHtml, spansFor, spanFor, defaultDay, timelineSvg, homeTrend, homeTrendDay, homeTrendSvg, homeTrendKey, msScale } from '../../docs/overviewview.js';
+import { overviewDays, overviewCalc, episodes, sum3, episodeCurve, loadBefore, wellbeing, breathDays, nightCompare } from '../../docs/overview.js';
+import { overviewHtml, spansFor, spanFor, defaultDay, timelineSvg, homeTrend, homeTrendDay, homeTrendSvg, homeTrendKey, msScale, nightCompareHtml } from '../../docs/overviewview.js';
 import { addDays } from '../../docs/survey.js';
 
 const D0 = '2027-03-20', at = (i) => addDays(D0, i);
@@ -130,5 +130,26 @@ describe('Startseite: Gesamtbefinden und Belastung', () => {
     expect(svg).not.toMatch(/NaN|undefined/); expect(svg.match(/ pt"/g)).toHaveLength(4); expect(homeTrendKey(t, 0)).toContain('<b>80</b>');
     const m = hrv([rec(0), rec(1)], 2); expect(homeTrendSvg(m, { width: 328, sel: 1 })).not.toMatch(/NaN|undefined/);
     expect(msScale([21, 110])).toMatchObject({ lo: 20, hi: 120 }); expect(msScale([40, 40])).toMatchObject({ lo: 30, hi: 60 });
+  });
+});
+
+describe('Nacht-HRV mit und ohne Einbruch', () => {
+  const night = (i, v, s) => day(i, { garmin_nacht_hrv: v, ...(s ? { einbruch: Number(s === 'crash'), tired_wired: Number(s === 'wired'), dip: Number(s === 'dip') } : {}) });
+  it('trennt die Tage, Dip zählt als ohne Einbruch, Unbekanntes und heute nirgends', () => {
+    const d = days([night(0, 50, 'none'), night(1, 50, 'dip'), night(2, 50, 'none'), night(3, 30, 'crash'), night(4, 30, 'crash'), night(5, 30, 'crash'), night(6, 40, 'wired'), night(7, 90), night(8, 99, 'none')], 9);
+    const r = nightCompare(d);
+    expect(r).toMatchObject({ calm: { n: 3 }, crash: { n: 3, ep: 1 }, wired: { n: 1, v: null }, unknown: 1, base: { n: 3, from: at(0), to: at(2) } });
+    expect(r.calm.v).toBeCloseTo(50); expect(r.crash.v).toBeCloseTo(30); expect(r.base.v).toBeCloseTo(50);
+    const h = nightCompareHtml(d); expect(h).toContain('Baseline 50 ms'); expect(h).toContain('Letzte Nacht: 99 ms, 49 ms über der Baseline'); expect(h).toContain('20 ms unter dem Wert ohne Einbruch'); expect(h).toContain('1 von 3 nötigen Nächten');
+  });
+  it('Baseline: die letzten 7 Nächte ohne Einbruch, bleibt in einem langen Einbruch stehen und verfällt nach 90 Tagen', () => {
+    const calm = Array.from({ length: 10 }, (_, i) => night(i, i < 3 ? 80 : 40, 'none')), crash = (n) => Array.from({ length: n }, (_, i) => night(10 + i, 25, 'crash'));
+    expect(nightCompare(days([...calm, ...crash(12)], 23)).base).toMatchObject({ n: 7, from: at(3), to: at(9) });
+    expect(nightCompare(days([...calm, ...crash(12)], 23)).base.v).toBeCloseTo(40);
+    expect(nightCompare(days([...calm, ...crash(100)], 111)).base).toMatchObject({ n: 0, v: null, from: null });
+  });
+  it('ohne Nachtwerte keine Karte, ohne Einbruch kein Vergleich', () => {
+    expect(nightCompareHtml(days([day(0, { befinden: 5 })], 2))).toBe(''); expect(nightCompare([])).toMatchObject({ calm: { n: 0, v: null }, base: { v: null } });
+    const h = nightCompareHtml(days([night(0, 50, 'none'), night(1, 50, 'none')], 3)); expect(h).toContain('2 von 3'); expect(h).not.toContain('An Einbruchstagen');
   });
 });

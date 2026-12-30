@@ -2,7 +2,7 @@
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
 import { icon, rowIcon, actIcon } from './icons.js';
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
-import { standChart, hrChart, spectrumChart, poincareChart, medianChart, ecgStrip, trendChart, walkCharts, walkTrendCharts, WALK_TREND_NOTE, recPosture } from './charts.js';
+import { standChart, hrChart, spectrumChart, poincareChart, medianChart, ecgStrip, trendChart, baseRef, walkCharts, walkTrendCharts, WALK_TREND_NOTE, recPosture } from './charts.js';
 import { unsureRow, counted, normalRange, pastValues, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, withStandRef, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL, stepsShade, stepsMax } from './history.js';
 import { BREATH } from './breath.js';
 import { blockCard } from './resonanceview.js';
@@ -14,6 +14,7 @@ import { hrvStart, startNote } from './start.js';
 import { restKpis, pastText, metricCls, USUAL_NOTE, SI_NOTE, MORE_NOTE } from './kpi.js';
 import { eveningHtml, readEvening, eventsHtml, weekLinkHtml, weeklyHtml } from './surveyview.js';
 import { dayOf } from './survey.js';
+import { overviewDays, nightCompare } from './overview.js';
 import { STAND_SYMPTOMS } from './analysis/stehtest.js';
 
 // ------------------------------------------------------------------ Ergebnis / Einzelansicht
@@ -439,7 +440,7 @@ function diaryHistoryHtml(rows, width = 360, { weeks = [], events = [] } = {}) {
   const ask = (k, title) => { const p = pts(k); return p.length ? trendChart({ title, unit: '0 = gar nicht, 10 = so stark wie vorstellbar', points: p, mean7: mean7(days, k), t0: t0 - pad, t1: t1 + pad, minSpan: 4, w: width }) : ''; };
   const charts = ask('erschoepfung', 'Erschöpfung') + ask('denkprobleme', 'Denkprobleme')
     + trendChart({ title: 'Befinden', unit: '0 = sehr schlecht, 10 = sehr gut', points: wb, mean7: mean7(days, 'befinden'), t0: t0 - pad, t1: t1 + pad, minSpan: 4, w: width })
-    + (gn.length ? trendChart({ title: 'Garmin-Nacht-HRV', unit: 'ms', points: gn, mean7: mean7(days, 'garmin_nacht_hrv'), t0: t0 - pad, t1: t1 + pad, minSpan: 10, log: true, w: width }) : '')
+    + (gn.length ? trendChart({ title: 'Garmin-Nacht-HRV', unit: 'ms', points: gn, mean7: mean7(days, 'garmin_nacht_hrv'), t0: t0 - pad, t1: t1 + pad, minSpan: 10, log: true, w: width, ref: baseRef(nightCompare(overviewDays(rows, dayOf(Date.now()))).base.v) }) : '')
     + (sp.length ? trendChart({ title: 'Schritte', unit: 'pro Tag (Uhr)', points: sp, mean7: mean7(days, 'schritte'), t0: t0 - pad, t1: t1 + pad, minSpan: 2000, w: width }) : '')
     + (gs.length ? trendChart({ title: 'Stress (Garmin)', unit: 'Tagesdurchschnitt 0–100', points: gs, mean7: mean7(days, 'garmin_stress'), t0: t0 - pad, t1: t1 + pad, minSpan: 10, w: width }) : '');
   const lv = (o, act = false) => Object.entries(o || {}).filter(([, v]) => v > 0).map(([n, v]) => `${act ? catIcon(n) : ''}${esc(n)} <span class="muted">${LEVELS[v]}</span>`).join(', ');

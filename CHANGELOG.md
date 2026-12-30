@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Nacht-HRV mit und ohne Einbruch (App 3.18.0)
+- Überblick: neue Karte mit dem Mittel der Nacht-HRV an Tagen ohne Einbruch, mit Einbruch und mit „tired & wired“, je mit Zahl der Nächte (ab 3 Nächten, letzte 12 Monate).
+- Baseline: Mittel der letzten 7 Nächte ohne Einbruch und ohne „tired & wired“. Sie zählt Nächte statt Kalendertage und bleibt deshalb während eines langen Einbruchs stehen. Tage ohne Angabe zählen nicht mit, Dips schon.
+- Die Baseline steht auch auf der Startseite unter „Letzte Nacht“, als gestrichelte Linie in den Nacht-HRV-Kurven (Tagebuch, Garmin) und im Chat-Paket. Service-Worker-Cache v129.
+
 ### Dip und Verlauf nach einem Einbruch (App 3.17.0)
 - Die Abendabfrage unterscheidet jetzt „nein“, „Dip“ (kurze Erschöpfung nach zu viel, erholt sich schnell) und „Einbruch“ (Crash). Ein Dip zählt nirgends als Einbruch.
 - Ab dem Tag nach einem Einbruch fragt die Startseite täglich „Einbruch Tag X“ mit „Weiter“, „W&T“ (tired & wired) oder „Ende“ (zurück auf Baseline). Die Abendabfrage fragt dann dasselbe, auch bei „Schlechter Tag“.

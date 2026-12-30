@@ -5,7 +5,7 @@
 import { fmt, esc } from './analysis/format.js';
 import { LEVELS } from './history.js';
 import { Q_ITEMS, addDays, EV_TYPES, EV_STRENGTH, evTypes } from './survey.js';
-import { BAND_MIN, EP_MIN, RATE_MIN, valuesOf, sum3, lastIndex, meanBefore, loadBefore, episodeCurve, wellbeing, breathDays } from './overview.js';
+import { BAND_MIN, EP_MIN, RATE_MIN, valuesOf, sum3, lastIndex, meanBefore, loadBefore, episodeCurve, wellbeing, breathDays, nightCompare, NIGHT_MIN, BASE_NIGHTS, BASE_AGE } from './overview.js';
 
 export const OV_SPANS = [[14, '14 Tage'], [28, '4 Wochen'], [91, '3 Monate']];
 const OFFS = [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
@@ -211,6 +211,19 @@ function afterHtml(days, calc, width) {
     ${many ? episodeCurves(days, ep, width) : episodeTables(days, ep)}
     ${rate.heavy.n >= RATE_MIN && rate.rest.n >= RATE_MIN ? `<p class="small" id="ov-rate"><b>Nach Tagen ab ${heavy} Punkten</b> begann in den 3 Tagen danach ${times(rate.heavy)} ein Einbruch, <b>nach den übrigen Tagen</b> ${times(rate.rest)}. Das zeigt, was zusammen vorkam, nicht warum.</p>` : ''}</div>`;
 }
+/** Nacht-HRV mit und ohne Einbruch, dazu die Baseline; leer ohne Nachtwerte */
+export function nightCompareHtml(days) {
+  if (!days.some((d) => d.night !== null)) return '';
+  const { calm, crash, wired, unknown, base } = nightCompare(days), today = days.at(-1).night, nights = (n) => `${n} ${n === 1 ? 'Nacht' : 'Nächte'}`;
+  const tile = (name, r, note = '') => `<div class="ov-tile"><div class="k">${name}</div><b>${fmt(r.v)}</b>${r.v === null ? '' : ' ms'}<div class="c">${r.v === null ? `${r.n} von ${NIGHT_MIN} nötigen Nächten` : nights(r.n) + note}</div></div>`;
+  const diff = (a, b) => { const x = Math.round(a) - Math.round(b); return x ? `${Math.abs(x)} ms ${x < 0 ? 'unter' : 'über'}` : null; };
+  const c = calm.v !== null && crash.v !== null ? diff(crash.v, calm.v) : undefined, t = base.v !== null && today !== null ? diff(today, base.v) : undefined;
+  return `<div class="card" id="ov-nights"><h2>Nacht-HRV mit und ohne Einbruch</h2>
+    <p id="ov-base">${base.v === null ? `Für die Baseline fehlen noch Nächte ohne Einbruch: ${base.n} von ${NIGHT_MIN}.` : `<b>Baseline ${fmt(base.v)} ms</b>, Mittel der letzten ${base.n} Nächte ohne Einbruch (${dShort(base.from)} bis ${dShort(base.to)}).${t === undefined ? '' : ` Letzte Nacht: ${fmt(today)} ms, ${t ? `${t} der Baseline` : 'genau die Baseline'}.`}`}</p>
+    <div class="ov-tiles">${tile('Ohne Einbruch', calm)}${tile('Einbruch', crash, crash.ep ? `, ${crash.ep} ${crash.ep === 1 ? 'Einbruch' : 'Einbrüche'}` : '')}${wired.n ? tile(WIRED, wired) : ''}</div>
+    ${c === undefined ? '' : `<p class="small">An Einbruchstagen lag die Nacht-HRV im Mittel ${c ? `${c} dem Wert` : 'gleichauf mit dem Wert'} ohne Einbruch.${crash.ep < EP_MIN ? ` Das ist erst aus ${crash.ep === 1 ? 'einem Einbruch' : `${crash.ep} Einbrüchen`}, also noch kein verlässliches Muster.` : ''}</p>`}
+    ${unknown ? `<p class="small muted">${nights(unknown)} ohne Angabe zu Dip oder Einbruch ${unknown === 1 ? 'zählt' : 'zählen'} nicht mit.</p>` : ''}</div>`;
+}
 function needHtml(calc) {
   const { rmssd, night, ep, rate, heavy } = calc;
   const all = [[night.n ? 'Üblicher Bereich der HRV nachts' : '', night.n, BAND_MIN, 'Nächten'], ['Üblicher Bereich für HRV und Puls am Morgen', rmssd.n, BAND_MIN, 'Tagen ohne Einbruch'],
@@ -229,6 +242,7 @@ const howHtml = (heavy) => `<details class="fold"><summary>So wird gerechnet</su
   <p class="small"><b>Dip und tired &amp; wired:</b> Ein Dip ist eine kurze Erschöpfung nach zu viel und zählt nicht als Einbruch. Tired &amp; wired sind Tage nach einem Einbruch, an denen der Körper noch erschöpft, der Kopf aber schon aktiviert ist; der Einbruch endet erst mit „Ende“.</p>
   <p class="small"><b>Belastung:</b> Summe der Stufen aller Aktivitäten eines Tages (leicht 1, mittel 2, schwer 3), ohne „Hinlegen/Pause“. Dunkle Balken ab ${heavy} Punkten; die Grenze änderst du unter „Mehr → Einstellungen“.</p>
   <p class="small"><b>Üblicher Bereich:</b> Mittel ± 1 Standardabweichung, ab ${BAND_MIN} Tagen und ohne heute. HRV nachts: letzte 30 Tage. HRV (RMSSD) und Puls am Morgen: letzte 90 Tage, nur Tage ohne Einbruch, ohne die 3 Tage danach und ohne „tired &amp; wired“. Die Ergebniskarte nach einer Messung rechnet dagegen mit allen Tagen, ihre Zahlen können deshalb abweichen.</p>
+  <p class="small"><b>Nacht-HRV mit und ohne Einbruch:</b> Nächte der letzten 12 Monate, zugeordnet dem Tag, an dem sie enden. Am ersten Einbruchstag ist das also die Nacht davor. Ein Dip zählt als „ohne Einbruch“. Die Baseline mittelt die letzten ${BASE_NIGHTS} Nächte ohne Einbruch und ohne „tired &amp; wired“, höchstens ${BASE_AGE} Tage zurück; dauert ein Einbruch länger, bleibt sie stehen. Mittel ab ${NIGHT_MIN} Nächten, auf dem Logarithmus gerechnet, ohne heute.</p>
   <p class="small"><b>Morgens:</b> je Tag die erste Morgenmessung oder Ruhemessung am Morgen, nur in der Lage, in der du am häufigsten misst; ohne unsichere Messungen und ohne Messungen nach Essen oder Koffein.</p>
   <p class="small"><b>Unbekannt:</b> Ein Tag ohne Eintrag zählt nie als beschwerdefrei und nie als 0.</p></details>`;
 
@@ -241,7 +255,7 @@ export function overviewHtml(days, calc, { width = 360, span = 14, sel = days.le
       <div class="ov-key"><span><i class="crash"></i>Einbruch</span>${stateKey(days)}<span><i class="hatch"></i>unbekannt</span><span><i class="grad"></i>Beschwerden 0 bis 10</span>${days.some((d) => d.lv) ? '<span><i class="old"></i>frühere Stufen leicht bis schwer</span>' : ''}<span><i class="heavy"></i>ab ${calc.heavy} Punkten</span><span><i class="night"></i>Garmin, nachts</span><span><i class="morn"></i>Brustgurt, morgens</span>${calc.night.lo != null ? '<span><i class="band"></i>üblicher Bereich nachts</span>' : ''}</div>
       <svg id="ov-big" class="ov-svg ovs" tabindex="0" role="img" aria-label="Befinden, Beschwerden, Belastung, HRV und Morgenpuls je Tag. Mit den Pfeiltasten den Tag wechseln." viewBox="0 0 ${width} ${svg.height}">${svg.inner}</svg>
       <div id="ov-day" aria-live="polite">${dayHtml(days, sel, sp.n)}</div></div>
-    ${afterHtml(days, calc, width)}${needHtml(calc)}<div class="card">${tableHtml(days)}${howHtml(calc.heavy)}</div>`;
+    ${nightCompareHtml(days)}${afterHtml(days, calc, width)}${needHtml(calc)}<div class="card">${tableHtml(days)}${howHtml(calc.heavy)}</div>`;
 }
 
 // ------------------------------------------------------------------ Startseite: zwei Graphen, einer davon sichtbar
