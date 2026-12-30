@@ -492,7 +492,7 @@ const restoreBtn = (kind, removed) => removed.length ? `<button type="button" cl
  * Ausgeblendete und gelöschte Einträge erscheinen nicht zur Auswahl, außer sie sind an diesem Tag eingetragen.
  * Im Bearbeiten-Modus stehen die Auswahlknöpfe versteckt im Dokument, damit Speichern die Stufen des Tages behält.
  */
-export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = false, day = dayOf(Date.now()), events = [], evEdit = null, week = null } = {}) {
+export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = false, day = dayOf(Date.now()), events = [], evEdit = null, week = null, follow = null } = {}) {
   const { custom, hidden = { act: [], sym: [] }, removed = { act: [], sym: [] } } = lists;
   const sym = parseLevels(e?.symptoms), act = parseLevels(e?.activities);
   const allSym = [...new Set([...DIARY_SYMPTOMS.filter((n) => !removed.sym.includes(n)), ...custom.symptoms])];
@@ -502,7 +502,7 @@ export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = fals
   const wb = e?.wellbeing_0_10;
   const chipsAct = levelChips('act', actNames, act), chipsSym = levelChips('sym', symNames, sym);
   return `
-    ${sec(`${icon('moon-stars')}Abendabfrage`, '', eveningHtml(e))}
+    ${sec(`${icon('moon-stars')}Abendabfrage`, '', eveningHtml(e, { follow, day }))}
     ${sec(`${icon('lightning')}Fordernde Belastung`, '', `<div id="ev-box">${eventsHtml(events, day, evEdit)}</div>`)}
     ${week ? sec(`${icon('calendar-dots')}Wochenfragebogen`, '', weekLinkHtml(week.monday, week.entry)) : ''}
     ${sec('', '', `<div class="wtiles">

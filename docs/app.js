@@ -12,8 +12,8 @@ import { setStartMark } from './charts.js';
 import { overviewDays, overviewCalc } from './overview.js';
 import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay, homeTrend, HOME_TABS, homeTrendDay, homeTrendGeom, homeTrendSvg, homeTrendKey, homeTrendHtml } from './overviewview.js';
 import { extraBeats, extraBeatsHtml } from './extrabeats.js';
-import { eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
-import { Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel } from './survey.js';
+import { followHtml, readState, eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
+import { crashFollow, dayState, eveningDone, Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel } from './survey.js';
 import { breathSetupHtml, paceHtml, paceNumber, clampPace, dotAt, waveLoop, SIGH, SLOW } from './breathview.js';
 import { BREATH, BREATH_WORD, RESONANCE, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS, wholeCycles } from './breath.js';
 import { RES, resonancePlan, testState } from './resonance.js';
@@ -1494,7 +1494,9 @@ async function renderHome() {
   // abends an die Abendabfrage, von Sonntag bis Dienstag an den Wochenfragebogen erinnern (nur auf der Startseite, ohne Benachrichtigung)
   await drawNight();
   const now = new Date(), td = today(), asks = [], wk = surveyWeek(td);
-  if (now.getHours() >= 17 && !qAnswered(entries.find((e) => e.kind === 'day' && !e.deleted_at && dateKey(new Date(e.datetime)) === td))) asks.push(`<button type="button" class="link" data-go="diary">Abendabfrage ausfüllen</button>`);
+  const te = await dayEntry(td), follow = crashFollow(entries, td); // nach einem Einbruch jeden Tag nach dem Verlauf fragen, bis „Baseline“ gewählt ist
+  $('crash-follow').hidden = !follow || dayState(te) !== null; $('crash-follow').innerHTML = $('crash-follow').hidden ? '' : followHtml(te, follow, td);
+  if (now.getHours() >= 17 && !eveningDone(te)) asks.push(`<button type="button" class="link" data-go="diary">Abendabfrage ausfüllen</button>`);
   if ([0, 1, 2].includes(now.getDay()) && entries.some((e) => e.kind === 'day' && !e.deleted_at && qAnswered(e)) && !weeksOf(entries).some((w) => w.week_start === wk)) asks.push(`<button type="button" class="link" data-week="${wk}">Wochenfragebogen ausfüllen</button>`);
   $('ask-hint').hidden = !asks.length || !(metas.length + entries.length); $('ask-hint').innerHTML = `${icon('pencil-simple-line')}<span>Noch offen: ${asks.join(' · ')}</span>`;
   const st = S.autoBackup ? await backup.dirState() : 'off';
@@ -1503,6 +1505,18 @@ async function renderHome() {
   $('backup-hint').textContent = st === 'none' ? 'Noch kein Backup-Ordner: unter „Mehr → Sichern“ einmal wählen, dann sichert die App automatisch.'
     : st === 'prompt' ? 'Der Backup-Ordner braucht wieder deine Erlaubnis: unter „Mehr → Sichern“ auf „Jetzt sichern“ tippen.' : 'Automatisches Sichern ist aus.';
 }
+$('crash-follow').addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-q]'); if (!b) return;
+  const on = b.getAttribute('aria-checked') !== 'true', td = today(); // zweiter Tipp nimmt die Antwort zurück
+  for (const x of b.parentElement.children) x.setAttribute('aria-checked', String(x === b && on));
+  try {
+    const st = readState($('crash-follow')), prev = await dayEntry(td), v = { ...st, q_time: new Date().toISOString() };
+    await putDay(td, prev, v); scheduleBackup();
+    const follow = crashFollow(await store.allEntries(), td), e = await dayEntry(td);
+    if (follow) { $('crash-follow').innerHTML = followHtml(e, follow, td); $('crash-follow').querySelector(`[data-v="${b.dataset.v}"]`)?.focus({ preventScroll: true }); }
+    const { rows } = await loadRows(); htData = { days: overviewDays(rows, td), rows }; drawHomeTrend();
+  } catch (err) { showError(err); }
+});
 // Graph auf der Startseite (Befinden oder HRV, die Wahl bleibt gespeichert): Wischen wechselt, Antippen oder Pfeiltasten wählen den Tag
 let ht = null, htData = null; // { t, sel, width }; { days, rows }
 function drawHomeTrend() {
@@ -1688,8 +1702,22 @@ async function renderDiary(key, { copyFrom = null } = {}) {
     hidden: { act: lst(S.diaryHidden, 'act'), sym: lst(S.diaryHidden, 'sym') },
     removed: { act: lst(S.diaryRemoved, 'act'), sym: lst(S.diaryRemoved, 'sym') },
   }, recs.map((r) => listItem(r, metas.find((x) => x.id === r.id))).join(''), {
-    canCopyPrev, edit: diaryEdit, day: key, events: eventsOf(entries), evEdit, week: { monday, entry: weeksOf(entries).find((w) => w.week_start === monday) || null } });
+    canCopyPrev, edit: diaryEdit, day: key, follow: crashFollow(entries, key), events: eventsOf(entries), evEdit, week: { monday, entry: weeksOf(entries).find((w) => w.week_start === monday) || null } });
   history.replaceState(null, '', `#diary/${key}`);
+}
+/** Tageseintrag anlegen oder ergänzen; bleibt danach keine Angabe übrig, verschwindet er */
+async function putDay(key, prev, v) {
+  const e = { ...(prev || {}), ...v }, has = (x) => x !== null && x !== undefined && x !== '';
+  if (!qAnswered(e)) e.q_time = null;
+  const empty = !qAnswered(e) && !e.q_short && !['wellbeing_0_10', 'garmin_night_hrv_ms', 'steps', 'garmin_stress', 'note', 'symptoms', 'activities'].some((f) => has(e[f]));
+  if (empty) { if (prev) await store.deleteEntryForever(prev.entry_id); return; }
+  const [y, m, d] = key.split('-').map(Number);
+  await store.putEntry({
+    ...e, entry_id: prev?.entry_id || 'day-' + key, datetime: prev?.datetime || new Date(y, m - 1, d, 12).toISOString(),
+    source: 'EKG-Logger (Tagebuch)', quality: 'eigene Angabe', kind: 'day',
+    protocol: null, posture: null, context: null, hr_bpm: null, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null,
+    extra_beats: null, stand_rise_bpm: null,
+  });
 }
 async function saveDiary() {
   clearTimeout(diarySaveTimer); diarySaveTimer = null;
@@ -1698,18 +1726,7 @@ async function saveDiary() {
   // Uhrzeit der Abendabfrage: letzte Änderung an ihren Antworten, unberührt von anderen Feldern
   const changed = Q_FIELDS.some((f) => f !== 'q_time' && (prev?.[f] ?? null) !== (v[f] ?? null));
   v.q_time = !qAnswered(v) ? null : changed || !prev?.q_time ? new Date().toISOString() : prev.q_time;
-  const empty = !qAnswered(v) && !v.q_short && v.wellbeing_0_10 === null && v.garmin_night_hrv_ms === null && v.steps === null && v.garmin_stress === null && !v.note && !v.symptoms && !v.activities;
-  if (empty) { if (prev) await store.deleteEntryForever(prev.entry_id); }
-  else {
-    const [y, m, d] = key.split('-').map(Number);
-    await store.putEntry({
-      ...(prev || {}),
-      entry_id: prev?.entry_id || 'day-' + key, datetime: prev?.datetime || new Date(y, m - 1, d, 12).toISOString(),
-      source: 'EKG-Logger (Tagebuch)', quality: 'eigene Angabe', kind: 'day',
-      protocol: null, posture: null, context: null, hr_bpm: null, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null,
-      extra_beats: null, stand_rise_bpm: null, ...v,
-    });
-  }
+  await putDay(key, prev, v);
   $('diary-saved').textContent = 'gespeichert';
   scheduleBackup();
 }

@@ -23,20 +23,53 @@ export const Q_ITEMS = [
   { f: 'q_muscle_weakness', col: 'muskelschwaeche', label: 'Muskelschwäche' },
 ];
 export const Q_YESNO = [
-  { f: 'q_crash', col: 'einbruch', label: 'Einbruch heute?', help: 'deutlich schlechter als sonst, der Alltag ging nicht wie üblich' },
+  { f: 'q_crash', col: 'einbruch', label: 'Einbruch heute?', help: '' },
   { f: 'q_infection', col: 'infekt', label: 'Infekt oder Fieber?', help: '' },
 ];
+/** Dip und „tired & wired“ stehen neben q_crash, damit „Einbruch“ seine Bedeutung behält. Gefragt wird alles zusammen als ein Tageszustand */
+export const Q_STATE = [{ f: 'q_dip', col: 'dip', label: 'Dip heute?' }, { f: 'q_wired', col: 'tired_wired', label: 'Tired & wired heute?' }];
+export const STATE_LABEL = { none: 'nein', dip: 'Dip', crash: 'Einbruch', wired: 'Tired & wired' };
 export const LOADS = { weniger: 'weniger', ueblich: 'wie üblich', mehr: 'mehr' };
-export const Q_NUM_FIELDS = [...Q_ITEMS.map((q) => q.f), ...Q_YESNO.map((q) => q.f), 'q_short'];
+export const Q_NUM_FIELDS = [...Q_ITEMS.map((q) => q.f), ...Q_YESNO.map((q) => q.f), ...Q_STATE.map((q) => q.f), 'q_short'];
 export const Q_FIELDS = [...Q_NUM_FIELDS, 'q_load', 'q_time'];
-export const Q_COLS = [...Q_ITEMS.map((q) => q.col), ...Q_YESNO.map((q) => q.col), 'belastung_gefuehl', 'schlechter_tag', 'abfrage_zeit'];
+export const Q_COLS = [...Q_ITEMS.map((q) => q.col), ...Q_YESNO.map((q) => q.col), 'belastung_gefuehl', 'schlechter_tag', 'abfrage_zeit', ...Q_STATE.map((q) => q.col)];
 /** wurde an diesem Tag etwas in der Abendabfrage beantwortet? */
 export const qAnswered = (e) => !!e && (Q_NUM_FIELDS.some((f) => f !== 'q_short' && e[f] != null) || e.q_load != null);
+/** Abendabfrage erledigt? Der Tageszustand allein genügt nicht, denn nach ihm fragt schon morgens die Startseite */
+export const eveningDone = (e) => !!e && ([...Q_ITEMS.map((q) => q.f), 'q_infection'].some((f) => e[f] != null) || e.q_load != null);
+
+// ------------------------------------------------------------------ Dip, Einbruch und die Tage danach
+/** 'crash' | 'wired' | 'dip' | 'none' (gefragt und verneint) | null (unbekannt) */
+export const dayState = (e) => (!e ? null : Number(e.q_crash) === 1 ? 'crash' : Number(e.q_wired) === 1 ? 'wired' : Number(e.q_dip) === 1 ? 'dip' : e.q_crash != null ? 'none' : null);
+/** Antwort → Felder; null löscht alle drei */
+export const stateFields = (s) => (s === null ? { q_crash: null, q_dip: null, q_wired: null } : { q_crash: Number(s === 'crash'), q_dip: Number(s === 'dip'), q_wired: Number(s === 'wired') });
+/** So viele Tage ohne Antwort darf es geben, bevor die App nicht mehr nach einem alten Einbruch fragt */
+export const FOLLOW_DAYS = 14;
+/** Läuft vor dem Tag `day` noch ein Einbruch (oder „tired & wired“)? → { state, since } mit Stand der letzten Antwort und erstem Tag, sonst null */
+export function crashFollow(entries, day) {
+  const by = new Map();
+  for (const e of entries) if (e.kind === 'day' && !e.deleted_at) { const k = dayOf(e.datetime); if (!by.has(k) || e.entry_id === 'day-' + k) by.set(k, e); }
+  let state = null, since = null;
+  for (let k = addDays(day, -1), gap = 0; gap < FOLLOW_DAYS; k = addDays(k, -1)) {
+    const s = dayState(by.get(k));
+    if (s === null) { gap++; continue; }
+    if (s !== 'crash' && s !== 'wired') break;
+    state ||= s; since = k; gap = 0;
+  }
+  return state && { state, since };
+}
+/** Antworten zur Auswahl: [Zustand, Text]. Während eines Einbruchs fragt die App nach dem Verlauf statt nach „nein / Dip / Einbruch“ */
+export const stateOptions = (follow) => (follow
+  ? [['crash', follow.state === 'crash' ? 'noch Einbruch' : 'wieder Einbruch'], ['wired', follow.state === 'wired' ? 'noch tired & wired' : 'tired & wired'], ['none', 'Baseline']]
+  : [['none', 'nein'], ['dip', 'Dip'], ['crash', 'Einbruch']]);
+export const STATE_HELP = 'Dip: sehr müde nach zu viel, erholt sich schnell. Einbruch (Crash): deutlich schlechter als sonst, der Alltag ging nicht wie üblich.';
+export const FOLLOW_HELP = 'Tired & wired: körperlich noch erschöpft, im Kopf schon wieder aktiviert. Baseline: wieder wie vor dem Einbruch.';
+
 /** Tageseintrag → Spalten; fehlende Antworten bleiben null und werden nie zu 0 */
 export function qRow(e) {
   const n = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
   return {
-    ...Object.fromEntries([...Q_ITEMS, ...Q_YESNO].map((q) => [q.col, n(e[q.f])])),
+    ...Object.fromEntries([...Q_ITEMS, ...Q_YESNO, ...Q_STATE].map((q) => [q.col, n(e[q.f])])),
     belastung_gefuehl: e.q_load || null, schlechter_tag: n(e.q_short), abfrage_zeit: e.q_time || null,
   };
 }

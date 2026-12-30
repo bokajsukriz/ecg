@@ -2,21 +2,41 @@
 // Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc(). Keine Farben für gut oder schlecht.
 import { icon, Q_ICON } from './icons.js';
 import { esc, fmt } from './analysis/format.js';
-import { Q_ITEMS, Q_YESNO, LOADS, Q_NUM_FIELDS, W_ITEMS, W_QUESTION, W_NOTE, NA, EV_TYPES, EV_STRENGTH, EV_WORSE, evTypes, evOpen, weekLabel, wText, addDays, dayOf } from './survey.js';
+import { Q_STATE, STATE_LABEL, STATE_HELP, FOLLOW_HELP, dayState, stateFields, stateOptions, dm, Q_ITEMS, Q_YESNO, LOADS, Q_NUM_FIELDS, W_ITEMS, W_QUESTION, W_NOTE, NA, EV_TYPES, EV_STRENGTH, EV_WORSE, evTypes, evOpen, weekLabel, wText, addDays, dayOf } from './survey.js';
 import { compareFrom, startNote } from './start.js';
 import { compareStart, weekSeries, lastWeek, compareWeeks, trendWeeks, surveyChanges, evalEvents, eventSummary, ONSET } from './weekly.js';
 
 // ------------------------------------------------------------------ Abendabfrage
 const pick = (attr, f, opts, cur) => opts.map(([v, l]) => `<button type="button" data-${attr}="${f}" data-v="${v}" role="radio" aria-checked="${cur != null && String(cur) === String(v)}">${esc(l)}</button>`).join('');
+/** Frage nach dem Tageszustand: normal „nein / Dip / Einbruch“, während eines Einbruchs nach dessen Verlauf. follow: aus crashFollow() */
+export function stateHtml(e, follow) {
+  const cur = dayState(e), opts = stateOptions(follow);
+  if (cur && !opts.some(([k]) => k === cur)) opts.push([cur, STATE_LABEL[cur]]); // schon Eingetragenes bleibt sichtbar, auch wenn sich der Vortag geändert hat
+  return `<div class="seg" role="radiogroup" aria-labelledby="ql-state"${e?.q_crash != null && e.q_dip == null ? ' data-nodip' : ''}>${pick('q', 'state', opts, cur)}</div>`;
+}
+export const followTitle = (f, day) => `Einbruch seit ${dm(f.since)}, Tag ${Math.round((Date.parse(day) - Date.parse(f.since)) / 86400000) + 1}: Wie ist es ${day === dayOf(Date.now()) ? 'heute' : 'an diesem Tag'}?`;
+/** Gewählter Zustand als Felder. Einträge von vor 3.17 wurden nie nach einem Dip gefragt: das bleibt unbekannt */
+export function readState(el) {
+  const b = el.querySelector('[data-q="state"][aria-checked="true"]'), s = b?.dataset.v ?? null, out = stateFields(s);
+  return b?.closest('[data-nodip]') && (s === 'none' || s === 'crash') ? { ...out, q_dip: null, q_wired: null } : out;
+}
+/** Nachfrage auf der Startseite. done: gerade beantwortet */
+export function followHtml(e, follow, day) {
+  const s = dayState(e);
+  return `<h2 id="ql-state" class="ih">${icon(Q_ICON.q_crash)}<span>${followTitle(follow, day)}</span></h2>${stateHtml(e, follow)}
+    <p class="small muted" role="status">${s === 'none' ? 'Gespeichert: zurück auf Baseline, der Einbruch ist beendet.' : s ? 'Gespeichert. Morgen fragt die App wieder.' : FOLLOW_HELP}</p>`;
+}
 /** e: Tageseintrag oder null. Nichts ist vorausgefüllt; ein zweiter Tipp nimmt die Antwort zurück */
-export function eveningHtml(e) {
+export function eveningHtml(e, { follow = null, day = dayOf(Date.now()) } = {}) {
   const short = Number(e?.q_short) === 1;
   return `<div class="q-block${short ? ' short' : ''}" id="q-block">
     <p class="small muted">Am besten jeden Abend zur gleichen Zeit, z. B. um 19 Uhr. 0 = gar nicht, 10 = so stark wie vorstellbar. Nochmal tippen löscht die Antwort.</p>
     <button type="button" id="q-short" class="secondary small-btn" aria-pressed="${short}">Schlechter Tag: nur Erschöpfung</button>
     ${Q_ITEMS.map((q, i) => `<div class="q-row${i ? ' q-more' : ''}"><span class="q-l" id="ql-${q.f}">${icon(Q_ICON[q.f])}${q.label}</span>
       <div class="seg wb" role="radiogroup" aria-labelledby="ql-${q.f}">${pick('q', q.f, Array.from({ length: 11 }, (_, n) => [n, String(n)]), e?.[q.f])}</div></div>`).join('')}
-    ${Q_YESNO.map((q) => `<div class="q-row q-more"><span class="q-l" id="ql-${q.f}">${icon(Q_ICON[q.f])}${q.label}${q.help ? ` <span class="muted">${q.help}</span>` : ''}</span>
+    <div class="q-row${follow ? '' : ' q-more'}"><span class="q-l" id="ql-state">${icon(Q_ICON.q_crash)}${follow ? followTitle(follow, day) : 'Dip oder Einbruch heute?'} <span class="muted">${follow ? FOLLOW_HELP : STATE_HELP}</span></span>
+      ${stateHtml(e, follow)}</div>
+    ${Q_YESNO.filter((q) => q.f !== 'q_crash').map((q) => `<div class="q-row q-more"><span class="q-l" id="ql-${q.f}">${icon(Q_ICON[q.f])}${q.label}${q.help ? ` <span class="muted">${q.help}</span>` : ''}</span>
       <div class="seg" role="radiogroup" aria-labelledby="ql-${q.f}">${pick('q', q.f, [[0, 'nein'], [1, 'ja']], e?.[q.f])}</div></div>`).join('')}
     <div class="q-row q-more"><span class="q-l" id="ql-load">${icon(Q_ICON.q_load)}Belastung heute?</span>
       <div class="seg" role="radiogroup" aria-labelledby="ql-load">${pick('q', 'q_load', Object.entries(LOADS), e?.q_load)}</div></div></div>`;
@@ -24,8 +44,8 @@ export function eveningHtml(e) {
 /** Antworten der Abendabfrage aus dem Dokument (ohne q_time, das setzt die App bei einer Änderung) */
 export function readEvening(el) {
   const get = (f) => el.querySelector(`[data-q="${f}"][aria-checked="true"]`)?.dataset.v ?? null;
-  const out = Object.fromEntries(Q_NUM_FIELDS.filter((f) => f !== 'q_short').map((f) => [f, get(f) === null ? null : Number(get(f))]));
-  return { ...out, q_load: get('q_load'), q_short: el.querySelector('#q-short')?.getAttribute('aria-pressed') === 'true' ? 1 : null };
+  const out = Object.fromEntries(Q_NUM_FIELDS.filter((f) => f !== 'q_short' && f !== 'q_crash' && !Q_STATE.some((q) => q.f === f)).map((f) => [f, get(f) === null ? null : Number(get(f))]));
+  return { ...out, ...readState(el), q_load: get('q_load'), q_short: el.querySelector('#q-short')?.getAttribute('aria-pressed') === 'true' ? 1 : null };
 }
 
 // ------------------------------------------------------------------ Belastungsereignisse
@@ -106,8 +126,8 @@ export function weeklyHtml(rows, weeks, events, today) {
     ${felt.length ? `<p class="small muted">Belastung nach eigener Einschätzung: ${felt.map(([k, n]) => `${n}× ${LOAD_TXT[k]}`).join(', ')}. Schritte erfassen nur das Gehen, nicht die Kopfarbeit.</p>` : ''}
     <p class="wk-verdict"><b>Trend:</b> ${esc(t.text)}</p>${t.notes.map((n) => `<p class="small">${esc(n)}</p>`).join('')}
     <p class="wk-verdict" id="wk-start"><b>Seit deinem Start:</b> ${esc(compareStart(weekSeries(rows, today, Infinity), lw, compareFrom()).text)}${startNote() ? ` ${esc(startNote())}` : ''}</p>`;
-  const main = asked ? `<div class="scroll"><table class="sticky1 wk"><thead><tr><th>Woche</th>${Q_ITEMS.map((q) => `<th>${q.label.replace('Muskel', 'Muskel-<wbr>')}</th>`).join('')}<th>Einbruchs-<wbr>tage</th></tr></thead><tbody>
-    ${shown.map((w) => `<tr>${name(w)}${Q_ITEMS.map((q) => cell(w.q[q.col], 1)).join('')}<td class="n">${w.q.erschoepfung.n ? w.crash : '–'}</td></tr>`).join('')}</tbody></table></div>` : '';
+  const main = asked ? `<div class="scroll"><table class="sticky1 wk"><thead><tr><th>Woche</th>${Q_ITEMS.map((q) => `<th>${q.label.replace('Muskel', 'Muskel-<wbr>')}</th>`).join('')}<th>Einbruchs-<wbr>tage</th><th>Tired &amp; wired</th><th>Dips</th></tr></thead><tbody>
+    ${shown.map((w) => `<tr>${name(w)}${Q_ITEMS.map((q) => cell(w.q[q.col], 1)).join('')}<td class="n">${w.q.erschoepfung.n ? w.crash : '–'}</td><td class="n">${w.asked ? w.wired : '–'}</td><td class="n">${w.asked ? w.dip : '–'}</td></tr>`).join('')}</tbody></table></div>` : '';
   const vals = `<details class="fold"><summary><b>Schritte und Messwerte je Woche</b></summary><div class="scroll"><table class="sticky1 wk"><thead><tr><th>Woche</th><th>Schritte</th><th>Morgenpuls</th><th>RMSSD morgens</th></tr></thead><tbody>
     ${shown.map((w) => `<tr>${name(w)}${cell(w.steps)}${cell(w.pulse)}${cell(w.rmssd)}</tr>`).join('')}</tbody></table></div>
     <p class="small muted">Diese Werte schwanken auch ohne Grund: der Morgenpuls im Wochenmittel um etwa 3–5/min, der RMSSD um 20–45 %. Sie sagen allein nichts über Besserung. Eine Messung am Morgen genügt.</p></details>`;

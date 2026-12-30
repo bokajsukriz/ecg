@@ -28,6 +28,8 @@ function crashOf(r, lv) {
   if (r.einbruch === 1 || Object.entries(r.sym_levels || {}).some(([n, v]) => v > 0 && isCrashName(n))) return 1;
   return r.einbruch === 0 || lv ? 0 : null;
 }
+/** Tageszustand: 'crash' | 'wired' | 'dip' | 'none' | null (unbekannt) */
+const stateOf = (r, crash) => (crash === 1 ? 'crash' : r.tired_wired === 1 ? 'wired' : r.dip === 1 ? 'dip' : crash === 0 ? 'none' : null);
 /** Summe der Stufen aller Aktivitäten ohne Pausen; null, wenn keine Aktivität eingetragen ist */
 function loadOf(levels) {
   const a = Object.entries(levels || {}).filter(([, v]) => v > 0);
@@ -59,9 +61,9 @@ export function overviewDays(rows, today, { events = [] } = {}) {
   if (!keys.length) return [];
   const from = keys[0] > addDays(today, 1 - MAX_DAYS) ? keys[0] : addDays(today, 1 - MAX_DAYS), out = [];
   for (let k = from; k <= today; k = addDays(k, 1)) {
-    const r = day.get(k) || {}, m = am.get(k), q = Q_ITEMS.map((x) => fin(r[x.col])), hasQ = q.some((v) => v !== null), lv = oldLevels(r.sym_levels);
+    const r = day.get(k) || {}, crash = crashOf(r, oldLevels(r.sym_levels)), m = am.get(k), q = Q_ITEMS.map((x) => fin(r[x.col])), hasQ = q.some((v) => v !== null), lv = oldLevels(r.sym_levels);
     out.push({
-      date: k, wb: any.befinden?.get(k) ?? null, q: hasQ ? q : null, lv: hasQ ? null : lv, crash: crashOf(r, lv), infection: r.infekt === 1,
+      date: k, wb: any.befinden?.get(k) ?? null, q: hasQ ? q : null, lv: hasQ ? null : lv, crash, state: stateOf(r, crash), infection: r.infekt === 1,
       syms: r.sym_levels || {}, acts: r.act_levels || {}, load: loadOf(r.act_levels), night: any.garmin_nacht_hrv?.get(k) ?? null,
       rmssd: fin(m?.rmssd), pulse: fin(m?.puls), lage: m?.lage || '', steps: fin(r.schritte), note: r.notiz || '',
       events: events.filter((e) => dayOf(e.datetime) === k),
@@ -82,10 +84,11 @@ export function sum3(days, i) {
 }
 export function lastIndex(days, f) { for (let i = days.length - 1; i >= 0; i--) if (f(days[i], i) != null) return i; return -1; }
 
-/** Erste Tage der Einbrüche. Liegen zwischen zwei Einbruchstagen nur bis zu 3 unbekannte Tage, zählt es als derselbe Einbruch */
+/** Erste Tage der Einbrüche. Liegen zwischen zwei Einbruchstagen nur bis zu 3 unbekannte Tage, zählt es als derselbe Einbruch.
+ * „Tired & wired“ gehört noch dazu: Wird es daraus wieder schlechter, ist das ein Rückfall und kein neuer Einbruch */
 export function episodes(days) {
   const out = []; let last = -Infinity; // letzter Einbruchstag, solange kein „nein“ dazwischenliegt
-  days.forEach((d, i) => { if (d.crash === 1) { if (i - last > 4) out.push(i); last = i; } else if (d.crash === 0) last = -Infinity; });
+  days.forEach((d, i) => { if (d.crash === 1) { if (i - last > 4) out.push(i); last = i; } else if (d.state === 'wired') { if (i - last <= 4) last = i; } else if (d.crash === 0) last = -Infinity; });
   return out;
 }
 /** Mittel ± 1 SD ab BAND_MIN Werten; log rechnet auf dem Logarithmus (RMSSD, wie im übrigen Verlauf) */
@@ -97,11 +100,11 @@ function band(v, log = false) {
 
 export function overviewCalc(days, { heavy = HEAVY_DEF } = {}) {
   const ep = episodes(days), start = new Set(ep), prior = days.slice(0, -1); // heute zählt nicht zum Vergleich
-  const calm = prior.filter((d, i) => i >= prior.length - 90 && d.crash === 0 && ![1, 2, 3].some((k) => days[i - k]?.crash === 1));
+  const calm = prior.filter((d, i) => i >= prior.length - 90 && d.crash === 0 && d.state !== 'wired' && ![1, 2, 3].some((k) => days[i - k]?.crash === 1));
   const morning = (k, log) => { const all = valuesOf(prior, k); return { ...band(valuesOf(calm, k), log), all: all.length, mean: all.length ? mean(all) : null }; };
   // Einbruch in den 3 Tagen nach einem Tag: nur Tage ohne Einbruch, deren Folgetage bekannt sind (oder schon einen Beginn zeigen)
   const hit = (i) => [1, 2, 3].some((k) => start.has(i + k));
-  const known = days.map((_, i) => i).filter((i) => days[i].load !== null && days[i].crash === 0 && (hit(i) || [1, 2, 3].every((k) => days[i + k] && days[i + k].crash !== null)));
+  const known = days.map((_, i) => i).filter((i) => days[i].load !== null && days[i].crash === 0 && days[i].state !== 'wired' && (hit(i) || [1, 2, 3].every((k) => days[i + k] && days[i + k].crash !== null)));
   const part = (f) => { const a = known.filter((i) => f(days[i].load)); return { n: a.length, hit: a.filter(hit).length }; };
   return { ep, heavy, night: band(valuesOf(prior.slice(-30), 'night')), rmssd: morning('rmssd', true), pulse: morning('pulse'),
     rate: { heavy: part((l) => l >= heavy), rest: part((l) => l < heavy) } };
