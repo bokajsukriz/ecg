@@ -64,3 +64,57 @@ Extraschläge, teils ein plötzlich schnellerer normaler Puls. Deshalb nennt der
 - Die Aufnahmen stammen nicht vom Polar H10. Wie der Gurt echte Rhythmusstörungen ausgibt, ist nicht geprüft.
 - Kurze Episoden und gleichmäßig schnelles Vorhofflattern erkennt die Regel nicht. Pausen und Serien werden beim Gehen und bei Aktivitäten nicht geprüft. Kein Hinweis heißt nicht „gesunder Rhythmus“.
 - Sehr sportliche Menschen mit extremer Atemschwankung kommen in den Sammlungen kaum vor.
+
+# Messart „EKG“: Schläge und Muster aus dem rohen EKG
+
+Seit App 3.25. Code: `docs/analysis/ecgrhythm.js` (Schläge, Muster), `docs/analysis/ekg.js` (Sätze, Beispiele), `docs/ekglive.js` (laufende
+Ansicht mit derselben Rechnung auf den letzten 30 s). Die Prüfung oben arbeitet mit den Abständen des Gurts, diese hier sucht jeden
+Herzschlag selbst im EKG. Die Auswertung aller anderen Messarten ist davon nicht berührt.
+
+## Regeln
+
+| Bezeichnung | Regel |
+|---|---|
+| früher Schlag | Abstand unter 80 % des üblichen (Median der Umgebung), bei anderer Form unter 92 %, und kürzer als der Abstand davor |
+| breiter | Form passt schlecht zum mittleren normalen Schlag und ist breiter (Faktor 1,25) |
+| zwei hintereinander, Serie | 2 frühe Schläge, ab 3 Serie |
+| jeder zweite, jeder dritte Schlag | mindestens dreimal in Folge |
+| Pause | ab 2 s und deutlich länger als üblich, dazwischen ruhige Nulllinie; ab 3 s „ärztlich abklären“ |
+| ausgelassener Schlag | etwa doppelter Abstand unter der Pausengrenze |
+| unregelmäßig | wie oben, je 100 Schläge |
+| schnell, langsam | über 100 oder unter 50/min für mindestens 30 s |
+
+Störungen (fehlende Pakete, abgefallener Kontakt, Unruhe zwischen den Schlägen, Bewegung laut Sensor) werden vorher markiert. Dort meldet die
+App keine Muster. Live warnt sie nur bei einem Puls über 150/min für 30 s, und das ruhig und ohne Ton.
+
+## Prüfung an ärztlich kommentierten Aufnahmen
+
+PhysioNet, umgerechnet auf 130 Hz, Stücke von 5 min, zusammen etwa 263 Stunden. Aufruf: `node tools/ecg_rhythm_eval.mjs ORDNER SET --laden`.
+„Gefunden“ = Anteil der kommentierten Extraschläge, „richtig“ = Anteil der Meldungen, die stimmen.
+
+| Sammlung | breitere: gefunden / richtig | normal geformte: gefunden / richtig |
+|---|---|---|
+| MIT-BIH, Entwicklung (DS1) | 90 % / 92 % | 55 % / 78 % |
+| MIT-BIH, Prüfung (DS2) | 89 % / 94 % | 5 % / 35 % |
+| INCART | 92 % / 95 % | 30 % / 60 % |
+| SVDB | 70 % / 69 % | 22 % / 75 % |
+| Fantasia, gesund, liegend, 76 h | 68 % / 66 % | 45 % / 76 % |
+
+- **Serien breiterer Schläge:** DS2 9 von 14 gefunden, 3 Fehlmeldungen; INCART 17 von 44, 17 Fehlmeldungen; SVDB 12 von 35, 36 Fehlmeldungen. Bei Gesunden je 1 Fehlmeldung in 76 h und in 35 h.
+- **Vorhofflimmern (AFDB):** 90 von 101 Fenstern als unregelmäßig erkannt, bei denselben Patienten ohne Flimmern 56 von 385.
+- **Unregelmäßig bei Gesunden:** 2 von 834 Fenstern (Fantasia), 6 von 414 (NSRDB).
+- **Gesunde im Alltag (NSRDB, 35 h):** 21 falsche breitere und 39 falsche normal geformte Extraschläge.
+
+## Grenzen dieser Prüfung
+
+- DS2 wurde während der Arbeit mehrmals angesehen und ist deshalb nicht ganz unabhängig. Keine Aufnahme stammt vom Polar H10 oder einem Brustgurt.
+- Extraschläge mit normaler Form und kurze Serien übersieht die App oft. In MIT-BIH 223 erschien eine Kammertachykardie als „jeder zweite Schlag früh“.
+- Mindestlängen und die 5 %, ab denen Extraschläge „häufig“ heißen, sind eigene Festlegungen, keine Leitlinienwerte.
+- Eine Ableitung mit 130 Hz und Filter bis 35 Hz taugt nicht für ST-Strecke, QT-Zeit, Infarkt oder die Art einer Rhythmusstörung.
+
+## Quellen
+
+Beim Planen online gelesen, teils nur in Auszügen: ESC-Leitlinie Synkope 2018 (Pausen über 3 s, unter 40/min im Wachen); ACC/AHA/HRS Bradykardie 2018
+(unter 50/min); ESC Vorhofflimmern 2024 (mindestens 30 s in einer Ableitung, ärztlich bestätigt); ESC Ventrikuläre Arrhythmien 2022;
+EHRA zu Extrasystolen (PMC11636573) und zu digitalen Geräten 2022 (PMC11636571); AHA/ACC/HRS EKG-Technik 2007 (Bandbreite, Filter);
+Polar H10 gegen 12-Kanal-EKG (Sensors 2022, 22, 6536); Deutsche Herzstiftung (Notruf 112).

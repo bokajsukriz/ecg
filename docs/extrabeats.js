@@ -109,6 +109,7 @@ const howHtml = `<details class="fold"><summary>So wird gezählt</summary>
   <p class="small"><b>Extraschlag:</b> ein früher Schlag, den die App im rohen EKG gefunden hat. Fehlt das EKG, zählt das Muster der Abstände (zu früh, danach Pause); das steht als „ohne EKG“ dabei.</p>
   <p class="small"><b>Pro 10 min:</b> Extraschläge geteilt durch die Messzeit mit Pulssignal. So lassen sich kurze und lange Messungen vergleichen. Bei einer Messung von 5 min macht ein einzelner Extraschlag schon 2 pro 10 min.</p>
   <p class="small"><b>Nicht dabei:</b> Einträge ohne Aufnahme und Messungen mit auffällig unregelmäßiger Herzschlagfolge, weil sich Extraschläge dort nicht sicher erkennen lassen.</p>
+  <p class="small"><b>EKG-Aufnahmen:</b> Sie werden oft wegen Beschwerden gestartet und enthalten dann mehr Extraschläge als andere Messungen. Unter „Je Messart“ stehen sie getrennt.</p>
   <p class="small"><b>Grenzen:</b> Die App sieht nur, was während einer Messung passiert. Über den ganzen Tag sagt das wenig; dafür gibt es das Langzeit-EKG.</p></details>`;
 
 export function extraBeatsHtml(d, { range = '91', width = 360 } = {}) {

@@ -11,6 +11,7 @@ import { HUB_NOTE, POTS_HINT, repeatsTile } from './analysis/auswertung.js';
 import { WALK_SAFE_PCT, REC_STANDING_MSG } from './analysis/walk.js';
 import { RHYTHM_MSG } from './analysis/rhythm.js';
 import { SNIP_MAX } from './analysis/beatcheck.js';
+import { ekgResultHtml } from './ekgresult.js';
 import { hrvStart, startNote } from './start.js';
 import { restKpis, pastText, metricCls, USUAL_NOTE, SI_NOTE, MORE_NOTE } from './kpi.js';
 import { eveningHtml, readEvening, eventsHtml, weekLinkHtml, weeklyHtml } from './surveyview.js';
@@ -58,6 +59,7 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
       <p class="small">Die Rohdaten sind gespeichert und können exportiert werden.</p>${actions(meta, false)}</div>${ctxCard(meta)}`;
   }
   if (a.kind === 'walk') return walkResultHtml({ a, meta, rows, head, backupInfo });
+  if (a.kind === 'ekg') return ekgResultHtml({ a, meta, head, backup: backupLine(backupInfo), actions: actions(meta, false) }) + ctxCard(meta);
   if (a.kind === 'activity') return activityResultHtml({ a, meta, rows, head, backupInfo });
   const r = a.row, td = a.td;
   const cur = rows.find((x) => x.id === a.id) || { ...r, id: a.id, time: Date.parse(meta.started) };
@@ -224,11 +226,12 @@ function ctxCard(meta) {
 }
 
 // ------------------------------------------------------------------ Liste
+const ekgLine = (r) => `${fmtDur(r.dauer_s || 0)} min · Puls ${fmt(r.puls)} · ${r.qualitaet_unsicher && !r.ekg_auffaellig ? 'viele Störungen' : r.ekg_auffaellig ? `${r.ekg_auffaellig} ${r.ekg_auffaellig === 1 ? 'Auffälligkeit' : 'Auffälligkeiten'}` : 'nichts Auffälliges'}${r.ekg_gespuert ? ` · ${r.ekg_gespuert}-mal gespürt` : ''}`;
 export function listItem(row, meta) {
   const t = new Date(row.time);
   const what = row.kind !== 'summary' ? modeLabel(row) : counted(row) ? `${modeLabel(row)} · ${row.quelle}` : 'ohne Rohdaten';
   const vals = row.kind === 'rec'
-    ? (row.error ? `<span class="warn small">${esc(row.error)}</span>` : rowMode(row) === 'aktivitaet' && !isWalkRow(row) ? `${fmt((row.aktiv_dauer_s || 0) / 60)} min · Puls ${fmt(row.puls)} · Spitze ${fmt(row.aktiv_puls_spitze)}` : isWalkRow(row) ? `${row.strecke ? esc(row.strecke) + ' · ' : ''}${fmt((row.gehen_dauer_s || 0) / 60)} min · Puls ${fmt(row.gehen_puls_gleichmaessig)}${Number.isFinite(row.erholung_60s) ? ` · Pulsabfall 1 min ${fmt(row.erholung_60s)}` : ''}` : `Puls ${fmt(row.puls)} · RMSSD ${fmt(row.rmssd)} ms${row.extraschlaege ? ` · ${row.extraschlaege} Extraschl.` : ''}${Number.isFinite(row.anstieg_stehtest) ? ` · Anstieg ${signed(row.anstieg_stehtest, 0)}` : ''}`)
+    ? (row.error ? `<span class="warn small">${esc(row.error)}</span>` : rowMode(row) === 'ekg' ? ekgLine(row) : rowMode(row) === 'aktivitaet' && !isWalkRow(row) ? `${fmt((row.aktiv_dauer_s || 0) / 60)} min · Puls ${fmt(row.puls)} · Spitze ${fmt(row.aktiv_puls_spitze)}` : isWalkRow(row) ? `${row.strecke ? esc(row.strecke) + ' · ' : ''}${fmt((row.gehen_dauer_s || 0) / 60)} min · Puls ${fmt(row.gehen_puls_gleichmaessig)}${Number.isFinite(row.erholung_60s) ? ` · Pulsabfall 1 min ${fmt(row.erholung_60s)}` : ''}` : `Puls ${fmt(row.puls)} · RMSSD ${fmt(row.rmssd)} ms${row.extraschlaege ? ` · ${row.extraschlaege} Extraschl.` : ''}${Number.isFinite(row.anstieg_stehtest) ? ` · Anstieg ${signed(row.anstieg_stehtest, 0)}` : ''}`)
     : isWalkRow(row) ? [row.strecke ? esc(row.strecke) : '', row.gehen_puls_gleichmaessig != null ? `Puls ${fmt(row.gehen_puls_gleichmaessig)}` : '', row.erholung_60s != null ? `Pulsabfall 1 min ${fmt(row.erholung_60s)}` : ''].filter(Boolean).join(' · ')
     : [row.puls != null ? `Puls ${fmt(row.puls)}` : '', row.rmssd != null ? `RMSSD ${fmt(row.rmssd)} ms` : '', row.garmin_nacht_hrv != null ? `Garmin ${fmt(row.garmin_nacht_hrv)} ms` : '', row.schritte != null ? `${fmt(row.schritte)} Schritte` : '', row.garmin_stress != null ? `Stress ${fmt(row.garmin_stress)}` : '', row.befinden != null ? `Befinden ${row.befinden}` : ''].filter(Boolean).join(' · ');
   const m = rowMode(row);
@@ -246,6 +249,10 @@ export function historyTabHtml(tab, rows, { lage = '', includeSummaries = true, 
     return { filter: '', body: body || '<div class="card"><p class="muted">Noch keine Aktivitäten. Unter „Messen → Aktivität“ starten.</p></div>' };
   }
   if (tab === 'atemuebung') return { filter: '', body: breathingHistoryHtml(rows, width) };
+  if (tab === 'ekg') {
+    const l = rows.filter((r) => rowMode(r) === 'ekg').reverse();
+    return { filter: '', body: l.length ? `<div class="card"><h2>EKG-Aufnahmen</h2><ul class="list">${l.map((r) => listItem(r, null)).join('')}</ul><p class="small muted">Sie zählen nicht zu Ruhe-Trends und üblichem Bereich.</p></div>` : '<div class="card"><p class="muted">Noch kein EKG aufgezeichnet. Unter „Messen → EKG aufzeichnen“ starten.</p></div>' };
+  }
   if (tab === 'tagebuch') return { filter: '', body: diaryHistoryHtml(rows, width, { weeks, events }) };
   const lagen = tab === 'ruhe' ? [['', 'alle'], ['liegend', 'liegend'], ['sitzend', 'sitzend'], ['stehend', 'stehend']] : [];
   const filter = `<div class="card filter">

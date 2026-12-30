@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+### EKG aufzeichnen mit Rhythmusanalyse (App 3.25.0)
+- Neue Messart „EKG“ auf der Startseite: 1 min, 5 min oder offen (endet nach 30 min). Das EKG läuft live auf Millimeterraster, frühe Schläge, Serien und Pausen werden vorläufig markiert und lassen sich antippen. Die Taste „Ich spüre was“ merkt sich den Moment.
+- Ergebnis: Puls, auffällige Stellen mit EKG-Ausschnitt (einzelne Extraschläge, Paare, Serien, jeder zweite oder dritte Schlag, Pausen, ausgelassene Schläge, unregelmäßige Folge, schneller oder langsamer Puls), Zeitleiste, gespürte Momente und das ganze EKG. Störungen und Datenlücken sind als solche gekennzeichnet und zählen nicht als Rhythmus.
+- „EKG für den Arzt“: Seiten in A4 quer mit 25 mm/s und 10 mm/mV.
+- Die Schläge sucht die App dafür direkt im EKG (`docs/analysis/ecgrhythm.js`), unabhängig von den Abständen des Gurts. Trefferquoten und Grenzen: `doku/RHYTHMUS.md`. Bisherige Messungen und ihre Auswertung bleiben unverändert.
+- EKG-Aufnahmen zählen nicht zu Ruhe-Trends und üblichem Bereich, aber zur Seite „Extraschläge“. Neues Feld `motion_seconds` in `study_meta.json`. Service-Worker-Cache v136.
+
 ### Garmin-Reiter: Einbrüche hinterlegt, Werte aus dem Tagebuch (App 3.24.0)
 - Alle Kurven im Reiter „Garmin“ zeigen jetzt Einbruch (Streifen und Balken), „tired & wired“ und Dip (Balken am unteren Rand), Nachgetragenes gestreift als geschätzt. Antippen nennt den Zustand des Tages.
 - Nacht-HRV, Stress und Schritte, die nicht in den abgerufenen Garmin-Daten, aber im Tagebuch stehen, erscheinen nun auch dort. Baseline und Korridor rechneten schon mit den Tagebuchwerten. Service-Worker-Cache v135.

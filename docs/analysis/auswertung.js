@@ -10,6 +10,7 @@ import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctop
 import { judgeBeats, ectoText, restText } from './beatcheck.js';
 import { hubSummary } from '../live.js';
 import { blockResult } from '../resonance.js';
+import { analyseEkg } from './ekg.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
 export const ANALYSIS_VERSION = '3.11.0';
@@ -49,7 +50,7 @@ export const EXTRA_COLS = ['quelle', 'qualitaet', 'rohdaten', 'symptome', 'mahlz
 /** Messmodus aus study_meta (mode), für ältere Aufnahmen aus dem Protokoll abgeleitet */
 export function modeOf(meta) {
   if (meta.mode) return meta.mode;
-  const p = meta.protocol;
+  const p = meta.protocol; if (p === 'ekg') return p;
   return p === 'gehen' || p === 'aktivitaet' ? 'aktivitaet' : p === 'uebung' ? 'atemuebung' : p === 'stehtest' ? 'morgen' : 'ruhe';
 }
 
@@ -118,6 +119,7 @@ export function analyseRecording(rec, { timeZone, age = null } = {}) {
   const notiz = meta.note || '';
   const standAt = standTime(meta, rec.markers);
 
+  if (meta.protocol === 'ekg') return analyseEkg(rec, { when, kontext, notiz, tz, version: ANALYSIS_VERSION, row: Object.fromEntries([...HIST_COLS, ...EXTRA_COLS].map((c) => [c, null])) });
   if (rr.rr_ms.length < 30) throw new Error('Zu wenige Herzschläge für eine Auswertung');
   const { art, rrClean } = checkedRr(rr);
   if (isWalk(meta)) return analyseWalk(rec, { art, rrClean, when, kontext, notiz, tz });

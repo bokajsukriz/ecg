@@ -1,7 +1,7 @@
 // Icons aus dem Sprite icons.svg (Phosphor Duotone, MIT, siehe LICENSES-ICONS.md). Reine Zierde: die Bedeutung steht immer auch als Text da.
 export const icon = (name, cls = '') => `<svg class="pi${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="icons.svg#${name}"/></svg>`;
 
-export const MODE_ICON = { morgen: 'sun-horizon', ruhe: 'couch', aktivitaet: 'sneaker-move', atemuebung: 'wind', tag: 'notebook' };
+export const MODE_ICON = { morgen: 'sun-horizon', ruhe: 'couch', aktivitaet: 'sneaker-move', atemuebung: 'wind', ekg: 'pulse', tag: 'notebook' };
 /** Icon einer Verlaufszeile: Messmodus, bei Aktivitäten die Art */
 const KIND_ICON = { arztbesuch: 'stethoscope', haushalt: 'broom', sonstiges: 'sparkle' };
 export const rowIcon = (mode, activity) => (mode === 'aktivitaet' && KIND_ICON[activity]) || MODE_ICON[mode] || 'heartbeat';

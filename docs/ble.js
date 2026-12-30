@@ -364,6 +364,11 @@ export class DemoH10 {
       const { base, rsa } = this._params(b);
       const br = this._breathPhase(b);
       const amp = 1 + 0.15 * Math.sin(br);
+      // Muster für die EKG-Aufnahme: ab 30 s jeder zweite Schlag früh, bei 60 s Serie, bei 90 s Pause; irreg: ungeordnete Folge
+      if (this.opts.bigem && b >= 30 && b < 45) { this.beats.push({ t: b + base * 0.65, kind: 'pvc', amp }, { t: b + base * 1.95, kind: 'n', amp }); continue; }
+      if (this.opts.run && !this.ran && b >= 60) { this.ran = true; for (let k = 1; k <= 5; k++) this.beats.push({ t: b + base * 0.55 * k, kind: 'pvc', amp }); this.beats.push({ t: b + base * 4.2, kind: 'n', amp }); continue; }
+      if (this.opts.pause && !this.paused && b >= 90) { this.paused = true; this.beats.push({ t: b + 3.4, kind: 'n', amp }); continue; }
+      if (this.opts.irreg) { this.beats.push({ t: b + base * (0.55 + 0.9 * this._rand()), kind: 'n', amp }); continue; }
       if (this.opts.pac && b >= this.nextPac) {
         this.nextPac += 45;
         this.beats.push({ t: b + base * 0.72, kind: 'pac', amp }, { t: b + base * 0.72 + base * 1.2, kind: 'n', amp });
