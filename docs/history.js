@@ -3,13 +3,13 @@
 import { HIST_COLS, EXTRA_COLS, localParts, autoContext, modeOf } from './analysis/auswertung.js';
 import { BREATH, RESONANCE } from './breath.js';
 import { fmt } from './analysis/format.js';
-import { Q_COLS, qRow, SURVEY_KINDS, addDays } from './survey.js';
+import { Q_COLS, qRow, SURVEY_KINDS, addDays, estFields, EST_ROW } from './survey.js';
 
 export const EXPORT_COLS = [...HIST_COLS, ...EXTRA_COLS, 'anstieg_stehtest', 'aktivitaeten', 'schritte', 'garmin_stress',
   // ab App 2.6: Stehtest (Beschwerden, Abbruch, Blutdruck) und Abendabfrage
   'stehtest_beschwerden_vorher', 'stehtest_beschwerden', 'stehtest_beschwerden_danach', 'stehtest_abbruch', 'blutdruck', ...Q_COLS, 'rhythmus_unregelmaessig', 'pausen', 'laengste_pause_s', 'schnelle_serien'];
-export const PROTOCOLS = { ruhe: 'Ruhe', stehtest: 'Stehtest', frei: 'Frei', uebung: 'Atemübung', gehen: 'Gehen', aktivitaet: 'Aktivität' };
-export const MODES = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: 'Aktivität', atemuebung: 'Atemübung' };
+export const PROTOCOLS = { ruhe: 'Ruhe', stehtest: 'Stehtest', frei: 'Frei', uebung: 'Atemübung', gehen: 'Gehen', aktivitaet: 'Aktivität', ekg: 'EKG' };
+export const MODES = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: 'Aktivität', atemuebung: 'Atemübung', ekg: 'EKG' };
 export const ACTIVITIES = { spaziergang: 'Spaziergang', offen: 'Offene Messung', arztbesuch: 'Arztbesuch', haushalt: 'Haushalt', sonstiges: 'Sonstiges' };
 /** Messmodus einer Verlaufszeile; ältere Aufnahmen und Einträge ohne Rohdaten nach Protokoll */
 export function rowMode(r) {
@@ -97,7 +97,7 @@ export function buildRows(metas, analyses, entries) {
       strecke: e.route || '', gehen_puls_gleichmaessig: num(e.walk_hr_steady_bpm), erholung_60s: num(e.walk_hrr60_bpm),
       symptome: levelsText(e.symptoms), aktivitaeten: levelsText(e.activities),
       sym_levels: parseLevels(e.symptoms), act_levels: parseLevels(e.activities),
-      ...(e.kind === 'day' ? qRow(e) : {}),
+      ...(e.kind === 'day' ? { ...qRow(e), est: new Set([...estFields(e)].map((f) => EST_ROW[f])) } : {}), // est: aus der Akte nachgetragen
     });
   }
   return rows.sort((a, b) => a.time - b.time);
@@ -274,9 +274,10 @@ export function dayHintFor(rows, row) {
   return { ...h, datum: row.datum, text: h.text + (cond.length ? ` Gemessen mit ${cond.join(' und ')}: eingeschränkt vergleichbar.` : '') };
 }
 
-/** 7-Tage-Mittel (gleitend, Kalenderzeit, ein Wert je Tag) für eine Spalte; log: auf ln rechnen (RMSSD); gibt [{time, v}] zurück */
-export function mean7(rows, key, { log = false } = {}) {
-  const pts = firstPerDay(rows.filter((r) => Number.isFinite(r[key]) && (!log || r[key] > 0)));
+/** 7-Tage-Mittel (gleitend, Kalenderzeit, ein Wert je Tag) für eine Spalte; log: auf ln rechnen (RMSSD); all: jede Messung zählt, auch mehrere am Tag (Atemübungen); gibt [{time, v}] zurück */
+export function mean7(rows, key, { log = false, all = false } = {}) {
+  const ok = rows.filter((r) => Number.isFinite(r[key]) && (!log || r[key] > 0));
+  const pts = all ? ok.sort((x, y) => x.time - y.time) : firstPerDay(ok);
   const tf = log ? Math.log : (x) => x, back = log ? Math.exp : (x) => x;
   return pts.map((r) => {
     const w = pts.filter((q) => q.time > r.time - 7 * DAY && q.time <= r.time).map((q) => tf(q[key]));
@@ -331,7 +332,7 @@ export function walkRoutes(rows) {
 /** Kompakte Markdown-Tabelle der letzten `days` Tage; Spaziergänge in einer eigenen kleinen Tabelle */
 export function shortMarkdown(rows, days = 14, now = Date.now()) {
   const all = rows.filter((r) => r.time > now - days * DAY);
-  const sel = all.filter((r) => !isWalkRow(r) && rowMode(r) !== 'aktivitaet'), walks = all.filter(isWalkRow);
+  const sel = all.filter((r) => !isWalkRow(r) && !['aktivitaet', 'ekg'].includes(rowMode(r))), ekg = all.filter((r) => rowMode(r) === 'ekg'), walks = all.filter(isWalkRow);
   const acts = all.filter((r) => rowMode(r) === 'aktivitaet' && !isWalkRow(r));
   const head = '| Datum | Zeit | Art | Lage | Puls | RMSSD | Atmung | Extraschl. | Stressindex | PNS | Anstieg | Befinden | Garmin | Stress | Schritte | Notiz |';
   const sepOf = (h) => '|' + h.split('|').slice(1, -1).map(() => '---').join('|') + '|';
@@ -350,6 +351,11 @@ export function shortMarkdown(rows, days = 14, now = Date.now()) {
     const ah = '| Datum | Zeit | Aktivität | Dauer (min) | Puls Mittel | Spitze | über Grenze (min) | Notiz |';
     const al = acts.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${modeLabel(r)} | ${n(r.aktiv_dauer_s / 60, 1)} | ${n(r.puls)} | ${n(r.aktiv_puls_spitze)} | ${n(r.aktiv_zeit_ueber_grenze_s / 60, 1)} | ${cell(r.notiz)} |`);
     out += `\nAktivitäten (${acts.length})\n\n${ah}\n${sepOf(ah)}\n${al.join('\n')}\n`;
+  }
+  if (ekg.length) {
+    const eh = '| Datum | Zeit | Dauer (min) | Lage | Puls | Extraschl. | Hinweise der App | Notiz |';
+    const el = ekg.map((r) => `| ${dt(r)} | ${r.uhrzeit} | ${n(r.dauer_s / 60, 1)} | ${r.lage || ''} | ${n(r.puls)} | ${r.extraschlaege ?? ''} | ${cell((r.msgs || []).join(' '))} | ${cell(r.notiz)} |`);
+    out += `\nEKG-Aufnahmen (${ekg.length}; oft wegen Beschwerden gestartet, automatische Hinweise, keine Diagnose)\n\n${eh}\n${sepOf(eh)}\n${el.join('\n')}\n`;
   }
   return out;
 }

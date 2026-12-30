@@ -1,9 +1,9 @@
 name: Ausliefern
-# Dieses Repository ist privat. Web-App und App-Datei (docs/) kommen nach jedem Merge ins öffentliche bokajsukriz.github.io.
+# Dieses Repository ist privat. Nur die App-Datei (docs/apk) kommt nach jedem Merge ins öffentliche bokajsukriz.github.io.
 on:
   push:
     branches: [main]
-    paths: ['docs/**', 'tools/ausliefern.sh', '.github/workflows/ausliefern.yml']
+    paths: ['docs/apk/**', 'tools/ausliefern.sh', '.github/workflows/ausliefern.yml']
   workflow_dispatch:
 permissions:
   contents: read

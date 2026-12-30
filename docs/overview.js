@@ -6,7 +6,7 @@ import { rowMode, refUsable, firstPerDay, actCat, unsureRow, crashRow } from './
 
 export const HEAVY_DEF = 7; // Punkte, ab denen ein Tag als belastend zählt (Einstellung overview.load_threshold)
 export const BAND_MIN = 14, EP_MIN = 5, RATE_MIN = 5, AFTER_DAYS = 3;
-const MAX_DAYS = 730;
+const MAX_DAYS = 730, NONE = new Set();
 /** Namen der sechs Beschwerden in Einträgen vor der Abendabfrage; Muskelschwäche stand damals nicht zur Auswahl */
 const OLD_NAMES = { erschoepfung: ['Erschöpfung'], denkprobleme: ['Denkprobleme', 'Konzentration', 'Konzentration/Denkprobleme'], schwindel: ['Schwindel'],
   kopfschmerz: ['Kopfschmerz'], muskelschmerz: ['Muskelschmerz'], muskelschwaeche: ['Muskelschwäche'] };
@@ -65,7 +65,7 @@ export function overviewDays(rows, today, { events = [] } = {}) {
       date: k, wb: any.befinden?.get(k) ?? null, q: hasQ ? q : null, lv: hasQ ? null : lv, crash, state: stateOf(r, crash), infection: r.infekt === 1,
       syms: r.sym_levels || {}, acts: r.act_levels || {}, load: loadOf(r.act_levels), night: any.garmin_nacht_hrv?.get(k) ?? null,
       rmssd: fin(m?.rmssd), pulse: fin(m?.puls), lage: m?.lage || '', steps: fin(r.schritte), stress: k === today ? null : fin(r.garmin_stress), note: r.notiz || '',
-      events: events.filter((e) => dayOf(e.datetime) === k),
+      events: events.filter((e) => dayOf(e.datetime) === k), est: r.est || NONE,
     });
   }
   return out;
@@ -90,11 +90,13 @@ export function episodes(days) {
   days.forEach((d, i) => { if (d.crash === 1) { if (i - last > 4) out.push(i); last = i; } else if (d.state === 'wired') { if (i - last <= 4) last = i; } else if (d.crash === 0) last = -Infinity; });
   return out;
 }
-/** Mittel ± 1 SD ab BAND_MIN Werten; log rechnet auf dem Logarithmus (RMSSD, wie im übrigen Verlauf) */
+/** Mittel ± 1 SD ab BAND_MIN Werten, von BASE_MIN bis dahin vorläufig (prelim) und etwas breiter: Aus so wenigen Werten sind Mittel und Streuung unsicher.
+ * Der Faktor nähert t(0,84; n−1) · √(1 + 1/n) an, also den Bereich, in dem etwa 2 von 3 neuen Werten liegen (bei 8 Werten 1,14). log rechnet auf dem Logarithmus (RMSSD, wie im übrigen Verlauf) */
 function band(v, log = false) {
-  if (v.length < BAND_MIN) return { n: v.length };
-  const x = log ? v.map(Math.log) : v, m = mean(x), s = sd(x), f = log ? Math.exp : (y) => y;
-  return { n: v.length, lo: f(m - s), hi: f(m + s) };
+  const n = v.length, prelim = n < BAND_MIN;
+  if (n < BASE_MIN) return { n };
+  const x = log ? v.map(Math.log) : v, m = mean(x), s = sd(x) * (prelim ? (1 + 0.5 / (n - 1)) * Math.sqrt(1 + 1 / n) : 1), f = log ? Math.exp : (y) => y;
+  return { n, lo: f(m - s), hi: f(m + s), prelim };
 }
 
 export function overviewCalc(days, { heavy = HEAVY_DEF } = {}) {
@@ -136,7 +138,7 @@ export function compareStates(days, key = 'night') {
   const year = at.filter((x) => x.i >= prior.length - STATE_SPAN), of = (s) => year.filter((x) => x.s === s), crash = of('crash');
   const last = at.filter((x) => x.calm && x.i >= prior.length - BASE_SPAN), week = days.slice(-7).filter((d) => ok(d[key])).map((d) => ({ v: d[key] }));
   return { calm: avg(year.filter((x) => x.calm)), dip: avg(of('dip')), wired: avg(of('wired')), crash: { ...avg(crash), ep: new Set(crash.map((x) => ep.findLast((e) => e <= x.i))).size },
-    unknown: year.filter((x) => x.s === null).length, week: avg(week, 4), base: { ...band(last.map((x) => x.v), log), ...avg(last, BASE_MIN) } };
+    unknown: year.filter((x) => x.s === null).length, est: year.filter((x) => x.s !== null && prior[x.i].est?.has('einbruch')).length, week: avg(week, 4), base: { ...band(last.map((x) => x.v), log), ...avg(last, BASE_MIN) } };
 }
 
 /** Mittel je Abstand zum ersten Tag eines Einbruchs; null bei weniger als EP_MIN bekannten Werten */

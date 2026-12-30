@@ -66,6 +66,7 @@
         <button data-mode="ruhe"><svg class="pi" aria-hidden="true"><use href="icons.svg#couch"/></svg>Ruhe</button>
         <button data-mode="aktivitaet"><svg class="pi" aria-hidden="true"><use href="icons.svg#sneaker-move"/></svg>Aktivität</button>
         <button data-mode="atemuebung"><svg class="pi" aria-hidden="true"><use href="icons.svg#wind"/></svg>Atemübung</button>
+        <button data-mode="ekg"><svg class="pi" aria-hidden="true"><use href="icons.svg#pulse"/></svg><span>EKG aufzeichnen<small>mit Rhythmusanalyse</small></span></button>
       </div>
       <div id="home-slot"><div id="ctl">
         <div class="ctl"><button id="sound-main" class="sound" role="switch" aria-checked="true" aria-label="Ton"></button><button id="strap" class="strap"><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="status" role="status" aria-live="polite">Gurt verbinden</span></button></div>
@@ -130,6 +131,13 @@
       <div class="mhead"><h1 id="ms-title" class="page">Messung</h1><button id="sound-toggle" class="sound" role="switch"></button><button id="mark" class="sound" aria-label="Markierung setzen"><svg class="pi" aria-hidden="true"><use href="icons.svg#flag"/></svg></button></div>
       <div id="alert" role="alert" class="alert" hidden></div>
       <div id="time-slot"><div id="time-tile" class="mt m-time"><span id="phase" class="mt-k">–</span><b id="countdown" class="mt-v">–</b><progress id="progress" max="1" value="0"></progress></div></div>
+      <div id="ekg-panel" class="ekg-live" hidden>
+        <div class="ekg-top"><span class="ekg-hr"><b id="ek-hr">–</b> /min</span><span id="ek-state" class="small" role="status">lernt deinen normalen Schlag …</span></div>
+        <button type="button" id="ek-screen" class="ekg-screen" aria-label="Laufendes EKG, antippen ändert die Geschwindigkeit"><canvas id="ek-grid"></canvas><canvas id="ek-cv"></canvas><span id="ek-speed" class="ekg-speed">25 mm/s</span></button>
+        <button id="ek-felt" class="big">Ich spüre was</button>
+        <div id="ek-spots" class="ekg-spots" hidden><p class="small muted"><b id="ek-n"></b> Vorläufig, antippen zeigt das EKG.</p><div id="ek-list" class="chips"></div><div id="ek-strip"></div></div>
+        <p class="small muted">Bei Brustschmerz, Ohnmacht oder starker Atemnot: 112.</p>
+      </div>
       <button id="skip-settle" class="secondary" hidden>Einschwingen überspringen</button>
     <div id="stand-safe" class="stand-safe" hidden>
       <p>Sofort hinlegen bei Schwindel, Schwarzwerden, Übelkeit, Schweißausbruch oder Sehstörung. Nicht durchhalten.</p>
@@ -210,6 +218,7 @@
     <div class="tabs" id="hist-tabs" role="tablist">
       <button data-tab="ueberblick" role="tab">Überblick</button>
       <button data-tab="extraschlaege" role="tab">Extraschläge</button>
+      <button data-tab="ekg" role="tab">EKG</button>
       <button data-tab="morgen" role="tab">Morgen</button>
       <button data-tab="ruhe" role="tab">Ruhe</button>
       <button data-tab="aktivitaet" role="tab">Aktivität</button>
@@ -250,6 +259,14 @@
   <!-- Mehr: Backup, Export, Einstellungen -->
   <section data-view="more" hidden>
     <h1 class="page">Mehr</h1>
+    <div class="card" id="update-card">
+      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#sparkle"/></svg>App-Version</h2>
+      <p class="small">Version <b id="ver-app"></b> <span class="web-only">· Stand <span id="ver-cache">–</span></span> · Auswertung <span id="ver-analysis"></span></p>
+      <div class="btns web-only"><button id="update-check">Update prüfen</button><button id="update-reload" hidden>Jetzt neu laden</button></div>
+      <div class="btns native-only"><button id="native-update">Nach Updates suchen</button></div>
+      <p id="update-status" class="small muted" role="status"></p>
+      <p class="small muted native-only">PAISPace fragt beim Öffnen höchstens einmal am Tag bei GitHub nach einer neuen Version. Messwerte werden dabei nicht übertragen. Installiert wird nur, was mit dem Schlüssel von PAISPace signiert ist.</p>
+    </div>
     <div class="card">
       <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#cloud-arrow-up"/></svg>Sichern</h2>
       <p id="backup-status" class="small"></p>
@@ -286,15 +303,10 @@
         <label>Einschwingphase (s)<input id="set-settle" type="number" min="0" max="120" step="10"></label>
         <label class="check"><input id="set-blind" type="checkbox"> Blindmodus bei Morgen, Ruhe und Atemübung (Puls, Werte, Verlauf und EKG während der Messung ausblenden)</label>
       </div>
-      <div class="btns"><button id="open-settings" class="secondary" data-go="settings">Persönliche Einstellungen</button><button id="open-dayvalues" class="secondary" data-go="dayvalues">Tageswerte eintragen</button><button class="secondary" data-go="manual">Ruhemessung nachtragen</button></div>
+      <div class="btns"><button id="open-settings" class="secondary" data-go="settings">Persönliche Einstellungen</button><button id="open-dayvalues" class="secondary" data-go="dayvalues">Tageswerte eintragen</button><button id="open-nachtrag" class="secondary" data-go="nachtrag">Tagebuch aus Akte nachtragen</button><button class="secondary" data-go="manual">Ruhemessung nachtragen</button></div>
       <p class="small muted">Pulsgrenze, α1-Hinweis, Atemübung, Startwerte für den Vergleich, Live-Anzeigen. Als settings.json im Vollbackup.
-        „Tageswerte eintragen“: Stress, Schritte oder Nacht-HRV für viele Tage auf einmal ins Tagebuch übernehmen (z. B. von der Garmin-Uhr).</p>
-      <h3>App-Version</h3>
-      <p class="small">Version <b id="ver-app"></b> <span class="web-only">· Stand <span id="ver-cache">–</span></span> · Auswertung <span id="ver-analysis"></span></p>
-      <div class="btns web-only"><button id="update-check" class="secondary">Update prüfen</button><button id="update-reload" hidden>Jetzt neu laden</button></div>
-      <div class="btns native-only"><button id="native-update" class="secondary">Nach Updates suchen</button></div>
-      <p id="update-status" class="small muted" role="status"></p>
-      <p class="small muted native-only">PAISPace fragt beim Öffnen höchstens einmal am Tag bei GitHub nach einer neuen Version. Messwerte werden dabei nicht übertragen. Installiert wird nur, was mit dem Schlüssel von PAISPace signiert ist.</p>
+        „Tageswerte eintragen“: Stress, Schritte oder Nacht-HRV für viele Tage auf einmal ins Tagebuch übernehmen (z. B. von der Garmin-Uhr).
+        „Tagebuch aus Akte nachtragen“: ein Chat übersetzt deine früheren Aufzeichnungen in Tagebuch-Einträge.</p>
     </div>
     <div class="card">
       <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#hard-drives"/></svg>Speicher</h2>
@@ -350,6 +362,37 @@
       <div class="btns"><button id="dv-check" class="secondary">Prüfen</button><button id="dv-apply" disabled>Übernehmen</button></div>
       <p id="dv-status" class="small" role="status"></p>
       <div id="dv-preview"></div>
+    </div>
+  </section>
+
+  <!-- Tagebuch mit Hilfe eines Chats aus der Patientenakte nachtragen -->
+  <section data-view="nachtrag" hidden>
+    <div class="card">
+      <h2>Tagebuch aus Akte nachtragen</h2>
+      <h3>1. Auftrag kopieren</h3>
+      <p class="small muted">Der Auftrag enthält auch deine bisherigen Tagebuch-Einträge, damit der Chat deinen Maßstab kennt. Füge ihn im Chat ein und setze deine Akte dahinter.</p>
+      <div class="ctx">
+        <label>Von<input id="nt-from" type="date"></label>
+        <label>Bis<input id="nt-to" type="date"></label>
+      </div>
+      <div class="btns"><button id="nt-copy">Auftrag und App-Stand kopieren</button></div>
+      <p id="nt-copied" class="small" role="status"></p>
+      <div class="ctx"><label class="wide" id="nt-prompt-box" hidden>Text des Auftrags<textarea id="nt-prompt" rows="6" readonly></textarea></label></div>
+      <h3>2. Antwort einfügen</h3>
+      <div class="ctx"><label class="wide">Antwort des Chats<textarea id="nt-text" rows="6" spellcheck="false" placeholder="{&quot;format&quot;: …}"></textarea></label></div>
+      <div class="btns"><button id="nt-check" class="secondary">Prüfen</button></div>
+      <p id="nt-status" class="small" role="status"></p>
+      <div id="nt-preview"></div>
+      <div class="btns"><button id="nt-apply" disabled>Übernehmen</button></div>
+      <p class="small muted">Was du selbst eingetragen hast, wird nie ersetzt.</p>
+      <button id="nt-undo" class="secondary" hidden>Rückgängig</button>
+    </div>
+    <div class="card" id="nt-est" hidden>
+      <h2>Nachgetragenes entfernen</h2>
+      <p class="small muted"><span id="nt-est-n"></span> mit nachgetragenen Angaben. Entfernt wird nur, was aus der Akte kam. Was du danach selbst geändert hast, bleibt, ebenso deine eigenen Einträge und Uhrwerte.</p>
+      <div class="btns"><button id="nt-est-all" class="secondary">Alle auswählen</button><button id="nt-est-del" disabled>Entfernen</button></div>
+      <p id="nt-est-status" class="small" role="status"></p>
+      <div id="nt-est-list"></div>
     </div>
   </section>
 

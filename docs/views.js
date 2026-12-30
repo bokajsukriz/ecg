@@ -1,5 +1,6 @@
 // Darstellung: Kontextfelder, Ergebniskarte/Einzelansicht, Verlauf, Papierkorb.
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
+import { isEstimated, estUnclear, EST_PART } from './survey.js';
 import { icon, rowIcon, actIcon } from './icons.js';
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
 import { standChart, hrChart, spectrumChart, poincareChart, medianChart, ecgStrip, trendChart, baseRef, walkCharts, walkTrendCharts, WALK_TREND_NOTE, recPosture } from './charts.js';
@@ -10,6 +11,7 @@ import { HUB_NOTE, POTS_HINT, repeatsTile } from './analysis/auswertung.js';
 import { WALK_SAFE_PCT, REC_STANDING_MSG } from './analysis/walk.js';
 import { RHYTHM_MSG } from './analysis/rhythm.js';
 import { SNIP_MAX } from './analysis/beatcheck.js';
+import { ekgResultHtml } from './ekgresult.js';
 import { hrvStart, startNote } from './start.js';
 import { restKpis, pastText, metricCls, USUAL_NOTE, SI_NOTE, MORE_NOTE } from './kpi.js';
 import { eveningHtml, readEvening, eventsHtml, weekLinkHtml, weeklyHtml } from './surveyview.js';
@@ -57,6 +59,7 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
       <p class="small">Die Rohdaten sind gespeichert und können exportiert werden.</p>${actions(meta, false)}</div>${ctxCard(meta)}`;
   }
   if (a.kind === 'walk') return walkResultHtml({ a, meta, rows, head, backupInfo });
+  if (a.kind === 'ekg') return ekgResultHtml({ a, meta, head, backup: backupLine(backupInfo), actions: actions(meta, false) }) + ctxCard(meta);
   if (a.kind === 'activity') return activityResultHtml({ a, meta, rows, head, backupInfo });
   const r = a.row, td = a.td;
   const cur = rows.find((x) => x.id === a.id) || { ...r, id: a.id, time: Date.parse(meta.started) };
@@ -223,11 +226,12 @@ function ctxCard(meta) {
 }
 
 // ------------------------------------------------------------------ Liste
+const ekgLine = (r) => `${fmtDur(r.dauer_s || 0)} min · Puls ${fmt(r.puls)} · ${r.qualitaet_unsicher && !r.ekg_auffaellig ? 'viele Störungen' : r.ekg_auffaellig ? `${r.ekg_auffaellig} ${r.ekg_auffaellig === 1 ? 'Auffälligkeit' : 'Auffälligkeiten'}` : 'nichts Auffälliges'}${r.ekg_gespuert ? ` · ${r.ekg_gespuert}-mal gespürt` : ''}`;
 export function listItem(row, meta) {
   const t = new Date(row.time);
   const what = row.kind !== 'summary' ? modeLabel(row) : counted(row) ? `${modeLabel(row)} · ${row.quelle}` : 'ohne Rohdaten';
   const vals = row.kind === 'rec'
-    ? (row.error ? `<span class="warn small">${esc(row.error)}</span>` : rowMode(row) === 'aktivitaet' && !isWalkRow(row) ? `${fmt((row.aktiv_dauer_s || 0) / 60)} min · Puls ${fmt(row.puls)} · Spitze ${fmt(row.aktiv_puls_spitze)}` : isWalkRow(row) ? `${row.strecke ? esc(row.strecke) + ' · ' : ''}${fmt((row.gehen_dauer_s || 0) / 60)} min · Puls ${fmt(row.gehen_puls_gleichmaessig)}${Number.isFinite(row.erholung_60s) ? ` · Pulsabfall 1 min ${fmt(row.erholung_60s)}` : ''}` : `Puls ${fmt(row.puls)} · RMSSD ${fmt(row.rmssd)} ms${row.extraschlaege ? ` · ${row.extraschlaege} Extraschl.` : ''}${Number.isFinite(row.anstieg_stehtest) ? ` · Anstieg ${signed(row.anstieg_stehtest, 0)}` : ''}`)
+    ? (row.error ? `<span class="warn small">${esc(row.error)}</span>` : rowMode(row) === 'ekg' ? ekgLine(row) : rowMode(row) === 'aktivitaet' && !isWalkRow(row) ? `${fmt((row.aktiv_dauer_s || 0) / 60)} min · Puls ${fmt(row.puls)} · Spitze ${fmt(row.aktiv_puls_spitze)}` : isWalkRow(row) ? `${row.strecke ? esc(row.strecke) + ' · ' : ''}${fmt((row.gehen_dauer_s || 0) / 60)} min · Puls ${fmt(row.gehen_puls_gleichmaessig)}${Number.isFinite(row.erholung_60s) ? ` · Pulsabfall 1 min ${fmt(row.erholung_60s)}` : ''}` : `Puls ${fmt(row.puls)} · RMSSD ${fmt(row.rmssd)} ms${row.extraschlaege ? ` · ${row.extraschlaege} Extraschl.` : ''}${Number.isFinite(row.anstieg_stehtest) ? ` · Anstieg ${signed(row.anstieg_stehtest, 0)}` : ''}`)
     : isWalkRow(row) ? [row.strecke ? esc(row.strecke) : '', row.gehen_puls_gleichmaessig != null ? `Puls ${fmt(row.gehen_puls_gleichmaessig)}` : '', row.erholung_60s != null ? `Pulsabfall 1 min ${fmt(row.erholung_60s)}` : ''].filter(Boolean).join(' · ')
     : [row.puls != null ? `Puls ${fmt(row.puls)}` : '', row.rmssd != null ? `RMSSD ${fmt(row.rmssd)} ms` : '', row.garmin_nacht_hrv != null ? `Garmin ${fmt(row.garmin_nacht_hrv)} ms` : '', row.schritte != null ? `${fmt(row.schritte)} Schritte` : '', row.garmin_stress != null ? `Stress ${fmt(row.garmin_stress)}` : '', row.befinden != null ? `Befinden ${row.befinden}` : ''].filter(Boolean).join(' · ');
   const m = rowMode(row);
@@ -245,6 +249,10 @@ export function historyTabHtml(tab, rows, { lage = '', includeSummaries = true, 
     return { filter: '', body: body || '<div class="card"><p class="muted">Noch keine Aktivitäten. Unter „Messen → Aktivität“ starten.</p></div>' };
   }
   if (tab === 'atemuebung') return { filter: '', body: breathingHistoryHtml(rows, width) };
+  if (tab === 'ekg') {
+    const l = rows.filter((r) => rowMode(r) === 'ekg').reverse();
+    return { filter: '', body: l.length ? `<div class="card"><h2>EKG-Aufnahmen</h2><ul class="list">${l.map((r) => listItem(r, null)).join('')}</ul><p class="small muted">Sie zählen nicht zu Ruhe-Trends und üblichem Bereich.</p></div>` : '<div class="card"><p class="muted">Noch kein EKG aufgezeichnet. Unter „Messen → EKG aufzeichnen“ starten.</p></div>' };
+  }
   if (tab === 'tagebuch') return { filter: '', body: diaryHistoryHtml(rows, width, { weeks, events }) };
   const lagen = tab === 'ruhe' ? [['', 'alle'], ['liegend', 'liegend'], ['sitzend', 'sitzend'], ['stehend', 'stehend']] : [];
   const filter = `<div class="card filter">
@@ -256,7 +264,8 @@ export function historyTabHtml(tab, rows, { lage = '', includeSummaries = true, 
   return { filter, body: historyHtml(sel, rows, { includeSummaries, standChart: tab === 'morgen', range, width, now }) };
 }
 
-const LEGEND_DIARY = `<div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Tageswert</span><span><i class="k-mean"></i>7-Tage-Mittel</span></div>`;
+const LEGEND_BREATH = `<div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Übung</span><span><i class="k-mean"></i>7-Tage-Mittel</span><span><i class="k-hollow"></i>unsicher, zählt nicht im Mittel</span></div>`;
+const legendDiary = (est) => `<div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Tageswert</span>${est ? '<span><i class="k-hollow soft"></i>nachgetragen, geschätzt</span>' : ''}<span><i class="k-mean"></i>7-Tage-Mittel</span></div>`;
 const LEGEND = `<div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Messung</span><span><i class="k-mean"></i>7-Tage-Mittel</span><span><i class="k-band"></i>dein üblicher Bereich</span><span><i class="k-hollow"></i>ohne Rohdaten oder unsicher</span><span><i class="k-out"></i>außerhalb der Skala</span></div>`;
 
 function historyHtml(shown, allRows, { includeSummaries = true, standChart = false, range = '91', width = 360, now = Date.now() } = {}) {
@@ -364,14 +373,16 @@ function breathingHistoryHtml(rows, width = 360) {
   const parts = keys.map((k) => {
     const sel = ex.filter((r) => (r.atemuebung || '') === k);
     const t0 = sel[0].time, t1 = sel[sel.length - 1].time, pad = Math.max((t1 - t0) * 0.04, 6 * 3600000);
-    const pts = (key, d = 0) => sel.filter((r) => Number.isFinite(r[key])).map((r) => ({ time: r.time, v: r[key], title: `${r.datum} ${r.uhrzeit}: ${fmt(r[key], d)}` }));
-    const c = (title, key, minSpan, d, unit = '/min') => trendChart({ title, unit, points: pts(key, d), t0: t0 - pad, t1: t1 + pad, minSpan, decimals: d, w: width, log: key === 'rmssd' });
+    const usable = (r) => !r.demo && !unsureRow(r);
+    const pts = (key, d = 0) => sel.filter((r) => Number.isFinite(r[key])).map((r) => ({ time: r.time, v: r[key], hollow: !usable(r), title: `${r.datum} ${r.uhrzeit}: ${fmt(r[key], d)}${r.demo ? ' (Demo)' : unsureRow(r) ? ' (unsicher)' : ''}` }));
+    // Übungen liegen oft mehrere Tage auseinander: Die Mittel-Linie reißt erst nach 14 Tagen ab
+    const c = (title, key, minSpan, d, unit = '/min') => trendChart({ title, unit, points: pts(key, d), mean7: mean7(sel.filter(usable), key, { log: key === 'rmssd', all: true }), gapDays: 14, t0: t0 - pad, t1: t1 + pad, minSpan, decimals: d, w: width, log: key === 'rmssd' });
     return `<h3>${esc(BREATH[k]?.title || 'Atemübung (ältere Aufnahmen: 4/6)')} (${sel.length})</h3>
       ${sel.length > 1 ? (sel.some((r) => Number.isFinite(r.puls_hub_takt)) ? c('Puls-Hub im Takt (Median je Atemzug)', 'puls_hub_takt', 4, 1) : '') + c('RMSSD', 'rmssd', 10, 0, 'ms') + c('Puls-Hub je Atemzug (aus dem EKG)', 'rsa_bpm', 4, 1) + c('Puls', 'puls', 10, 0) : ''}
       <div class="scroll"><table><tr><th>Datum</th><th>Dauer</th><th>Puls</th><th>RMSSD</th><th>Atmung</th><th>Hub im Takt</th><th>Hub vorher</th><th>Puls-Hub (EKG)</th><th>Kopplung</th></tr>
       ${[...sel].reverse().map((r) => `<tr data-id="${esc(r.id)}" data-kind="rec"><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}</td><td class=n>${fmt((r.dauer_s || 0) / 60)} min</td><td class=n>${fmt(r.puls)}</td><td class=n>${fmt(r.rmssd)}</td><td class=n>${fmt(r.atmung_min, 1)}</td><td class=n>${fmt(r.puls_hub_takt, 1)}</td><td class=n>${fmt(r.puls_hub_vorher, 1)}</td><td class=n>${fmt(r.rsa_bpm, 1)}</td><td class=n>${fmt(r.kohaerenz, 2)}</td></tr>`).join('')}</table></div>`;
   });
-  return `<div class="card"><h2>Atemübungen</h2><p class="small muted">${esc(HUB_NOTE)} Vergleiche innerhalb derselben Übung. Ein größerer Puls-Hub und eine engere Kopplung zeigen, dass Herz und Atmung im Takt schwingen.</p>${parts.join('')}</div>`;
+  return `<div class="card"><h2>Atemübungen</h2><p class="small muted">${esc(HUB_NOTE)} Vergleiche innerhalb derselben Übung. Ein größerer Puls-Hub und eine engere Kopplung zeigen, dass Herz und Atmung im Takt schwingen.</p>${ex.length > keys.length ? LEGEND_BREATH : ''}${parts.join('')}</div>`;
 }
 
 // ------------------------------------------------------------------ Tagebuch
@@ -388,7 +399,7 @@ function levelGrid(title, days, key, keys, filled) {
   const head = keys.map((k) => { const wd = new Date(k + 'T12:00:00').getDay(); return `<th class="${wd === 1 ? 'mon' : ''}" title="${dmy(k)}">${Number(k.slice(8))}</th>`; }).join('');
   const body = names.map((n) => `<tr><th class="name">${esc(n)} <span class="muted">${count[n]}</span></th>${keys.map((k) => {
     const v = byKey[k]?.[key]?.[n] || 0;
-    return v || filled(byKey[k]) ? `<td class="lv lv${v}" title="${dmy(k)} ${esc(n)}: ${v ? LEVELS[v] : 'nicht dabei'}"></td>` : `<td class="lv na" title="${dmy(k)} nicht ausgefüllt"></td>`;
+    return v || filled(byKey[k]) ? `<td class="lv lv${v}${v && byKey[k].est?.has(key) ? ' est' : ''}" title="${dmy(k)} ${esc(n)}: ${v ? LEVELS[v] : 'nicht dabei'}${v && byKey[k].est?.has(key) ? ' (geschätzt)' : ''}"></td>` : `<td class="lv na" title="${dmy(k)} nicht ausgefüllt"></td>`;
   }).join('')}</tr>`).join('');
   return `<h3>${title}</h3><div class="scroll"><table class="grid"><tr><th class="name muted">Tage</th>${head}</tr>${body}</table></div>`;
 }
@@ -408,7 +419,7 @@ function exertionHeatmap(days, keys) {
   const head = keys.map((k) => { const wd = new Date(k + 'T12:00:00').getDay(); return `<th class="${wd === 1 ? 'mon' : ''}" title="${dmy(k)}">${Number(k.slice(8))}</th>`; }).join('');
   const row = (key, label, icon) => `<tr><th class="name">${icon} ${label}</th>${keys.map((k) => {
     const e = ex[k], v = e ? e[key] : null;
-    return `<td class="hm ${key}${e ? ' b' + hmBin(v) : ' na'}" title="${dmy(k)} ${label}: ${e ? v : 'kein Eintrag'}"></td>`;
+    return `<td class="hm ${key}${e ? ' b' + hmBin(v) + (v && byKey[k].est?.has('act_levels') ? ' est' : '') : ' na'}" title="${dmy(k)} ${label}: ${e ? v : 'kein Eintrag'}"></td>`;
   }).join('')}</tr>`;
   const stepRow = `<tr><th class="name">${icon('footprints')} Schritte</th>${keys.map((k) => {
     const v = st[k];
@@ -435,7 +446,7 @@ function diaryHistoryHtml(rows, width = 360, { weeks = [], events = [] } = {}) {
   const keys = []; for (let i = 0; i < 28; i++) keys.push(keyOf(new Date(last.getTime() - i * DAY_MS)));
   const recent = days.filter((d) => d.datum >= keys[keys.length - 1]);
   const t0 = days[0].time, t1 = Math.max(days[days.length - 1].time, Date.now()), pad = Math.max((t1 - t0) * 0.04, 12 * 3600000);
-  const pts = (k) => days.filter((r) => Number.isFinite(r[k])).map((r) => ({ time: r.time, v: r[k], title: `${dmy(r.datum)}: ${fmt(r[k])}` }));
+  const pts = (k) => days.filter((r) => Number.isFinite(r[k])).map((r) => ({ time: r.time, v: r[k], title: `${dmy(r.datum)}: ${fmt(r[k])}${r.est?.has(k) ? ' (nachgetragen, geschätzt)' : ''}`, ...(r.est?.has(k) ? { hollow: true, soft: true } : {}) }));
   const od = overviewDays(rows, dayOf(Date.now()));
   const wb = pts('befinden'), gn = pts('garmin_nacht_hrv'), sp = pts('schritte'), gs = pts('garmin_stress');
   const ask = (k, title) => { const p = pts(k); return p.length ? trendChart({ title, unit: '0 = gar nicht, 10 = so stark wie vorstellbar', points: p, mean7: mean7(days, k), t0: t0 - pad, t1: t1 + pad, minSpan: 4, w: width }) : ''; };
@@ -445,12 +456,12 @@ function diaryHistoryHtml(rows, width = 360, { weeks = [], events = [] } = {}) {
     + (sp.length ? trendChart({ title: 'Schritte', unit: 'pro Tag (Uhr)', points: sp, mean7: mean7(days, 'schritte'), t0: t0 - pad, t1: t1 + pad, minSpan: 2000, w: width }) : '')
     + (gs.length ? trendChart({ title: 'Stress (Garmin)', unit: 'Tagesdurchschnitt 0–100', points: gs, mean7: mean7(days, 'garmin_stress'), t0: t0 - pad, t1: t1 + pad, minSpan: 10, w: width, ...baseRef(compareStates(od, 'stress').base) }) : '');
   const lv = (o, act = false) => Object.entries(o || {}).filter(([, v]) => v > 0).map(([n, v]) => `${act ? catIcon(n) : ''}${esc(n)} <span class="muted">${LEVELS[v]}</span>`).join(', ');
-  return `${weeklyHtml(rows, weeks, events, dayOf(Date.now()))}<div class="card charts2"><h2>Verlauf</h2>${LEGEND_DIARY}${charts}</div>
-    <div class="card"><h2>Letzte 4 Wochen</h2><p class="small muted">Links heute, nach rechts zurück. Je dunkler, desto stärker (leicht, mittel, schwer). Zahl hinter dem Namen: an wie vielen Tagen. Schraffiert: nicht ausgefüllt, also unbekannt.</p>
+  return `${weeklyHtml(rows, weeks, events, dayOf(Date.now()))}<div class="card charts2"><h2>Verlauf</h2>${legendDiary(days.some((d) => d.est?.size))}${charts}</div>
+    <div class="card"><h2>Letzte 4 Wochen</h2><p class="small muted">Links heute, nach rechts zurück. Je dunkler, desto stärker (leicht, mittel, schwer). Zahl hinter dem Namen: an wie vielen Tagen. Schraffiert: nicht ausgefüllt, also unbekannt.${recent.some((d) => d.est?.size) ? ' Farbig mit hellen Streifen: nachgetragen, geschätzt.' : ''}</p>
       ${levelGrid('Symptome', recent, 'sym_levels', keys, symFilled)}${levelGrid('Aktivitäten', recent, 'act_levels', keys, actFilled)}</div>
     ${exertionHeatmap(days, keys)}
     <div class="card"><h2>Alle Tage</h2><div class="scroll"><table><tr><th>Datum</th><th>Erschöpfung</th><th>Denkprobleme</th><th>Befinden</th><th>Schritte</th><th>Stress</th><th>Symptome</th><th>Aktivitäten</th><th>Notiz</th></tr>
-      ${[...days].reverse().map((d) => `<tr data-id="${esc(d.id)}" data-kind="day" data-date="${d.datum}"><td>${dmy(d.datum)}</td><td class=n>${fmt(d.erschoepfung)}</td><td class=n>${fmt(d.denkprobleme)}</td><td class=n>${fmt(d.befinden)}</td><td class=n>${fmt(d.schritte)}</td><td class=n>${fmt(d.garmin_stress)}</td><td>${lv(d.sym_levels)}</td><td>${lv(d.act_levels, true)}</td><td>${esc(d.notiz || '')}</td></tr>`).join('')}</table></div></div>`;
+      ${[...days].reverse().map((d) => `<tr data-id="${esc(d.id)}" data-kind="day" data-date="${d.datum}"><td>${dmy(d.datum)}${d.est?.size ? ' <span class="muted small">geschätzt</span>' : ''}</td><td class=n>${fmt(d.erschoepfung)}</td><td class=n>${fmt(d.denkprobleme)}</td><td class=n>${fmt(d.befinden)}</td><td class=n>${fmt(d.schritte)}</td><td class=n>${fmt(d.garmin_stress)}</td><td>${lv(d.sym_levels)}</td><td>${lv(d.act_levels, true)}</td><td>${esc(d.notiz || '')}</td></tr>`).join('')}</table></div></div>`;
 }
 /** Erschöpfung, Denkprobleme, Schwindel, Kopf- und Muskelschmerz stehen in der Abendabfrage (0–10), nicht mehr hier; alte Einträge bleiben sichtbar */
 export const DIARY_SYMPTOMS = ['Herzstolpern', 'Herzrasen', 'Kurzatmigkeit', 'Schlafprobleme', 'Übelkeit'];
@@ -503,7 +514,7 @@ export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = fals
   const actNames = [...new Set([...allAct.filter((n) => !hidden.act.includes(n)), ...Object.keys(act)])];
   const wb = e?.wellbeing_0_10;
   const chipsAct = levelChips('act', actNames, act), chipsSym = levelChips('sym', symNames, sym);
-  return `
+  return `${estNote(e)}
     ${sec(`${icon('moon-stars')}Abendabfrage`, '', eveningHtml(e, { follow, day }))}
     ${sec(`${icon('lightning')}Fordernde Belastung`, '', `<div id="ev-box">${eventsHtml(events, day, evEdit)}</div>`)}
     ${week ? sec(`${icon('calendar-dots')}Wochenfragebogen`, '', weekLinkHtml(week.monday, week.entry)) : ''}
@@ -523,6 +534,8 @@ export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = fals
     <p class="small muted right" id="diary-saved">${e ? 'gespeichert' : ''}</p>
     ${recsHtml ? sec(`${icon('heartbeat')}Messungen an diesem Tag`, '', `<ul class="list">${recsHtml}</ul>`) : ''}`;
 }
+/** Hinweis über einem Tag mit Nachgetragenem, mit Knopf zum Entfernen */
+export const estNote = (e) => (isEstimated(e) ? `<p class="small muted" id="diary-est">${e.quality === EST_PART ? 'Teilweise aus' : 'Aus'} der Akte nachgetragen, geschätzt.${estUnclear(e) ? '' : ' <button type="button" class="linkish small" id="diary-est-del">Nachgetragenes entfernen</button>'}</p>` : '');
 export function readDiary(el) {
   const lv = (kind) => levelsString(Object.fromEntries([...el.querySelectorAll(`[data-kind="${kind}"]`)].map((b) => [b.dataset.name, Number(b.dataset.level)])));
   const wbBtn = el.querySelector('[data-wb][aria-checked="true"]');

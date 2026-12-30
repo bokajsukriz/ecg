@@ -1,5 +1,5 @@
 {
- "version": "3.18.0",
- "notes": "Beim Atmen mit Gurt gibt es jetzt deine Pulskurve als drittes Bild: Tippe oder wische dafür auf das Atembild.\n\nIm Tagebuch gibt es neben dem Einbruch auch den Dip. Nach einem Einbruch fragt die Startseite jeden Tag kurz nach: Weiter, W&T oder Ende.",
- "sha256": "4a4aed65fa1633cefcd01d0b4c94e5e06767d0bdd12cabe2bc1d114e6dc06f8a"
+ "version": "3.25.0",
+ "notes": "EKG aufzeichnen mit Live-Ansicht: Auffällige Stellen werden markiert, dazu gibt es eine Rhythmusanalyse und einen Ausdruck für den Arzt.",
+ "sha256": "c3ee202eb046f0d809d04cafcf58e5dfd41b4755c1ced6ff0b8ea7b8a377b2a0"
 }

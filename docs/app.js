@@ -1,25 +1,26 @@
 import { PolarH10, DemoH10, ECG_FS } from './ble.js';
 import * as store from './store.js';
-import { recordingZipBytes, exportName, APP_VERSION, effectiveContext } from './recfiles.js';
+import { recordingZipBytes, recordingFileMap, exportName, APP_VERSION, effectiveContext } from './recfiles.js';
 import * as analyzer from './analyzer.js';
 import * as importer from './importer.js';
 import * as backup from './backup.js';
 import { icon } from './icons.js';
 import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, referenceFor, setReferenceSettings, isRestProtocol, setActCats, actCat } from './history.js';
-import { resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips } from './views.js';
+import { resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips, estNote } from './views.js';
 import { setCompareFrom } from './start.js';
 import { setStartMark } from './charts.js';
 import { overviewDays, overviewCalc, compareStates, withWatch } from './overview.js';
 import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay, homeTrend, HOME_TABS, homeTrendDay, homeTrendGeom, homeTrendSvg, homeTrendKey, homeTrendHtml } from './overviewview.js';
 import { extraBeats, extraBeatsHtml } from './extrabeats.js';
 import { followHtml, readState, eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
-import { crashFollow, dayState, eveningDone, Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel } from './survey.js';
+import { crashFollow, dayState, eveningDone, Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel, estAfterEdit, withoutEst } from './survey.js';
 import { breathSetupHtml, paceHtml, paceNumber, clampPace, dotAt, waveLoop, SIGH, SLOW } from './breathview.js';
 import { BREATH, BREATH_WORD, RESONANCE, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS, wholeCycles } from './breath.js';
 import { RES, resonancePlan, testState } from './resonance.js';
 import { resonanceHtml } from './resonanceview.js';
 import * as prefs from './prefs.js';
 import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
+import { buildPrompt, parseNachtrag, planNachtrag, showFields, estimatedDays } from './nachtrag.js';
 import * as garmin from './garmin.js';
 import { nightHtml, garminHistoryHtml, garminMoreHtml } from './garminview.js';
 import { buildReport, reportName } from './report.js';
@@ -35,6 +36,11 @@ const BP_GRACE_S = 180; // so lange darf der Stehtest nach den 10 min für die l
 import { lineChartSvg, rmssdLines, dashHtml, thinPts, RANGES } from './liveview.js';
 import { buzz, BUZZ } from './buzz.js';
 import { BREATH_ART } from './pacerart.js';
+import { EkgScreen } from './ekglive.js';
+import { EKG, SYMPTOM, spotLabel, ekgSignal } from './analysis/ekg.js';
+import { parseRecordingFiles } from './analysis/parse.js';
+import { ekgStrip } from './ekgchart.js';
+import { ekgRow, sigRange, buildEkgReport } from './ekgresult.js';
 import { PC, PulseTrace, pulseRange, pulseCurveSvg } from './pulsecurve.js';
 /** Innenbreite einer Karte in CSS-Pixeln: Grafiken werden in dieser Breite gezeichnet */
 const cardW = () => Math.max(260, Math.min(720, (document.querySelector('main')?.clientWidth || 400) - 56));
@@ -45,7 +51,7 @@ let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
 const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
   mode: 'morgen', morningStand: false, hrLimit: null, age: null,
   sound: true, histTab: 'ueberblick', ovSpan: 14, homeTrend: 'befinden', histLage: '', histSummaries: true, histRange: '91',
-  customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true, breathDur: 10, actKind: 'spaziergang',
+  customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true, breathDur: 10, actKind: 'spaziergang', ekgMin: 5, ekgPosture: 'liegend',
   breathPace: SLOW.start, breathSlow: null, resTest: null, resShow: null }; // Tempo der Atemübung ('seufzen' oder p + Atemzüge pro Minute); zuletzt gewähltes langsames Tempo; laufender Resonanztest; Test, dessen Ergebnis vorzeitig gezeigt wird
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
@@ -60,7 +66,7 @@ const hrLimit = () => (Number(pv('walk.hr_limit_bpm')) > 0 ? Number(pv('walk.hr_
 const TRASH_DAYS = 30;
 
 // ---------- Navigation
-const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues', 'practice', 'setup', 'week', 'manual', 'resonance'];
+const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues', 'nachtrag', 'practice', 'setup', 'week', 'manual', 'resonance'];
 let routeSeq = 0; // spätere Ansichtswechsel (auch der Import) gewinnen gegen noch laufende Aufbauten
 function show(view) { routeSeq++; showView(view); }
 function showView(view) {
@@ -101,6 +107,7 @@ async function routeInner(my) {
     case 'settings': await renderSettings(); return show('settings');
     case 'week': if (/^\d{4}-\d\d-\d\d$/.test(arg || '')) { await renderWeek(mondayOf(arg)); return show('week'); } break;
     case 'dayvalues': await renderDayValues(); return show('dayvalues');
+    case 'nachtrag': await flushDiary(); await renderNachtrag(); return show('nachtrag');
     case 'manual': await renderManual(arg ? decodeURIComponent(arg) : null); return show('manual');
     case 'setup': if (SETUP[arg]) { if (arg === 'atemuebung') await loadResonance(); renderSetup(arg); return show('setup'); } break;
     case 'resonance': await loadResonance(); renderResonance(); return show('resonance');
@@ -243,12 +250,12 @@ function bleHelp(e) {
 }
 function demoOptions() {
   const p = (params.get('demo') || '').split(',');
-  const o = Object.fromEntries(['pac', 'pvc', 'slow', 'contact', 'drop', 'stall'].map((k) => [k, p.includes(k)]));
+  const o = Object.fromEntries(['pac', 'pvc', 'slow', 'contact', 'drop', 'stall', 'bigem', 'run', 'pause', 'irreg'].map((k) => [k, p.includes(k)]));
   return {
     moveAt: params.has('moveAt') ? +params.get('moveAt') : null,
     standAfter: params.has('standAfter') ? +params.get('standAfter') : null,
     dropFrameEvery: +params.get('demoDrop') || 0, speed: Math.max(1, +params.get('speed') || 1),
-    pac: !!o.pac, pvc: !!o.pvc, slowBreath: !!o.slow, contactLoss: o.contact ? 40 : null, disconnectAt: o.drop ? 50 : null, stall: !!o.stall,
+    pac: !!o.pac, pvc: !!o.pvc, slowBreath: !!o.slow, contactLoss: o.contact ? 40 : null, disconnectAt: o.drop ? 50 : null, stall: !!o.stall, bigem: !!o.bigem, run: !!o.run, pause: !!o.pause, irreg: !!o.irreg,
   };
 }
 async function connectDemo() { dev = new DemoH10(handlers, demoOptions()); await dev.connect(); }
@@ -327,7 +334,7 @@ let meter = new MotionMeter(), accAt = 0, moving = false; // accAt: letztes Pake
 function liveAcc(f) {
   if (!dash) return;
   accAt = Date.now();
-  for (const m of meter.push(f.samples)) { moving = m; dash.motion(m); }
+  for (const m of meter.push(f.samples)) { moving = m; dash.motion(m); if (rec?.ekg) ekgMotion(m); }
 }
 const motionText = () => (Date.now() - accAt > 5000 ? 'ohne Bewegungssensor' : moving ? 'in Bewegung' : 'ruhig');
 let lastLiveEcgTs = null;
@@ -494,6 +501,7 @@ function protocolOf(mode) {
   if (mode === 'morgen') return S.morningStand ? 'stehtest' : 'ruhe';
   if (mode === 'aktivitaet') return S.actKind === 'offen' ? 'aktivitaet' : 'gehen';
   if (mode === 'atemuebung') return 'uebung';
+  if (mode === 'ekg') return 'ekg';
   return Number(S.restMin) ? 'ruhe' : 'frei'; // Ruhe ohne feste Dauer = früheres „Frei“: nicht im Ruhe-Verlauf
 }
 function plan(mode) {
@@ -515,6 +523,7 @@ function plan(mode) {
       return [...(base ? [{ key: 'baseline', dur: base, label: 'Normal atmen – Ausgangswert' }] : []),
         { key: 'measure', dur: wholeCycles(S.breath, S.breathDur * 60), label: BREATH[S.breath].title, pacer: true }];
     }
+    case 'ekg': return [{ key: 'measure', dur: (Number(S.ekgMin) || 0) * 60, label: `EKG läuft – ruhig ${VERB[S.ekgPosture] || 'liegen'}` }]; // ohne Einschwingen: Beschwerden sollen sofort aufgezeichnet werden
     default: return [...settleP, { key: 'measure', dur: (Number(S.restMin) || 0) * 60, label: `Messung – ruhig ${VERB[posture] || 'liegen'}` }];
   }
 }
@@ -566,6 +575,7 @@ async function startRecording() {
   const walk = protocol === 'gehen', activity = protocol === 'aktivitaet';
   if (mode === 'morgen') { ctx.posture = 'liegend'; ctx.context ||= 'morgens'; }
   else if (mode === 'ruhe' || mode === 'atemuebung') ctx.posture = S.restPosture;
+  else if (mode === 'ekg') ctx.posture = S.ekgPosture;
   ctx.context ||= autoContext(now.getHours()); // Tageszeit immer speichern
   if (walk) { ctx.posture = 'gehend'; ctx.route = S.route; }
   else if (activity) ctx.posture = 'aktiv';
@@ -590,6 +600,7 @@ async function startRecording() {
     breath: mode === 'atemuebung' ? { key: S.breath, last: null, t0: null, el0: 0, timer: null } : null,
     pulse: mode === 'atemuebung' && !resRun ? { trace: new PulseTrace({ speed: dev.speed || 1 }), range: null, last: 0, drawn: 0, raf: 0 } : null,
     bp: protocol === 'stehtest' ? bpSetup(phases) : null,
+    ekg: mode === 'ekg' ? { spots: [], n: 0, open: -1, screen: null, worker: null } : null,
     sw: protocol === 'stehtest' && dev.hasAcc ? swSetup(phases) : null,
   };
   if (rec.bp) rec.bp.last = await lastBp();
@@ -601,11 +612,12 @@ async function startRecording() {
   loadPast('ms-', { id: rec.meta.id, modus: mode, protocol, lage: ctx.posture, atemuebung: rec.meta.breathing, time: Infinity });
   $('live').hidden = live ? false : S.blind || !msCfg.tiles.length; showLiveBtn();
   $('toggle-live').hidden = live || !msCfg.tiles.length;
-  $('ms-title').textContent = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: activity ? 'Offene Messung' : 'Spaziergang', atemuebung: resRun ? 'Resonanztest' : 'Atemübung' }[mode] || 'Messung';
+  $('ms-title').textContent = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: activity ? 'Offene Messung' : 'Spaziergang', atemuebung: resRun ? 'Resonanztest' : 'Atemübung', ekg: 'EKG' }[mode] || 'Messung';
   msTick();
   $('pacer').hidden = !rec.breath; showArt(); $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = phases[0].key === 'baseline' ? 'normal atmen' : 'gleich geht es los';
   $('breath-hint').hidden = !rec.breath;
   startLive({ protocol, mode });
+  startEkg(); $('mark').hidden = !!rec.ekg; // eigene Taste „Ich spüre was“
   $('sound-toggle').hidden = live; showSound();
   $('skip-settle').hidden = phases[0]?.key !== 'settle';
   $('walk-panel').hidden = !live; $('walk-stop').hidden = false; $('walk-pause').hidden = !live; $('pocket-pause').hidden = !live;
@@ -616,6 +628,7 @@ async function startRecording() {
   if (rec.walk) dev.notify?.('walk-start');
   alertMsg(''); $('stand-safe').hidden = true; $('stand-signal').hidden = true; $('stand-wait').hidden = true; $('bp-panel').hidden = !rec.bp; $('bp-entry').hidden = true; $('bp-list').innerHTML = ''; $('bp-open').hidden = !rec.bp;
   await go('measure');
+  rec.ekg?.screen.start();
   resRun = null;
   rec.timer = setInterval(tickRecording, TICK_MS);
 }
@@ -640,6 +653,7 @@ function recordEcg(f, arrival) {
   const x = rec.seq + n - 1, y = Number(f.ts - g.ts0) / 1e9;
   if (y >= 0) { g.n++; g.sx += x; g.sy += y; g.sxx += x * x; g.sxy += x * y; }
   rec.frames.push({ seq: rec.seq, ts: f.ts.toString(), miss, arr: +(arrival - rec.t0).toFixed(1), s: f.samples });
+  if (rec.ekg) { rec.ekg.screen.push(rec.seq, f.samples); rec.ekg.worker.postMessage({ seq: rec.seq, s: f.samples }); }
   rec.seq += n; rec.meta.samples += n;
   rec.lastEcgWall = Date.now(); rec.hiddenSincePacket = false;
   if (g.n % 20 === 0) rec.fs = estimateFs(g) || rec.fs;
@@ -804,6 +818,7 @@ async function tickRecording() {
     if (!rec.endHold) endSignal();
     await stopRecording('completed'); return;
   }
+  if (rec.ekg && !rec.meta.planned && strapS() >= EKG.maxS) { endSignal(); await stopRecording('completed'); return; }
   const ph = phaseAt(Math.min(el, rec.meta.planned ? rec.meta.planned - 0.01 : el));
   if (!ph) { endSignal(); await stopRecording('completed'); return; }
   if (ph.i !== rec.phaseIdx) {
@@ -1242,7 +1257,7 @@ async function stopRecording(reason, { discard = false } = {}) {
   if (!rec) return;
   closeStop();
   const r = rec; clearInterval(r.timer); clearTimeout(r.breath?.timer);
-  r.live?.terminate(); r.live = null;
+  r.live?.terminate(); r.live = null; r.ekg?.screen.stop(); r.ekg?.worker.terminate();
   if (r.walk && !r.walk.activity && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // vorzeitig beendet: Gehen endet hier, keine Erholung
   pocket(false);
   while (r.flushing) await new Promise((res) => setTimeout(res, 50));
@@ -1317,6 +1332,51 @@ $('stand-abort').onclick = async () => {
   await stopRecording('stopped');
 };
 $('lie-ok').onclick = () => { $('lie-advice').hidden = true; };
+// ---------- EKG-Aufnahme: laufende Kurve, Markierungen aus dem Worker (nur Anzeige) und „Ich spüre was“
+function startEkg() {
+  $('ekg-panel').hidden = !rec.ekg; if (!rec.ekg) return;
+  const e = rec.ekg; e.screen = new EkgScreen($('ek-grid'), $('ek-cv'), { speed: rec.speed });
+  e.worker = new Worker(new URL('./ekg-worker.js', import.meta.url), { type: 'module' });
+  e.worker.onmessage = (m) => { if (rec?.ekg === e) onEkg(m.data); };
+  $('ek-hr').textContent = '–'; $('ek-state').textContent = 'lernt deinen normalen Schlag …'; $('ek-speed').textContent = '25 mm/s'; $('ek-felt').textContent = FELT;
+  $('ek-spots').hidden = true; $('ek-list').innerHTML = $('ek-strip').innerHTML = '';
+}
+const FELT = 'Ich spüre was', FAST_MSG = 'Dein Puls ist gerade sehr schnell. Wie geht es dir? Bei Brustschmerz, starker Atemnot oder Ohnmacht: 112.';
+function onEkg(d) {
+  const e = rec.ekg; e.screen.addMarks(d.beats);
+  $('ek-hr').textContent = d.hr ? fmt(d.hr) : '–'; $('ek-state').textContent = d.quality === 'gut' ? 'Signal gut' : 'Signal unruhig, bitte still halten';
+  if (d.veryFast !== !!e.fast) { e.fast = d.veryFast; if (d.veryFast) alertMsg(FAST_MSG); else if ($('alert').textContent === FAST_MSG) alertMsg(''); }
+  if (!d.spots.length) return;
+  for (const s of d.spots) {
+    const last = e.spots.at(-1); // wächst eine Stelle (ein früher Schlag, dann ein zweiter), ersetzt sie den Eintrag davor
+    if (last && s.p <= last.p1 && s.p1 >= last.p) e.spots[e.spots.length - 1] = s; else { e.spots.push(s); e.n++; if (e.spots.length > 50) { e.spots.shift(); e.open = Math.max(-1, e.open - 1); } }
+  }
+  paintSpots();
+}
+function paintSpots() {
+  const e = rec.ekg, from = Math.max(0, e.spots.length - 3);
+  $('ek-spots').hidden = false; $('ek-n').textContent = `${e.n} auffällige ${e.n === 1 ? 'Stelle' : 'Stellen'}.`;
+  $('ek-list').innerHTML = e.spots.slice(from).map((s, k) => `<button type="button" data-spot="${from + k}" aria-pressed="${from + k === e.open}">${fmtDur(s.p / (rec.fs || ECG_FS))} ${esc(spotLabel(s))}</button>`).reverse().join('');
+}
+$('ek-list').onclick = (ev) => {
+  const b = ev.target.closest('[data-spot]'), e = rec?.ekg; if (!b || !e) return;
+  const i = +b.dataset.spot, s = e.spots[i]; e.open = e.open === i ? -1 : i; paintSpots();
+  $('ek-strip').innerHTML = e.open < 0 || !s ? '' : ekgStrip({ snip: s.snip, sec: 4, label: spotLabel(s) });
+};
+$('ek-screen').onclick = () => { if (rec?.ekg) $('ek-speed').textContent = `${fmt(rec.ekg.screen.toggleSpeed(), rec.ekg.screen.mmS % 1 ? 1 : 0)} mm/s`; };
+let feltTimer = null;
+$('ek-felt').onclick = () => {
+  if (!rec?.ekg) return;
+  rec.ekg.screen.felt.push(addMarker(SYMPTOM).ecg_sample); buzz(60);
+  $('ek-felt').textContent = 'Gemerkt'; clearTimeout(feltTimer); feltTimer = setTimeout(() => { $('ek-felt').textContent = FELT; }, 1500);
+};
+/** Sekunden mit Bewegung für die Auswertung merken: [[von, bis), …] ab Aufnahmebeginn */
+function ekgMotion(on) {
+  if (!on) return;
+  const s = Math.floor(strapS()), l = rec.meta.motion ??= [], last = l.at(-1);
+  if (last && s <= last[1]) last[1] = s + 1; else l.push([s, s + 1]);
+  rec.ekg.worker.postMessage({ moving: true });
+}
 $('mark').onclick = () => {
   if (!rec) return;
   addMarker('Markierung');
@@ -1439,13 +1499,15 @@ const SETUP = {
   morgen: { title: 'Morgen', asks: [['morningStand', [[false, 'Nur liegen'], [true, 'Mit Stehtest']]]] },
   aktivitaet: { title: 'Aktivität', asks: [['actKind', [['spaziergang', 'Spaziergang'], ['offen', 'Offene Messung']]]] },
   atemuebung: { title: 'Atemübung' },
+  ekg: { title: 'EKG', asks: [['ekgMin', [[1, '1 min'], [5, '5 min'], [0, 'Offen']]], ['ekgPosture', [['liegend', 'Liegend'], ['sitzend', 'Sitzend'], ['stehend', 'Stehend']]]],
+    note: 'Ruhig halten und nicht sprechen, dann stört nichts das EKG. Offen endet nach 30 Minuten von selbst.' },
 };
 function renderSetup(mode) {
   const o = SETUP[mode]; S.mode = mode;
   $('setup-title').textContent = o.title;
   const breath = mode === 'atemuebung';
   $('opts').innerHTML = breath ? breathSetupHtml({ key: S.breath, slowKey: slowKey(), dur: S.breathDur, strap: S.breathStrap, test: testLabel() })
-    : o.asks.map(([key, opts]) => segBtns(key, opts, S[key])).join('');
+    : o.asks.map(([key, opts]) => segBtns(key, opts, S[key])).join('') + (o.note ? `<p class="small muted">${o.note}</p>` : '');
   // Atemübung: kein Knopf zum Verbinden, das macht „Starten“; der Ton steht neben der Gurt-Auswahl
   $('setup-slot').append($('ctl')); $('ctl').classList.toggle('bare', breath); $('ctl').hidden = breath && !S.breathStrap;
   showSound(); if (breath) startWave();
@@ -1590,7 +1652,7 @@ $('opts').onclick = async (e) => {
   const st = e.target.closest('[data-pace-step]');
   if (st) { movePace(Number(S.breath.slice(1)) + st.dataset.paceStep * SLOW.step); return savePace(); }
   const b = e.target.closest('[data-set]'); if (!b) return;
-  S[b.dataset.set] = ['breathPace', 'actKind'].includes(b.dataset.set) ? b.dataset.val : JSON.parse(b.dataset.val); setPace(); renderSetup(S.mode);
+  S[b.dataset.set] = ['breathPace', 'actKind', 'ekgPosture'].includes(b.dataset.set) ? b.dataset.val : JSON.parse(b.dataset.val); setPace(); renderSetup(S.mode);
   if (b.dataset.set === 'breathPace') return savePace();
   await store.setSetting(b.dataset.set, S[b.dataset.set]);
 };
@@ -1617,11 +1679,12 @@ async function openResult(id, { fresh = false, backupInfo = '' } = {}) {
   setChartWidth(cardW());
   const eff = await effectiveContext(meta).catch(() => ({}));
   $('result').innerHTML = resultHtml({ a, meta: { ...meta, standSym: eff }, rows, fresh, backupInfo });
+  const sigOf = a?.kind === 'ekg' ? fullEkg(meta, a) : null;
   $('result').onclick = async (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return;
     try {
       if (act === 'report' || act === 'report-dl') {
-        const html = buildReport(await store.getAnalysis(id), (await loadRows()).rows, meta);
+        const html = sigOf ? buildEkgReport(a, meta, await sigOf()) : buildReport(await store.getAnalysis(id), (await loadRows()).rows, meta);
         const blob = new Blob([html], { type: 'text/html' });
         if (act === 'report') await offerShare(blob, reportName(a)); else backup.download(blob, reportName(a));
       } else if (act === 'backup-now') {
@@ -1643,6 +1706,27 @@ async function openResult(id, { fresh = false, backupInfo = '' } = {}) {
       }
     } catch (err) { log(err.message); }
   };
+}
+
+/** Ganzes EKG im Ergebnis: Rohdaten erst beim Aufklappen laden, Zeilen erst zeichnen, wenn sie in Sicht kommen */
+function fullEkg(meta, a) {
+  const E = a.ekg, box = $('ekg-full'), rows = $('ekg-rows'), SEC = 6; let sig = null, ready = null;
+  const load = () => (sig ??= recordingFileMap(meta).then((f) => ekgSignal(parseRecordingFiles(f))));
+  const build = () => (ready ??= load().then((s) => {
+    const range = sigRange(s, a), n = Math.ceil(E.dur / SEC); rows.innerHTML = Array.from({ length: n }, (_, k) => `<div class="ekg-row" data-row="${k}"><svg class="eg" viewBox="0 0 ${SEC * 25} ${range[0] + range[1]}"></svg></div>`).join('');
+    const io = new IntersectionObserver((l) => { for (const x of l) if (x.isIntersecting) { io.unobserve(x.target); x.target.innerHTML = ekgRow(s, E, x.target.dataset.row * SEC, SEC, { range }); } }, { rootMargin: '400px' });
+    for (const r of rows.children) io.observe(r);
+  }));
+  const fail = (e) => { rows.innerHTML = `<p class="warn">Das EKG lässt sich nicht laden: ${esc(e.message)}</p>`; };
+  box.ontoggle = () => { if (box.open) build().catch(fail); };
+  const jump = async (t) => {
+    box.open = true; try { await build(); } catch (e) { return fail(e); }
+    const r = rows.children[Math.min(rows.children.length - 1, Math.max(0, Math.floor(t / SEC)))]; for (const x of rows.children) x.classList.toggle('sel', x === r);
+    r.scrollIntoView({ block: 'center' });
+  };
+  $('ekg-line').onclick = (e) => { const r = $('ekg-line').getBoundingClientRect(), { dur, l, r: q } = $('ekg-line').dataset; jump(Math.max(0, Math.min(dur - 0.01, ((e.clientX - r.left) / r.width - l) / (q - l) * dur))); };
+  for (const b of $('result').querySelectorAll('[data-ekg-t]')) b.onclick = () => jump(+b.dataset.ekgT);
+  return load;
 }
 
 async function offerShare(blob, name) {
@@ -1744,10 +1828,15 @@ async function putDay(key, prev, v) {
   const [y, m, d] = key.split('-').map(Number);
   await store.putEntry({
     ...e, entry_id: prev?.entry_id || 'day-' + key, datetime: prev?.datetime || new Date(y, m - 1, d, 12).toISOString(),
-    source: 'EKG-Logger (Tagebuch)', quality: 'eigene Angabe', kind: 'day',
+    source: 'EKG-Logger (Tagebuch)', ...estAfterEdit(prev, v), kind: 'day',
     protocol: null, posture: null, context: null, hr_bpm: null, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null,
     extra_beats: null, stand_rise_bpm: null,
   });
+}
+/** Tageseinträge in einem Zug ersetzen; null löscht */
+async function writeDays(old, now) {
+  await store.addAll({ metas: [], blobs: [], entries: now.filter(Boolean), dropEntries: old.filter((_, i) => !now[i]).map((e) => e.entry_id) });
+  scheduleBackup();
 }
 async function saveDiary() {
   clearTimeout(diarySaveTimer); diarySaveTimer = null;
@@ -1758,6 +1847,7 @@ async function saveDiary() {
   v.q_time = !qAnswered(v) ? null : changed || !prev?.q_time ? new Date().toISOString() : prev.q_time;
   await putDay(key, prev, v);
   $('diary-saved').textContent = 'gespeichert';
+  if ($('diary-est')) $('diary-est').outerHTML = estNote(await dayEntry(key)) || '<span hidden></span>';
   scheduleBackup();
 }
 const queueDiarySave = () => { $('diary-saved').textContent = '…'; clearTimeout(diarySaveTimer); diarySaveTimer = setTimeout(() => saveDiary().catch(showError), 600); };
@@ -1766,6 +1856,11 @@ $('diary').addEventListener('click', async (e) => {
     const prev = await dayEntry(shiftDay(diaryDate, -1));
     if (prev) { await flushDiary(); await renderDiary(diaryDate, { copyFrom: prev }); await saveDiary(); }
     return;
+  }
+  if (e.target.closest('#diary-est-del')) {
+    await flushDiary(); const x = await dayEntry(diaryDate);
+    if (!x || !confirm('Alles entfernen, was an diesem Tag nachgetragen wurde? Eigene Angaben und Uhrwerte bleiben.')) return;
+    await writeDays([x], [withoutEst(x)]); await renderDiary(diaryDate); toast('Nachgetragenes entfernt'); return;
   }
   const q = e.target.closest('[data-q]');
   if (q) { const was = q.getAttribute('aria-checked') === 'true'; for (const b of q.parentElement.children) b.setAttribute('aria-checked', String(b === q && !was)); queueDiarySave(); return; }
@@ -1922,7 +2017,7 @@ async function renderHistory() {
   const { rows, entries, analyses } = await loadRows();
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === S.histTab));
   const width = cardW();
-  if (S.histTab === 'garmin' && window.ekgNative) { const watch = await garmin.allDays(), o = garminHistoryHtml(watch, { range: S.histRange ?? '91', width, today: today(), base: watchBase(rows, watch) }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return; }
+  if (S.histTab === 'garmin' && window.ekgNative) { const watch = await garmin.allDays(), o = garminHistoryHtml(watch, { range: S.histRange ?? '91', width, today: today(), base: watchBase(rows, watch), diary: overviewDays(rows, today()) }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return; }
   if (S.histTab === 'ueberblick') { renderOverview(rows, entries, width, await garmin.allDays().catch(() => [])); return; }
   const range = S.histRange ?? '91';
   const out = S.histTab === 'extraschlaege' ? extraBeatsHtml(extraBeats(rows, analyses, { range, today: today() }), { range, width }) : historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range, width, weeks: weeksOf(entries), events: eventsOf(entries) });
@@ -2383,6 +2478,93 @@ $('dv-check').onclick = () => checkDayValues().catch(showError);
 $('dv-apply').onclick = () => applyDayValues().catch(showError);
 for (const id of ['dv-field', 'dv-overwrite']) $(id).addEventListener('change', () => { if (dvPlan) checkDayValues().catch(showError); });
 $('dv-text').addEventListener('input', () => { dvPlan = null; $('dv-apply').disabled = true; });
+
+// ---------- Tagebuch aus einer Patientenakte nachtragen: Auftrag samt App-Stand kopieren, Antwort des Chats prüfen und übernehmen
+let ntPlan = null, ntUndo = null;
+const ntNames = () => { // zur Auswahl angeboten: ohne Ausgeblendetes und Gelöschtes; beim Einlesen gilt jeder bekannte Name
+  const sym = [...new Set([...DIARY_SYMPTOMS, ...S.customSymptoms])], act = [...new Set([...DIARY_ACTIVITIES, ...S.customActivities])];
+  const shown = (l, k) => l.filter((n) => !lst(S.diaryHidden, k).includes(n) && !lst(S.diaryRemoved, k).includes(n));
+  return { all: { symptoms: sym, activities: act }, offer: { symptoms: shown(sym, 'sym'), activities: shown(act, 'act') } };
+};
+function ntReset() { ntPlan = null; $('nt-apply').disabled = true; $('nt-preview').innerHTML = ''; }
+function renderNachtrag() {
+  const y = addDays(today(), -1);
+  $('nt-from').value = addDays(y, -20); $('nt-to').value = y; $('nt-from').max = $('nt-to').max = today();
+  $('nt-text').value = ''; $('nt-copied').textContent = ''; $('nt-status').textContent = ''; $('nt-est-status').textContent = ''; $('nt-prompt-box').hidden = true;
+  ntUndo = null; $('nt-undo').hidden = true; ntReset(); return drawEstimated();
+}
+/** Liste dessen, was nachgetragen ist, zum Entfernen */
+const ntDay = (k) => new Date(k + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+const ntValues = (f) => { const v = showFields(f); return v.length ? `<br><span class="small">${v.map(([k, x]) => `${esc(k)}: ${esc(x)}`).join(' · ')}</span>` : ''; };
+async function drawEstimated() {
+  const l = estimatedDays(await dayEntriesByDate());
+  $('nt-est').hidden = !l.length && !ntUndo; $('nt-est-n').textContent = `${l.length} ${l.length === 1 ? 'Tag' : 'Tage'}`;
+  $('nt-est-list').innerHTML = `<ul class="list nt-list">${l.map((d) => `<li><label class="check"><input type="checkbox" data-est="${d.datum}"${d.unclear ? ' disabled' : ''}>
+    <span><b>${ntDay(d.datum)}</b>${d.unclear ? ' <span class="small muted">Eigenes und Nachgetragenes nicht mehr trennbar, bitte im Tagebuch ändern</span>' : d.rest ? ' <span class="small muted">deine eigenen Angaben bleiben</span>' : ''}${ntValues(d.fields)}</span></label></li>`).join('')}</ul>`;
+  estCount();
+}
+function estCount() {
+  const all = [...$('nt-est-list').querySelectorAll('[data-est]:not(:disabled)')], n = all.filter((b) => b.checked).length;
+  $('nt-est-del').disabled = !n; $('nt-est-del').textContent = n ? `Bei ${n} ${n === 1 ? 'Tag' : 'Tagen'} entfernen` : 'Entfernen';
+  $('nt-est-all').textContent = n && n === all.length ? 'Auswahl aufheben' : 'Alle auswählen';
+}
+async function removeEstimated() {
+  const on = [...$('nt-est-list').querySelectorAll('[data-est]:checked')].map((b) => b.dataset.est), byDate = await dayEntriesByDate(), old = on.map((k) => byDate[k]).filter(Boolean);
+  await writeDays(old, old.map(withoutEst));
+  ntUndo = old.map((e) => ({ id: e.entry_id, prev: e })); $('nt-est-status').after($('nt-undo')); $('nt-undo').hidden = false;
+  await drawEstimated(); $('nt-est-status').textContent = `Bei ${old.length} ${old.length === 1 ? 'Tag' : 'Tagen'} entfernt. Mit „Rückgängig“ kommt es zurück, solange du auf dieser Seite bleibst.`;
+}
+async function copyNachtrag() {
+  const from = $('nt-from').value, to = $('nt-to').value;
+  if (!from || !to || from > to || to > today()) { $('nt-copied').textContent = 'Bitte einen gültigen Zeitraum bis höchstens heute wählen.'; return; }
+  const text = buildPrompt({ from, to, today: today(), byDate: await dayEntriesByDate(), ...ntNames().offer });
+  $('nt-prompt').value = text; $('nt-prompt-box').hidden = false;
+  try { await navigator.clipboard.writeText(text); $('nt-copied').textContent = 'Kopiert. Jetzt in den Chat einfügen und die Akte dahinter setzen.'; }
+  catch { $('nt-copied').textContent = 'Kopieren ging nicht. Bitte den Text darunter von Hand markieren und kopieren.'; }
+}
+const NT_WORD = { neu: '', luecken: 'schon ausgefüllt: ergänzt nur, was fehlt', geschaetzt: 'ersetzt früher Nachgetragenes', gleich: 'nichts zu ergänzen' };
+function ntCount() {
+  const n = $('nt-preview').querySelectorAll('[data-nt]:checked').length;
+  $('nt-apply').disabled = !n; $('nt-apply').textContent = n ? `${n} ${n === 1 ? 'Tag' : 'Tage'} übernehmen` : 'Übernehmen';
+}
+async function checkNachtrag() {
+  ntReset(); ntUndo = null; $('nt-undo').hidden = true;
+  const { days, notes, error } = parseNachtrag($('nt-text').value, { today: today(), names: ntNames().all });
+  ntPlan = planNachtrag(days, await dayEntriesByDate());
+  $('nt-status').textContent = error || `${days.length} ${days.length === 1 ? 'Tag' : 'Tage'} erkannt. Bitte kurz durchsehen, gespeichert ist noch nichts.`;
+  $('nt-preview').innerHTML = (ntPlan.length ? `<ul class="list nt-list">${ntPlan.map((p) => `<li><label class="check"><input type="checkbox" data-nt="${p.datum}"${p.on ? ' checked' : ''}${p.status === 'gleich' ? ' disabled' : ''}>
+      <span><b>${ntDay(p.datum)}</b>${NT_WORD[p.status] ? ` <span class="small muted">${NT_WORD[p.status]}</span>` : ''}${ntValues(p.set)}</span></label></li>`).join('')}</ul>` : '')
+    + (notes.length ? `<p class="small warn">Nicht übernommen oder auffällig:</p><ul class="small">${notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
+  ntCount();
+}
+async function applyNachtrag() {
+  if (!ntPlan) return;
+  const on = new Set([...$('nt-preview').querySelectorAll('[data-nt]:checked')].map((b) => b.dataset.nt));
+  // Neu planen: seit der Vorschau kann etwas dazugekommen sein (z. B. von Garmin), Eigenes bleibt immer stehen
+  const byDate = await dayEntriesByDate(), { days } = parseNachtrag($('nt-text').value, { today: today(), names: ntNames().all });
+  const write = planNachtrag(days, byDate).filter((p) => on.has(p.datum) && p.status !== 'gleich');
+  ntReset();
+  ntUndo = await Promise.all(write.map(async (p) => { const id = byDate[p.datum]?.entry_id || 'day-' + p.datum; return { id, prev: (await store.getEntry(id)) || null }; }));
+  await store.addAll({ metas: [], blobs: [], entries: write.map((p) => ({ ...(byDate[p.datum] || newDay(p.datum)), ...p.set, ...p.mark })) });
+  scheduleBackup(); await drawEstimated();
+  $('nt-text').value = ''; $('nt-status').after($('nt-undo')); $('nt-undo').hidden = false; $('nt-est-status').textContent = ''; ntCount();
+  $('nt-status').textContent = `${write.length} ${write.length === 1 ? 'Tag' : 'Tage'} nachgetragen. In den Verläufen sind sie als geschätzt markiert. Entfernen kannst du sie auch später, hier unten oder im Tagebuch.`;
+}
+async function undoNachtrag() {
+  if (!ntUndo) return;
+  const u = ntUndo; ntUndo = null; $('nt-undo').hidden = true;
+  await store.addAll({ metas: [], blobs: [], entries: u.filter((x) => x.prev).map((x) => x.prev), dropEntries: u.filter((x) => !x.prev).map((x) => x.id) });
+  scheduleBackup(); await drawEstimated(); $('nt-est-status').textContent = ''; $('nt-status').textContent = ''; toast('Rückgängig gemacht');
+}
+$('nt-copy').onclick = () => copyNachtrag().catch(showError);
+$('nt-check').onclick = () => checkNachtrag().catch(showError);
+$('nt-apply').onclick = () => applyNachtrag().catch(showError);
+$('nt-undo').onclick = () => undoNachtrag().catch(showError);
+$('nt-preview').addEventListener('change', ntCount);
+$('nt-est-list').addEventListener('change', estCount);
+$('nt-est-all').onclick = () => { const all = [...$('nt-est-list').querySelectorAll('[data-est]:not(:disabled)')], on = all.some((b) => !b.checked); for (const b of all) b.checked = on; estCount(); };
+$('nt-est-del').onclick = () => removeEstimated().catch(showError);
+$('nt-text').addEventListener('input', () => { ntReset(); $('nt-status').textContent = ''; ntCount(); });
 
 /** Welcher Bezug gilt gerade, je Lage (Tageszeit von jetzt) */
 async function renderRefInfo() {

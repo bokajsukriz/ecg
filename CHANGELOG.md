@@ -2,8 +2,39 @@
 
 ## Unveröffentlicht
 
-### Quellcode privat, Auslieferung aus eigenem Repository
-- Web-App und App-Datei kommen künftig aus dem öffentlichen Repository `bokajsukriz.github.io` (Ordner `ecg/`), übertragen nach jedem Merge. Die Adresse bleibt gleich, an den Apps ändert sich nichts (`doku/DEPLOYMENT.md`).
+### Quellcode privat, Web-App abgeschaltet
+- Die Web-App ist nicht mehr im Browser erreichbar. `docs/` bleibt der Inhalt von PAISPace.
+- Die App-Datei für die Updates kommt aus dem öffentlichen Repository `bokajsukriz.github.io` (Ordner `ecg/apk/`), übertragen nach jedem Merge. Die Adresse bleibt gleich (`doku/DEPLOYMENT.md`).
+
+### EKG aufzeichnen mit Rhythmusanalyse (App 3.25.0)
+- Neue Messart „EKG“ auf der Startseite: 1 min, 5 min oder offen (endet nach 30 min). Das EKG läuft live auf Millimeterraster, frühe Schläge, Serien und Pausen werden vorläufig markiert und lassen sich antippen. Die Taste „Ich spüre was“ merkt sich den Moment.
+- Ergebnis: Puls, auffällige Stellen mit EKG-Ausschnitt (einzelne Extraschläge, Paare, Serien, jeder zweite oder dritte Schlag, Pausen, ausgelassene Schläge, unregelmäßige Folge, schneller oder langsamer Puls), Zeitleiste, gespürte Momente und das ganze EKG. Störungen und Datenlücken sind als solche gekennzeichnet und zählen nicht als Rhythmus.
+- „EKG für den Arzt“: Seiten in A4 quer mit 25 mm/s und 10 mm/mV.
+- Die Schläge sucht die App dafür direkt im EKG (`docs/analysis/ecgrhythm.js`), unabhängig von den Abständen des Gurts. Trefferquoten und Grenzen: `doku/RHYTHMUS.md`. Bisherige Messungen und ihre Auswertung bleiben unverändert.
+- EKG-Aufnahmen zählen nicht zu Ruhe-Trends und üblichem Bereich, aber zur Seite „Extraschläge“. Neues Feld `motion_seconds` in `study_meta.json`. Service-Worker-Cache v136.
+
+### Garmin-Reiter: Einbrüche hinterlegt, Werte aus dem Tagebuch (App 3.24.0)
+- Alle Kurven im Reiter „Garmin“ zeigen jetzt Einbruch (Streifen und Balken), „tired & wired“ und Dip (Balken am unteren Rand), Nachgetragenes gestreift als geschätzt. Antippen nennt den Zustand des Tages.
+- Nacht-HRV, Stress und Schritte, die nicht in den abgerufenen Garmin-Daten, aber im Tagebuch stehen, erscheinen nun auch dort. Baseline und Korridor rechneten schon mit den Tagebuchwerten. Service-Worker-Cache v135.
+
+### Vorläufiger Korridor schon ab 7 normalen Tagen (App 3.23.0)
+- Üblicher Bereich im Überblick, in den Kurven mit Baseline und im Chat-Paket: von 7 bis 13 normalen Tagen als „vorläufig“ gekennzeichnet (blasse Fläche mit Rand), ab 14 wie bisher. Gilt für alle Werte der Karte „Normale Tage und Einbrüche“.
+- Vorläufig ist er 8 bis 16 % breiter als Mittel ± 1 SD, weil sich die Streuung aus wenigen Tagen nur grob schätzen lässt. Service-Worker-Cache v134.
+
+### Nachgetragenes markiert und entfernbar, Update-Knopf oben (App 3.22.0)
+- Aus der Akte Nachgetragenes ist jetzt je Angabe gekennzeichnet (Feld `est`, im Backup enthalten) und in Verlauf, Überblick und auf der Startseite als geschätzt zu sehen: helle Streifen über der Farbe, blasse gestrichelte Linien, hohle Punkte. In Mitteln, Baseline und Wochenvergleich zählt es weiter mit; betroffene Wochen tragen ein Sternchen.
+- Entfernen unter „Tagebuch aus Akte nachtragen“ für einzelne oder alle Tage, oder am Tag selbst im Tagebuch. Eigene Angaben und Uhrwerte bleiben. Wer eine nachgetragene Angabe ändert, macht sie zur eigenen.
+- Gilt auch für mit 3.21.0 Nachgetragenes. Nur bei Tagen, die dort schon teils eigene Angaben hatten, lässt sich beides nicht mehr trennen; sie werden markiert, aber nicht zum Entfernen angeboten.
+- „Mehr“ beginnt jetzt mit der App-Version und dem Knopf zum Suchen nach Updates, vorher standen sie unter den Einstellungen. Service-Worker-Cache v133.
+
+### Tagebuch aus der Patientenakte nachtragen (App 3.21.0)
+- Neu unter „Mehr → Einstellungen → Tagebuch aus Akte nachtragen“: Ein Knopf kopiert einen fertigen Auftrag für einen Chat, zusammen mit den bisherigen Tagebuch-Einträgen als Maßstab. Die Antwort des Chats wird eingefügt, geprüft und nach einer Vorschau je Tag übernommen, direkt danach auch wieder zurückgenommen.
+- Übertragen werden Befinden, Abendabfrage mit Dip, Einbruch und „tired & wired“, Infekt, Belastung, Symptome, Aktivitäten und Notiz. Nicht dabei: Wochenfragebogen, fordernde Belastungen mit Uhrzeit und Uhrwerte.
+- Eigene Angaben werden nie ersetzt. Nachgetragene Tage tragen im Tagebuch einen Hinweis und in `quality` (Backup, `verlauf.csv`) „nachgetragen, geschätzt“; in Auswertungen zählen sie mit. Service-Worker-Cache v132.
+
+### Verlaufskurven übersichtlicher (App 3.20.0)
+- Alle Verlaufsgrafiken: Eine dünne, blasse Linie verbindet die Einzelwerte, die Punkte sind etwas kleiner. Bei mehr als 14 Tagen Abstand bleibt eine Lücke. Gestrichelt sind weiterhin nur Bezugslinien.
+- Atemübungen: 7-Tage-Mittel als kräftige Linie in allen vier Grafiken, dazu eine Legende. Jede Übung zählt, auch mehrere am Tag; Demo-Aufnahmen und unsichere Messungen erscheinen als hohle Punkte und zählen nicht mit. Service-Worker-Cache v131.
 
 ### Normale Tage und Einbrüche getrennt, Korridor ohne schlechte Tage (App 3.19.0)
 - Überblick: neue Karte mit Mitteln an normalen Tagen, bei Dip, Einbruch und „tired & wired“ (ab 3 Tagen, letzte 12 Monate) für Nacht-HRV, HRV und Puls am Morgen und Stress, mit Garmin-Daten auch Ruhepuls, Body Battery und Atmung.

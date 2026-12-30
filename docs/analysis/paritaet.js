@@ -160,8 +160,8 @@ export function vergleiche(res, want, tol) {
 export const neuerLauf = (version) => ({ analysis_version: version, werkzeug: WERKZEUG, gestartet: null, ergebnisse: {} });
 /** Stand der Nachrechnung selbst: erhöhen, wenn sich ihre Logik ändert; dann werden Aufnahmen mit Fehler erneut geprüft */
 export const WERKZEUG = 2;
-/** Aktivitäten (Arztbesuch, Haushalt, Sonstiges) wertet nur die App aus; das Referenzskript kennt sie nicht */
-export const nurApp = (meta) => meta.protocol === 'aktivitaet';
+/** Aktivitäten (Arztbesuch, Haushalt, Sonstiges) und EKG-Aufnahmen wertet nur die App aus; das Referenzskript kennt sie nicht */
+export const nurApp = (meta) => ['aktivitaet', 'ekg'].includes(meta.protocol);
 
 /** Gespeicherten Lauf übernehmen, wenn er zur aktuellen Auswertungsversion passt, sonst neu beginnen */
 export function laufFuer(gespeichert, version) {
@@ -227,7 +227,7 @@ export function berichtMarkdown(lauf, info) {
   if (info.erzeugt) L.push(`- Erstellt: ${info.erzeugt}`);
   L.push('', '## Übersicht', '');
   L.push(`- geprüft: ${z.geprueft}`, `- übereinstimmend: ${z.ok}`, `- abweichend: ${z.abweichung}`, `- Fehler in Python: ${z.pyFehler}`, `- Fehler in JS (App): ${z.jsFehler}`,
-    `- von beiden abgelehnt (z. B. zu kurz): ${z.abgelehnt}`, `- nicht vergleichbar (Aktivität, nur in der App): ${z.nurApp}`);
+    `- von beiden abgelehnt (z. B. zu kurz): ${z.abgelehnt}`, `- nicht vergleichbar (Aktivität oder EKG, nur in der App): ${z.nurApp}`);
   const eintraege = Object.values(lauf.ergebnisse).sort((a, b) => String(a.started).localeCompare(String(b.started)));
   const abw = eintraege.filter((e) => e.status === 'abweichung');
   if (abw.length) {

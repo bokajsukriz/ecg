@@ -6,9 +6,9 @@ Extraschläge, Stressindex, PNS-Index, Stehtest …).
 
 **Kein Medizinprodukt, keine Diagnosen. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.**
 
-Adresse: **https://bokajsukriz.github.io/ecg/** (Einrichtung: `doku/DEPLOYMENT.md`)
+Die App heißt PAISPace und läuft auf Android. Updates sucht sie selbst (Auslieferung: `doku/DEPLOYMENT.md`).
 
-Dieses Repository ist privat; `docs/` wird öffentlich ausgeliefert. Es enthält **keine echten Daten**, nur Code, Dokumentation und synthetische
+Dieses Repository ist privat; öffentlich ist nur die App-Datei. Es enthält **keine echten Daten**, nur Code, Dokumentation und synthetische
 Testdaten (siehe „Datenschutz im Repository“).
 
 ## Bedienung
@@ -18,7 +18,7 @@ Aufnahme-ZIPs oder `summaries.csv`; Mehrfachauswahl) oder „Leer starten“. Vo
 ist und was schon vorhanden ist. Vorhandene Einträge werden Angabe für Angabe abgeglichen (jede Frage, Beschwerde, Aktivität, Notiz einzeln): Die Vorschau
 zeigt „bisher → neu“, das Backup überschreibt Abweichendes oder ergänzt ohne Häkchen nur Leeres. Leere Felder im Backup löschen nichts.
 
-**Messen:** Messmodus antippen, Ruhe startet sofort, Morgen, Aktivität und Atemübung nach einer Rückfrage. Beim
+**Messen:** Messmodus antippen, Ruhe startet sofort, Morgen, Aktivität, Atemübung und EKG nach einer Rückfrage. Beim
 ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt direkt.
 Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (z. B. nach Nutzung in einer anderen App).
 
@@ -28,6 +28,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 | Ruhe | liegend, Einschwingen + 5 min |
 | Aktivität · Spaziergang | Strecke „TT“, nach „Starten“ sofort losgehen, Dauer offen. Großer Knopf „Stehen bleiben“, danach 2 min Erholung im Stehen, automatisches Ende 125 s nach dem Marker |
 | Aktivität · Offene Messung | läuft ohne Zeitlimit bis „Fertig“, ohne Erholungsphase. Live-Puls, α1, Pulsgrenze, Pause und Taschenmodus wie beim Spaziergang; ausgewertet werden Pulsverlauf, Mittel, Spitze (10-s-Mittel) und Zeit über der Grenze |
+| EKG | 1 min, 5 min oder offen (höchstens 30 min), ohne Einschwingen. Laufendes EKG, vorläufige Markierungen, Taste „Ich spüre was“; danach Muster mit Ausschnitten, Zeitleiste, ganzes EKG und Ausdruck für den Arzt. Keine HRV-Werte, zählt nicht zu Ruhe-Trends (`doku/RHYTHMUS.md`) |
 | Atemübung | erst 1 min Ausgangswert ohne Takt, dann 5, 10 (Standard), 15 oder 20 min im Liegen: langsam atmen mit 4 bis 7 Atemzügen pro Minute (Standard 6, Ein- zu Ausatmen 40:60) oder zyklisches Seufzen (2 s ein, 1 s weiter ein, 6 s aus). „Starten“ verbindet den Gurt. Mit Ton Klangschale, ohne Ton Vibration beim Ein-, Weiter-Ein- und Ausatmen. Live: RMSSD und Puls-Hub je Atemzug (Mittel der letzten 3) neben dem Ausgangswert |
 
 - **Resonanztest** (Atemübung → „Langsam atmen“ → „Tempo testen“, mit Gurt): sechs Tempi von 4,5 bis 7 Atemzügen pro Minute, 2 Blöcke am Tag zu je 8 Minuten, Ergebnis nach 4 oder 6 Tagen:
@@ -90,6 +91,10 @@ einem Tag ohne Aktivitäten übernimmt „Aktivitäten vom Vortag übernehmen“
 **Ruhemessung nachtragen** (Verlauf → Ruhe, oder unter „Mehr → Einstellungen“): Puls und RMSSD ohne Aufnahme von Hand eintragen, später änderbar, z. B. aus Elite HRV.
 Mit „Zählt mit“ gehen die Werte in üblichen Bereich, 7-Tage-Mittel und Tageshinweis ein, sonst nur hohler Punkt im Verlauf.
 
+**Tagebuch aus Akte nachtragen** (unter „Mehr → Einstellungen“): kopiert einen Auftrag samt bisherigen Tagebuch-Einträgen für einen Chat, der frühere
+Aufzeichnungen in Tageseinträge übersetzt. Die Antwort (JSON) wird eingefügt und nach einer Vorschau übernommen. Eigene Angaben bleiben unverändert,
+Nachgetragenes ist in den Verläufen als geschätzt markiert und lässt sich auf derselben Seite oder im Tagebuch später einzeln oder ganz entfernen. Die App sendet dabei nichts, das Kopieren macht man selbst.
+
 **Tageswerte eintragen** (unter „Mehr → Einstellungen“): Stress, Schritte oder Nacht-HRV für viele Tage auf einmal ins
 Tagebuch übernehmen, z. B. aus der Garmin-App abgetippt. Eine Zeile je Tag mit Datum und Wert (`20.12. 19`, `2026-12-20;19`,
 `20. Dezember 19`; ohne Jahr das jüngste passende Datum bis heute). „Prüfen“ zeigt je Tag neu, ergänzen, schon vorhanden oder
@@ -138,7 +143,7 @@ Wischen nach links oder rechts zeigt stattdessen RMSSD am Morgen und bei der Ate
 **Verlauf → Überblick** (erster Reiter): alles zusammen auf einer Zeitachse (Befinden, Einbruch und Beschwerden, Belastung, HRV nachts
 und morgens, Puls morgens), dazu die letzten Werte als Kacheln, die Tage rund um jeden Einbruch und eine Tabelle aller Tage. Ein Tipp auf einen Tag zeigt die Einzelheiten. Beerenrot steht
 nur für Einbrüche; einzelne Werte werden nicht bewertet, unbekannte Tage sind schraffiert. Einen gemeinsamen Verlauf rund um Einbrüche gibt es ab 5 Einbrüchen, den
-üblichen Bereich ab 14 Tagen (nachts und morgens ohne Dips, Einbruchstage, die 3 Tage danach und „tired & wired“). Ab wie vielen Punkten ein Tag als belastend zählt (7), steht in den Einstellungen.
+üblichen Bereich ab 14 Tagen, vorläufig und etwas breiter schon ab 7 (nachts und morgens ohne Dips, Einbruchstage, die 3 Tage danach und „tired & wired“). Ab wie vielen Punkten ein Tag als belastend zählt (7), steht in den Einstellungen.
 **Normale Tage und Einbrüche** zeigt für Nacht-HRV, HRV und Puls am Morgen, Stress, Ruhepuls, Body Battery und Atmung die Baseline mit Korridor aus den normalen Tagen der letzten 90 Tage, den Schnitt der letzten 7 Tage dagegen und die Mittel an normalen Tagen, bei Dip, Einbruch und „tired & wired“.
 
 **Verlauf → Extraschläge:** alle erkannten Extraschläge im gewählten Zeitraum: Zahl, pro 10 min Messzeit, Anteil an allen Schlägen, Form, Zeitverlauf, Werte je Messart,
@@ -147,9 +152,9 @@ die letzten 3 EKG-Ausschnitte und die Messungen zum Antippen. Mittelwerte erst a
 **Verlauf, übrige Reiter:** oben Tabs je Modus und Zeitraum (4 Wochen, 3 Monate, 1 Jahr, Alles). Morgen und Ruhe: RMSSD
 (logarithmische Achse), Puls und Stehtest-Anstieg als Punkte mit 7-Tage-Mittel (ein Wert je Tag, RMSSD auf ln
 gerechnet, nur innerhalb einer Lage) und üblichem Bereich als Fläche; Ausreißer am Rand mit Zahl; Antippen zeigt
-Datum und Wert; Stehtests verschiedener Dauer je Zeitpunkt in eigenen Diagrammen; Stressindex und PNS-Index eingeklappt; Tabelle mit fixierter Datumsspalte (Ruhe mit Lage-Filter).
+Datum und Wert; eine dünne Linie verbindet die Einzelwerte (nicht über Lücken von mehr als 14 Tagen); Stehtests verschiedener Dauer je Zeitpunkt in eigenen Diagrammen; Stressindex und PNS-Index eingeklappt; Tabelle mit fixierter Datumsspalte (Ruhe mit Lage-Filter).
 Aktivität: je Strecke (Puls im Hauptabschnitt, Gehdauer, Erholung 1 min bei gleicher Haltung, α1-Median) und je Art. Atemübung: eigener Verlauf je Übung (RMSSD, Puls-Hub,
-Puls). Tagebuch: **Woche für Woche** (Mittel Montag bis Sonntag mit Zahl der Tage, gültig ab 5 Tagen). „Besser“ oder „schlechter“
+Puls) mit 7-Tage-Mittel über alle Übungen, ohne Demo und unsichere. Tagebuch: **Woche für Woche** (Mittel Montag bis Sonntag mit Zahl der Tage, gültig ab 5 Tagen). „Besser“ oder „schlechter“
 erscheint nur, wenn Erschöpfung oder Denkprobleme sich stärker ändern als die eigene Schwankung (anfangs 2 Punkte, nach 4 gültigen
 Wochen eigene Grenze, nie unter 1 Punkt); dazu ein Trend über 6 Wochen, die Änderungen im Wochenfragebogen (erst nach zwei Wochen
 hintereinander) und die Belastungen (Aussage erst ab 8 auswertbaren). Außerdem Befinden, Nacht-HRV, Schritte und Garmin-Stress im Zeitverlauf, Symptome und Aktivitäten der letzten 4 Wochen als
@@ -212,7 +217,8 @@ Farben stehen als Variablen oben in `docs/style.css` (hell und dunkel). Icons ko
   `study_meta.json` nur ergänzt: `source`, `protocol`, `settle_seconds`, `stand_at_seconds`,
   `ecg_sampling_rate_estimated_hz`, `background_events`, `posture`, `context`, `wellbeing_0_10`, `symptoms`,
   `meal_last_2h`, `caffeine`, `garmin_night_hrv_ms`; ab 2.2 `wall_duration_seconds`, `time_base`,
-  `pacer_*`, `alpha1_*` und in `markers.csv` die Spalte `uncertain`.
+  `pacer_*`, `alpha1_*` und in `markers.csv` die Spalte `uncertain`; ab 3.25 `protocol: ekg`, `motion_seconds` ([von, bis) in s)
+  und die Markierung `gespürt`.
 - Persönliche Einstellungen: `settings.json` im Format `hrv-settings` (siehe `IMPORT_FORMAT.md`).
 - Backup: Format aus `IMPORT_FORMAT.md`.
 

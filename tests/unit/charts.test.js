@@ -72,6 +72,15 @@ describe('trendChart', () => {
     const dd = d[1] || d[2];
     expect((dd.match(/M/g) || []).length).toBe(2);
   });
+  it('Einzelwerte sind verbunden, erst mehr als 14 Tage Abstand unterbricht; Linie bleibt in der Grafik', () => {
+    const link = (p) => trendChart({ ...base, points: p, t0: p[0].time - DAY, t1: p[p.length - 1].time + DAY }).match(/class="tc-link" d="([^"]+)"/)?.[1];
+    expect(link(pts([42]))).toBeUndefined();
+    const d = link([...pts([40, 41, 42]), ...pts([44, 45], day(2026, 10, 10)), ...pts([46, 47], day(2026, 11, 10))]);
+    expect(d.match(/M/g)).toHaveLength(2);
+    expect(d.match(/L/g)).toHaveLength(5);
+    const out = link(pts([40, 42, 38, 45, 41, 39, 44, 43, 129]));
+    expect(Math.min(...[...out.matchAll(/[ML][\d.-]+ ([\d.-]+)/g)].map((x) => Number(x[1])))).toBeGreaterThanOrEqual(10);
+  });
   it('Ausreißer erscheint als Markierung mit Zahl, nicht als Punkt außerhalb', () => {
     const p = pts([40, 42, 38, 45, 41, 39, 44, 43, 129]);
     const s = trendChart({ ...base, points: p, t0: p[0].time - DAY, t1: p[p.length - 1].time + DAY });

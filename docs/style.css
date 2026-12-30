@@ -150,13 +150,17 @@ svg.chart text { font-family: Nunito, system-ui, sans-serif; }
 .tc-grid { stroke: var(--c-grid); stroke-width: 1; }
 .tc-tick { font-size: 12px; fill: var(--c-tick); font-variant-numeric: tabular-nums; }
 .tc-lab { font-size: 11.5px; fill: var(--c-tick); }
-.tc-normal { fill: var(--c-band); }
+.tc-normal { fill: var(--c-band); } .tc-normal.prelim, .ov-band.prelim { fill-opacity: .4; stroke: var(--c-band); stroke-width: 1.5; }
+.ov-key .band.prelim { background: color-mix(in srgb, var(--c-band) 40%, transparent); box-shadow: inset 0 0 0 1.5px var(--c-band); }
+.tc-crash { fill: var(--c-out); fill-opacity: .13; } .tc-defs { position: absolute; }
 .tc-reflab { paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
 .tc-ref { stroke: var(--c-ref); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .tc-mean { fill: none; stroke: var(--c-mean); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
+.tc-link { fill: none; stroke: var(--c-dot); stroke-width: 1; stroke-opacity: .5; stroke-linejoin: round; }
 .tc-dot { fill: var(--c-dot); stroke: var(--card); stroke-width: 1.5; }
 .tc-dot.last { stroke-width: 2; }
 .tc-dot.hollow { fill: var(--card); stroke: var(--c-dot); stroke-width: 1.8; }
+.tc-dot.soft { stroke-opacity: .55; stroke-dasharray: 2 1.6; } .tc-legend .k-hollow.soft { opacity: .6; border-style: dashed; }
 .tc-out { fill: var(--c-out); }
 .tc-cross { stroke: var(--fg); stroke-width: 1; stroke-dasharray: 2 2; }
 .tc-tip { position: absolute; top: 26px; background: var(--fg); color: var(--card); font-size: .85rem; padding: 4px 8px; border-radius: 6px; pointer-events: none; white-space: nowrap; }
@@ -392,6 +396,9 @@ table.wk td { font-variant-numeric: tabular-nums; } table.wk.txt td { white-spac
 .ov-svg .val { fill: var(--fg); font-weight: 600; font-size: 19px; } .ov-svg .unit { fill: var(--mut); font-weight: 400; font-size: 13px; } .ov-svg .halo { paint-order: stroke; stroke: var(--card); stroke-width: 4px; }
 .ov-grid { stroke: var(--c-grid); } .ov-hat { fill: var(--ov-hat); } .ov-none { fill: var(--ov-soft); } .ov-sym, .ov-heavy { fill: var(--ov-sym); } .ov-load { fill: var(--ov-load); }
 .ov-crash { fill: var(--c-out); } .ov-wired { fill: var(--c-out); fill-opacity: .4; } .ov-dip { fill: var(--ov-sym); } .ov-crashbg { fill: var(--ov-crashbg); } .ov-band { fill: var(--c-band); } .ov-switch { stroke: var(--fg); stroke-width: 1.5; } .ov-sel { fill: none; stroke: var(--fg); stroke-width: 1.5; }
+/* aus der Akte nachgetragen, geschätzt: helle Streifen über der Farbe, Linien blass und gestrichelt */
+.ov-est { fill: url(#ov-esth); } .ov-esthat { fill: var(--card); } .ovs .line.est { stroke-opacity: .5; stroke-dasharray: 3 4; } .ovs .solid.est { opacity: .5; }
+.ov-key .est { background: repeating-linear-gradient(135deg, var(--ov-sym) 0 2.5px, var(--card) 2.5px 5px); } table.grid td.est { background-image: repeating-linear-gradient(135deg, transparent 0 2.5px, var(--card) 2.5px 5px); }
 #ov-day { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; } .ov-cr { color: var(--c-out); }
 .ov-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 24px; margin: 14px 0 0; } .ov-dl dt { color: var(--mut); font-size: .875rem; } .ov-dl dd { margin: 0; overflow-wrap: anywhere; }
 .ov-after { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin: 14px 0 8px; } .ov-after h3 { margin-top: 0; }
@@ -429,6 +436,8 @@ body:has(header.menu):not([data-page="measure"], [data-page="practice"], [data-p
 /* Messmodus als Kacheln, jede mit eigener Farbe; dieselben Farben tragen die Icons in den Listen */
 .modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .modes button { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; border-radius: 22px; color: var(--fg); font-size: 1.125rem; font-weight: 800; text-align: left; }
+/* EKG: volle Breite, damit fünf Knöpfe keine Lücke lassen */
+.modes [data-mode="ekg"] { grid-column: 1 / -1; flex-direction: row; align-items: center; } .modes [data-mode="ekg"], .tile-ic.m-ekg { background: var(--hr); } .modes small { display: block; font-size: .85rem; font-weight: 600; }
 .modes .pi { width: 42px; height: 42px; }
 .modes [data-mode="morgen"], .tile-ic.m-morgen { background: var(--t-yellow); } .modes [data-mode="ruhe"], .tile-ic.m-ruhe { background: var(--t-lilac); }
 .modes [data-mode="aktivitaet"], .tile-ic.m-aktivitaet { background: var(--t-mint); } .modes [data-mode="atemuebung"], .tile-ic.m-atemuebung { background: var(--t-sky); }
@@ -570,3 +579,19 @@ svg.chart.bp [stroke="#d9534f"] { stroke: var(--fg); } svg.chart.bp [fill="#d953
 /* Unterschiede zwischen Android-App und Web-App */
 html.native .web-only, html:not(.native) .native-only { display: none !important; }
 #app-update-notes { white-space: pre-line; } /* Zeilenumbrüche aus der Veröffentlichung */
+
+/* EKG-Aufnahme (3.25): Millimeterraster 25 mm/s und 10 mm/mV. eg = Streifen, et = Zeitleiste, --ek-* auch für die laufende Kurve (Canvas) */
+:root { --ek-bg: #fff8f6; --ek-g1: #fae3dd; --ek-g5: #f0bfb3; --ek-l: #2b1233; --ek-m: #b93a0c; --ek-f: #1f68b4; --ek-gap: #d9d2dc; }
+@media (prefers-color-scheme: dark) { :root { --ek-bg: #1a0f21; --ek-g1: #33202f; --ek-g5: #56323f; --ek-l: #f7ecf9; --ek-m: #ff9a6b; --ek-f: #8cc6ff; --ek-gap: #453a4c; } }
+.eg { display: block; width: 100%; height: auto; background: var(--ek-bg); border-radius: 6px; }
+.eg-g1 { stroke: var(--ek-g1); stroke-width: .15; fill: none; } .eg-g5 { stroke: var(--ek-g5); stroke-width: .25; fill: none; } .eg-l { stroke: var(--ek-l); stroke-width: .55; fill: none; stroke-linejoin: round; }
+.eg-V { fill: var(--ek-m); stroke: var(--ek-m); stroke-width: .4; } .eg-S, .eg-U { fill: var(--ek-bg); stroke: var(--ek-m); stroke-width: .5; } .eg-felt { stroke: var(--ek-f); stroke-width: .8; stroke-dasharray: 2 1.2; } .eg-gap { fill: var(--ek-gap); } .eg-t { fill: var(--mut); font-size: 4px; font-weight: 700; }
+.et { display: block; width: 100%; height: auto; cursor: pointer; } .et-g { stroke: var(--line); } .et-t { fill: var(--mut); font-size: 10.5px; } .et-l { fill: none; stroke: var(--hr-s); stroke-width: 1.6; stroke-linejoin: round; }
+.et-V { fill: var(--ek-m); stroke: var(--ek-m); } .et-S { fill: var(--card); stroke: var(--ek-m); } .et-o { fill: var(--rm-s); } .et-x { fill: var(--ek-gap); } .et-f { fill: var(--ek-f); }
+.ekg-lanes { margin: 4px 0; padding: 0; list-style-position: inside; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.eg-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; } .eg-key svg { width: 16px; height: 16px; margin-left: 6px; } .eg-key svg:first-child { margin-left: 0; }
+.ekg-head { font-size: 1.2rem; margin: 10px 0; } .ekg-find .tag.zeigen { background: var(--warnbg); color: var(--fg); } .ekg-find h2 { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; } .ekg-row { margin: 0 0 6px; } .ekg-row.sel { outline: 3px solid var(--ek-f); outline-offset: 1px; border-radius: 6px; }
+.ekg-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } .ekg-hr b { font-size: 2.6rem; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ekg-screen { position: relative; display: block; width: 100%; height: 190px; padding: 0; background: var(--ek-bg); border-radius: 12px; overflow: hidden; }
+.ekg-screen canvas { position: absolute; inset: 0; height: 100%; background: transparent; border-radius: 0; } .ekg-speed { position: absolute; right: 8px; bottom: 4px; font-size: .75rem; color: var(--mut); }
+.ekg-spots { text-align: left; } .ekg-spots p { margin: 4px 0; } @media (min-width: 620px) { .ekg-screen { height: 240px; } }
