@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Atemübung: Pulskurve als drittes Atembild (App 3.18.0)
+- Neben Monstera und Panda gibt es mit Gurt die Pulskurve: oben der Puls Schlag für Schlag, darunter die Atemkurve auf derselben Zeitachse, das Einatmen hell hinterlegt. So ist zu sehen, ob der Puls mit dem Atem steigt und fällt.
+- Antippen oder Wischen wechselt das Bild, Punkte darunter zeigen, welches gerade zu sehen ist. Die Wahl bleibt gemerkt.
+- Fehlerhafte Herzschläge werden wie bei den anderen Live-Werten ersetzt, Funkaussetzer unterbrechen die Kurve. Nur Anzeige: Aufnahme und Auswertung sind unverändert.
+- Ohne Gurt und im Resonanztest gibt es die Kurve nicht; im Test würde sie das Atmen beeinflussen. Service-Worker-Cache v129.
+
 ### Dip und Verlauf nach einem Einbruch (App 3.17.0)
 - Die Abendabfrage unterscheidet jetzt „nein“, „Dip“ (kurze Erschöpfung nach zu viel, erholt sich schnell) und „Einbruch“ (Crash). Ein Dip zählt nirgends als Einbruch.
 - Ab dem Tag nach einem Einbruch fragt die Startseite täglich „Einbruch Tag X“ mit „Weiter“, „W&T“ (tired & wired) oder „Ende“ (zurück auf Baseline). Die Abendabfrage fragt dann dasselbe, auch bei „Schlechter Tag“.

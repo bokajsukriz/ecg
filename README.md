@@ -56,7 +56,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
   Bei Bewegung (Beschleunigungssensor des Gurts) sind RMSSD und Stressindex abgeblasst, bis die Bewegung aus ihrem Zeitfenster gefallen ist (1 bzw. 5 min).
 - **Kacheln in der laufenden Messung:** eine Kachel ist groß und zeigt ihre Kurve; kleine Kachel antippen macht sie groß, große antippen wechselt den Zeitraum (5 min, 15 min, alles).
   Jeder Messwert hat in allen Ansichten dieselbe Farbe (`metricCls` in `docs/kpi.js`).
-- **Atembild:** Monstera oder Panda im Atemtakt, Antippen wechselt.
+- **Atembild:** Monstera oder Panda im Atemtakt, mit Gurt auch die Pulskurve (Puls Schlag für Schlag über der Atemkurve); Antippen oder Wischen wechselt. Im Resonanztest und ohne Gurt fehlt die Pulskurve.
 - Angaben zu Befinden, Symptomen und Notizen gehören ins Tagebuch. Früher an Messungen gespeicherte Angaben bleiben erhalten und stehen im Ergebnis.
 - Ältere Aufnahmen der früheren Messarten „Stehtest“, „Frei“ und „Gehen“ bleiben erhalten und erscheinen unter
   Morgen, Ruhe bzw. Aktivität.
