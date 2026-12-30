@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Tagebuch aus der Patientenakte nachtragen (App 3.21.0)
+- Neu unter „Mehr → Einstellungen → Tagebuch aus Akte nachtragen“: Ein Knopf kopiert einen fertigen Auftrag für einen Chat, zusammen mit den bisherigen Tagebuch-Einträgen als Maßstab. Die Antwort des Chats wird eingefügt, geprüft und nach einer Vorschau je Tag übernommen, direkt danach auch wieder zurückgenommen.
+- Übertragen werden Befinden, Abendabfrage mit Dip, Einbruch und „tired & wired“, Infekt, Belastung, Symptome, Aktivitäten und Notiz. Nicht dabei: Wochenfragebogen, fordernde Belastungen mit Uhrzeit und Uhrwerte.
+- Eigene Angaben werden nie ersetzt. Nachgetragene Tage tragen im Tagebuch einen Hinweis und in `quality` (Backup, `verlauf.csv`) „nachgetragen, geschätzt“; in Auswertungen zählen sie mit. Service-Worker-Cache v132.
+
 ### Verlaufskurven übersichtlicher (App 3.20.0)
 - Alle Verlaufsgrafiken: Eine dünne, blasse Linie verbindet die Einzelwerte, die Punkte sind etwas kleiner. Bei mehr als 14 Tagen Abstand bleibt eine Lücke. Gestrichelt sind weiterhin nur Bezugslinien.
 - Atemübungen: 7-Tage-Mittel als kräftige Linie in allen vier Grafiken, dazu eine Legende. Jede Übung zählt, auch mehrere am Tag; Demo-Aufnahmen und unsichere Messungen erscheinen als hohle Punkte und zählen nicht mit. Service-Worker-Cache v131.

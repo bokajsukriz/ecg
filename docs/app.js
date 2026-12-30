@@ -20,6 +20,7 @@ import { RES, resonancePlan, testState } from './resonance.js';
 import { resonanceHtml } from './resonanceview.js';
 import * as prefs from './prefs.js';
 import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
+import { buildPrompt, parseNachtrag, planNachtrag, showFields, isEstimated, EST_PART } from './nachtrag.js';
 import * as garmin from './garmin.js';
 import { nightHtml, garminHistoryHtml, garminMoreHtml } from './garminview.js';
 import { buildReport, reportName } from './report.js';
@@ -60,7 +61,7 @@ const hrLimit = () => (Number(pv('walk.hr_limit_bpm')) > 0 ? Number(pv('walk.hr_
 const TRASH_DAYS = 30;
 
 // ---------- Navigation
-const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues', 'practice', 'setup', 'week', 'manual', 'resonance'];
+const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues', 'nachtrag', 'practice', 'setup', 'week', 'manual', 'resonance'];
 let routeSeq = 0; // spätere Ansichtswechsel (auch der Import) gewinnen gegen noch laufende Aufbauten
 function show(view) { routeSeq++; showView(view); }
 function showView(view) {
@@ -101,6 +102,7 @@ async function routeInner(my) {
     case 'settings': await renderSettings(); return show('settings');
     case 'week': if (/^\d{4}-\d\d-\d\d$/.test(arg || '')) { await renderWeek(mondayOf(arg)); return show('week'); } break;
     case 'dayvalues': await renderDayValues(); return show('dayvalues');
+    case 'nachtrag': await flushDiary(); renderNachtrag(); return show('nachtrag');
     case 'manual': await renderManual(arg ? decodeURIComponent(arg) : null); return show('manual');
     case 'setup': if (SETUP[arg]) { if (arg === 'atemuebung') await loadResonance(); renderSetup(arg); return show('setup'); } break;
     case 'resonance': await loadResonance(); renderResonance(); return show('resonance');
@@ -1744,7 +1746,7 @@ async function putDay(key, prev, v) {
   const [y, m, d] = key.split('-').map(Number);
   await store.putEntry({
     ...e, entry_id: prev?.entry_id || 'day-' + key, datetime: prev?.datetime || new Date(y, m - 1, d, 12).toISOString(),
-    source: 'EKG-Logger (Tagebuch)', quality: 'eigene Angabe', kind: 'day',
+    source: 'EKG-Logger (Tagebuch)', quality: isEstimated(prev) ? EST_PART : 'eigene Angabe', kind: 'day',
     protocol: null, posture: null, context: null, hr_bpm: null, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null,
     extra_beats: null, stand_rise_bpm: null,
   });
@@ -2383,6 +2385,70 @@ $('dv-check').onclick = () => checkDayValues().catch(showError);
 $('dv-apply').onclick = () => applyDayValues().catch(showError);
 for (const id of ['dv-field', 'dv-overwrite']) $(id).addEventListener('change', () => { if (dvPlan) checkDayValues().catch(showError); });
 $('dv-text').addEventListener('input', () => { dvPlan = null; $('dv-apply').disabled = true; });
+
+// ---------- Tagebuch aus einer Patientenakte nachtragen: Auftrag samt App-Stand kopieren, Antwort des Chats prüfen und übernehmen
+let ntPlan = null, ntUndo = null;
+const ntNames = () => { // zur Auswahl angeboten: ohne Ausgeblendetes und Gelöschtes; beim Einlesen gilt jeder bekannte Name
+  const sym = [...new Set([...DIARY_SYMPTOMS, ...S.customSymptoms])], act = [...new Set([...DIARY_ACTIVITIES, ...S.customActivities])];
+  const shown = (l, k) => l.filter((n) => !lst(S.diaryHidden, k).includes(n) && !lst(S.diaryRemoved, k).includes(n));
+  return { all: { symptoms: sym, activities: act }, offer: { symptoms: shown(sym, 'sym'), activities: shown(act, 'act') } };
+};
+function ntReset() { ntPlan = null; $('nt-apply').disabled = true; $('nt-preview').innerHTML = ''; }
+function renderNachtrag() {
+  const y = addDays(today(), -1);
+  $('nt-from').value = addDays(y, -20); $('nt-to').value = y; $('nt-from').max = $('nt-to').max = today();
+  $('nt-text').value = ''; $('nt-copied').textContent = ''; $('nt-status').textContent = ''; $('nt-prompt-box').hidden = true;
+  ntUndo = null; $('nt-undo').hidden = true; ntReset();
+}
+async function copyNachtrag() {
+  const from = $('nt-from').value, to = $('nt-to').value;
+  if (!from || !to || from > to || to > today()) { $('nt-copied').textContent = 'Bitte einen gültigen Zeitraum bis höchstens heute wählen.'; return; }
+  const text = buildPrompt({ from, to, today: today(), byDate: await dayEntriesByDate(), ...ntNames().offer });
+  $('nt-prompt').value = text; $('nt-prompt-box').hidden = false;
+  try { await navigator.clipboard.writeText(text); $('nt-copied').textContent = 'Kopiert. Jetzt in den Chat einfügen und die Akte dahinter setzen.'; }
+  catch { $('nt-copied').textContent = 'Kopieren ging nicht. Bitte den Text darunter von Hand markieren und kopieren.'; }
+}
+const NT_WORD = { neu: '', luecken: 'schon ausgefüllt: ergänzt nur, was fehlt', geschaetzt: 'ersetzt den früheren Nachtrag', gleich: 'nichts zu ergänzen' };
+function ntCount() {
+  const n = $('nt-preview').querySelectorAll('[data-nt]:checked').length;
+  $('nt-apply').disabled = !n; $('nt-apply').textContent = n ? `${n} ${n === 1 ? 'Tag' : 'Tage'} übernehmen` : 'Übernehmen';
+}
+async function checkNachtrag() {
+  ntReset(); ntUndo = null; $('nt-undo').hidden = true;
+  const { days, notes, error } = parseNachtrag($('nt-text').value, { today: today(), names: ntNames().all });
+  ntPlan = planNachtrag(days, await dayEntriesByDate());
+  $('nt-status').textContent = error || `${days.length} ${days.length === 1 ? 'Tag' : 'Tage'} erkannt. Bitte kurz durchsehen, gespeichert ist noch nichts.`;
+  $('nt-preview').innerHTML = (ntPlan.length ? `<ul class="list nt-list">${ntPlan.map((p) => `<li><label class="check"><input type="checkbox" data-nt="${p.datum}"${p.on ? ' checked' : ''}${p.status === 'gleich' ? ' disabled' : ''}>
+      <span><b>${new Date(p.datum + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}</b>${NT_WORD[p.status] ? ` <span class="small muted">${NT_WORD[p.status]}</span>` : ''}
+      ${showFields(p.set).length ? `<br><span class="small">${showFields(p.set).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(' · ')}</span>` : ''}</span></label></li>`).join('')}</ul>` : '')
+    + (notes.length ? `<p class="small warn">Nicht übernommen oder auffällig:</p><ul class="small">${notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
+  ntCount();
+}
+async function applyNachtrag() {
+  if (!ntPlan) return;
+  const on = new Set([...$('nt-preview').querySelectorAll('[data-nt]:checked')].map((b) => b.dataset.nt));
+  // Neu planen: seit der Vorschau kann etwas dazugekommen sein (z. B. von Garmin), Eigenes bleibt immer stehen
+  const byDate = await dayEntriesByDate(), { days } = parseNachtrag($('nt-text').value, { today: today(), names: ntNames().all });
+  const write = planNachtrag(days, byDate).filter((p) => on.has(p.datum) && p.status !== 'gleich');
+  ntReset();
+  ntUndo = await Promise.all(write.map(async (p) => { const id = byDate[p.datum]?.entry_id || 'day-' + p.datum; return { id, prev: (await store.getEntry(id)) || null }; }));
+  await store.addAll({ metas: [], blobs: [], entries: write.map((p) => ({ ...(byDate[p.datum] || newDay(p.datum)), ...p.set, quality: p.quality })) });
+  scheduleBackup();
+  $('nt-text').value = ''; $('nt-undo').hidden = false; ntCount();
+  $('nt-status').textContent = `${write.length} ${write.length === 1 ? 'Tag' : 'Tage'} nachgetragen. Im Tagebuch sind sie als geschätzt gekennzeichnet und lassen sich dort ändern.`;
+}
+async function undoNachtrag() {
+  if (!ntUndo) return;
+  const u = ntUndo; ntUndo = null; $('nt-undo').hidden = true;
+  await store.addAll({ metas: [], blobs: [], entries: u.filter((x) => x.prev).map((x) => x.prev), dropEntries: u.filter((x) => !x.prev).map((x) => x.id) });
+  scheduleBackup(); $('nt-status').textContent = 'Der Nachtrag ist zurückgenommen.';
+}
+$('nt-copy').onclick = () => copyNachtrag().catch(showError);
+$('nt-check').onclick = () => checkNachtrag().catch(showError);
+$('nt-apply').onclick = () => applyNachtrag().catch(showError);
+$('nt-undo').onclick = () => undoNachtrag().catch(showError);
+$('nt-preview').addEventListener('change', ntCount);
+$('nt-text').addEventListener('input', () => { ntReset(); $('nt-status').textContent = ''; ntCount(); });
 
 /** Welcher Bezug gilt gerade, je Lage (Tageszeit von jetzt) */
 async function renderRefInfo() {
