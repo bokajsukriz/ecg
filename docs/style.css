@@ -150,7 +150,8 @@ svg.chart text { font-family: Nunito, system-ui, sans-serif; }
 .tc-grid { stroke: var(--c-grid); stroke-width: 1; }
 .tc-tick { font-size: 12px; fill: var(--c-tick); font-variant-numeric: tabular-nums; }
 .tc-lab { font-size: 11.5px; fill: var(--c-tick); }
-.tc-normal { fill: var(--c-band); }
+.tc-normal { fill: var(--c-band); } .tc-normal.prelim, .ov-band.prelim { fill-opacity: .4; stroke: var(--c-band); stroke-width: 1.5; }
+.ov-key .band.prelim { background: color-mix(in srgb, var(--c-band) 40%, transparent); box-shadow: inset 0 0 0 1.5px var(--c-band); }
 .tc-crash { fill: var(--c-out); fill-opacity: .13; } .tc-defs { position: absolute; }
 .tc-reflab { paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
 .tc-ref { stroke: var(--c-ref); stroke-width: 1.5; stroke-dasharray: 6 4; }
