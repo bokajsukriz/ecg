@@ -2417,7 +2417,7 @@ async function renderSettingsInfo() {
 /** Baseline und Korridor aus normalen Tagen für die Werte der Uhr, benannt wie in den Garmin-Daten */
 function watchBase(rows, watch) {
   const days = withWatch(overviewDays(rows, today()), watch), b = (k) => compareStates(days, k).base;
-  return { hrv: b('night'), rhr: b('rhr'), bb_max: b('bb_max'), stress: b('stress'), resp: b('resp') };
+  return { hrv: b('night'), sleep_hr: b('sleep_hr'), rhr: b('rhr'), bb_max: b('bb_max'), stress: b('stress'), resp: b('resp') };
 }
 async function drawNight(rows) {
   const watch = window.ekgNative ? await garmin.allDays() : [], d = watch.find((x) => x.date === today());

@@ -40,7 +40,7 @@ function fakeAndroid() {
       const w = (d, a, b) => a + ((Date.parse(d) / 86400000 * 7) % (b - a)), at = (d) => Date.parse(d) - 3600000;
       const R = {
         tage: () => ({ data: ds.map((d) => ({ calendarDate: d, movement: { steps: { value: w(d, 2000, 6000), goal: 5000 } }, stress: { avgLevel: w(d, 20, 45) }, heartRate: { restingValue: w(d, 55, 65) }, bodyBattery: { maxValue: w(d, 40, 90) }, respiration: { avgValue: 14 } })) }),
-        schlaf: () => ds.map((d) => ({ calendarDate: d, sleepTimeSeconds: 22000 + w(d, 0, 9000), sleepScores: { overall: { value: w(d, 50, 90) } }, sleepStartTimestampLocal: at(d), sleepEndTimestampLocal: at(d) + 27000000 })),
+        schlaf: () => ds.map((d) => ({ calendarDate: d, sleepTimeSeconds: 22000 + w(d, 0, 9000), avgHeartRate: w(d, 56, 64), sleepScores: { overall: { value: w(d, 50, 90) } }, sleepStartTimestampLocal: at(d), sleepEndTimestampLocal: at(d) + 27000000 })),
         hrv: () => ({ hrvSummaries: ds.map((d) => ({ calendarDate: d, lastNightAvg: w(d, 30, 50) })) }),
         aktivitaeten: () => [{ activityId: 1, startTimeLocal: `${to} 10:00:00`, activityType: { typeKey: 'walking' }, duration: 1500, distance: 1600, averageHR: 92, maxHR: 108 }],
       };
@@ -152,7 +152,7 @@ test('Garmin: verbinden, laden, anzeigen, ins Tagebuch; Handeingaben bleiben, ab
   await expect(page.locator('#garmin-night')).toContainText('Nacht-HRV');
   if (process.env.BILDER) await page.screenshot({ path: process.env.BILDER + '/start.png', fullPage: true });
   await page.click('[data-garmin-tab]');
-  await expect(page.locator('#history figure')).toHaveCount(8);
+  await expect(page.locator('#history figure')).toHaveCount(9);
   await expect(page.locator('#history')).toContainText('Gehen');
   if (process.env.BILDER) await page.screenshot({ path: process.env.BILDER + '/verlauf.png', fullPage: true });
   await page.evaluate(() => { location.hash = 'more'; });
@@ -230,13 +230,14 @@ test('Garmin-Reiter: ältere Nacht-HRV aus dem Tagebuch, Einbruch, Dip und tired
     for (let a = 37; a >= 0; a--) {
       const k = addDays(t, -a), crash = a === 33 || (a <= 12 && a >= 10), wired = a === 9 || a === 8, hrv = crash ? 36 : 46 + (a % 5);
       await window.__ekg.store.putEntry({ entry_id: 'day-' + k, kind: 'day', datetime: new Date(k + 'T12:00:00').toISOString(), garmin_night_hrv_ms: hrv, q_fatigue: 4, q_crash: Number(crash), q_wired: Number(wired), q_dip: Number(a === 20), ...(a === 33 ? { quality: 'nachgetragen, geschätzt' } : {}) });
-      watch.push({ date: k, rhr: crash ? 66 : 57 + (a % 4), sleep_s: 25000 + (a % 6) * 900, ...(a < 28 ? { hrv } : {}) });
+      watch.push({ date: k, sleep_hr: crash ? 67 : 58 + (a % 4), rhr: crash ? 66 : 57 + (a % 4), sleep_s: 25000 + (a % 6) * 900, ...(a < 28 ? { hrv } : {}) });
     }
     await mergeBackup({ days: watch, raw: [], state: {}, info: {} }); location.hash = 'history';
   });
   await page.click('[data-tab="garmin"]');
   const fig = page.locator('#history figure', { hasText: 'Nacht-HRV' }), rhr = page.locator('#history figure', { hasText: 'Ruhepuls' });
   await expect(fig.locator('svg')).toHaveAttribute('aria-label', /: 38 Werte .*Einbruch an 4 Tagen/); await expect(rhr.locator('.tc-crash')).toHaveCount(4);
+  const np = page.locator('#history figure', { hasText: 'Nachtpuls' }); await expect(np.locator('.tc-crash')).toHaveCount(4); await expect(np).toContainText('Baseline');
   await expect(fig.locator('.ov-wired')).toHaveCount(2); await expect(fig.locator('.ov-dip')).toHaveCount(1); await expect(page.locator('#history .ov-key')).toContainText('Tired & wired'); await expect(page.locator('#history .ov-key')).toContainText('geschätzt');
   // Baseline: auch die Tage, die nur im Tagebuch stehen (37 ohne heute, davon 4 Einbruch, 6 danach, 1 Dip)
   const n = await page.evaluate(async () => { const { overviewDays, compareStates } = await import('./overview.js'), { buildRows } = await import('./history.js'), t = (await import('./survey.js')).dayOf(Date.now()); return compareStates(overviewDays(buildRows([], [], await window.__ekg.store.allEntries()), t), 'night').base.n; });

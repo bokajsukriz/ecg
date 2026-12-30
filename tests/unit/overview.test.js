@@ -167,6 +167,13 @@ describe('Nacht-HRV und Einbrüche', () => {
     const h = statesHtml(d); for (const x of ['Ruhepuls (Uhr)', 'Body Battery', 'Stress', '14,4']) expect(h).toContain(x);
     expect(statesHtml(withWatch(base))).not.toContain('Ruhepuls');
   });
+  it('Nachtpuls höher und Ruhepuls tiefer bei Einbruch: beides steht da, auch rund um den Einbruch; ohne Uhr nichts davon', () => {
+    const base = days(Array.from({ length: 21 }, (_, i) => day(i, { einbruch: Number(i >= 12 && i < 16) })), 21), d = withWatch(base, base.map((x) => ({ date: x.date, sleep_hr: x.crash ? 66 : 58, rhr: x.crash ? 52 : 55 })));
+    expect(compareStates(d, 'sleep_hr')).toMatchObject({ calm: { v: 58 }, crash: { v: 66, n: 4, ep: 1 } });
+    expect(statesHtml(d)).toContain('Nachtpuls 8/min über dem Wert, Ruhepuls 3/min unter dem Wert an normalen Tagen');
+    const h = (x) => overviewHtml(x, overviewCalc(x)); for (const t of ['<th scope="row">Nachtpuls</th>', '<th scope="row">Ruhepuls</th>', 'Puls 58']) { expect(h(d)).toContain(t); expect(h(base)).not.toContain(t); }
+    expect(h(d)).not.toMatch(/NaN|undefined/);
+  });
   it('Ergebniskarte: üblicher Bereich ohne Dip, Einbruch, 3 Tage danach und tired & wired; ohne Angabe zählt mit', () => {
     const bad = { 10: { einbruch: 1 }, 14: { tired_wired: 1, einbruch: 0 }, 16: { dip: 1, einbruch: 0 } };
     const rows = [...Array.from({ length: 20 }, (_, i) => rec(i, { rmssd: i in bad || (i > 10 && i < 14) ? 10 : 40, ln_rmssd: Math.log(i in bad || (i > 10 && i < 14) ? 10 : 40) })), ...Object.entries(bad).map(([i, v]) => day(Number(i), v))];

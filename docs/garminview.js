@@ -17,6 +17,7 @@ export function nightHtml(d, base = {}) {
   const t = [
     d.sleep_s != null ? tile('Schlaf', hm(d.sleep_s), d.sleep_start && d.sleep_end ? `${clock(d.sleep_start)} bis ${clock(d.sleep_end)}` : 'Stunden') : '',
     d.hrv != null ? tile('Nacht-HRV', fmt(d.hrv), withBase('ms', base.hrv)) : '',
+    d.sleep_hr != null ? tile('Nachtpuls', fmt(d.sleep_hr), withBase('/min', base.sleep_hr)) : '',
     d.rhr != null ? tile('Ruhepuls', fmt(d.rhr), withBase('/min', base.rhr)) : '',
     d.bb_max != null ? tile('Body Battery', fmt(d.bb_max), 'Höchstwert heute') : '',
     d.sleep_score != null ? tile('Schlafwert', fmt(d.sleep_score), 'von 100') : '',
@@ -29,7 +30,7 @@ const TYPES = { walking: 'Gehen', running: 'Laufen', cycling: 'Radfahren', indoo
 const typeName = (t) => TYPES[t] || (t ? t.replace(/_/g, ' ') : 'Aktivität');
 const CHARTS = [
   ['sleep_h', 'Schlaf', 'Stunden', { decimals: 1, minSpan: 2 }], ['sleep_score', 'Schlafwert', '0–100', { minSpan: 20 }], ['hrv', 'Nacht-HRV', 'ms', { minSpan: 10, log: true }],
-  ['rhr', 'Ruhepuls', '/min', { minSpan: 8 }], ['bb_max', 'Body Battery', 'Höchstwert des Tages', { minSpan: 20 }], ['stress', 'Stress', 'Tagesdurchschnitt 0–100', { minSpan: 10 }],
+  ['sleep_hr', 'Nachtpuls', '/min im Schlaf', { minSpan: 8 }], ['rhr', 'Ruhepuls', '/min', { minSpan: 8 }], ['bb_max', 'Body Battery', 'Höchstwert des Tages', { minSpan: 20 }], ['stress', 'Stress', 'Tagesdurchschnitt 0–100', { minSpan: 10 }],
   ['steps', 'Schritte', 'pro Tag', { minSpan: 2000 }], ['resp', 'Atmung', '/min', { decimals: 1, minSpan: 3 }], ['spo2', 'Sauerstoff', '% im Mittel', { minSpan: 4 }],
   ['vo2max', 'VO₂max', 'Schätzung der Uhr', { decimals: 1, minSpan: 4 }], ['weight_kg', 'Gewicht', 'kg', { decimals: 1, minSpan: 3 }],
 ];
@@ -73,7 +74,7 @@ export function garminHistoryHtml(watch, { range = '91', width = 360, today, bas
 const when = (ms) => new Date(ms).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
 /** Abschnitt unter „Mehr“ */
 export function garminMoreHtml({ key, since }, info, days, busy) {
-  if (!key) return `<p class="small">Holt Schlaf, Nacht-HRV, Ruhepuls, Body Battery, Stress, Schritte, Aktivitäten und mehr von Garmin Connect auf dieses Handy.</p>
+  if (!key) return `<p class="small">Holt Schlaf, Nacht-HRV, Nachtpuls, Ruhepuls, Body Battery, Stress, Schritte, Aktivitäten und mehr von Garmin Connect auf dieses Handy.</p>
     <p class="small">Du brauchst einen persönlichen Schlüssel aus Garmin Connect. Er wird verschlüsselt auf dem Handy gespeichert und nur an Garmin geschickt.${days ? ` ${days} schon geladene Tage bleiben ohne Verbindung erhalten.` : ''}</p>
     <div class="btns"><button type="button" data-garmin="key">Mit Garmin verbinden</button>${days ? '<button type="button" class="secondary" data-garmin="wipe">Garmin-Daten löschen</button>' : ''}</div><p id="garmin-status" class="small" role="status"></p>`;
   const last = info.last && !info.last.ok ? `<p class="small warn">Letzter Versuch ${when(info.tried)}: ${esc(info.last.text)}</p>` : '';
