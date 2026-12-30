@@ -17,6 +17,7 @@ export const ER = {
   runDf: 1.5, noP: 2.4, // langsame breite Folge aus der Kammer: Abweichung der Form und der P-Welle (Vielfaches des Üblichen)
   runOn: 0.85, runStay: 0.87, runEnd: 1.15, runMax: 0.76, runRr: 0.65, runCalm: 0.06, // schmale Folgen: Beginn, Dauer, Ende, höchster mittlerer Abstand (Anteil, s), Ruhe des Takts davor
   afterV: 0.65, // nach einem breiten Schlag ist der nächste leicht scheinbar früh, weil die Zacke breiter Schläge später liegt
+  lone: 0.9, loneEarly: 0.87, lonePause: 1.1, // einzelner breiter Schlag: zählt nur mit ähnlichem zweiten oder früh (Anteil des Üblichen) mit Pause danach
   alike: 0.8, restless: 0.5, // Folgen anders geformter Schläge: untereinander ähnlich, sonst bei Unruhe (Anteil der Störschwelle) als gestört
   irrSoft: 0.35, // ab diesem Anteil an Sprüngen sind frühe Schläge mit normaler Form nicht mehr sicher Extraschläge
   // Doppelzacke: bis zu diesen Abständen (s) fällt die flachere Zacke weg, wenn ihre Steilheit unter dem Anteil liegt; unter dem ersten Abstand
@@ -326,6 +327,19 @@ export function irregularSpans(B) {
   return out;
 }
 
+/**
+ * Breiter Schlag ohne Beleg: nicht früh mit Pause danach, keinem anderen breiten ähnlich und nicht in einer Serie (ab 3) → nicht einzuordnen.
+ * Meist ist das ein normaler Schlag, über dem eine Bewegung liegt, oder die Bewegung selbst. Prüfung: doku/RHYTHMUS.md.
+ */
+function dropLone(S, B) {
+  const V = B.map((_, k) => k).filter((k) => B[k].c === 'V'), v = (k) => B[k]?.c === 'V';
+  const run = (k) => (v(k - 1) && v(k + 1)) || (v(k + 1) && v(k + 2)) || (v(k - 1) && v(k - 2));
+  const early = ({ dt, ref }, next) => dt < ER.loneEarly * ref && next.dt > ER.lonePause * ref;
+  const lone = V.filter((k) => B[k + 1] && !run(k) && !(B[k].dt && B[k].ref && early(B[k], B[k + 1])) && !V.some((j) => j !== k && corrLike(S, B[k], B[j], ER.lone)));
+  for (const k of lone) B[k].c = 'U';
+  return B;
+}
+
 /** Muster aus der Schlagfolge: [{ type, t0, t1, i0, i1, n, … }] nach Beginn sortiert. Gestörtes EKG beendet jedes Muster. */
 export function patterns(S, B, N, mask) {
   const ev = [], add = (type, i0, i1, o = {}) => ev.push({ type, i0, i1, t0: B[i0].t, t1: B[i1].t, ...o });
@@ -390,6 +404,6 @@ export function ecgRhythm(ecg, fsNom, fs, { moving = null, normal = null } = {})
   const S = prepare(ecg, fsNom, fs), Q = findQrs(S);
   const N = normal || (Q.length >= ER.minBeats ? normalBeat(S, Q) : null);
   if (!N) return null;
-  const mask = noiseMask(S, Q, N, moving), beats = applyModel(S, N, classify(S, Q, N, mask), ER.uIrr), events = patterns(S, beats, N, mask);
+  const mask = noiseMask(S, Q, N, moving), beats = dropLone(S, applyModel(S, N, classify(S, Q, N, mask), ER.uIrr)), events = patterns(S, beats, N, mask);
   return { fs, S, N, beats, mask, events };
 }

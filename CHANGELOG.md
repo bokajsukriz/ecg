@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Weniger falsche breitere Extraschläge durch Bewegung (App 3.30.0)
+- Ein einzelner anders geformter Schlag zählt nur noch als breiterer Extraschlag, wenn er zu früh kommt und eine Pause folgt, wenn ein zweiter ihm ähnlich sieht oder wenn er zu einer Serie gehört. Sonst heißt er „nicht einzuordnen“.
+- European ST-T: 94 % gefunden, 73 % der Meldungen richtig (vorher 95 % und 70 %). Einzelne echte ohne Pause danach können dadurch fehlen. Zahlen: `doku/RHYTHMUS.md`.
+- Alte EKG-Aufnahmen werden einmal neu ausgewertet. Service-Worker-Cache v141.
+
 ### EKGs ohne persönliche Angaben exportieren (App 3.28.0)
 - „Mehr → EKGs ohne persönliche Angaben“ speichert oder teilt alle EKGs in einer Datei (`ekg-anonym.zip`), zum Prüfen der Erkennung.
 - Hinein kommen nur EKG, Herzschlag-Abstände, technische Angaben, Messart, Lage, Bewegung und Markierungen, alles ab Aufnahmebeginn gezählt. Datum, Gerätename, Kennungen, Notizen, Symptome, Tagebuch und Garmin-Daten bleiben draußen. Aufbau: `IMPORT_FORMAT.md`. Service-Worker-Cache v139.
