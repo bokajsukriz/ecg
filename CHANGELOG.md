@@ -4,8 +4,8 @@
 
 ### Dip und Verlauf nach einem Einbruch (App 3.17.0)
 - Die Abendabfrage unterscheidet jetzt „nein“, „Dip“ (kurze Erschöpfung nach zu viel, erholt sich schnell) und „Einbruch“ (Crash). Ein Dip zählt nirgends als Einbruch.
-- Ab dem Tag nach einem Einbruch fragt die Startseite täglich, wie es weitergeht: „noch Einbruch“, „tired & wired“ oder „Baseline“. Die Abendabfrage fragt dann dasselbe, auch bei „Schlechter Tag“.
-  Die Fragen enden mit „Baseline“ oder nach 14 Tagen ohne Antwort. Die Antwort am Morgen ersetzt die Erinnerung an die Abendabfrage nicht.
+- Ab dem Tag nach einem Einbruch fragt die Startseite täglich „Einbruch Tag X“ mit „Weiter“, „W&T“ (tired & wired) oder „Ende“ (zurück auf Baseline). Die Abendabfrage fragt dann dasselbe, auch bei „Schlechter Tag“.
+  Die Fragen enden mit „Ende“ oder nach 14 Tagen ohne Antwort. Die Antwort am Morgen ersetzt die Erinnerung an die Abendabfrage nicht.
 - Überblick und Startseite zeigen „tired & wired“ blass beerenrot und Dips als halbhohen grauen Balken; „Woche für Woche“ zählt beides eigens.
 - Wird es aus „tired & wired“ wieder schlechter, gilt das als derselbe Einbruch. Tage mit „tired & wired“ fließen nicht in den üblichen Bereich am Morgen ein.
 - Neue Felder `q_dip` und `q_wired`, in `verlauf.csv` hinten `dip` und `tired_wired`. Frühere Einträge bleiben unverändert; nach einem Dip wurde dort nicht gefragt, das bleibt unbekannt. Service-Worker-Cache v128.

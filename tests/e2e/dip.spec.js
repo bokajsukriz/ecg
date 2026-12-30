@@ -14,14 +14,12 @@ test('Dip im Tagebuch, Nachfrage nach dem Einbruch auf der Startseite', async ({
   // gestern Einbruch, heute noch offen
   await page.click('nav [data-go="diary"]'); await st('#diary', 'dip').click(); await expect.poll(() => at(0)).toBe(null);
   await page.click('#day-prev'); await expect(page.locator('#day-sub')).toHaveText('gestern'); await st('#diary', 'crash').click(); await saved(); await expect.poll(async () => (await at(1))?.q_crash).toBe(1);
-  await page.click('nav [data-go="home"]'); await expect(card).toBeVisible(); await expect(card).toContainText('Tag 2: Wie ist es heute?');
+  await page.click('nav [data-go="home"]'); await expect(card).toBeVisible(); await expect(card).toHaveText(/^\s*Einbruch Tag 2\s*Weiter\s*W&T\s*Ende\s*$/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  await st('#crash-follow', 'wired').click(); await expect(card).toContainText('Morgen fragt die App wieder');
-  expect(await at(0)).toMatchObject({ kind: 'day', q_wired: 1, q_crash: 0 });
-  await st('#crash-follow', 'none').click(); await expect(card).toContainText('der Einbruch ist beendet');
-  expect(await at(0)).toMatchObject({ q_wired: 0, q_crash: 0, q_dip: 0 });
+  await st('#crash-follow', 'wired').click(); await expect.poll(() => at(0)).toMatchObject({ kind: 'day', q_wired: 1, q_crash: 0 });
+  await st('#crash-follow', 'none').click(); await expect.poll(() => at(0)).toMatchObject({ q_wired: 0, q_crash: 0, q_dip: 0 });
   // im Tagebuch steht dieselbe Frage mit der Antwort; andere Angaben lassen sie unverändert
-  await page.click('nav [data-go="diary"]'); await expect(st('#diary', 'none')).toHaveText('Baseline'); await expect(st('#diary', 'none')).toHaveAttribute('aria-checked', 'true');
+  await page.click('nav [data-go="diary"]'); await expect(st('#diary', 'none')).toHaveText('Ende'); await expect(st('#diary', 'none')).toHaveAttribute('aria-checked', 'true');
   await page.click('#q-short'); await expect(st('#diary', 'none')).toBeVisible();
   await page.click('nav [data-go="home"]'); await expect(card).toBeHidden(); // beantwortet
 });

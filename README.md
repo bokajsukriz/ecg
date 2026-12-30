@@ -79,7 +79,7 @@ Vollbild-Overlay mit Touch-Sperre, der Bildschirm bleibt an und zeigt Puls (gro�
 **Abendabfrage** (am besten immer zur gleichen Zeit): Erschöpfung, Denkprobleme, Schwindel, Kopfschmerz, Muskelschmerz und
 Muskelschwäche je 0–10, dazu Dip oder Einbruch, Infekt und Belastung; „Schlechter Tag“ fragt nur die Erschöpfung (und den Verlauf eines laufenden Einbruchs). Unbeantwortet bleibt leer
 und zählt nie als 0. **Dip oder Einbruch:** Ein Dip ist eine kurze Erschöpfung nach zu viel, ein Einbruch ein Crash. Ab dem Tag nach einem Einbruch fragen Startseite und
-Abendabfrage täglich nach dem Verlauf: noch Einbruch, tired & wired (Körper erschöpft, Kopf schon aktiviert) oder Baseline. Mit „Baseline“ ist er beendet. **Fordernde Belastung** mit Beginn, Dauer, Art und Stärke, ab wann es schlechter wurde und ab wann es wieder
+Abendabfrage täglich nach dem Verlauf: „Einbruch Tag X“ mit „Weiter“, „W&T“ (tired & wired: Körper erschöpft, Kopf schon aktiviert) oder „Ende“ (zurück auf Baseline). Nach W&T heißt „Weiter“ „Einbruch“, für einen Rückfall. **Fordernde Belastung** mit Beginn, Dauer, Art und Stärke, ab wann es schlechter wurde und ab wann es wieder
 war wie vorher; nur was ohnehin anstand. **Wochenfragebogen** (ab Sonntag): acht Zeilen von „Gespräch unter 5 min“ bis „voller
 Arbeitstag“, selbst gebaut und nicht geprüft, nur zum Vergleich mit sich selbst.
 

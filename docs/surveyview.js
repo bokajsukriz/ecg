@@ -2,7 +2,7 @@
 // Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc(). Keine Farben für gut oder schlecht.
 import { icon, Q_ICON } from './icons.js';
 import { esc, fmt } from './analysis/format.js';
-import { Q_STATE, STATE_LABEL, STATE_HELP, FOLLOW_HELP, dayState, stateFields, stateOptions, dm, Q_ITEMS, Q_YESNO, LOADS, Q_NUM_FIELDS, W_ITEMS, W_QUESTION, W_NOTE, NA, EV_TYPES, EV_STRENGTH, EV_WORSE, evTypes, evOpen, weekLabel, wText, addDays, dayOf } from './survey.js';
+import { Q_STATE, STATE_LABEL, STATE_HELP, dayState, stateFields, stateOptions, Q_ITEMS, Q_YESNO, LOADS, Q_NUM_FIELDS, W_ITEMS, W_QUESTION, W_NOTE, NA, EV_TYPES, EV_STRENGTH, EV_WORSE, evTypes, evOpen, weekLabel, wText, addDays, dayOf } from './survey.js';
 import { compareFrom, startNote } from './start.js';
 import { compareStart, weekSeries, lastWeek, compareWeeks, trendWeeks, surveyChanges, evalEvents, eventSummary, ONSET } from './weekly.js';
 
@@ -14,18 +14,14 @@ export function stateHtml(e, follow) {
   if (cur && !opts.some(([k]) => k === cur)) opts.push([cur, STATE_LABEL[cur]]); // schon Eingetragenes bleibt sichtbar, auch wenn sich der Vortag geändert hat
   return `<div class="seg" role="radiogroup" aria-labelledby="ql-state"${e?.q_crash != null && e.q_dip == null ? ' data-nodip' : ''}>${pick('q', 'state', opts, cur)}</div>`;
 }
-export const followTitle = (f, day) => `Einbruch seit ${dm(f.since)}, Tag ${Math.round((Date.parse(day) - Date.parse(f.since)) / 86400000) + 1}: Wie ist es ${day === dayOf(Date.now()) ? 'heute' : 'an diesem Tag'}?`;
+export const followTitle = (f, day) => `Einbruch Tag ${Math.round((Date.parse(day) - Date.parse(f.since)) / 86400000) + 1}`;
 /** Gewählter Zustand als Felder. Einträge von vor 3.17 wurden nie nach einem Dip gefragt: das bleibt unbekannt */
 export function readState(el) {
   const b = el.querySelector('[data-q="state"][aria-checked="true"]'), s = b?.dataset.v ?? null, out = stateFields(s);
   return b?.closest('[data-nodip]') && (s === 'none' || s === 'crash') ? { ...out, q_dip: null, q_wired: null } : out;
 }
-/** Nachfrage auf der Startseite. done: gerade beantwortet */
-export function followHtml(e, follow, day) {
-  const s = dayState(e);
-  return `<h2 id="ql-state" class="ih">${icon(Q_ICON.q_crash)}<span>${followTitle(follow, day)}</span></h2>${stateHtml(e, follow)}
-    <p class="small muted" role="status">${s === 'none' ? 'Gespeichert: zurück auf Baseline, der Einbruch ist beendet.' : s ? 'Gespeichert. Morgen fragt die App wieder.' : FOLLOW_HELP}</p>`;
-}
+/** Nachfrage auf der Startseite: bewusst ohne Erklärtext */
+export const followHtml = (e, follow, day) => `<h2 id="ql-state" class="ih">${icon(Q_ICON.q_crash)}<span>${followTitle(follow, day)}</span></h2>${stateHtml(e, follow)}`;
 /** e: Tageseintrag oder null. Nichts ist vorausgefüllt; ein zweiter Tipp nimmt die Antwort zurück */
 export function eveningHtml(e, { follow = null, day = dayOf(Date.now()) } = {}) {
   const short = Number(e?.q_short) === 1;
@@ -34,7 +30,7 @@ export function eveningHtml(e, { follow = null, day = dayOf(Date.now()) } = {}) 
     <button type="button" id="q-short" class="secondary small-btn" aria-pressed="${short}">Schlechter Tag: nur Erschöpfung</button>
     ${Q_ITEMS.map((q, i) => `<div class="q-row${i ? ' q-more' : ''}"><span class="q-l" id="ql-${q.f}">${icon(Q_ICON[q.f])}${q.label}</span>
       <div class="seg wb" role="radiogroup" aria-labelledby="ql-${q.f}">${pick('q', q.f, Array.from({ length: 11 }, (_, n) => [n, String(n)]), e?.[q.f])}</div></div>`).join('')}
-    <div class="q-row${follow ? '' : ' q-more'}"><span class="q-l" id="ql-state">${icon(Q_ICON.q_crash)}${follow ? followTitle(follow, day) : 'Dip oder Einbruch heute?'} <span class="muted">${follow ? FOLLOW_HELP : STATE_HELP}</span></span>
+    <div class="q-row${follow ? '' : ' q-more'}"><span class="q-l" id="ql-state">${icon(Q_ICON.q_crash)}${follow ? followTitle(follow, day) : `Dip oder Einbruch heute? <span class="muted">${STATE_HELP}</span>`}</span>
       ${stateHtml(e, follow)}</div>
     ${Q_YESNO.filter((q) => q.f !== 'q_crash').map((q) => `<div class="q-row q-more"><span class="q-l" id="ql-${q.f}">${icon(Q_ICON[q.f])}${q.label}${q.help ? ` <span class="muted">${q.help}</span>` : ''}</span>
       <div class="seg" role="radiogroup" aria-labelledby="ql-${q.f}">${pick('q', q.f, [[0, 'nein'], [1, 'ja']], e?.[q.f])}</div></div>`).join('')}

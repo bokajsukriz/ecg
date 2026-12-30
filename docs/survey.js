@@ -60,10 +60,9 @@ export function crashFollow(entries, day) {
 }
 /** Antworten zur Auswahl: [Zustand, Text]. Während eines Einbruchs fragt die App nach dem Verlauf statt nach „nein / Dip / Einbruch“ */
 export const stateOptions = (follow) => (follow
-  ? [['crash', follow.state === 'crash' ? 'noch Einbruch' : 'wieder Einbruch'], ['wired', follow.state === 'wired' ? 'noch tired & wired' : 'tired & wired'], ['none', 'Baseline']]
+  ? [['crash', follow.state === 'crash' ? 'Weiter' : 'Einbruch'], ['wired', 'W&T'], ['none', 'Ende']] // nach W&T wäre „Weiter“ zweideutig
   : [['none', 'nein'], ['dip', 'Dip'], ['crash', 'Einbruch']]);
 export const STATE_HELP = 'Dip: sehr müde nach zu viel, erholt sich schnell. Einbruch (Crash): deutlich schlechter als sonst, der Alltag ging nicht wie üblich.';
-export const FOLLOW_HELP = 'Tired & wired: körperlich noch erschöpft, im Kopf schon wieder aktiviert. Baseline: wieder wie vor dem Einbruch.';
 
 /** Tageseintrag → Spalten; fehlende Antworten bleiben null und werden nie zu 0 */
 export function qRow(e) {

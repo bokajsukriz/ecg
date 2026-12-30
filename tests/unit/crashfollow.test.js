@@ -26,14 +26,14 @@ describe('Nachfrage nach einem Einbruch', () => {
   it('Felder hin und zurück; frühere Antworten bleiben lesbar', () => {
     for (const s of ['none', 'dip', 'crash', 'wired']) expect(dayState(stateFields(s))).toBe(s);
     expect(dayState(stateFields(null))).toBe(null); expect(dayState({ q_crash: 0 })).toBe('none'); expect(dayState({ q_crash: 1 })).toBe('crash');
-    expect(stateOptions({ state: 'wired' }).map((o) => o[1])).toEqual(['wieder Einbruch', 'noch tired & wired', 'Baseline']);
+    expect(stateOptions({ state: 'wired' }).map((o) => o[1])).toEqual(['Einbruch', 'W&T', 'Ende']);
   });
   it('Zustand allein ist noch keine Abendabfrage', () => {
     expect(qAnswered(stateFields('wired'))).toBe(true); expect(eveningDone(stateFields('wired'))).toBe(false); expect(eveningDone({ q_fatigue: 0 })).toBe(true);
   });
   it('Eingetragenes bleibt wählbar; laufender Einbruch auch am schlechten Tag gefragt', () => {
     expect(stateHtml(stateFields('dip'), { state: 'crash', since: D0 })).toMatch(/data-v="dip"[^>]*aria-checked="true"/);
-    expect(eveningHtml(null, { follow: { state: 'crash', since: D0 }, day: addDays(D0, 2) })).toMatch(/<div class="q-row"><span class="q-l" id="ql-state">.*Einbruch seit 01\.03\., Tag 3/);
+    expect(eveningHtml(null, { follow: { state: 'crash', since: D0 }, day: addDays(D0, 2) })).toMatch(/<div class="q-row"><span class="q-l" id="ql-state">.*Einbruch Tag 3<\/span>/);
     expect(eveningHtml(null)).toMatch(/<div class="q-row q-more"><span class="q-l" id="ql-state">/);
   });
 });
