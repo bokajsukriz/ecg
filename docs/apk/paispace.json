@@ -1,5 +1,5 @@
 {
- "version": "3.15.0",
- "notes": "PAISPace findet neue Versionen jetzt selbst. Du tippst nur noch auf „Installieren“.",
- "sha256": "102ab87bf0e25173b9065c78b984bda3994d189f58676a2619383b64e9d8c13e"
+ "version": "3.17.0",
+ "notes": "Im Tagebuch gibt es jetzt neben dem Einbruch auch den Dip. Nach einem Einbruch fragt die Startseite jeden Tag kurz nach: Weiter, W&T oder Ende.",
+ "sha256": "79aacd6e7a22897e0d544b2dbf42e42babc38b2e31a0093700cea31ab8349e40"
 }
