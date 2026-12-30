@@ -83,6 +83,17 @@ describe('Live wie nach der Messung', () => {
     expect(L.beats.length).toBeGreaterThan(R.beats.length - 5); expect(hit.length / L.beats.length).toBeGreaterThan(0.97);
     expect(L.spots.filter((s) => s.wide).length).toBeGreaterThanOrEqual(7); expect(L.spots[0].snip.v.length).toBeGreaterThan(400);
   });
+  it('Ansicht mitten in der Messung: letzte Sekunden sofort, schon Gemeldetes nicht noch einmal; in Bewegung keine Markierung', () => {
+    const e = ecg([...reg(12), ...big(4), ...reg(10)]), v = Array.from(e.ecg_uV), packets = []; for (let i = 0; i < v.length; i += 73) packets.push([5000 + i, v.slice(i, i + 73)]);
+    const open = (o, opts = { quiet: true }) => new LiveRhythm(opts).fill({ packets, ...o });
+    const a = open({}); expect(a.beats.length).toBeGreaterThan(15); expect(a.spots.length).toBeGreaterThanOrEqual(3);
+    const last = a.beats.at(-1)[0]; expect(open({ after: last }).beats).toEqual([]); expect(open({ after: last }).spots).toEqual([]);
+    const all = Array.from({ length: 80 }, (_, k) => 30 + k), m = open({ moved: all });
+    expect(m).toMatchObject({ spots: [], moved: true }); expect(m.beats.every(([, c]) => c === 'X')).toBe(true); expect(open({ moved: all }, {}).spots.length).toBeGreaterThanOrEqual(3);
+    // nur eine Stelle bewegt: die anderen bleiben markiert
+    const one = open({ moved: [Math.floor(a.spots[0].p / FS)] }).spots; expect(one.length).toBeGreaterThan(0); expect(one.length).toBeLessThan(a.spots.length);
+    expect(open({ packets: [] })).toBeNull();
+  });
   it('Datenlücke: keine Pause; sehr schneller Puls erst nach 30 s', () => {
     expect(live(ecg(reg(80), { cut: [[30, 34]] })).spots.filter((s) => s.type === 'pause')).toEqual([]);
     expect(live(ecg(reg(60, 0.36))).fast).toBe(false); expect(live(ecg(reg(170, 0.36))).fast).toBe(true); expect(live(ecg(reg(100, 0.6))).fast).toBe(false);

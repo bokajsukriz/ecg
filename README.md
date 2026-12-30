@@ -43,6 +43,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 - Der **Ton-Schalter** (Lautsprecher) unter den Kacheln gilt für Klangschale und alle Signaltöne. Vibrationen kommen unabhängig davon.
 - Das Einschwingen lässt sich während der Messung mit „Einschwingen überspringen“ abkürzen (wird in der Aufnahme vermerkt).
 - **Darstellung** („Mehr → Einstellungen“): automatisch wie das Handy, hell oder dunkel. Rückmeldungen erscheinen als Einblendung und verschwinden von selbst, Fehler bleiben bis zum Schließen.
+- „EKG zeigen“: In jeder Messung mit Gurt lässt sich auf das laufende EKG umschalten und zurück, Aufnahme und Ablauf laufen unverändert weiter. In Bewegung wird nichts markiert, im Resonanztest fehlt die Pulszahl.
 - Blindmodus (Standard): Puls und EKG sind bei Morgen, Ruhe mit fester Dauer und Atemübung ausgeblendet.
 - **Live-RMSSD:** groß „Sitzung“ (alle Schläge seit dem Startpunkt), klein mit Verlauf „letzte 60 s“, alle 5 s ab 60 s. Startpunkt ist das Ende des Einschwingens, bei der
   Atemübung 0 und noch einmal der Taktstart, im Stehtest auch das Aufstehen, im Reiter „Live“ das Verbinden. Werte erscheinen 30 s nach dem Startpunkt und ab 20 Schlägen.

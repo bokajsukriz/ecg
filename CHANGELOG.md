@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### EKG-Ansicht in allen Messungen (App 3.26.0)
+- Neuer Knopf „EKG zeigen“ in Morgen, Ruhe, Aktivität und Atemübung: Das laufende EKG steht dann an der Stelle der Wertekacheln, die letzten Sekunden sind sofort da. Restzeit, Atembild, Blutdruck und „Stehen bleiben“ bleiben sichtbar. Aufnahme, Ablauf und Auswertung ändern sich nicht.
+- Markierungen früher Schläge und Pausen wie bei „EKG“, aber nie in bewegten Sekunden; unterwegs ohne Bewegungssensor gar nicht. Der Puls kommt dort vom Gurt. „Ich spüre was“ gibt es weiter nur bei „EKG“, weil nur dessen Ergebnis die Momente auswertet.
+- Im Resonanztest ist die Ansicht möglich, aber ohne Pulszahl. Gerechnet und gezeichnet wird nur, solange das EKG zu sehen ist, nicht im Taschenmodus. Service-Worker-Cache v137.
+
 ### EKG aufzeichnen mit Rhythmusanalyse (App 3.25.0)
 - Neue Messart „EKG“ auf der Startseite: 1 min, 5 min oder offen (endet nach 30 min). Das EKG läuft live auf Millimeterraster, frühe Schläge, Serien und Pausen werden vorläufig markiert und lassen sich antippen. Die Taste „Ich spüre was“ merkt sich den Moment.
 - Ergebnis: Puls, auffällige Stellen mit EKG-Ausschnitt (einzelne Extraschläge, Paare, Serien, jeder zweite oder dritte Schlag, Pausen, ausgelassene Schläge, unregelmäßige Folge, schneller oder langsamer Puls), Zeitleiste, gespürte Momente und das ganze EKG. Störungen und Datenlücken sind als solche gekennzeichnet und zählen nicht als Rhythmus.

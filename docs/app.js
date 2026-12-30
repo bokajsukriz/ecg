@@ -334,7 +334,7 @@ let meter = new MotionMeter(), accAt = 0, moving = false; // accAt: letztes Pake
 function liveAcc(f) {
   if (!dash) return;
   accAt = Date.now();
-  for (const m of meter.push(f.samples)) { moving = m; dash.motion(m); if (rec?.ekg) ekgMotion(m); }
+  for (const m of meter.push(f.samples)) { moving = m; dash.motion(m); if (rec && m) { if (rec.ekg) ekgMotion(); else sideMoved(); } }
 }
 const motionText = () => (Date.now() - accAt > 5000 ? 'ohne Bewegungssensor' : moving ? 'in Bewegung' : 'ruhig');
 let lastLiveEcgTs = null;
@@ -421,8 +421,9 @@ function liveTick() {
 /** Bewegung im RMSSD-Fenster der laufenden Messung: rec.rmFrom = Startpunkt des Abschnitts auf der Zeitachse des Dashboards (läuft seit dem Verbinden) */
 const rmssdMoved = () => !!dash?.moved('rmssd', dash.T, rec.rmFrom);
 /** Live-Bild in der laufenden Messung (hinter „Werte anzeigen“; beim Gehen immer sichtbar) */
-const msVisible = () => !!(rec && msCfg?.tiles.length && !$('live').hidden);
+const msVisible = () => !!(rec && msCfg?.tiles.length && !$('live').hidden && !rec.view.on);
 function msTick() {
+  sideHr();
   if (!msVisible()) return;
   paintDash('ms-', msCfg, msSt, { hrLine: msCfg.hrLine ? rec.meta.hrLimit || hrLimit() : null, own: rec.walk?.own ?? { rmssd: { ...rmssdVals(rec.rm, { moved: rmssdMoved(), past: rec.meta.standAt != null ? [] : past['ms-'].rmssd }), pts: rec.rmPts } } });
 }
@@ -600,7 +601,8 @@ async function startRecording() {
     breath: mode === 'atemuebung' ? { key: S.breath, last: null, t0: null, el0: 0, timer: null } : null,
     pulse: mode === 'atemuebung' && !resRun ? { trace: new PulseTrace({ speed: dev.speed || 1 }), range: null, last: 0, drawn: 0, raf: 0 } : null,
     bp: protocol === 'stehtest' ? bpSetup(phases) : null,
-    ekg: mode === 'ekg' ? { spots: [], n: 0, open: -1, screen: null, worker: null } : null,
+    ekg: mode === 'ekg', recent: [], moved: [], // Messart EKG; sonst die letzten 32 s EKG und bewegte Sekunden zum Umschalten auf die EKG-Ansicht
+    view: { spots: [], n: 0, open: -1, done: -1, on: false, screen: null, worker: null }, // laufende EKG-Kurve
     sw: protocol === 'stehtest' && dev.hasAcc ? swSetup(phases) : null,
   };
   if (rec.bp) rec.bp.last = await lastBp();
@@ -617,7 +619,7 @@ async function startRecording() {
   $('pacer').hidden = !rec.breath; showArt(); $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = phases[0].key === 'baseline' ? 'normal atmen' : 'gleich geht es los';
   $('breath-hint').hidden = !rec.breath;
   startLive({ protocol, mode });
-  startEkg(); $('mark').hidden = !!rec.ekg; // eigene Taste „Ich spüre was“
+  startEkg(); $('mark').hidden = rec.ekg; // eigene Taste „Ich spüre was“
   $('sound-toggle').hidden = live; showSound();
   $('skip-settle').hidden = phases[0]?.key !== 'settle';
   $('walk-panel').hidden = !live; $('walk-stop').hidden = false; $('walk-pause').hidden = !live; $('pocket-pause').hidden = !live;
@@ -628,7 +630,7 @@ async function startRecording() {
   if (rec.walk) dev.notify?.('walk-start');
   alertMsg(''); $('stand-safe').hidden = true; $('stand-signal').hidden = true; $('stand-wait').hidden = true; $('bp-panel').hidden = !rec.bp; $('bp-entry').hidden = true; $('bp-list').innerHTML = ''; $('bp-open').hidden = !rec.bp;
   await go('measure');
-  rec.ekg?.screen.start();
+  if (rec.ekg) rec.view.screen.start();
   resRun = null;
   rec.timer = setInterval(tickRecording, TICK_MS);
 }
@@ -653,7 +655,11 @@ function recordEcg(f, arrival) {
   const x = rec.seq + n - 1, y = Number(f.ts - g.ts0) / 1e9;
   if (y >= 0) { g.n++; g.sx += x; g.sy += y; g.sxx += x * x; g.sxy += x * y; }
   rec.frames.push({ seq: rec.seq, ts: f.ts.toString(), miss, arr: +(arrival - rec.t0).toFixed(1), s: f.samples });
-  if (rec.ekg) { rec.ekg.screen.push(rec.seq, f.samples); rec.ekg.worker.postMessage({ seq: rec.seq, s: f.samples }); }
+  if (!rec.ekg) {
+    rec.recent.push([rec.seq, f.samples]); while (rec.recent[0][0] < rec.seq - 32 * ECG_FS) rec.recent.shift();
+    if (rec.walk && Date.now() - accAt > 5000) sideMoved(); // unterwegs ohne Bewegungssensor: gilt als bewegt
+  }
+  if (rec.view.worker) { rec.view.screen.push(rec.seq, f.samples); rec.view.worker.postMessage({ seq: rec.seq, s: f.samples }); }
   rec.seq += n; rec.meta.samples += n;
   rec.lastEcgWall = Date.now(); rec.hiddenSincePacket = false;
   if (g.n % 20 === 0) rec.fs = estimateFs(g) || rec.fs;
@@ -1257,7 +1263,7 @@ async function stopRecording(reason, { discard = false } = {}) {
   if (!rec) return;
   closeStop();
   const r = rec; clearInterval(r.timer); clearTimeout(r.breath?.timer);
-  r.live?.terminate(); r.live = null; r.ekg?.screen.stop(); r.ekg?.worker.terminate();
+  r.live?.terminate(); r.live = null; r.view.screen?.stop(); r.view.worker?.terminate(); r.view.on = false; r.view.worker = null;
   if (r.walk && !r.walk.activity && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // vorzeitig beendet: Gehen endet hier, keine Erholung
   pocket(false);
   while (r.flushing) await new Promise((res) => setTimeout(res, 50));
@@ -1334,18 +1340,25 @@ $('stand-abort').onclick = async () => {
 $('lie-ok').onclick = () => { $('lie-advice').hidden = true; };
 // ---------- EKG-Aufnahme: laufende Kurve, Markierungen aus dem Worker (nur Anzeige) und „Ich spüre was“
 function startEkg() {
-  $('ekg-panel').hidden = !rec.ekg; if (!rec.ekg) return;
-  const e = rec.ekg; e.screen = new EkgScreen($('ek-grid'), $('ek-cv'), { speed: rec.speed });
-  e.worker = new Worker(new URL('./ekg-worker.js', import.meta.url), { type: 'module' });
-  e.worker.onmessage = (m) => { if (rec?.ekg === e) onEkg(m.data); };
+  const own = rec.ekg, v = rec.view;
+  if (rec.breath) $('pacer').before($('view-btns')); else $('live').after($('view-btns')); // beim Atmen über dem Bild: ohne Blättern erreichbar
+  $('ekg-panel').hidden = !own; $('ms-box').classList.remove('ekg-on'); $('toggle-ekg').hidden = own; $('toggle-ekg').innerHTML = `${icon('pulse')} EKG zeigen`; $('toggle-ekg').setAttribute('aria-pressed', 'false');
+  $('ek-hr-box').hidden = !!rec.meta.resonance; $('ek-hr-box').classList.remove('over'); // Resonanztest: Die Pulszahl würde das Atmen beeinflussen
+  $('ek-felt').hidden = !own; $('ek-112').hidden = !!rec.walk; // unterwegs steht der Hinweis schon darunter
   $('ek-hr').textContent = '–'; $('ek-state').textContent = 'lernt deinen normalen Schlag …'; $('ek-speed').textContent = '25 mm/s'; $('ek-felt').textContent = FELT;
   $('ek-spots').hidden = true; $('ek-list').innerHTML = $('ek-strip').innerHTML = '';
+  if (own) { v.screen = new EkgScreen($('ek-grid'), $('ek-cv'), { speed: rec.speed }); ekgWorker(); }
+}
+function ekgWorker() {
+  const v = rec.view, w = v.worker = new Worker(new URL('./ekg-worker.js', import.meta.url), { type: 'module' });
+  w.onmessage = (m) => { if (rec?.view === v && v.worker === w) onEkg(m.data); };
 }
 const FELT = 'Ich spüre was', FAST_MSG = 'Dein Puls ist gerade sehr schnell. Wie geht es dir? Bei Brustschmerz, starker Atemnot oder Ohnmacht: 112.';
 function onEkg(d) {
-  const e = rec.ekg; e.screen.addMarks(d.beats);
-  $('ek-hr').textContent = d.hr ? fmt(d.hr) : '–'; $('ek-state').textContent = d.quality === 'gut' ? 'Signal gut' : 'Signal unruhig, bitte still halten';
-  if (d.veryFast !== !!e.fast) { e.fast = d.veryFast; if (d.veryFast) alertMsg(FAST_MSG); else if ($('alert').textContent === FAST_MSG) alertMsg(''); }
+  const e = rec.view; e.screen.addMarks(d.beats); if (d.beats.length) e.done = d.beats.at(-1)[0];
+  if (rec.ekg) $('ek-hr').textContent = d.hr ? fmt(d.hr) : '–';
+  $('ek-state').textContent = d.moved ? 'In Bewegung, keine Markierungen' : d.quality === 'gut' ? 'Signal gut' : rec.walk ? 'Signal unruhig' : 'Signal unruhig, bitte still halten';
+  if (!rec.walk && d.veryFast !== !!e.fast) { e.fast = d.veryFast; if (d.veryFast) alertMsg(FAST_MSG); else if ($('alert').textContent === FAST_MSG) alertMsg(''); }
   if (!d.spots.length) return;
   for (const s of d.spots) {
     const last = e.spots.at(-1); // wächst eine Stelle (ein früher Schlag, dann ein zweiter), ersetzt sie den Eintrag davor
@@ -1354,28 +1367,62 @@ function onEkg(d) {
   paintSpots();
 }
 function paintSpots() {
-  const e = rec.ekg, from = Math.max(0, e.spots.length - 3);
+  const e = rec.view, from = Math.max(0, e.spots.length - 3);
   $('ek-spots').hidden = false; $('ek-n').textContent = `${e.n} auffällige ${e.n === 1 ? 'Stelle' : 'Stellen'}.`;
   $('ek-list').innerHTML = e.spots.slice(from).map((s, k) => `<button type="button" data-spot="${from + k}" aria-pressed="${from + k === e.open}">${fmtDur(s.p / (rec.fs || ECG_FS))} ${esc(spotLabel(s))}</button>`).reverse().join('');
 }
 $('ek-list').onclick = (ev) => {
-  const b = ev.target.closest('[data-spot]'), e = rec?.ekg; if (!b || !e) return;
+  const b = ev.target.closest('[data-spot]'), e = rec?.view; if (!b || !e) return;
   const i = +b.dataset.spot, s = e.spots[i]; e.open = e.open === i ? -1 : i; paintSpots();
   $('ek-strip').innerHTML = e.open < 0 || !s ? '' : ekgStrip({ snip: s.snip, sec: 4, label: spotLabel(s) });
 };
-$('ek-screen').onclick = () => { if (rec?.ekg) $('ek-speed').textContent = `${fmt(rec.ekg.screen.toggleSpeed(), rec.ekg.screen.mmS % 1 ? 1 : 0)} mm/s`; };
+$('ek-screen').onclick = () => { const s = rec?.view.screen; if (s) $('ek-speed').textContent = `${fmt(s.toggleSpeed(), s.mmS % 1 ? 1 : 0)} mm/s`; };
 let feltTimer = null;
 $('ek-felt').onclick = () => {
   if (!rec?.ekg) return;
-  rec.ekg.screen.felt.push(addMarker(SYMPTOM).ecg_sample); buzz(60);
+  rec.view.screen.felt.push(addMarker(SYMPTOM).ecg_sample); buzz(60);
   $('ek-felt').textContent = 'Gemerkt'; clearTimeout(feltTimer); feltTimer = setTimeout(() => { $('ek-felt').textContent = FELT; }, 1500);
 };
 /** Sekunden mit Bewegung für die Auswertung merken: [[von, bis), …] ab Aufnahmebeginn */
-function ekgMotion(on) {
-  if (!on) return;
+function ekgMotion() {
   const s = Math.floor(strapS()), l = rec.meta.motion ??= [], last = l.at(-1);
   if (last && s <= last[1]) last[1] = s + 1; else l.push([s, s + 1]);
-  rec.ekg.worker.postMessage({ moving: true });
+  rec.view.worker.postMessage({ moving: true });
+}
+
+// ---------- EKG-Ansicht in den anderen Messungen: nur Anzeige, Aufnahme und Ablauf laufen unverändert weiter. Gerechnet und gezeichnet wird nur, solange sie zu sehen ist
+$('toggle-ekg').onclick = () => { if (rec && !rec.ekg) sideShow(!rec.view.on); };
+function sideShow(on) {
+  const v = rec.view; v.on = on;
+  $('ekg-panel').hidden = !on; $('ms-box').classList.toggle('ekg-on', on); // blendet die Wertekacheln aus (style.css)
+  $('toggle-ekg').innerHTML = `${icon('pulse')} ${on ? 'EKG ausblenden' : 'EKG zeigen'}`; $('toggle-ekg').setAttribute('aria-pressed', String(on));
+  if (msCfg.time) { if (on) $('time-slot').append($('time-tile')); else $('ms-tiles').prepend($('time-tile')); }
+  if (!on && $('alert').textContent === FAST_MSG) { v.fast = false; alertMsg(''); }
+  sideRun(); if (!on) paintRmssdBox(); msTick();
+}
+/** Kurve und Rechnung an- oder abschalten: nicht im Taschenmodus und nicht im Hintergrund. Beim Einschalten stehen die letzten Sekunden sofort da */
+function sideRun() {
+  if (!rec || rec.ekg) return;
+  const v = rec.view, on = v.on && $('pocket').hidden && document.visibilityState === 'visible';
+  if (on === !!v.worker) return;
+  if (!on) { v.screen.stop(); v.worker.terminate(); v.worker = null; return; }
+  v.screen ??= new EkgScreen($('ek-grid'), $('ek-cv'), { speed: rec.speed });
+  for (const [seq, s] of rec.recent) if (seq >= v.screen.end) v.screen.push(seq, s);
+  ekgWorker(); v.worker.postMessage({ fill: { packets: rec.recent, moved: rec.moved, after: v.done }, opts: { quiet: true } });
+  v.screen.start();
+}
+/** Diese Sekunde war Bewegung: dort markiert die EKG-Ansicht nichts */
+function sideMoved() {
+  const k = Math.floor(rec.seq / ECG_FS); if (rec.moved.at(-1) === k) return;
+  rec.moved.push(k); if (rec.moved.length > 40) rec.moved.shift();
+  rec.view.worker?.postMessage({ moving: true });
+}
+/** Puls in der EKG-Ansicht: vom Gurt, denn aus dem EKG ist er in Bewegung unsicher */
+function sideHr() {
+  if (!rec?.view.on) return;
+  const h = rec.walk ? rec.walk.own?.hr : { text: lastHrBpm ? String(lastHrBpm) : '–' }, silent = strapSilent();
+  $('ek-hr').textContent = silent ? '–' : h?.text ?? '–'; $('ek-hr-box').classList.toggle('over', !silent && !!h?.over);
+  if (silent) $('ek-state').textContent = 'Keine Daten vom Gurt';
 }
 $('mark').onclick = () => {
   if (!rec) return;
@@ -1386,7 +1433,7 @@ $('walk-stop').onclick = walkStop;
 $('walk-pause').onclick = () => walkPause();
 
 // Taschenmodus: schwarzer Vollbild-Overlay, Bedienung nur per 2-s-Druck
-function pocket(on) { $('pocket').hidden = !on; pocketDrawn = 0; }
+function pocket(on) { $('pocket').hidden = !on; pocketDrawn = 0; sideRun(); }
 let pocketDrawn = 0; // wann die Kurve zuletzt gezeichnet wurde: alle 2 s genügt und spart Akku
 /** Puls und Pulsverlauf im Taschenmodus, ablesbar ohne Entsperren. Ohne Gurtdaten steht dort kein alter Wert */
 function paintPocket(el, { h, over, silent }) {
@@ -1424,6 +1471,7 @@ function noteVisible() {
   return dur;
 }
 document.addEventListener('visibilitychange', () => {
+  sideRun();
   if (practice && !practice.done && document.visibilityState === 'visible' && !wakeLock) requestWakeLock();
   if (!rec) return;
   if (document.visibilityState === 'hidden') { rec.hiddenAt = Date.now(); rec.hiddenEl = strapS(); rec.hiddenSincePacket = true; }
