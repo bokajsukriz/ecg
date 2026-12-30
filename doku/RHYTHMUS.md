@@ -105,6 +105,26 @@ PhysioNet, umgerechnet auf 130 Hz, Stücke von 5 min, zusammen etwa 263 Stunden.
 - **Unregelmäßig bei Gesunden:** 2 von 834 Fenstern (Fantasia), 6 von 414 (NSRDB).
 - **Gesunde im Alltag (NSRDB, 35 h):** 21 falsche breitere und 39 falsche normal geformte Extraschläge.
 
+## Laufende Ansicht in Bewegung (App 3.26)
+
+Regel (`docs/ekglive.js`): Meldet der Gurt Bewegung, wird eine Stelle nur beurteilt, wenn in den 2 s davor und danach zusammen höchstens 0,5 s
+gestört sind. Frühe Schläge mit normaler Form bleiben dort ohne Zeichen. Aufruf: `node tools/ecg_motion_eval.mjs ORDNER [--pruefung]`.
+Eingestellt an Personen 1–11 und DS1, geprüft an Personen 12–22, `wrist` und DS2.
+
+| Echte Aufnahmen Gesunder | beurteilte Schläge | falsche Markierungen |
+|---|---|---|
+| Gehen, Personen 1–11, 1,5 h | 62 % | 3 |
+| Gehen, Personen 12–22, 1,5 h | 79 % | 2 |
+| Laufen, Personen 1–11 / 12–22, je 1,5 h | 45 % / 60 % | 1 / 6 |
+| Gehen auf dem Laufband (`wrist`), 6 Personen, 0,6 h | 8 % | 2 |
+
+Beim Gehen waren bei 11 von 22 Personen mindestens 90 % der Schläge beurteilbar, bei 3 fast keine. Ohne die Regel wären es bei Personen 1–11 12 falsche statt 3.
+
+DS2 mit zugemischter Gehstörung (Geh-EKG der Personen 12–22 ohne mittlere Herzaktion, nach Höhe der R-Zacke skaliert): 73 % der Schläge gelten als
+gestört. 135 von 1066 breiteren frühen Schlägen wurden markiert, bei 16 falschen (90 % der Markierungen richtig). Von den nicht als gestört geltenden
+breiteren waren es 135 von 165. Die zugemischte Störung ist eher zu stark, weil Reste der Herzaktion darin bleiben.
+Keine dieser Aufnahmen stammt von einem Polar H10; wie oft das EKG damit beim Gehen lesbar ist, ist offen.
+
 ## Grenzen dieser Prüfung
 
 - DS2 wurde während der Arbeit mehrmals angesehen und ist deshalb nicht ganz unabhängig. Keine Aufnahme stammt vom Polar H10 oder einem Brustgurt.
