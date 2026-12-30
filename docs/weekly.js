@@ -37,7 +37,9 @@ export function weekStats(rows, monday) {
   for (const d of days) if (d.belastung_gefuehl in load) load[d.belastung_gefuehl]++;
   return {
     monday, end, q: Object.fromEntries(Q_ITEMS.map((q) => [q.col, stat(col(q.col))])),
-    crash: col('einbruch').filter((v) => v > 0).length, infect: col('infekt').filter((v) => v > 0).length,
+    crash: col('einbruch').filter((v) => v > 0).length, dip: col('dip').filter((v) => v > 0).length, wired: col('tired_wired').filter((v) => v > 0).length,
+    asked: col('dip').length, // Tage, an denen schon nach Dip und „tired & wired“ gefragt wurde
+    infect: col('infekt').filter((v) => v > 0).length,
     short: col('schlechter_tag').filter((v) => v > 0).length, load,
     steps: stat(col('schritte')), pulse: stat(morning.map((r) => r.puls).filter(Number.isFinite)),
     rmssd: { n: ln.n, mean: ln.n ? Math.exp(ln.mean) : null },

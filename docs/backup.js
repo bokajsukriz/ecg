@@ -242,8 +242,8 @@ function weeklyMarkdown(rows, entries, today) {
   const series = weekSeries(rows, today, 60), lw = lastWeek(rows, today), out = [];
   if (series.length) {
     out.push('', '## Woche für Woche (Montag bis Sonntag)', '', 'In Klammern: Zahl der Tage mit Wert. Fragen 0 = gar nicht, 10 = so stark wie vorstellbar.', '',
-      `| Woche | ${Q_ITEMS.map((q) => q.label).join(' | ')} | Einbruchstage | Schritte | Morgenpuls | RMSSD morgens |`, `|---|${Q_ITEMS.map(() => '---|').join('')}---|---|---|---|`);
-    for (const w of series.slice(-12)) out.push(`| ${weekLabel(w.monday)}${w.monday > lw ? ' (läuft)' : ''} | ${Q_ITEMS.map((q) => withN(w.q[q.col].mean, w.q[q.col].n, 1)).join(' | ')} | ${w.crash} | ${withN(w.steps.mean, w.steps.n)} | ${withN(w.pulse.mean, w.pulse.n)} | ${withN(w.rmssd.mean, w.rmssd.n)} |`);
+      `| Woche | ${Q_ITEMS.map((q) => q.label).join(' | ')} | Einbruchstage | Tired & wired | Dips | Schritte | Morgenpuls | RMSSD morgens |`, `|---|${Q_ITEMS.map(() => '---|').join('')}---|---|---|---|---|---|`);
+    for (const w of series.slice(-12)) out.push(`| ${weekLabel(w.monday)}${w.monday > lw ? ' (läuft)' : ''} | ${Q_ITEMS.map((q) => withN(w.q[q.col].mean, w.q[q.col].n, 1)).join(' | ')} | ${w.crash} | ${w.asked ? w.wired : '–'} | ${w.asked ? w.dip : '–'} | ${withN(w.steps.mean, w.steps.n)} | ${withN(w.pulse.mean, w.pulse.n)} | ${withN(w.rmssd.mean, w.rmssd.n)} |`);
     const c = compareWeeks(series, lw), t = trendWeeks(series, lw);
     out.push('', `- Woche ${weekLabel(lw)} gegen die Woche davor: ${[c.text, ...c.notes].join(' ')}`, `- Trend: ${[t.text, ...t.notes].join(' ')}`, `- Seit dem Start: ${compareStart(weekSeries(rows, today, Infinity), lw, compareFrom()).text}`);
   }
