@@ -135,6 +135,24 @@ Für jede Zeile wurde die Einordnung ohne diese Sammlung gelernt. Die Regeln wur
 **Warum 3.25 so viel übersah:** Viele frühe Schläge hintereinander galten als „unregelmäßiger Rhythmus“, und dort zählen frühe Schläge mit normaler Form
 nicht. Deshalb fehlten auch deutlich zu frühe. Außerdem wurden hohe T-Wellen mancher Personen als breitere Schläge gezählt.
 
+### Einzelne breitere Schläge brauchen einen Beleg (App 3.30)
+
+Bewegung verformt oft einen normalen, pünktlichen Schlag. Ein einzelner breiterer zählt deshalb nur, wenn er früh kommt (unter 87 % des Üblichen) und eine
+Pause folgt (über 110 %), wenn ein anderer breiter ihm ähnlich sieht (Korrelation ab 0,9) oder wenn er zu einer Serie ab 3 gehört. Sonst ist er „nicht einzuordnen“.
+
+| Sammlung, breitere | 3.27: gefunden / richtig | 3.30: gefunden / richtig | falsche, 3.27 → 3.30 |
+|---|---|---|---|
+| European ST-T | 94,8 / 70,3 % | 94,0 / 73,5 % | 1428 → 1211 |
+| MIT-BIH DS1 | 95,8 / 97,2 % | 95,5 / 97,5 % | 89 → 80 |
+| MIT-BIH DS2 | 96,3 / 97,2 % | 96,0 / 98,0 % | 78 → 55 |
+| SVDB | 89,2 / 92,3 % | 88,3 / 93,1 % | 499 → 440 |
+| Fantasia | 77,8 / 71,3 % | 77,3 / 76,1 % | 226 → 175 |
+| NSRDB (nur 8 echte) | 5 von 8 | 2 von 8 | 12 → 1 |
+
+Mit den Sammlungen außer European ST-T wurde auch gelernt, die Werte dort sind daher zu gut; es zählt der Unterschied. Die Tabellen oben gelten für 3.27.
+European ST-T ist seit dieser Änderung keine unbenutzte Prüfung mehr. Long-Term AF wurde nicht noch einmal gerechnet. Selten und einzeln auftretende breitere
+Schläge ohne Pause danach übersieht die App jetzt eher.
+
 ### Andere Verfahren
 
 Ein fertiges Verfahren, das besser ist, ohne Internet läuft und dessen Lizenz passt, haben wir nicht gefunden: OSEA (LGPL), ecgpuwave (GPL), Construe (AGPL) und die Arbeit

@@ -67,6 +67,12 @@ describe('Muster im EKG', () => {
     const e = ecg([...reg(40), [0.5, 'V'], [1.2, 'N'], ...reg(30), [0.55, 'S'], [1, 'N'], ...reg(30)]), cls = (k) => ecgRhythm({ ...e, ecg_uV: e.ecg_uV.map((v) => k * v) }, FS, FS).beats.map((b) => b.c).join('');
     expect(cls(1)).toMatch(/^N+VN+SN+$/); expect(cls(1)).toBe(cls(1)); expect(cls(-1)).toBe(cls(1)); expect(cls(0.6)).toBe(cls(1));
   });
+  it('einzelner pünktlicher Schlag mit Bewegung darüber zählt nicht, der frühe mit Pause danach und zwei gleiche schon', () => {
+    const wide = (R) => R.beats.filter((b) => b.c === 'V').length;
+    expect(wide(run([...reg(40), [0.85, 'V'], [0.85, 'N'], ...reg(40)]))).toBe(0);
+    expect(wide(run([...reg(40), [0.5, 'V'], [1.2, 'N'], ...reg(40)]))).toBe(1);
+    expect(wide(run([...reg(40), [0.85, 'V'], ...reg(20), [0.85, 'V'], ...reg(40)]))).toBe(2);
+  });
   it('langsame Folge breiter Schläge ist eine Serie', () => {
     const R = run([...reg(40), ...Array(6).fill([0.8, 'V']), [1, 'N'], ...reg(40)]); expect(of(R, 'serie')).toHaveLength(1); expect(of(R, 'serie')[0]).toMatchObject({ n: 6, wide: true });
   });

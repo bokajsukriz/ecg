@@ -6,7 +6,7 @@ import { ecgRhythm, prepare } from './ecgrhythm.js';
 
 export const SYMPTOM = 'gespürt';
 /** Stand der EKG-Rechnung. Hochzählen, wenn ecgrhythm.js oder ectomodel.js andere Ergebnisse liefern: Alte EKG-Aufnahmen werden dann neu ausgewertet */
-export const EKG_VERSION = 2;
+export const EKG_VERSION = 3;
 /** SNIP: Beispiel reicht so weit (s) davor und danach; ARZT_*: ab hier „ärztlich zeigen“ */
 export const EKG = { maxS: 1800, snipS: 5, perType: 3, feltBefore: 10, feltAfter: 2, usable: 80, minIrr: 100, manyPct: 5, longS: 30, restS: 300, pauseS: 3, slowest: 40, skips: 3 };
 const EMERGENCY = 'Bei Brustschmerz, Ohnmacht oder starker Atemnot: 112.';
