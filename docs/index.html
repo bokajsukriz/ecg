@@ -106,7 +106,7 @@
 
   <!-- Live-Dashboard -->
   <section data-view="live" hidden>
-    <div class="mhead"><h1 class="page">Live</h1><button id="lv-strap" class="strap" hidden><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="lv-status" role="status"></span></button><button id="lv-alarm" class="sound" role="switch" aria-checked="false" aria-label="Alarm mit Vibration"><svg class="pi" aria-hidden="true"><use href="icons.svg#bell-slash"/></svg></button></div>
+    <div class="mhead"><h1 class="page">Live</h1><button id="lv-strap" class="strap" hidden><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="lv-status" role="status"></span></button><button id="lv-ekg" class="sound" aria-pressed="false" aria-label="EKG zeigen" hidden><svg class="pi" aria-hidden="true"><use href="icons.svg#pulse"/></svg></button><button id="lv-alarm" class="sound" role="switch" aria-checked="false" aria-label="Alarm mit Vibration"><svg class="pi" aria-hidden="true"><use href="icons.svg#bell-slash"/></svg></button></div>
     <div id="lv-connect-box" class="card">
       <p class="small">Live zeigt deine Werte, ohne zu speichern. Gurt anfeuchten und anlegen.</p>
       <p id="lv-msg" class="small" role="status" hidden></p>
@@ -114,6 +114,7 @@
     </div>
     <div id="lv-main" hidden>
       <div id="lv-alert" role="alert" class="alert" hidden></div>
+      <div id="lv-ekg-slot"></div>
       <div id="lv-dash"></div>
       <div class="lv-rec">
         <button id="lv-rec" class="big">Aufnahme</button>
@@ -127,17 +128,10 @@
 
   <!-- Messung läuft -->
   <section data-view="measure" hidden>
-    <div class="measure">
+    <div id="ms-box" class="measure">
       <div class="mhead"><h1 id="ms-title" class="page">Messung</h1><button id="sound-toggle" class="sound" role="switch"></button><button id="mark" class="sound" aria-label="Markierung setzen"><svg class="pi" aria-hidden="true"><use href="icons.svg#flag"/></svg></button></div>
       <div id="alert" role="alert" class="alert" hidden></div>
       <div id="time-slot"><div id="time-tile" class="mt m-time"><span id="phase" class="mt-k">–</span><b id="countdown" class="mt-v">–</b><progress id="progress" max="1" value="0"></progress></div></div>
-      <div id="ekg-panel" class="ekg-live" hidden>
-        <div class="ekg-top"><span class="ekg-hr"><b id="ek-hr">–</b> /min</span><span id="ek-state" class="small" role="status">lernt deinen normalen Schlag …</span></div>
-        <button type="button" id="ek-screen" class="ekg-screen" aria-label="Laufendes EKG, antippen ändert die Geschwindigkeit"><canvas id="ek-grid"></canvas><canvas id="ek-cv"></canvas><span id="ek-speed" class="ekg-speed">25 mm/s</span></button>
-        <button id="ek-felt" class="big">Ich spüre was</button>
-        <div id="ek-spots" class="ekg-spots" hidden><p class="small muted"><b id="ek-n"></b> Vorläufig, antippen zeigt das EKG.</p><div id="ek-list" class="chips"></div><div id="ek-strip"></div></div>
-        <p class="small muted">Bei Brustschmerz, Ohnmacht oder starker Atemnot: 112.</p>
-      </div>
       <button id="skip-settle" class="secondary" hidden>Einschwingen überspringen</button>
     <div id="stand-safe" class="stand-safe" hidden>
       <p>Sofort hinlegen bei Schwindel, Schwarzwerden, Übelkeit, Schweißausbruch oder Sehstörung. Nicht durchhalten.</p>
@@ -171,12 +165,19 @@
       </div>
     </div>
       <button type="button" id="pacer" class="pacer" aria-label="Atembild wechseln" hidden><span class="pacer-dot" id="pacer-dot"></span><span id="pacer-txt" class="pacer-txt">ein</span><span class="art-dots" aria-hidden="true"></span></button>
+      <div id="ekg-slot"><div id="ekg-panel" class="ekg-live" hidden>
+        <div class="ekg-top"><span id="ek-hr-box" class="ekg-hr"><b id="ek-hr">–</b> /min</span><span id="ek-state" class="small" role="status">lernt deinen normalen Schlag …</span></div>
+        <button type="button" id="ek-screen" class="ekg-screen" aria-label="Laufendes EKG, antippen ändert die Geschwindigkeit"><canvas id="ek-grid"></canvas><canvas id="ek-cv"></canvas><span id="ek-speed" class="ekg-speed">25 mm/s</span></button>
+        <button id="ek-felt" class="big">Ich spüre was</button>
+        <div id="ek-spots" class="ekg-spots" hidden><p class="small muted"><b id="ek-n"></b> Vorläufig, antippen zeigt das EKG.</p><div id="ek-list" class="chips"></div><div id="ek-strip"></div></div>
+        <p id="ek-112" class="small muted">Bei Brustschmerz, Ohnmacht oder starker Atemnot: 112.</p>
+      </div></div>
       <div id="live-vals" class="mts" hidden>
         <div id="lv-rmssd-box" class="mt m-rmssd"><span class="mt-k">RMSSD</span><span class="mt-v"><b id="lv-rmssd">–</b> <span>ms</span></span><span class="mt-n"><span id="lv-note"></span> <span id="lv-first"></span></span><span id="lv-rmssd60" class="mt-s"></span><span id="lv-rmssd-c" class="mt-c"></span></div>
         <div id="lv-hub-box" class="mt m-hub"><span class="mt-k">Puls-Hub</span><span class="mt-v"><b id="lv-hub">–</b> <span>/min</span></span><span class="mt-n" id="lv-hub-base"></span></div>
       </div>
       <div id="live" hidden><div id="ms-dash"></div></div>
-      <button id="toggle-live" class="secondary">Werte anzeigen</button>
+      <div id="view-btns" class="lv-rec"><button id="toggle-live" class="secondary">Werte anzeigen</button><button id="toggle-ekg" class="secondary" aria-pressed="false">EKG zeigen</button></div>
       <p id="breath-hint" class="small muted" hidden>Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.</p>
       <div id="walk-panel" hidden>
         <p id="walk-strap" class="warn" hidden>Gurt prüfen (anfeuchten, Sitz)</p>

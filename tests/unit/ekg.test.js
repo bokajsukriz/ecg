@@ -83,6 +83,19 @@ describe('Live wie nach der Messung', () => {
     expect(L.beats.length).toBeGreaterThan(R.beats.length - 5); expect(hit.length / L.beats.length).toBeGreaterThan(0.97);
     expect(L.spots.filter((s) => s.wide).length).toBeGreaterThanOrEqual(7); expect(L.spots[0].snip.v.length).toBeGreaterThan(400);
   });
+  it('Ansicht mitten in der Messung: letzte Sekunden sofort, schon Gemeldetes nicht noch einmal; in Bewegung nur bei sauberem EKG', () => {
+    const e = ecg([...reg(12), ...big(4), ...reg(10)]), v = Array.from(e.ecg_uV), packets = []; for (let i = 0; i < v.length; i += 73) packets.push([5000 + i, v.slice(i, i + 73)]);
+    const open = (o, opts = { quiet: true }) => new LiveRhythm(opts).fill({ packets, ...o });
+    const a = open({}); expect(a.beats.length).toBeGreaterThan(15); expect(a.spots.length).toBeGreaterThanOrEqual(3);
+    const last = a.beats.at(-1)[0]; expect(open({ after: last }).beats).toEqual([]); expect(open({ after: last }).spots).toEqual([]);
+    // bewegt, aber sauberes EKG: breite Schläge bleiben markiert und tragen das Kennzeichen
+    const all = Array.from({ length: 80 }, (_, k) => 30 + k), m = open({ moved: all });
+    expect(a.spots.every((s) => !s.move)).toBe(true); expect(m.moved).toBe(true); expect(m.spots.length).toBeGreaterThanOrEqual(3); expect(m.spots.every((s) => s.move && s.wide)).toBe(true);
+    // Störung nahe an der Stelle: in Bewegung nicht beurteilt, sonst schon
+    const p = (a.spots[0].p - 5000) / FS, bad = packets.map(([q, s]) => [q, s.map((x, i) => { const t = (q - 5000 + i) / FS; return x + (t > p - 2 && t < p - 0.4 ? 300 * Math.sin(2 * Math.PI * 9 * t) : 0); })]);
+    const L = open({ packets: bad, moved: all }), near = (r) => r.spots.some((s) => Math.abs(s.p - a.spots[0].p) < 5); expect(near(m)).toBe(true); expect(near(L)).toBe(false);
+    expect(open({ packets: [] })).toBeNull();
+  });
   it('Datenlücke: keine Pause; sehr schneller Puls erst nach 30 s', () => {
     expect(live(ecg(reg(80), { cut: [[30, 34]] })).spots.filter((s) => s.type === 'pause')).toEqual([]);
     expect(live(ecg(reg(60, 0.36))).fast).toBe(false); expect(live(ecg(reg(170, 0.36))).fast).toBe(true); expect(live(ecg(reg(100, 0.6))).fast).toBe(false);
