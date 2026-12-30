@@ -2,6 +2,7 @@
 import * as store from './store.js';
 import { recordingFileMap } from './recfiles.js';
 import { ANALYSIS_VERSION } from './analysis/auswertung.js';
+import { EKG_VERSION } from './analysis/ekg.js';
 import { hrRiseFor } from './analysis/orthostase.js';
 
 let worker = null, seq = 0;
@@ -40,8 +41,8 @@ export async function analyse(meta) {
   return rec;
 }
 
-/** fehlt, ist veraltet oder mit anderer Pulsschwelle gerechnet */
-export const stale = (a) => !a || a.analysis_version !== ANALYSIS_VERSION || (!!a.lean && a.lean.limit !== standLimit());
+/** fehlt, ist veraltet (EKG-Aufnahmen: auch nach älterer EKG-Rechnung) oder mit anderer Pulsschwelle gerechnet */
+export const stale = (a) => !a || a.analysis_version !== ANALYSIS_VERSION || (a.kind === 'ekg' && a.ekg_version !== EKG_VERSION) || (!!a.lean && a.lean.limit !== standLimit());
 const needs = (meta, a) => meta.status !== 'recording' && !meta.deleted_at && stale(a);
 
 /** Alle fehlenden oder veralteten Auswertungen berechnen. progress(done, total) */

@@ -6,7 +6,7 @@ import { findings, SYMPTOM } from '../../docs/analysis/ekg.js';
 import { LiveRhythm } from '../../docs/ekglive.js';
 import { resultHtml, listItem, historyTabHtml } from '../../docs/views.js';
 import { buildEkgReport } from '../../docs/ekgresult.js';
-import { ekgSignal } from '../../docs/analysis/ekg.js';
+import { ekgSignal, EKG_VERSION } from '../../docs/analysis/ekg.js';
 import { buildRows, restRows, refUsable, shortMarkdown, modeLabel } from '../../docs/history.js';
 import { extraBeats } from '../../docs/extrabeats.js';
 
@@ -58,6 +58,18 @@ describe('Muster im EKG', () => {
   });
   it('Pause mit sichtbarer Nulllinie', () => { const R = run([...reg(40), [3.4, 'N'], ...reg(40)]); expect(of(R, 'pause')).toHaveLength(1); expect(of(R, 'pause')[0].s).toBeCloseTo(3.4, 1); });
   it('ungeordnete Folge', () => { const r = rng(9); expect(of(run(Array.from({ length: 220 }, () => [0.5 + 0.7 * r(), 'N'])), 'unregelmaessig').length).toBeGreaterThan(0); });
+  it('viele frühe Schläge auf ruhigem Grundtakt bleiben Extraschläge, statt „unregelmäßig“ zu heißen', () => {
+    const r = rng(5), steps = [...reg(20)]; let n = 0;
+    while (steps.length < 260) { steps.push([0.55, 'S'], [1.05, 'N'], ...reg(1 + Math.floor(5 * r()))); n++; }
+    const R = run(steps); expect(of(R, 'unregelmaessig')).toEqual([]); expect(R.beats.filter((b) => b.c === 'S').length).toBeGreaterThan(0.9 * n);
+  });
+  it('gleiches EKG, gleiches Ergebnis, auch umgekehrt gepolt und anders verstärkt', () => {
+    const e = ecg([...reg(40), [0.5, 'V'], [1.2, 'N'], ...reg(30), [0.55, 'S'], [1, 'N'], ...reg(30)]), cls = (k) => ecgRhythm({ ...e, ecg_uV: e.ecg_uV.map((v) => k * v) }, FS, FS).beats.map((b) => b.c).join('');
+    expect(cls(1)).toMatch(/^N+VN+SN+$/); expect(cls(1)).toBe(cls(1)); expect(cls(-1)).toBe(cls(1)); expect(cls(0.6)).toBe(cls(1));
+  });
+  it('langsame Folge breiter Schläge ist eine Serie', () => {
+    const R = run([...reg(40), ...Array(6).fill([0.8, 'V']), [1, 'N'], ...reg(40)]); expect(of(R, 'serie')).toHaveLength(1); expect(of(R, 'serie')[0]).toMatchObject({ n: 6, wide: true });
+  });
   it('nach unten zeigende Zacken und hohe T-Wellen zählen nicht doppelt', () => {
     expect(run(reg(100), { sign: -1 }).beats).toHaveLength(101); expect(run(reg(100), { tall: 700 }).beats).toHaveLength(101);
   });
@@ -115,6 +127,7 @@ describe('Auswertung und Anzeige', () => {
     expect(a).toMatchObject({ kind: 'ekg', row: { modus: 'ekg', protokoll: 'ekg', extraschlaege: 1, extraschlaege_kammer: 1, pausen: 1, ekg_gespuert: 2, rmssd: null, ln_rmssd: null, stressindex: null } });
     expect(a.row.puls).toBeGreaterThan(60); expect(JSON.stringify(a)).not.toMatch(/NaN|Infinity/);
   });
+  it('trägt den Stand der EKG-Rechnung', () => expect(a.ekg_version).toBe(EKG_VERSION));
   it('gespürte Momente: was war im EKG davor', () => { expect(a.ekg.felt[0].with).toEqual(['früher Schlag, breiter']); expect(a.ekg.felt[1].with).toEqual([]); });
   it('Ergebnis, Bericht und Liste: Hinweis auf 112, keine Diagnose, keine Krankheitsnamen, kein Inline-Stil', () => {
     const rows = buildRows([META], [a], []), html = resultHtml({ a, meta: META, rows }), rep = buildEkgReport(a, META, ekgSignal(rec([...reg(50), [0.5, 'V'], [1.2, 'N'], ...reg(60), [3.4, 'N'], ...reg(30)])));

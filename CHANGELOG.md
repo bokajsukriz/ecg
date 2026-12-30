@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+### Extraschläge zuverlässiger erkennen (App 3.27.0)
+- Messart „EKG“ und laufendes EKG finden deutlich mehr Extraschläge. Geprüft an 174 Aufnahmen, die beim Einstellen nicht benutzt wurden: breitere 95 % und 81 % gefunden (vorher 79 % und 68 %), normal geformte 65 % und 67 % (vorher 49 % und 18 %).
+- Falsche breitere Extraschläge sind dort auf 8 und 14 je Stunde gesunken (vorher 83 und 57), meist waren es doppelt gezählte T-Wellen. Normal geformte: 2 und 31 je Stunde (vorher 6 und 20).
+- Viele frühe Schläge auf ruhigem Grundtakt heißen nicht mehr „unregelmäßig“. Langsame Folgen breiterer Schläge werden als Serie gemeldet.
+- Zu den Regeln kommt eine kleine gelernte Einordnung (`docs/analysis/ectomodel.js`), die nur auf dem Gerät rechnet. Lernskript: `tools/ecg_model_train.py`. Zahlen und Grenzen: `doku/RHYTHMUS.md`.
+- Alte EKG-Aufnahmen werden einmal neu ausgewertet. Andere Messarten ändern sich nicht. Service-Worker-Cache v138.
+
 ### EKG-Ansicht in allen Messungen (App 3.26.0)
 - Neuer Knopf „EKG zeigen“ in Morgen, Ruhe, Aktivität und Atemübung, in „Live“ als Symbol oben: Das laufende EKG steht dann an der Stelle der Wertekacheln, die letzten Sekunden sind sofort da. Restzeit, Atembild, Blutdruck und „Stehen bleiben“ bleiben sichtbar. Aufnahme, Ablauf und Auswertung ändern sich nicht.
 - In Bewegung entscheidet die Signalqualität: Breitere frühe Schläge und Pausen werden markiert, wenn das EKG in den 2 s davor und danach fast ungestört ist, und heißen dann „in Bewegung“. Frühe Schläge mit normaler Form markiert die App dort nicht. Prüfung an Geh- und Lauf-EKGs: `doku/RHYTHMUS.md`, `tools/ecg_motion_eval.mjs`.
