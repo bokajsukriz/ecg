@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### Sehr frühe Extraschläge wiederfinden (App 3.32.0)
+- Ein Extraschlag kurz nach dem vorigen Herzschlag fiel seit 3.27 manchmal als „doppelte Zacke“ weg. Jetzt bleibt er, wenn danach ein pünktlicher Schlag fehlt und der Takt davor ruhig war.
+- Alte EKG-Aufnahmen werden einmal neu ausgewertet. Service-Worker-Cache v143.
+
 ### Nachtpuls mit Einbrüchen vergleichen (App 3.31.0)
 - Nachtpuls (mittlerer Puls im Schlaf, von der Garmin-Uhr) mit Kurve, Baseline und Korridor wie die Nacht-HRV: im Reiter „Garmin“, auf der Startseite unter „Letzte Nacht“, im Überblick (Zeitachse, „Normale Tage und Einbrüche“) und im Chat-Paket. Garmin lieferte ihn schon mit, er gilt deshalb auch rückwirkend für alle geladenen Nächte.
 - Rund um Einbrüche stehen jetzt auch Nachtpuls und Ruhepuls. Ein Satz nennt für beide, ob sie an Einbruchstagen über oder unter dem Wert an normalen Tagen lagen.

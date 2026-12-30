@@ -23,6 +23,7 @@ export const ER = {
   // Doppelzacke: bis zu diesen Abständen (s) fällt die flachere Zacke weg, wenn ihre Steilheit unter dem Anteil liegt; unter dem ersten Abstand
   // auch bei anderer Form. Die spätere Zacke gilt nur, wenn sie um dblLate steiler ist
   dblEnd: [0.27, 0.31, 0.36], dblSlope: [0.9, 0.62, 0.5], dblLate: 1.25,
+  dblMin: 0.22, dblCalm: 0.2, dblPause: [0.4, 1.6, 2.3], // Ausnahme: ab diesem Abstand (s) bleibt die zweite Zacke, wenn sie steil genug ist und der nächste Schlag erst nach 1,6 bis 2,3 üblichen Abständen kommt
   noise: 0.13, maxAmp: 3, flat: 4, // Störung: Unruhe zwischen den Schlägen (Anteil der Steilheit), Ausschlag, flache Linie (µV)
   ctx: 10, minBeats: 8, // Umgebung für den üblichen Abstand (Schläge davor und danach); darunter keine Einordnung
   fast: 100, slow: 50, rateBeats: 10, rateS: 30, // anhaltend schnell oder langsam: Median über 10 Schläge, mindestens 30 s
@@ -95,15 +96,25 @@ export function findQrs(S) {
 /** Zwei Zacken so dicht hintereinander können kaum zwei Herzschläge sein (T-Welle, Doppelzacke): die flachere fällt weg, außer beide sind gleich */
 function dropDouble(S, Q) {
   const out = [];
-  for (const q of Q) {
+  for (const [k, q] of Q.entries()) {
     const a = out[out.length - 1], d = a ? (q.p - a.p) / S.fs : 9;
-    if (d < ER.dblEnd[2]) {
+    if (d < ER.dblEnd[2] && !(q.close = pauseAfter(out, q, Q[k + 1], d))) {
       const lo = Math.min(a.sl, q.sl) / Math.max(a.sl, q.sl), v = shapeAt(S, a.i);
       if (lo < ER.dblSlope[ER.dblEnd.findIndex((x) => d < x)] || (d < ER.dblEnd[0] && !(v && corrBest(S, q.i, v) >= 0.8))) { const [keep, gone] = q.sl > ER.dblLate * a.sl ? [q, a] : [a, q]; keep.twin = gone.i; out[out.length - 1] = keep; continue; }
     }
     out.push(q);
   }
   return out;
+}
+/**
+ * Fehlt nach der zweiten Zacke der nächste pünktliche Schlag, war sie ein sehr früher Extraschlag: Nach einer T-Welle geht der Takt einfach weiter.
+ * Gilt nur, wenn die acht Abstände davor ruhig und ohne Doppelzacken waren, sonst ist es eher eine hohe T-Welle.
+ */
+function pauseAfter(out, q, next, d) {
+  const a = out[out.length - 1], h = out.slice(-9);
+  if (!next || h.length < 9 || d < ER.dblMin || q.sl < ER.dblPause[0] * a.sl || h.some((x) => x.twin)) return false;
+  const dt = h.slice(1).map((x, k) => x.p - h[k].p), rr = median(dt), gap = (next.p - a.p) / rr;
+  return gap > ER.dblPause[1] && gap < ER.dblPause[2] && dt.every((x) => Math.abs(x - rr) < ER.dblCalm * rr);
 }
 /** Flache Zacken, die einen gewöhnlichen Abstand teilen, sind P- oder T-Wellen und keine Herzschläge */
 function dropSmall(Q, fs) {
@@ -188,7 +199,7 @@ const inMask = (mask, a, b) => mask.some((m) => m.a < b && m.b > a);
  * Üblicher Abstand: Median der halben Doppelabstände rundherum. Der bleibt auch dann richtig, wenn jeder zweite Schlag zu früh kommt.
  */
 export function classify(S, Q, N, mask) {
-  const { fs } = S, B = Q.map((q) => ({ p: q.p, i: q.i, twin: q.twin, t: q.p / fs, c: 'N', dt: null, ref: null, r: corrBest(S, q.i, N.tpl), w: q.w / N.w, amp: q.amp, ra: q.amp / N.amp, rs: q.sl / N.sl }));
+  const { fs } = S, B = Q.map((q) => ({ p: q.p, i: q.i, twin: q.twin, close: q.close, t: q.p / fs, c: 'N', dt: null, ref: null, r: corrBest(S, q.i, N.tpl), w: q.w / N.w, amp: q.amp, ra: q.amp / N.amp, rs: q.sl / N.sl }));
   B.forEach((b, k) => { const nx = B[k + 1], lim = nx ? nx.i - b.i - roundHalfEven(QT[0] * fs) - roundHalfEven(0.08 * fs) : Infinity; b.df = differ(S, b.i, N.qt, QT[0], lim) ?? Math.sqrt(Math.max(0, 2 - 2 * b.r)); b.dp = differ(S, b.i, N.pw, PW[0]); });
   const cut = (a, b) => mask.some((m) => m.why === 'luecke' && m.a < b && m.b > a);
   for (let k = 1; k < B.length; k++) if (!cut(B[k - 1].t, B[k].t)) B[k].dt = B[k].t - B[k - 1].t;
@@ -328,14 +339,14 @@ export function irregularSpans(B) {
 }
 
 /**
- * Breiter Schlag ohne Beleg: nicht früh mit Pause danach, keinem anderen breiten ähnlich und nicht in einer Serie (ab 3) → nicht einzuordnen.
+ * Breiter Schlag ohne Beleg: nicht früh mit Pause danach, keinem anderen breiten ähnlich (sehr frühe nach pauseAfter belegen keinen anderen) und nicht in einer Serie (ab 3) → nicht einzuordnen.
  * Meist ist das ein normaler Schlag, über dem eine Bewegung liegt, oder die Bewegung selbst. Prüfung: doku/RHYTHMUS.md.
  */
 function dropLone(S, B) {
   const V = B.map((_, k) => k).filter((k) => B[k].c === 'V'), v = (k) => B[k]?.c === 'V';
   const run = (k) => (v(k - 1) && v(k + 1)) || (v(k + 1) && v(k + 2)) || (v(k - 1) && v(k - 2));
   const early = ({ dt, ref }, next) => dt < ER.loneEarly * ref && next.dt > ER.lonePause * ref;
-  const lone = V.filter((k) => B[k + 1] && !run(k) && !(B[k].dt && B[k].ref && early(B[k], B[k + 1])) && !V.some((j) => j !== k && corrLike(S, B[k], B[j], ER.lone)));
+  const lone = V.filter((k) => B[k + 1] && !run(k) && !(B[k].dt && B[k].ref && early(B[k], B[k + 1])) && !V.some((j) => j !== k && !B[j].close && corrLike(S, B[k], B[j], ER.lone)));
   for (const k of lone) B[k].c = 'U';
   return B;
 }
@@ -402,7 +413,7 @@ export function patterns(S, B, N, mask) {
 export function ecgRhythm(ecg, fsNom, fs, { moving = null, normal = null } = {}) {
   if (!ecg?.ecg_uV?.length || ecg.ecg_uV.length < 5 * fs) return null;
   const S = prepare(ecg, fsNom, fs), Q = findQrs(S);
-  const N = normal || (Q.length >= ER.minBeats ? normalBeat(S, Q) : null);
+  const N = normal || (Q.length >= ER.minBeats ? normalBeat(S, Q.filter((q) => !q.close)) : null);
   if (!N) return null;
   const mask = noiseMask(S, Q, N, moving), beats = dropLone(S, applyModel(S, N, classify(S, Q, N, mask), ER.uIrr)), events = patterns(S, beats, N, mask);
   return { fs, S, N, beats, mask, events };
