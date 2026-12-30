@@ -49,6 +49,12 @@ Von Garmin geladene Daten: `days` (Werte je Tag, `date` als Datum), `raw` (Garmi
 Abfrage und erster Tag, `from`, `to`, `at` = Abrufzeit in ms, `json`), `state` (je Abfrage lückenlos vorhanden von `a` bis `b`, Ziel `goal`)
 und `info` (letzter Abruf). Unbekanntes wird beim Einspielen verworfen. Der Garmin-Schlüssel ist nie enthalten.
 
+## bildschirm.json (`bildschirmzeit`, Version 1, optional, ab 3.29)
+
+Bildschirmzeit, im Manifest unter `screen`: `days` mit `date`, `at` (Stand in ms) und `seg` (Abschnitte mit entsperrtem Bildschirm: Beginn und Dauer in
+Sekunden ab Mitternacht, Paketkennung der App), `apps` (Kennung → Name) und `skip` (Kennung → `true`, wenn die App nicht mitzählen soll, `false`, wenn doch;
+fehlt sie, gilt die Vorgabe der App). Nur im Vollbackup, nicht im Backup einer einzelnen Messung, im Chat-Paket oder im EKG-Export.
+
 ## settings.json (`hrv-settings`, Version 1)
 
 ```json

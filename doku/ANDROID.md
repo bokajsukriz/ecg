@@ -8,12 +8,14 @@
 - `Files`, `ShareProvider`: Backup-Ordner, „Speichern unter“, Teilen. Ein vorhandenes Backup wird erst ersetzt, wenn das neue vollständig geschrieben und zurückgelesen ist.
 - `KeepAlive`: Dauerhinweis, solange der Gurt verbunden ist.
 - `Garmin`, `Vault`: Abruf bei Garmin, verschlüsselter Schlüssel.
+- `Usage`: Bildschirmzeit aus den Nutzungsdaten von Android (`docs/screentime.js`, `docs/screenview.js`).
 - `docs/garmin.js` (Abrufplan, Ordnen, eigene Datenbank, Tagebuch), `docs/garminview.js` (Anzeige).
 
 ## Schutz
 - Der Web-Teil hat kein Netz (`setBlockNetworkLoads`, alles außer den eingepackten Dateien ist 404, CSP). Ins Internet gehen nur `Garmin.java` (nur zu `personal.connectapi.garmin.com`) und `Updater.java` (nur zu `bokajsukriz.github.io/ecg/apk/`), beide nur verschlüsselt.
 - Der Garmin-Schlüssel wird in einem Android-Dialog eingegeben (keine Bildschirmfotos), mit AES-256-GCM verschlüsselt abgelegt; der Schlüssel dafür liegt im Android-Schlüsselspeicher. Der Web-Teil bekommt ihn nie zu sehen.
 - Konto- und Ortsangaben entfernt `Garmin.java`, bevor eine Antwort weitergeht. Keine Protokolle.
+- `Usage.java` liest nur nach dem Einschalten und mit „Nutzungsdatenzugriff“. An den Web-Teil gehen Zeiträume mit entsperrtem Bildschirm und die App, die dabei vorn war (nötig, um Apps auszunehmen); `<queries>` im Manifest dient nur ihren Namen. Beides bleibt auf dem Gerät und im Vollbackup. Android 14 löscht die Ereignisse nach 10 Tagen (`UsageStatsDatabase.prune`). Seit Android 15 ist dieser Zugriff für Apps außerhalb eines Stores eine „eingeschränkte Einstellung“.
 - Android-Backup und Geräteumzug sind ausgeschaltet. Garmin-Daten liegen in einer eigenen Datenbank und kommen ins Vollbackup (`garmin.json`), nicht ins Chat-Paket. Der Garmin-Schlüssel kommt in keine Datei.
 - `Updater.java` installiert nur Dateien mit demselben Paketnamen, derselben Signatur und höherer Versionsnummer. Das GitHub-Konto allein genügt nicht, um der App etwas unterzuschieben.
 - Nach einer abgelehnten Anmeldung wartet die App 15 Minuten, nach einem abgelehnten Schlüssel bis zu einem neuen.

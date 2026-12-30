@@ -7,6 +7,13 @@
 - Rund um Einbrüche stehen jetzt auch Nachtpuls und Ruhepuls. Ein Satz nennt für beide, ob sie an Einbruchstagen über oder unter dem Wert an normalen Tagen lagen.
 - Tageshinweis: Ein niedriger Morgenpuls fällt jetzt ab derselben Abweichung auf wie ein hoher (5/min oder 2 SD, vorher 8/min oder 2,5 SD). Service-Worker-Cache v142.
 
+### Bildschirmzeit (App 3.29.0, nur Android-App)
+- Neu unter „Mehr → Bildschirmzeit“, von Haus aus ausgeschaltet: Bildschirmzeit pro Tag, am späten Abend (21 bis 4 Uhr) und längste Phase ohne Pause ab 5 Minuten. Im Verlauf der Reiter „Bildschirm“ mit Einbrüchen, Dips und Nacht-HRV auf derselben Zeitachse.
+- Vergleiche: Nacht-HRV nach Abenden mit viel und wenig Bildschirm (ab 14 Nächten) und Mittel an normalen Tagen, an den 3 Tagen vor einem Einbruch, bei Einbruch, Dip und „tired & wired“.
+- Braucht den „Nutzungsdatenzugriff“ von Android; der Weg samt „Eingeschränkte Einstellungen zulassen“ steht in der App. Alles bleibt auf dem Handy.
+- „Zeit pro App“ mit Haken je App: Ohne Haken zählt sie weder am Tag noch am Abend noch in den Phasen mit, auch rückwirkend. PAISPace, Headspace und 7Mind zählen von Anfang an nicht mit, ihre Zeit bleibt sichtbar.
+- Android hebt die Ereignisse rund 10 Tage auf, so weit reicht der erste Abruf zurück. Zeiten und App-Namen kommen ins Vollbackup (`bildschirm.json`), nicht ins Chat-Paket und nicht in den EKG-Export. Service-Worker-Cache v140.
+
 ### EKGs ohne persönliche Angaben exportieren (App 3.28.0)
 - „Mehr → EKGs ohne persönliche Angaben“ speichert oder teilt alle EKGs in einer Datei (`ekg-anonym.zip`), zum Prüfen der Erkennung.
 - Hinein kommen nur EKG, Herzschlag-Abstände, technische Angaben, Messart, Lage, Bewegung und Markierungen, alles ab Aufnahmebeginn gezählt. Datum, Gerätename, Kennungen, Notizen, Symptome, Tagebuch und Garmin-Daten bleiben draußen. Aufbau: `IMPORT_FORMAT.md`. Service-Worker-Cache v139.

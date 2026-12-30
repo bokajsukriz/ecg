@@ -164,6 +164,33 @@ public class AppTest {
     static final String PS = "fb005c80" + P, CP = "fb005c81" + P, HS = "0000180d" + B, HC = "00002a37" + B;
     private JSONObject event(String type) throws Exception { String pre = "ekgNative._event(\"" + type + "\",", s = last(); assertTrue(s, s.contains(pre)); return new JSONObject(s.substring(s.indexOf(pre) + pre.length(), s.length() - 1)); }
 
+    private static void event(long t, int type, String pkg) { shadowOf((android.app.usage.UsageStatsManager) org.robolectric.RuntimeEnvironment.getApplication().getSystemService("usagestats")).addEvent(pkg, t, type); }
+    @Test public void bildschirmzeitJeApp() throws Exception {
+        android.app.AppOpsManager ops = (android.app.AppOpsManager) a.getSystemService("appops");
+        shadowOf(ops).setMode("android:get_usage_stats", android.os.Process.myUid(), a.getPackageName(), android.app.AppOpsManager.MODE_IGNORED);
+        assertFalse(call("usage.status").getJSONObject(1).getBoolean("granted"));
+        assertFalse(call("usage.get", "from", 0).getBoolean(0));
+        call("usage.open", "info", false);
+        assertEquals("android.settings.USAGE_ACCESS_SETTINGS", shadowOf(a).getNextStartedActivity().getAction());
+        call("usage.open", "info", true);
+        assertEquals("android.settings.APPLICATION_DETAILS_SETTINGS", shadowOf(a).getNextStartedActivity().getAction());
+
+        shadowOf(ops).setMode("android:get_usage_stats", android.os.Process.myUid(), a.getPackageName(), android.app.AppOpsManager.MODE_ALLOWED);
+        assertTrue(call("usage.status").getJSONObject(1).getBoolean("granted"));
+        long t = System.currentTimeMillis() - 3600000; String me = a.getPackageName(), other = "org.example.lesen";
+        event(t, 17, "android"); event(t + 1000, 15, "android"); // an, noch gesperrt
+        event(t + 5000, 18, "android"); event(t + 6000, 1, other); // entsperrt
+        event(t + 60000, 2, other); event(t + 60000, 1, me);
+        event(t + 90000, 2, me); event(t + 90100, 1, other);
+        event(t + 100000, 16, "android"); event(t + 100100, 17, "android");
+        event(t + 200000, 15, "android"); event(t + 201000, 18, "android"); event(t + 230000, 1, other); event(t + 900000, 27, "android"); // Absturz: letztes Lebenszeichen gilt
+        JSONObject r = call("usage.get", "from", t - 1000).getJSONObject(1);
+        assertEquals(t, r.getLong("first"));
+        String m = ",\"" + me + "\"],[", o = ",\"" + other + "\"]";
+        assertEquals("[[" + (t + 5000) + "," + (t + 6000) + ",\"\"],[" + (t + 6000) + "," + (t + 60000) + o + ",[" + (t + 60000) + "," + (t + 90100) + m + (t + 90100) + "," + (t + 100000) + o + ",[" + (t + 201000) + "," + (t + 230000) + o + "]", r.getJSONArray("on").toString());
+        assertEquals("PAISPace", r.getJSONObject("apps").getString(me)); assertEquals(other, r.getJSONObject("apps").getString(other)); // nicht installiert: Kennung
+    }
+
     @Test public void gurtWaehlenVerbindenLesenAbbruch() throws Exception {
         a.dispatch("t" + ++n, "bt.choose", "{\"prefix\":\"Polar\"}"); idle();
         String[] asked = shadowOf(a).getLastRequestedPermission().requestedPermissions;

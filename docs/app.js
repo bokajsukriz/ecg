@@ -24,6 +24,8 @@ import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
 import { buildPrompt, parseNachtrag, planNachtrag, showFields, estimatedDays } from './nachtrag.js';
 import * as garmin from './garmin.js';
 import { nightHtml, garminHistoryHtml, garminMoreHtml } from './garminview.js';
+import * as screentime from './screentime.js';
+import { screenHistoryHtml, screenMoreHtml } from './screenview.js';
 import { buildReport, reportName } from './report.js';
 import { liveVals, rmssdVals, livePast, pastText } from './kpi.js';
 import { setChartWidth } from './charts.js';
@@ -2090,6 +2092,7 @@ async function renderHistory() {
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === S.histTab));
   const width = cardW();
   if (S.histTab === 'garmin' && window.ekgNative) { const watch = await garmin.allDays(), o = garminHistoryHtml(watch, { range: S.histRange ?? '91', width, today: today(), base: watchBase(rows, watch), diary: overviewDays(rows, today()) }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return; }
+  if (S.histTab === 'bildschirm' && window.ekgNative) { const o = screenHistoryHtml(await screentime.load(), { range: S.histRange ?? '91', width, today: today(), diary: overviewDays(rows, today()) }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return; }
   if (S.histTab === 'ueberblick') { renderOverview(rows, entries, width, await garmin.allDays().catch(() => [])); return; }
   const range = S.histRange ?? '91';
   const out = S.histTab === 'extraschlaege' ? extraBeatsHtml(extraBeats(rows, analyses, { range, today: today() }), { range, width }) : historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range, width, weeks: weeksOf(entries), events: eventsOf(entries) });
@@ -2235,6 +2238,7 @@ async function startImport(files, { firstStart = false } = {}) {
   const range = pv.range ? `${pv.range[0].toLocaleDateString('de-DE')} bis ${pv.range[1].toLocaleDateString('de-DE')}` : '–';
   const dupR = pv.recordings.length - pv.newRecordings.length, dupE = pv.entries.length - pv.newEntries.length;
   const gDays = new Set(pv.garmin.flatMap((g) => g.days.map((d) => d.date))).size;
+  const sDays = new Set(pv.screen.flatMap((s) => s.days.map((d) => d.date))).size;
   let replaceBox = '', lost = '';
   if (!firstStart && pv.containers) {
     const ids = new Set(pv.recordings.map((r) => r.study_id)), eids = new Set(pv.entries.map((e) => e.entry_id));
@@ -2251,11 +2255,12 @@ async function startImport(files, { firstStart = false } = {}) {
     <tr><td>Aufnahmen mit Rohdaten</td><td class=n>${pv.recordings.length}</td><td>davon neu ${pv.newRecordings.length}${dupR ? `, ${dupR} schon vorhanden` : ''}</td></tr>
     <tr><td>Einträge ohne Rohdaten</td><td class=n>${pv.entries.length}</td><td>davon neu ${pv.newEntries.length}${dupE ? `, ${dupE} schon vorhanden` : ''}</td></tr>
     <tr><td>Zeitraum</td><td colspan=2>${range}</td></tr>
-    ${gDays ? `<tr><td>Garmin-Daten</td><td class=n>${gDays}</td><td>Tage${window.ekgNative ? '' : ', hier nur aufbewahrt'}</td></tr>` : ''}</table>
+    ${gDays ? `<tr><td>Garmin-Daten</td><td class=n>${gDays}</td><td>Tage${window.ekgNative ? '' : ', hier nur aufbewahrt'}</td></tr>` : ''}
+    ${sDays ? `<tr><td>Bildschirmzeit</td><td class=n>${sDays}</td><td>Tage${window.ekgNative ? '' : ', hier nur aufbewahrt'}</td></tr>` : ''}</table>
     ${pv.errors.length ? `<p class="warn">Probleme (diese Teile werden nicht übernommen):</p><ul class="small">${pv.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
     ${mergeBox(pv.merges)}
     <p class="small muted">${pv.merges.length ? 'Alles andere bleibt, wie es ist.' : 'Vorhandenes bleibt, wie es ist.'} Nach dem Import werden alle neuen Aufnahmen ausgewertet.</p>
-    <div class="btns"><button id="import-go"${pv.newRecordings.length + pv.newEntries.length + pv.merges.length + pv.garmin.length ? '' : ' disabled'}>${pv.garmin.length ? 'Alles importieren' : 'Aufnahmen und Einträge importieren'}</button><button id="import-cancel" class="secondary">Abbrechen</button></div>
+    <div class="btns"><button id="import-go"${pv.newRecordings.length + pv.newEntries.length + pv.merges.length + pv.garmin.length + pv.screen.length ? '' : ' disabled'}>${pv.garmin.length || pv.screen.length ? 'Alles importieren' : 'Aufnahmen und Einträge importieren'}</button><button id="import-cancel" class="secondary">Abbrechen</button></div>
     ${replaceBox}
     <div id="import-prefs"></div>`;
   // auf einer anderen Seite: Anzeige führt zurück zur Vorschau
@@ -2303,7 +2308,7 @@ async function startImport(files, { firstStart = false } = {}) {
   }
   async function finish(res) {
     await loadSettings();
-    const done = `<p>${res.recordings} Aufnahmen und ${res.entries} Einträge übernommen${res.merged ? `, ${res.merged} schon vorhandene abgeglichen` : ''}.${res.garminError ? ` <span class="warn">Garmin-Daten nicht übernommen: ${esc(res.garminError)}</span>` : ''}`;
+    const done = `<p>${res.recordings} Aufnahmen und ${res.entries} Einträge übernommen${res.merged ? `, ${res.merged} schon vorhandene abgeglichen` : ''}.${res.garminError ? ` <span class="warn">Garmin-Daten nicht übernommen: ${esc(res.garminError)}</span>` : ''}${res.screenError ? ` <span class="warn">Bildschirmzeit nicht übernommen: ${esc(res.screenError)}</span>` : ''}`;
     if (current()) {
       step(null);
       body.innerHTML = `${done} Auswertung läuft …</p><p class="small muted">Du kannst die App währenddessen weiter benutzen; der Fortschritt bleibt unten rechts zu sehen. Wird die App geschlossen, geht es beim nächsten Öffnen von selbst weiter.</p>`;
@@ -2322,6 +2327,7 @@ $('welcome-empty').onclick = async () => { await store.setSetting('welcomed', tr
 // ---------- Mehr
 async function renderMore() {
   drawGarmin().catch(showError);
+  drawScreen().catch(showError);
   showTheme();
   $('set-settle').value = S.settle; $('set-blind').checked = !!S.blind; $('set-autobackup').checked = !!S.autoBackup;
   const ds = await backup.dirState();
@@ -2501,6 +2507,45 @@ $('app-update-go').onclick = async () => {
   try { await garmin.stop(); await window.ekgNative.call('update.install'); } catch (e) { st.textContent = e.name === 'AbortError' ? 'Nicht installiert.' : e.message; }
   b.disabled = false;
 };
+
+// ---------- Bildschirmzeit (nur in der Android-App, nur wenn eingeschaltet)
+async function drawScreen() {
+  if (!window.ekgNative) return;
+  const [on, st, days] = await Promise.all([store.getSetting('screenTime', false), screentime.status(), screentime.load()]);
+  $('screen-more').innerHTML = screenMoreHtml(on, st, days.days);
+}
+/** Neue Zeiten holen: beim Öffnen und Zurückkehren, nie während einer Messung */
+let screenBusy = false;
+async function autoScreen() {
+  if (screenBusy || rec || practice || !(await store.getSetting('screenTime', false))) return;
+  screenBusy = true;
+  try {
+    if ((await screentime.status()).granted && await screentime.sync()) scheduleBackup();
+    if (viewOpen('more')) await drawScreen();
+    if (viewOpen('history') && S.histTab === 'bildschirm') await renderHistory();
+  } finally { screenBusy = false; }
+}
+if (window.ekgNative) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoScreen().catch((e) => console.warn(e)); });
+$('screen-more').addEventListener('click', async (e) => {
+  const act = e.target.closest('[data-screen]')?.dataset.screen; if (!act) return;
+  try {
+    if (act === 'on') { await store.setSetting('screenTime', true); if ((await screentime.status()).granted) await autoScreen(); }
+    if (act === 'off') await store.setSetting('screenTime', false);
+    if (act === 'access' || act === 'info') { await screentime.openAccess(act === 'info'); return; }
+    if (act === 'show') { S.histTab = 'bildschirm'; await store.setSetting('histTab', S.histTab); await go('history'); return; }
+    if (act === 'wipe') {
+      if (!confirm('Gespeicherte Bildschirmzeit samt App-Namen und Auswahl löschen und ausschalten?\n\nWas Android selbst aufzeichnet, bleibt davon unberührt.')) return;
+      await store.setSetting('screenTime', false); await screentime.wipe(); scheduleBackup();
+    }
+    await drawScreen();
+  } catch (x) { showError(x); }
+});
+
+// Apps an- und abwählen: wirkt sofort und auf alle gespeicherten Tage
+$('history').addEventListener('change', async (e) => {
+  const pkg = e.target.dataset?.screenApp; if (pkg === undefined) return;
+  try { await screentime.setSkip(pkg, !e.target.checked); scheduleBackup(); await renderHistory(); [...document.querySelectorAll('[data-screen-app]')].find((x) => x.dataset.screenApp === pkg)?.focus({ preventScroll: true }); } catch (x) { showError(x); }
+});
 
 // ---------- Tageswerte (z. B. Garmin-Stress) für viele Tage auf einmal ins Tagebuch
 let dvPlan = null;
@@ -2766,7 +2811,7 @@ $('wipe').onclick = async () => {
     `Letztes Backup im Backup-Ordner: ${last ? new Date(last).toLocaleString('de-DE') : 'keines bekannt'}. Backup-Dateien bleiben erhalten.`)) return;
   if (!confirm('Wirklich endgültig löschen? Ohne Backup sind die Messungen verloren.')) return;
   cancelBackup(); analyzer.cancel();
-  try { await store.wipeAll(); await garmin.wipe(); if (window.ekgNative) await garmin.forget(); } catch (e) { banner('Nicht gelöscht: ' + backup.errText(e)); return; }
+  try { await store.wipeAll(); await garmin.wipe(); await screentime.wipe(); if (window.ekgNative) await garmin.forget(); } catch (e) { banner('Nicht gelöscht: ' + backup.errText(e)); return; }
   location.replace(location.pathname + location.search); // frisch starten, nichts Altes bleibt im Speicher der Seite
 };
 
@@ -2829,7 +2874,7 @@ if (canSw) setupSw().then((ok) => { if (!ok) console.warn('Service Worker', swEr
   else await route();
   analyseMissing().catch((e) => console.warn(e));
   planBackup().catch((e) => console.warn(e));
-  if (window.ekgNative) { autoUpdate().catch((e) => console.warn(e)); await garminToDiary(); await autoGarmin(); }
+  if (window.ekgNative) { autoUpdate().catch((e) => console.warn(e)); await autoScreen().catch((e) => console.warn(e)); await garminToDiary(); await autoGarmin(); }
 })().catch(showError);
 
 window.__ekg = { get rec() { return rec; }, get practice() { return practice; }, get dev() { return dev; }, stopRecording, store, recordingZipBytes, analyzer, backup, importer, estimateFs, fmt };
