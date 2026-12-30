@@ -78,7 +78,7 @@ function tilesHtml(days, calc) {
     return `<div class="ov-tile"><div class="k">${name}<span>${i < 0 ? '' : relDay(N - 1 - i)}</span></div><b>${i < 0 ? '–' : fmt(f(days[i], i))}</b>${i < 0 ? '' : ` ${unit}`}<div class="c">${i < 0 ? 'noch kein Wert' : note(i)}</div>${spark(days, f, cls)}</div>`;
   };
   const avg = (f) => (i) => { const m = meanBefore(days, i, f); return m ? `Schnitt davor ${fmt(m.v, 1)} (${m.n} ${m.n === 1 ? 'Tag' : 'Tage'})` : 'erster Wert'; };
-  const range = (r) => `üblich ${fmt(r.lo)} bis ${fmt(r.hi)}`;
+  const range = (r) => `${r.prelim ? 'vorläufig' : 'üblich'} ${fmt(r.lo)} bis ${fmt(r.hi)}`;
   const am = (r) => () => `${r.lo != null ? range(r) : r.all ? `bisher im Schnitt ${fmt(r.mean)} (${r.all} ${r.all === 1 ? 'Tag' : 'Tage'})` : 'erster Wert'}, Brustgurt`;
   const ex = (d) => d.q?.[0] ?? null, wb = (d) => d.wb;
   return `<div class="ov-tiles">${tile('Erschöpfung', ex, 'von 10', avg(ex), 'c-sym')}${tile('Befinden', wb, 'von 10', avg(wb), 'c-sym')}${tile('Belastung', (d, i) => sum3(days, i), 'Punkte', () => 'Summe über 3 Tage', 'c-sym')}
@@ -166,7 +166,7 @@ export function timelineSvg(days, calc, { width: W, span, sel }) {
     const v = [...valuesOf(A, 'night'), ...valuesOf(A, 'rmssd')];
     if (v.length) {
       const { lo, hi, at } = ticks(v), Y = (x) => y0 + h - (x - lo) / (hi - lo) * h, b = calc.night, cl = (x) => Math.max(lo, Math.min(hi, x));
-      if (b.lo != null && cl(b.hi) > cl(b.lo) && valuesOf(A, 'night').length) s += `<rect x="${L}" y="${px(Y(cl(b.hi)))}" width="${px(W - R - L)}" height="${px(Y(cl(b.lo)) - Y(cl(b.hi)))}" class="ov-band"/>`;
+      if (b.lo != null && cl(b.hi) > cl(b.lo) && valuesOf(A, 'night').length) s += `<rect x="${L}" y="${px(Y(cl(b.hi)))}" width="${px(W - R - L)}" height="${px(Y(cl(b.lo)) - Y(cl(b.hi)))}" class="ov-band${b.prelim ? ' prelim' : ''}"/>`;
       scale(y0, h, lo, hi, at); s += path(A.map((d) => d.night), X, Y, 'c-night'); dots('rmssd', Y);
     }
     [['night', 'nachts'], ['rmssd', 'morgens']].forEach(([k, name], j) => {
@@ -236,9 +236,9 @@ export function statesHtml(days) {
   const main = all[0], { calm, crash } = main.r, hrv = main.k === 'night' && calm.v !== null && crash.v !== null, c = hrv ? Math.round(crash.v) - Math.round(calm.v) : 0;
   const ep = Math.max(...all.map(({ r }) => r.crash.ep)), unknown = Math.max(...all.map(({ r }) => r.unknown)), est = Math.max(...all.map(({ r }) => r.est));
   return `<div class="card" id="ov-states"><h2>Normale Tage und Einbrüche</h2>
-    <h3>Baseline</h3><p class="small muted">Nur normale Tage der letzten ${BASE_SPAN} Tage, ohne Dips, Einbrüche und „tired &amp; wired“.</p>
+    <h3>Baseline</h3><p class="small muted">Nur normale Tage der letzten ${BASE_SPAN} Tage, ohne Dips, Einbrüche und „tired &amp; wired“.${all.some(({ r }) => r.base.prelim) ? ` „Vorläufig“: aus weniger als ${BAND_MIN} Tagen geschätzt, deshalb etwas breiter gerechnet.` : ''}</p>
     <table class="ov-st" id="ov-base"><tr><th></th><th scope="col">Baseline</th><th scope="col">Korridor</th><th scope="col">letzte 7 Tage</th></tr>
-    ${all.map((x) => { const { base, week } = x.r; return `<tr>${th(x)}<td>${base.v === null ? `–<small>${base.n} von ${BASE_MIN} Tagen</small>` : `<b>${n1(base.v, x.nk)}</b><small>${base.n} Tage</small>`}</td><td>${base.lo == null ? `–${base.v === null ? '' : `<small>ab ${BAND_MIN} Tagen</small>`}` : `${n1(base.lo, x.nk)} bis ${n1(base.hi, x.nk)}`}</td><td>${n1(week.v, x.nk)}${pos(x) ? `<small>${pos(x)}</small>` : ''}</td></tr>`; }).join('')}</table>
+    ${all.map((x) => { const { base, week } = x.r; return `<tr>${th(x)}<td>${base.v === null ? `–<small>${base.n} von ${BASE_MIN} Tagen</small>` : `<b>${n1(base.v, x.nk)}</b><small>${base.n} Tage</small>`}</td><td>${base.lo == null ? '–' : `${n1(base.lo, x.nk)} bis ${n1(base.hi, x.nk)}${base.prelim ? '<small>vorläufig</small>' : ''}`}</td><td>${n1(week.v, x.nk)}${pos(x) ? `<small>${pos(x)}</small>` : ''}</td></tr>`; }).join('')}</table>
     <h3>Mittel je Art von Tag</h3><p class="small muted">Letzte 12 Monate, ab ${STATE_MIN} Tagen. Klein: Zahl der Tage.${cols.some(([k]) => k === 'wired') ? ' W&amp;T: tired &amp; wired.' : ''}</p>
     <table class="ov-st" id="ov-means"><tr><th></th>${cols.map(([, l]) => `<th scope="col">${l}</th>`).join('')}</tr>
     ${all.map((x) => `<tr>${th(x)}${cols.map(([k]) => `<td>${k === 'calm' ? `<b>${n1(x.r[k].v, x.nk)}</b>` : n1(x.r[k].v, x.nk)}<small>${x.r[k].n}</small></td>`).join('')}</tr>`).join('')}</table>
@@ -249,7 +249,7 @@ export function statesHtml(days) {
 }
 function needHtml(calc) {
   const { rmssd, night, ep, rate, heavy } = calc;
-  const all = [[night.n ? 'Üblicher Bereich der HRV nachts' : '', night.n, BAND_MIN, 'normalen Nächten'], ['Üblicher Bereich für HRV und Puls am Morgen', rmssd.n, BAND_MIN, 'normalen Tagen'],
+  const all = [[night.n ? 'Endgültiger Bereich der HRV nachts' : '', night.n, BAND_MIN, 'normalen Nächten'], ['Endgültiger Bereich für HRV und Puls am Morgen', rmssd.n, BAND_MIN, 'normalen Tagen'],
     ['Gemeinsamer Verlauf rund um Einbrüche', ep.length, EP_MIN, 'Einbrüchen'], [`Einbrüche nach Tagen ab ${heavy} Punkten`, rate.heavy.n, RATE_MIN, 'solchen Tagen']].filter(([t, a, b]) => t && a < b);
   return all.length ? `<div class="card" id="ov-need"><h2>Was noch mehr Daten braucht</h2><p class="small muted">Bis dahin zeigt die Seite nur deine Werte und behauptet nichts darüber hinaus.</p>
     ${all.map(([t, a, b, w]) => `<div class="ov-need"><span>${t}</span><span class="muted">${a} von ${b} ${w}</span><progress max="${b}" value="${a}" aria-label="${t}"></progress></div>`).join('')}</div>` : '';
@@ -264,8 +264,8 @@ const howHtml = (heavy) => `<details class="fold"><summary>So wird gerechnet</su
   <p class="small"><b>Einbruch:</b> in der Abendabfrage oder auf der Startseite „Einbruch“ gewählt, bei älteren Einträgen auch Crash/PEM in den Symptomen. Liegen zwischen zwei Einbruchstagen nur bis zu 3 unbekannte Tage oder Tage mit „tired &amp; wired“, zählt es als ein Einbruch.</p>
   <p class="small"><b>Dip und tired &amp; wired:</b> Ein Dip ist eine kurze Erschöpfung nach zu viel und zählt nicht als Einbruch. Tired &amp; wired sind Tage nach einem Einbruch, an denen der Körper noch erschöpft, der Kopf aber schon aktiviert ist; der Einbruch endet erst mit „Ende“.</p>
   <p class="small"><b>Belastung:</b> Summe der Stufen aller Aktivitäten eines Tages (leicht 1, mittel 2, schwer 3), ohne „Hinlegen/Pause“. Dunkle Balken ab ${heavy} Punkten; die Grenze änderst du unter „Mehr → Einstellungen“.</p>
-  <p class="small"><b>Üblicher Bereich:</b> Mittel ± 1 Standardabweichung, ab ${BAND_MIN} Tagen und ohne heute. Nachts und morgens gilt dasselbe: letzte 90 Tage, nur normale Tage, also ohne Dip, Einbruch, „tired &amp; wired“ und die 3 Tage nach einem Einbruch; Tage ohne Angabe zählen nicht. Die Ergebniskarte nach einer Messung lässt dieselben Tage aus, rechnet aber mit den letzten 60 Tagen und zählt Tage ohne Angabe mit. Ihre Zahlen können deshalb abweichen.</p>
-  <p class="small"><b>Normale Tage und Einbrüche:</b> Eine Nacht gehört zu dem Tag, an dem sie endet; am ersten Einbruchstag ist das also die Nacht davor. Baseline ab ${BASE_MIN} normalen Tagen, Korridor (Mittel ± 1 Standardabweichung) ab ${BAND_MIN}, ohne heute. HRV wird auf dem Logarithmus gerechnet. Schritte und Schlafdauer fehlen, weil sie davon abhängen, wie sehr du dich schonst.</p>
+  <p class="small"><b>Üblicher Bereich:</b> Mittel ± 1 Standardabweichung, ab ${BAND_MIN} Tagen und ohne heute; ab ${BASE_MIN} Tagen vorläufig und je nach Zahl der Tage 8 bis 16 % breiter, weil sich die Streuung dann nur grob schätzen lässt. Nachts und morgens gilt dasselbe: letzte 90 Tage, nur normale Tage, also ohne Dip, Einbruch, „tired &amp; wired“ und die 3 Tage nach einem Einbruch; Tage ohne Angabe zählen nicht. Die Ergebniskarte nach einer Messung lässt dieselben Tage aus, rechnet aber mit den letzten 60 Tagen und zählt Tage ohne Angabe mit. Ihre Zahlen können deshalb abweichen.</p>
+  <p class="small"><b>Normale Tage und Einbrüche:</b> Eine Nacht gehört zu dem Tag, an dem sie endet; am ersten Einbruchstag ist das also die Nacht davor. Baseline ab ${BASE_MIN} normalen Tagen, Korridor ab ${BASE_MIN} vorläufig, ab ${BAND_MIN} regulär, ohne heute. HRV wird auf dem Logarithmus gerechnet. Schritte und Schlafdauer fehlen, weil sie davon abhängen, wie sehr du dich schonst.</p>
   <p class="small"><b>Morgens:</b> je Tag die erste Morgenmessung oder Ruhemessung am Morgen, nur in der Lage, in der du am häufigsten misst; ohne unsichere Messungen und ohne Messungen nach Essen oder Koffein.</p>
   <p class="small"><b>Unbekannt:</b> Ein Tag ohne Eintrag zählt nie als beschwerdefrei und nie als 0.</p></details>`;
 
@@ -275,7 +275,7 @@ export function overviewHtml(days, calc, { width = 360, span = 14, sel = days.le
   return `<div class="card"><h2 class="ov-h" id="ov-finding">${h}</h2>${p ? `<p>${p}</p>` : ''}${tilesHtml(days, calc)}
       <p class="small muted">Ein einzelner Tag sagt wenig: Auch ohne echte Veränderung liegt etwa jeder dritte Wert außerhalb des üblichen Bereichs.</p></div>
     <div class="card"><div class="ov-head"><h2>Alles auf einer Zeitachse</h2>${spans.length > 1 ? `<div class="seg" role="radiogroup" aria-label="Zeitraum der Grafik">${spans.map(([d, l]) => `<button type="button" role="radio" data-ovspan="${d}" aria-checked="${d === sp.key}">${l}</button>`).join('')}</div>` : ''}</div>
-      <div class="ov-key"><span><i class="crash"></i>Einbruch</span>${stateKey(days)}<span><i class="hatch"></i>unbekannt</span>${anyEst(days) ? '<span><i class="est"></i>nachgetragen, geschätzt</span>' : ''}<span><i class="grad"></i>Beschwerden 0 bis 10</span>${days.some((d) => d.lv) ? '<span><i class="old"></i>frühere Stufen leicht bis schwer</span>' : ''}<span><i class="heavy"></i>ab ${calc.heavy} Punkten</span><span><i class="night"></i>Garmin, nachts</span><span><i class="morn"></i>Brustgurt, morgens</span>${calc.night.lo != null ? '<span><i class="band"></i>üblicher Bereich nachts</span>' : ''}</div>
+      <div class="ov-key"><span><i class="crash"></i>Einbruch</span>${stateKey(days)}<span><i class="hatch"></i>unbekannt</span>${anyEst(days) ? '<span><i class="est"></i>nachgetragen, geschätzt</span>' : ''}<span><i class="grad"></i>Beschwerden 0 bis 10</span>${days.some((d) => d.lv) ? '<span><i class="old"></i>frühere Stufen leicht bis schwer</span>' : ''}<span><i class="heavy"></i>ab ${calc.heavy} Punkten</span><span><i class="night"></i>Garmin, nachts</span><span><i class="morn"></i>Brustgurt, morgens</span>${calc.night.lo != null ? `<span><i class="band${calc.night.prelim ? ' prelim' : ''}"></i>${calc.night.prelim ? 'vorläufiger' : 'üblicher'} Bereich nachts</span>` : ''}</div>
       <svg id="ov-big" class="ov-svg ovs" tabindex="0" role="img" aria-label="Befinden, Beschwerden, Belastung, HRV und Morgenpuls je Tag. Mit den Pfeiltasten den Tag wechseln." viewBox="0 0 ${width} ${svg.height}">${svg.inner}</svg>
       <div id="ov-day" aria-live="polite">${dayHtml(days, sel, sp.n)}</div></div>
     ${statesHtml(days)}${afterHtml(days, calc, width)}${needHtml(calc)}<div class="card">${tableHtml(days)}${howHtml(calc.heavy)}</div>`;

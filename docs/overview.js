@@ -90,11 +90,13 @@ export function episodes(days) {
   days.forEach((d, i) => { if (d.crash === 1) { if (i - last > 4) out.push(i); last = i; } else if (d.state === 'wired') { if (i - last <= 4) last = i; } else if (d.crash === 0) last = -Infinity; });
   return out;
 }
-/** Mittel ± 1 SD ab BAND_MIN Werten; log rechnet auf dem Logarithmus (RMSSD, wie im übrigen Verlauf) */
+/** Mittel ± 1 SD ab BAND_MIN Werten, von BASE_MIN bis dahin vorläufig (prelim) und etwas breiter: Aus so wenigen Werten sind Mittel und Streuung unsicher.
+ * Der Faktor nähert t(0,84; n−1) · √(1 + 1/n) an, also den Bereich, in dem etwa 2 von 3 neuen Werten liegen (bei 8 Werten 1,14). log rechnet auf dem Logarithmus (RMSSD, wie im übrigen Verlauf) */
 function band(v, log = false) {
-  if (v.length < BAND_MIN) return { n: v.length };
-  const x = log ? v.map(Math.log) : v, m = mean(x), s = sd(x), f = log ? Math.exp : (y) => y;
-  return { n: v.length, lo: f(m - s), hi: f(m + s) };
+  const n = v.length, prelim = n < BAND_MIN;
+  if (n < BASE_MIN) return { n };
+  const x = log ? v.map(Math.log) : v, m = mean(x), s = sd(x) * (prelim ? (1 + 0.5 / (n - 1)) * Math.sqrt(1 + 1 / n) : 1), f = log ? Math.exp : (y) => y;
+  return { n, lo: f(m - s), hi: f(m + s), prelim };
 }
 
 export function overviewCalc(days, { heavy = HEAVY_DEF } = {}) {
