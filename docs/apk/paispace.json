@@ -1,5 +1,5 @@
 {
- "version": "3.25.0",
- "notes": "EKG aufzeichnen mit Live-Ansicht: Auffällige Stellen werden markiert, dazu gibt es eine Rhythmusanalyse und einen Ausdruck für den Arzt.",
- "sha256": "c3ee202eb046f0d809d04cafcf58e5dfd41b4755c1ced6ff0b8ea7b8a377b2a0"
+ "version": "3.26.0",
+ "notes": "Das laufende EKG lässt sich jetzt in jeder Messung und in Live ein- und ausblenden, auch beim Spaziergang mit Markierungen, wenn das Signal sauber ist.",
+ "sha256": "f24a98bbb5ce8e7090b6f3a654b1ed700552c1248a308618714f6f6ccc80bdba"
 }
