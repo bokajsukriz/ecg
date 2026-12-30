@@ -1,5 +1,5 @@
 {
- "version": "3.18.0",
- "notes": "Beim Atmen mit Gurt gibt es jetzt deine Pulskurve als drittes Bild: Tippe oder wische dafür auf das Atembild.\n\nIm Tagebuch gibt es neben dem Einbruch auch den Dip. Nach einem Einbruch fragt die Startseite jeden Tag kurz nach: Weiter, W&T oder Ende.",
- "sha256": "4a4aed65fa1633cefcd01d0b4c94e5e06767d0bdd12cabe2bc1d114e6dc06f8a"
+ "version": "3.20.0",
+ "notes": "Der Überblick vergleicht jetzt normale Tage mit Dips und Einbrüchen, zum Beispiel bei Nacht-HRV und Morgenpuls. Deine Baseline rechnet nur noch mit normalen Tagen.\n\nIn den Verlaufskurven verbindet eine feine Linie die Einzelwerte. Atemübungen haben jetzt auch ein 7-Tage-Mittel.",
+ "sha256": "ebbcd432ac46b14e4084e7ece0772991dbc299978f0bbfb6712f8df5f719ca07"
 }
