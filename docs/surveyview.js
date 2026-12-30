@@ -113,7 +113,7 @@ const pts = (v) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${fmt(Math.abs(v), 1)}`
 export function weeklyHtml(rows, weeks, events, today) {
   const series = weekSeries(rows, today, 60); if (!series.length) return '';
   const lw = lastWeek(rows, today), c = compareWeeks(series, lw), t = trendWeeks(series, lw), shown = series.slice(-12).reverse();
-  const name = (w) => `<th scope="row">${weekLabel(w.monday)}${w.monday > lw ? '<br><span class="small muted">läuft</span>' : ''}</th>`;
+  const name = (w) => `<th scope="row">${weekLabel(w.monday)}${w.est ? ' *' : ''}${w.monday > lw ? '<br><span class="small muted">läuft</span>' : ''}</th>`;
   const diffs = c.items.filter((x) => x.diff != null), asked = shown.some((w) => Q_ITEMS.some((q) => w.q[q.col].n));
   const LOAD_TXT = { weniger: 'weniger', ueblich: 'wie üblich', mehr: 'mehr' };
   const cur = series.find((w) => w.monday === lw), felt = cur ? Object.entries(cur.load).filter(([, n]) => n) : [];
@@ -132,7 +132,7 @@ export function weeklyHtml(rows, weeks, events, today) {
     <details class="fold"><summary><b>Alle Belastungen</b> <span class="small muted">${ev.length}</span></summary><ul class="list">${[...ev].reverse().map((x) => `<li><span>${new Date(x.e.datetime).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${x.e.ev_duration_min ?? '–'} min · ${esc(x.types.map((k) => EV_TYPES[k]).join(', '))}<br>
       <span class="small muted">${esc(x.onset ? ONSET[x.onset] : 'Folge offen')}${Number.isFinite(x.recovery_h) ? ` · Erholung nach ${fmt(x.recovery_h, x.recovery_h < 10 ? 1 : 0)} h` : ''}${x.why && x.onset ? ` · nicht auswertbar: ${esc(x.why)}` : ''}</span></span></li>`).join('')}</ul>
       ${bad.length ? '<p class="small muted">Nicht auswertbare Einträge bleiben erhalten, zählen aber nicht.</p>' : ''}</details></div>` : '';
-  return `<div class="card"><h2>Woche für Woche</h2>${verdict}${main}<p class="small muted">Montag bis Sonntag, in Klammern die Zahl der Tage. Eine Woche zählt ab 5 ausgefüllten Tagen. Über das Urteil entscheiden Erschöpfung und Denkprobleme. Keine Diagnose.</p>${vals}</div>
+  return `<div class="card"><h2>Woche für Woche</h2>${verdict}${main}<p class="small muted">Montag bis Sonntag, in Klammern die Zahl der Tage. ${shown.some((w) => w.est) ? '* enthält nachgetragene, geschätzte Tage; Vergleiche mit diesen Wochen sind unsicher. ' : ''}Eine Woche zählt ab 5 ausgefüllten Tagen. Über das Urteil entscheiden Erschöpfung und Denkprobleme. Keine Diagnose.</p>${vals}</div>
     ${surveyCard(weeks)}${evCard}`;
 }
 function surveyCard(weeks) {

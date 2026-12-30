@@ -1,14 +1,11 @@
 // Tagebuch aus einer Patientenakte nachtragen: Auftrag samt App-Stand für einen Chat erzeugen, dessen Antwort (JSON) lesen
 // und je Tag planen, was gespeichert würde. Nur Rechnung und Text, keine Datenbank und keine Darstellung (app.js).
 // Regeln: Eigene Angaben werden nie ersetzt. Fehlendes bleibt leer und wird nie zu 0. Nachgetragenes bleibt als geschätzt erkennbar.
-import { Q_ITEMS, LOADS, STATE_LABEL, dayState, stateFields, eveningDone, qAnswered, addDays } from './survey.js';
+import { Q_ITEMS, LOADS, STATE_LABEL, dayState, stateFields, eveningDone, qAnswered, addDays, estFields, estUnclear, estMark, EST_ALL } from './survey.js';
 import { parseLevels, levelsString, LEVELS } from './history.js';
 
 export const NACHTRAG_FORMAT = 'paispace-nachtrag';
 const TITLE = 'Auftrag: Patientenakte in mein Symptom-Tagebuch übertragen';
-/** Kennzeichen in `quality`: ganzer Tag geschätzt, oder auch Eigenes dabei (selbst ausgefüllt oder nachträglich geändert) */
-export const EST_ALL = 'nachgetragen, geschätzt', EST_PART = 'teils nachgetragen, geschätzt';
-export const isEstimated = (e) => e?.kind === 'day' && [EST_ALL, EST_PART].includes(e.quality);
 /** So viele jüngste ausgefüllte Tage gehen höchstens als App-Stand mit */
 export const MAX_STATE = 60;
 
@@ -30,7 +27,8 @@ export function dayOut(datum, e) {
   if (has(e.q_load)) o.belastung = e.q_load;
   for (const l of LISTS) { const v = parseLevels(e[l.f]); if (Object.keys(v).length) o[l.key] = v; }
   if (has(e.note)) o.notiz = e.note;
-  if (isEstimated(e)) o.geschaetzt = true;
+  const est = estFields(e), key = { q_crash: 'zustand', q_infection: 'infekt', q_load: 'belastung', note: 'notiz', ...Object.fromEntries([...NUM, ...LISTS].map((x) => [x.f, x.key])) };
+  if (est.size) o.geschaetzt = [...est].map((f) => key[f]).filter(Boolean);
   return o;
 }
 /** Die jüngsten Tage mit eigenen Antworten, aufsteigend */
@@ -47,11 +45,11 @@ Es geht um eine brauchbare Schätzung, nicht um Genauigkeit. Alles in der Akte s
 
 ## Vorgehen
 
-1. **Maßstab finden.** Unter „App-Stand“ steht, wie ich Tage selbst in der App bewertet habe. Suche Tage, die auch in der Akte vorkommen, und vergleiche: Welche Worte entsprechen bei mir welchen Zahlen? Übernimm diesen Maßstab. Tage mit "geschaetzt": true sind frühere Schätzungen und taugen nicht als Maßstab. Gibt es keine gemeinsamen Tage, orientiere dich an den Skalen unten.
+1. **Maßstab finden.** Unter „App-Stand“ steht, wie ich Tage selbst in der App bewertet habe. Suche Tage, die auch in der Akte vorkommen, und vergleiche: Welche Worte entsprechen bei mir welchen Zahlen? Übernimm diesen Maßstab. Felder, die ein Tag unter "geschaetzt" aufzählt, sind frühere Schätzungen und taugen nicht als Maßstab. Gibt es keine gemeinsamen Tage, orientiere dich an den Skalen unten.
 2. **Tage übertragen.** Rechne „gestern“, „seit Montag“ und Ähnliches in Kalendertage um.
 3. **Verläufe übersetzen.** Deckt eine Aussage mehrere Tage ab („langsam bergauf“, „die ganze Woche schlecht“), verteile sie auf diese Tage. „Langsam bergauf“ heißt: in kleinen Schritten besser, ausgehend vom Tag davor. Keine Sprünge, für die es in der Akte keinen Anlass gibt.
 4. **Lücken lassen.** Kommt ein Feld in der Akte nicht vor und ergibt es sich auch nicht aus dem Zusammenhang, lass es weg. Schreib 0 nur, wenn die Beschwerde erkennbar nicht da war. Sagt die Akte über einen Tag gar nichts, auch nicht über einen Verlauf, lass den ganzen Tag weg.
-5. **Schon ausgefüllte Tage** aus dem App-Stand (ohne "geschaetzt") gibst du nicht noch einmal aus, außer die Akte ergänzt dort Felder, die fehlen.
+5. **Schon ausgefüllte Tage** aus dem App-Stand gibst du nicht noch einmal aus, außer die Akte ergänzt dort Felder, die fehlen oder unter "geschaetzt" stehen.
 
 ## Felder je Tag
 
@@ -168,17 +166,28 @@ export function showFields(f) {
 }
 const STATE_F = ['q_crash', 'q_dip', 'q_wired'];
 /**
- * Je Tag: status 'neu' (nichts Eigenes da) | 'luecken' (Eigenes bleibt, nur Leeres kommt dazu) | 'geschaetzt' (früherer Nachtrag wird ersetzt) | 'gleich' (nichts zu tun).
- * set: zu schreibende Felder, on: vorausgewählt. Schon ausgefüllte Tage sind es nicht.
+ * Je Tag: status 'neu' (nichts Eigenes da) | 'luecken' (Eigenes bleibt, nur Leeres kommt dazu) | 'geschaetzt' (Nachgetragenes wird ersetzt) | 'gleich' (nichts zu tun).
+ * set: zu schreibende Felder samt Kennzeichen in mark, on: vorausgewählt. Schon ausgefüllte Tage sind es nicht.
  */
 export function planNachtrag(days, byDate) {
   return days.map(({ datum, fields }) => {
-    const e = byDate[datum] || null, again = e?.quality === EST_ALL && answered(e), own = answered(e) && !again, set = {};
+    const e = byDate[datum] || null, unclear = estUnclear(e), est = unclear ? new Set() : estFields(e), set = {};
+    let again = false;
     for (const [k, v] of Object.entries(fields)) {
-      const old = e?.[k] ?? null;
-      if (again ? old !== v : STATE_F.includes(k) ? dayState(e) === null : !has(old)) set[k] = v;
+      const old = e?.[k] ?? null, free = STATE_F.includes(k) ? dayState(e) === null : !has(old);
+      if (free ? old !== v : est.has(k) && old !== v) { set[k] = v; if (!free) again = true; }
     }
-    const n = Object.keys(set).length, status = !n ? 'gleich' : again ? 'geschaetzt' : own ? 'luecken' : 'neu';
-    return { datum, status, set, quality: own ? EST_PART : EST_ALL, on: n > 0 && !again && !(eveningDone(e) || has(e?.wellbeing_0_10)) };
+    const n = Object.keys(set).length, own = answered(e) && (unclear || e.quality !== EST_ALL), status = !n ? 'gleich' : again ? 'geschaetzt' : own ? 'luecken' : 'neu';
+    for (const k of Object.keys(set)) est.add(k);
+    if (STATE_F.some((k) => k in set)) for (const k of STATE_F) est.add(k);
+    const mark = unclear ? {} : estMark({ ...(e || {}), ...set }, est);
+    return { datum, status, set, mark, on: n > 0 && !again && !(eveningDone(e) || has(e?.wellbeing_0_10)) };
+  });
+}
+/** Tage mit Nachgetragenem, neueste zuerst: { datum, fields: Nachgetragenes, unclear, rest: bleibt etwas übrig } */
+export function estimatedDays(byDate) {
+  return Object.keys(byDate).filter((k) => estFields(byDate[k]).size).sort().reverse().map((datum) => {
+    const e = byDate[datum], est = estFields(e);
+    return { datum, unclear: estUnclear(e), fields: Object.fromEntries([...est].map((f) => [f, e[f]])), rest: e.quality !== EST_ALL };
   });
 }

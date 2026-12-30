@@ -92,7 +92,7 @@ Mit „Zählt mit“ gehen die Werte in üblichen Bereich, 7-Tage-Mittel und Tag
 
 **Tagebuch aus Akte nachtragen** (unter „Mehr → Einstellungen“): kopiert einen Auftrag samt bisherigen Tagebuch-Einträgen für einen Chat, der frühere
 Aufzeichnungen in Tageseinträge übersetzt. Die Antwort (JSON) wird eingefügt und nach einer Vorschau übernommen. Eigene Angaben bleiben unverändert,
-nachgetragene Tage sind als geschätzt gekennzeichnet. Die App sendet dabei nichts, das Kopieren macht man selbst.
+Nachgetragenes ist in den Verläufen als geschätzt markiert und lässt sich auf derselben Seite oder im Tagebuch später einzeln oder ganz entfernen. Die App sendet dabei nichts, das Kopieren macht man selbst.
 
 **Tageswerte eintragen** (unter „Mehr → Einstellungen“): Stress, Schritte oder Nacht-HRV für viele Tage auf einmal ins
 Tagebuch übernehmen, z. B. aus der Garmin-App abgetippt. Eine Zeile je Tag mit Datum und Wert (`20.12. 19`, `2026-12-20;19`,

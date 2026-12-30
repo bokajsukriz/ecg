@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Nachgetragenes markiert und entfernbar, Update-Knopf oben (App 3.22.0)
+- Aus der Akte Nachgetragenes ist jetzt je Angabe gekennzeichnet (Feld `est`, im Backup enthalten) und in Verlauf, Überblick und auf der Startseite als geschätzt zu sehen: helle Streifen über der Farbe, blasse gestrichelte Linien, hohle Punkte. In Mitteln, Baseline und Wochenvergleich zählt es weiter mit; betroffene Wochen tragen ein Sternchen.
+- Entfernen unter „Tagebuch aus Akte nachtragen“ für einzelne oder alle Tage, oder am Tag selbst im Tagebuch. Eigene Angaben und Uhrwerte bleiben. Wer eine nachgetragene Angabe ändert, macht sie zur eigenen.
+- Gilt auch für mit 3.21.0 Nachgetragenes. Nur bei Tagen, die dort schon teils eigene Angaben hatten, lässt sich beides nicht mehr trennen; sie werden markiert, aber nicht zum Entfernen angeboten.
+- „Mehr“ beginnt jetzt mit der App-Version und dem Knopf zum Suchen nach Updates, vorher standen sie unter den Einstellungen. Service-Worker-Cache v133.
+
 ### Tagebuch aus der Patientenakte nachtragen (App 3.21.0)
 - Neu unter „Mehr → Einstellungen → Tagebuch aus Akte nachtragen“: Ein Knopf kopiert einen fertigen Auftrag für einen Chat, zusammen mit den bisherigen Tagebuch-Einträgen als Maßstab. Die Antwort des Chats wird eingefügt, geprüft und nach einer Vorschau je Tag übernommen, direkt danach auch wieder zurückgenommen.
 - Übertragen werden Befinden, Abendabfrage mit Dip, Einbruch und „tired & wired“, Infekt, Belastung, Symptome, Aktivitäten und Notiz. Nicht dabei: Wochenfragebogen, fordernde Belastungen mit Uhrzeit und Uhrwerte.
