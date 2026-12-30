@@ -17,7 +17,7 @@ const SHAPE = {
   N: (t) => g(t, -0.16, 0.02, 90) + g(t, 0, 0.011, 1500) + g(t, 0.035, 0.012, -400) + g(t, 0.24, 0.035, 220),
   V: (t) => g(t, 0, 0.028, 1200) + g(t, 0.07, 0.03, -900) + g(t, 0.28, 0.05, 420),
 };
-SHAPE.S = SHAPE.N;
+SHAPE.S = SHAPE.N; SHAPE.P = (t) => g(t, 0, 0.024, 900) + g(t, 0.06, 0.02, -700);
 /** steps: [[Abstand s, Form], …] → EKG in µV. opt: noise [[von, bis]], cut [[von, bis]] fehlende Daten, sign, tall (T-Wellen-Faktor) */
 function ecg(steps, { noise = [], cut = [], flat = [], sign = 1, tall = 0, seed = 3 } = {}) {
   const r = rng(seed), at = []; let t = 0.6; at.push([t, 'N']); for (const [d, k] of steps) { t += d; at.push([t, k]); }
@@ -72,6 +72,10 @@ describe('Muster im EKG', () => {
     expect(wide(run([...reg(40), [0.85, 'V'], [0.85, 'N'], ...reg(40)]))).toBe(0);
     expect(wide(run([...reg(40), [0.5, 'V'], [1.2, 'N'], ...reg(40)]))).toBe(1);
     expect(wide(run([...reg(40), [0.85, 'V'], ...reg(20), [0.85, 'V'], ...reg(40)]))).toBe(2);
+  });
+  it('sehr früher Schlag bei schnellem Puls bleibt erhalten, wenn danach ein Schlag fehlt', () => {
+    const R = run([...reg(40, 0.5), [0.3, 'P'], [0.7, 'N'], ...reg(40, 0.5)]); expect(R.beats.filter((b) => b.c === 'V')).toHaveLength(1); expect(of(R, 'auslasser')).toEqual([]);
+    expect(run([...reg(40, 0.5), [0.3, 'P'], [0.2, 'N'], ...reg(40, 0.5)]).beats.filter((b) => b.c === 'V')).toEqual([]); // Bewegung zwischen zwei pünktlichen Schlägen
   });
   it('langsame Folge breiter Schläge ist eine Serie', () => {
     const R = run([...reg(40), ...Array(6).fill([0.8, 'V']), [1, 'N'], ...reg(40)]); expect(of(R, 'serie')).toHaveLength(1); expect(of(R, 'serie')[0]).toMatchObject({ n: 6, wide: true });

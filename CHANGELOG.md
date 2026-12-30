@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### Sehr frühe Extraschläge wiederfinden (App 3.32.0)
+- Ein Extraschlag kurz nach dem vorigen Herzschlag fiel seit 3.27 manchmal als „doppelte Zacke“ weg. Jetzt bleibt er, wenn danach ein pünktlicher Schlag fehlt und der Takt davor ruhig war.
+- Alte EKG-Aufnahmen werden einmal neu ausgewertet. Service-Worker-Cache v143.
+
 ### Weniger falsche breitere Extraschläge durch Bewegung (App 3.30.0)
 - Ein einzelner anders geformter Schlag zählt nur noch als breiterer Extraschlag, wenn er zu früh kommt und eine Pause folgt, wenn ein zweiter ihm ähnlich sieht oder wenn er zu einer Serie gehört. Sonst heißt er „nicht einzuordnen“.
 - European ST-T: 94 % gefunden, 73 % der Meldungen richtig (vorher 95 % und 70 %). Einzelne echte ohne Pause danach können dadurch fehlen. Zahlen: `doku/RHYTHMUS.md`.

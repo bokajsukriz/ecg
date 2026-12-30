@@ -77,7 +77,7 @@ Herzschlag selbst im EKG. Die Auswertung aller anderen Messarten ist davon nicht
 |---|---|
 | früher Schlag | Abstand unter 80 % des üblichen (Median der Umgebung), bis 87 %, wenn der nächste Abstand wieder deutlich länger ist, und kürzer als der Abstand davor |
 | breiter | Formwert aus Breite, Größe und Abstand zum mittleren normalen Schlag (Zacke bis T-Welle); je früher der Schlag, desto kleiner die nötige Abweichung |
-| doppelte Zacke | zwei Zacken in weniger als 0,36 s: die deutlich flachere zählt nicht als Schlag |
+| doppelte Zacke | zwei Zacken in weniger als 0,36 s: die deutlich flachere zählt nicht als Schlag. Ausnahme ab 3.32: Nach mindestens 0,22 s bleibt sie, wenn der nächste Schlag erst nach 1,6 bis 2,3 üblichen Abständen kommt und die acht Abstände davor ruhig waren |
 | zwei hintereinander, Serie | 2 frühe Schläge, ab 3 Serie; auch langsame Folgen breiterer Schläge, wenn die Form stark abweicht und die übliche P-Welle davor fehlt |
 | jeder zweite, jeder dritte Schlag | mindestens dreimal in Folge |
 | Pause | ab 2 s und deutlich länger als üblich, dazwischen ruhige Nulllinie; ab 3 s „ärztlich abklären“ |
@@ -183,7 +183,7 @@ Keine dieser Aufnahmen stammt von einem Polar H10; wie oft das EKG damit beim Ge
 ## Grenzen dieser Prüfung
 
 - Keine Aufnahme stammt vom Polar H10 oder einem Brustgurt, viele stammen von Herzkranken. Wie gut die App bei einer bestimmten Person trifft, bleibt offen.
-- Etwa jeden dritten Extraschlag mit normaler Form und die meisten Serien solcher Schläge übersieht die App. Sehr frühe breitere Schläge auf der T-Welle können als doppelte Zacke wegfallen.
+- Etwa jeden dritten Extraschlag mit normaler Form und die meisten Serien solcher Schläge übersieht die App. Sehr frühe breitere Schläge auf der T-Welle können als doppelte Zacke wegfallen, seit 3.32 nur noch ohne Pause danach oder bei unruhigem Takt davor.
 - Wer sehr viele Extraschläge hat, bestimmt die Zahlen einer Sammlung stark (DS2: Person 232).
 - Mindestlängen und die 5 %, ab denen Extraschläge „häufig“ heißen, sind eigene Festlegungen, keine Leitlinienwerte.
 - Eine Ableitung mit 130 Hz und Filter bis 35 Hz taugt nicht für ST-Strecke, QT-Zeit, Infarkt oder die Art einer Rhythmusstörung.
