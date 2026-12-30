@@ -4,6 +4,7 @@ import { recordingZipBytes, recordingFileMap, exportName, APP_VERSION, effective
 import * as analyzer from './analyzer.js';
 import * as importer from './importer.js';
 import * as backup from './backup.js';
+import { buildAnonExport, ANON_NAME } from './anonexport.js';
 import { icon } from './icons.js';
 import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, referenceFor, setReferenceSettings, isRestProtocol, setActCats, actCat } from './history.js';
 import { resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips, estNote } from './views.js';
@@ -2728,6 +2729,19 @@ async function chatPack(share) {
   $('chat-status').textContent = `${p.rows} Zeilen, ${p.raw} Rohdaten-Aufnahmen, ${mb.toFixed(1)} MB${mb > 5 ? ' – größer als 5 MB: weniger Rohdaten wählen' : ''}.`;
   if (share) await offerShare(p.blob, p.name); else backup.download(p.blob, p.name);
 }
+async function anonExport(share) {
+  const st = $('anon-status'), btns = [$('anon-share'), $('anon-save')];
+  for (const b of btns) b.disabled = true;
+  try {
+    const { blob, count, without, failed } = await buildAnonExport((i, n) => { st.textContent = `EKG ${i} von ${n} wird vorbereitet …`; });
+    const rest = `${without ? ` ${without} ${without === 1 ? 'Messung' : 'Messungen'} ohne EKG ausgelassen.` : ''}${failed ? ` ${failed} ${failed === 1 ? 'Aufnahme war' : 'Aufnahmen waren'} nicht lesbar und ${failed === 1 ? 'fehlt' : 'fehlen'}.` : ''}`;
+    if (!count) { st.textContent = `Keine EKGs zum Exportieren gefunden.${rest}`; return; }
+    st.textContent = `${count} ${count === 1 ? 'EKG' : 'EKGs'}, ${fmt(blob.size / 1048576, 1)} MB.${rest}`;
+    if (share) await offerShare(blob, ANON_NAME); else backup.download(blob, ANON_NAME);
+  } catch (e) { st.textContent = `Export fehlgeschlagen: ${e.message}`; console.warn(e); } finally { for (const b of btns) b.disabled = false; }
+}
+$('anon-share').onclick = () => anonExport(true);
+$('anon-save').onclick = () => anonExport(false);
 $('chat-pack').onclick = () => chatPack(true).catch((e) => log(e.message));
 $('chat-pack-dl').onclick = () => chatPack(false).catch((e) => log(e.message));
 $('copy-short').onclick = async () => {

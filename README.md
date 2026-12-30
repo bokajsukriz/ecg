@@ -182,6 +182,8 @@ Stufen-Raster, die Heatmap „Empfundene Anstrengung (grob)“ (kognitiv, körpe
 
 - **Chat-Paket** (ZIP, < 5 MB): `verlauf.csv` (Spalten wie im Referenzskript, neue hinten), `zusammenfassung.md`
   (Zeitraum, 7-Tage-Mittel mit Zahl der Tage, Woche für Woche, Wochenfragebogen, Belastungen, Auffälligkeiten, Notizen, Methoden), `belastungsereignisse.csv`, `wochenfragebogen.csv` und die Rohdaten der letzten N Messungen (Standard 3).
+- **EKGs ohne persönliche Angaben:** alle EKGs in einer Datei (`ekg-anonym.zip`), ohne Datum, Gerätename, Notizen und Tagebuch. Die EKG-Form selbst
+  kann trotzdem einer Person zugeordnet werden.
 - **Kurzfassung kopieren:** Markdown-Tabelle der letzten 14 Tage in die Zwischenablage; Spaziergänge in einer eigenen kleinen Tabelle.
 
 ## Auswertung

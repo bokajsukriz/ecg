@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### EKGs ohne persönliche Angaben exportieren (App 3.28.0)
+- „Mehr → EKGs ohne persönliche Angaben“ speichert oder teilt alle EKGs in einer Datei (`ekg-anonym.zip`), zum Prüfen der Erkennung.
+- Hinein kommen nur EKG, Herzschlag-Abstände, technische Angaben, Messart, Lage, Bewegung und Markierungen, alles ab Aufnahmebeginn gezählt. Datum, Gerätename, Kennungen, Notizen, Symptome, Tagebuch und Garmin-Daten bleiben draußen. Aufbau: `IMPORT_FORMAT.md`. Service-Worker-Cache v139.
+
 ### EKG-Ansicht in allen Messungen (App 3.26.0)
 - Neuer Knopf „EKG zeigen“ in Morgen, Ruhe, Aktivität und Atemübung, in „Live“ als Symbol oben: Das laufende EKG steht dann an der Stelle der Wertekacheln, die letzten Sekunden sind sofort da. Restzeit, Atembild, Blutdruck und „Stehen bleiben“ bleiben sichtbar. Aufnahme, Ablauf und Auswertung ändern sich nicht.
 - In Bewegung entscheidet die Signalqualität: Breitere frühe Schläge und Pausen werden markiert, wenn das EKG in den 2 s davor und danach fast ungestört ist, und heißen dann „in Bewegung“. Frühe Schläge mit normaler Form markiert die App dort nicht. Prüfung an Geh- und Lauf-EKGs: `doku/RHYTHMUS.md`, `tools/ecg_motion_eval.mjs`.
