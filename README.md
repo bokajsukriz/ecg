@@ -6,9 +6,9 @@ Extraschläge, Stressindex, PNS-Index, Stehtest …).
 
 **Kein Medizinprodukt, keine Diagnosen. Bei Druck oder Schmerz in der Brust, Ohnmacht oder starker Atemnot: 112.**
 
-Adresse: **https://bokajsukriz.github.io/ecg/** (Einrichtung: `doku/DEPLOYMENT.md`)
+Die App heißt PAISPace und läuft auf Android. Updates sucht sie selbst (Auslieferung: `doku/DEPLOYMENT.md`).
 
-Dieses Repository ist öffentlich und enthält **keine echten Daten**, nur Code, Dokumentation und synthetische
+Dieses Repository ist privat; öffentlich ist nur die App-Datei. Es enthält **keine echten Daten**, nur Code, Dokumentation und synthetische
 Testdaten (siehe „Datenschutz im Repository“).
 
 ## Bedienung

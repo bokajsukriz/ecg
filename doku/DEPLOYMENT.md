@@ -1,40 +1,28 @@
-# Veröffentlichen auf GitHub Pages
+# App-Updates ausliefern
 
-Feste Adresse der App: **https://bokajsukriz.github.io/ecg/**
+PAISPace sucht Updates unter **https://bokajsukriz.github.io/ecg/apk/**. Diese Adresse steht fest in den installierten
+Apps (`Updater.java`) und darf sich deshalb nicht ändern. Die frühere Web-App unter `/ecg/` gibt es nicht mehr; `docs/`
+ist nur noch der Inhalt der App.
 
-Diese Adresse darf sich nach dem ersten Deployment nicht mehr ändern: Die Daten (IndexedDB), die installierte
-App und der Offline-Cache hängen am Origin `https://bokajsukriz.github.io` **und** am Pfad `/ecg/`. Deshalb:
-Repository nicht umbenennen, nicht auf eine eigene Domain umziehen, Pages-Quelle nicht wechseln.
+## Zwei Repositories
 
-## Wie veröffentlicht wird (ohne GitHub Actions, ohne Zusatz-Branch)
+- **`ecg`** (privat): Quellcode, Tests, Dokumentation. Hier wird gearbeitet.
+- **`bokajsukriz.github.io`** (öffentlich): nur `ecg/apk/` mit der neuesten App-Datei und ihrer Beschreibung. Nie von
+  Hand ändern, die nächste Auslieferung überschreibt es.
 
-Die App liegt im Ordner `docs/` des Branches `main`; GitHub Pages liefert genau diesen Ordner aus. Jeder Push auf
-`main` ist damit nach 1–2 Minuten online. `docs/.nojekyll` sorgt dafür, dass GitHub die Dateien unverändert
-ausliefert. Die Dokumentation steht deshalb in `doku/`.
+Nach jedem Merge auf `main`, der `docs/apk` ändert, prüft `tools/ausliefern.sh` die Prüfsumme und
+`.github/workflows/ausliefern.yml` überträgt den Ordner. Nach wenigen Minuten ist er online. Schlägt das fehl, bleibt die
+alte Fassung stehen; erneut starten unter Actions → Ausliefern → Run workflow.
+
+In `ecg` muss GitHub Pages ausgeschaltet bleiben: Eine eigene Seite dort hätte unter `/ecg/` Vorrang.
 
 ## Einmalig einrichten
 
-1. `main` ist Default-Branch (Settings → General → Default branch).
-2. GitHub → Repository → **Settings → Pages → Build and deployment → Source: „Deploy from a branch“**,
-   Branch **`main`**, Ordner **`/docs`** → Save.
-3. Nach 1–2 Minuten die Adresse oben in Chrome auf Android öffnen → Menü → **„App installieren“**
-   bzw. „Zum Startbildschirm hinzufügen“. Erst die installierte App bekommt verlässlich dauerhaften Speicher
-   (`navigator.storage.persist()`; Anzeige unter „Mehr → Speicher“).
-
-## Updates
-
-- Vor jedem Push auf `main`, der ausgelieferte Dateien ändert: `VERSION` in `docs/sw.js` erhöhen, sonst liefert
-  der Offline-Cache weiter die alte App aus. Vorher `npm test` und `python3 tools/check_no_real_data.py --all`.
-- Die App lädt die neue Version beim nächsten Öffnen im Hintergrund; aktiv wird sie nach dem Schließen aller
-  Fenster der App. Daten bleiben erhalten: Die Datenbank wird nur per Migration erweitert (`store.js`).
-- Zurück auf eine frühere Version: den alten Stand von `docs/` auf `main` wiederherstellen (neuer Commit,
-  `VERSION` dabei höher als zuletzt).
-- Der Service Worker löscht nur eigene Caches (Präfix `ekg-logger-`). Andere Pages-Projekte unter
-  `bokajsukriz.github.io` teilen sich den Origin, also auch Speicherplatz und könnten technisch auf dieselbe
-  IndexedDB zugreifen – dort deshalb keine fremden Skripte veröffentlichen.
+1. Schlüsselpaar erzeugen (`ssh-keygen -t ed25519`). Öffentlicher Teil: `bokajsukriz.github.io` → Settings → Deploy keys,
+   mit „Allow write access“. Privater Teil: `ecg` → Settings → Secrets and variables → Actions, Name `AUSLIEFERN_KEY`.
+2. `bokajsukriz.github.io` → Settings → Pages → „Deploy from a branch“, Branch `main`, Ordner `/ (root)`.
 
 ## Vorsicht
 
-- **Website-Daten löschen** (Chrome → Einstellungen → Website-Einstellungen → bokajsukriz.github.io) oder
-  App deinstallieren mit „Daten löschen“ entfernt alle Messungen. Vorher ein Vollbackup machen.
 - Nichts aus `private/` oder echte Aufnahmen committen; Pre-Commit-Hook und CI prüfen das.
+- Bei jeder Änderung an ausgelieferten Dateien in `docs/` weiter `VERSION` in `docs/sw.js` erhöhen (Tests prüfen die Liste dort).

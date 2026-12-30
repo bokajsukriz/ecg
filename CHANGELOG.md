@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### Quellcode privat, Web-App abgeschaltet
+- Die Web-App ist nicht mehr im Browser erreichbar. `docs/` bleibt der Inhalt von PAISPace.
+- Die App-Datei für die Updates kommt aus dem öffentlichen Repository `bokajsukriz.github.io` (Ordner `ecg/apk/`), übertragen nach jedem Merge. Die Adresse bleibt gleich (`doku/DEPLOYMENT.md`).
+
 ### EKG aufzeichnen mit Rhythmusanalyse (App 3.25.0)
 - Neue Messart „EKG“ auf der Startseite: 1 min, 5 min oder offen (endet nach 30 min). Das EKG läuft live auf Millimeterraster, frühe Schläge, Serien und Pausen werden vorläufig markiert und lassen sich antippen. Die Taste „Ich spüre was“ merkt sich den Moment.
 - Ergebnis: Puls, auffällige Stellen mit EKG-Ausschnitt (einzelne Extraschläge, Paare, Serien, jeder zweite oder dritte Schlag, Pausen, ausgelassene Schläge, unregelmäßige Folge, schneller oder langsamer Puls), Zeitleiste, gespürte Momente und das ganze EKG. Störungen und Datenlücken sind als solche gekennzeichnet und zählen nicht als Rhythmus.

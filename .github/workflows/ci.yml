@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 jobs:
-  # Das Repository ist öffentlich: verhindert, dass echte Gesundheitsdaten hineingeraten (wie .githooks/pre-commit).
+  # Die App-Datei aus docs/ ist öffentlich: verhindert, dass echte Gesundheitsdaten hineingeraten (wie .githooks/pre-commit).
   # Tests und Parität laufen nur lokal (npm test, npm run test:e2e); bei Bedarf hier wieder ergänzen.
   keine-echten-daten:
     runs-on: ubuntu-latest
