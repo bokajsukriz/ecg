@@ -208,10 +208,13 @@ function logTicks(lo, hi) {
 /**
  * Verlaufsgrafik einer Kennzahl, gezeichnet in echten CSS-Pixeln (w = Breite des Containers).
  * points: [{time, v, hollow, highlight, title}], mean7: [{time, v}], normal: [lo, hi] (Fläche),
+ * Die Einzelwerte verbindet eine dünne, blasse Linie (Lücken > LINK_DAYS unterbrechen sie), gestrichelt sind nur Bezugslinien.
  * ref: [{v, label}] Bezugslinien (gestrichelt), log: logarithmische Achse (RMSSD), unit, decimals.
  * Gibt <figure> mit Überschrift (Titel, letzter Wert, 7-Tage-Mittel) und SVG zurück; data-tc enthält die Punkte für Touch.
  */
 let START_MARK = null;
+/** Einzelwerte mit größerem Abstand (Tage) werden nicht verbunden: Dazwischen ist nichts bekannt */
+const LINK_DAYS = 14;
 /** „Neuer Start ab“ (JJJJ-MM-TT) als senkrechte Linie in allen Verlaufsgrafiken; null = keine */
 export function setStartMark(d) { START_MARK = d ? Date.parse(d + 'T00:00:00') : null; }
 export function trendChart({ title, unit = '', points, mean7 = [], band = null, bandLabel = '', normal = null, ref = null, t0, t1, w = 360, h = 150, minSpan = 1, log = false, decimals = 0, gapDays = 3 }) {
@@ -243,6 +246,13 @@ export function trendChart({ title, unit = '', points, mean7 = [], band = null, 
   const vis = points.filter((p) => p.time >= t0 && p.time <= t1);
   const lastSolid = [...vis].reverse().find((p) => !p.hollow);
   const dense = vis.length > 70;
+  // Einzelwerte verbinden, unter den Punkten; Ausreißer am Rand der Skala
+  let link = '', lt = null;
+  for (const p of vis) {
+    if (!Number.isFinite(p.v)) continue;
+    link += `${lt != null && p.time - lt <= LINK_DAYS * DAYMS ? 'L' : 'M'}${f1(X(p.time))} ${f1(Math.max(m.t, Math.min(h - m.b, Y(p.v))))}`; lt = p.time;
+  }
+  if (link.includes('L')) s += `<path class="tc-link" d="${link}"/>`;
   for (const p of vis) {
     const x = X(p.time);
     tip.push([Math.round(x), p.title || '']);
@@ -253,7 +263,7 @@ export function trendChart({ title, unit = '', points, mean7 = [], band = null, 
       continue;
     }
     const big = p.highlight || p === lastSolid;
-    s += `<circle class="${p.hollow ? 'tc-dot hollow' : big ? 'tc-dot last' : dense ? 'tc-dot dense' : 'tc-dot'}" cx="${f1(x)}" cy="${f1(Y(p.v))}" r="${big ? 5 : dense ? 2.6 : 3.5}"><title>${esc(p.title || '')}</title></circle>`;
+    s += `<circle class="${p.hollow ? 'tc-dot hollow' : big ? 'tc-dot last' : dense ? 'tc-dot dense' : 'tc-dot'}" cx="${f1(x)}" cy="${f1(Y(p.v))}" r="${big ? 5 : dense ? 2 : 3}"><title>${esc(p.title || '')}</title></circle>`;
   }
   // 7-Tage-Mittel als Linie, an Lücken > gapDays unterbrochen
   if (mean7.length > 2) {

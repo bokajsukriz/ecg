@@ -154,6 +154,7 @@ svg.chart text { font-family: Nunito, system-ui, sans-serif; }
 .tc-reflab { paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
 .tc-ref { stroke: var(--c-ref); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .tc-mean { fill: none; stroke: var(--c-mean); stroke-width: 2.25; stroke-linejoin: round; stroke-linecap: round; }
+.tc-link { fill: none; stroke: var(--c-dot); stroke-width: 1; stroke-opacity: .5; stroke-linejoin: round; }
 .tc-dot { fill: var(--c-dot); stroke: var(--card); stroke-width: 1.5; }
 .tc-dot.last { stroke-width: 2; }
 .tc-dot.hollow { fill: var(--card); stroke: var(--c-dot); stroke-width: 1.8; }
