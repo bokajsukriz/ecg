@@ -1,5 +1,5 @@
 {
- "version": "3.30.0",
- "notes": "Neu unter „Mehr → Bildschirmzeit“: Zeit am Handy pro Tag, am späten Abend und am Stück, neben Einbrüchen und Nacht-HRV. Apps wie Headspace zählen nicht mit, weitere nimmst du per Haken aus. Das EKG meldet bei Bewegung weniger falsche Extraschläge. Alte EKG-Aufnahmen werden einmal neu ausgewertet.",
- "sha256": "0f5dee6b08d1ab79f53761e7a72634f0fb9a763a9bccbfcc25cf2c61a4e87ce3"
+ "version": "3.32.0",
+ "notes": "Der Nachtpuls ist da, mit Kurve, Baseline und Korridor. Im Überblick siehst du, wie Nachtpuls und Ruhepuls an Einbruchstagen von normalen Tagen abweichen. Der Tageshinweis meldet einen niedrigen Morgenpuls jetzt genauso früh wie einen hohen. Das EKG erkennt sehr frühe Extraschläge wieder. Alte EKG-Aufnahmen werden einmal neu ausgewertet.",
+ "sha256": "ce4e9e7706a187b9da43afb8820099b8ed6e34821ba92505cef137a2d237ef99"
 }
