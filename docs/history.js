@@ -222,6 +222,7 @@ export const DAY_HINT = {
   0: 'Puls und RMSSD zeigen heute nichts Auffälliges im Vergleich zu deinen bisherigen Werten. Das heißt nicht, dass der Tag belastbar ist. Dein Befinden zählt mehr.',
   night: 'Die Nacht-HRV liegt nicht unter deiner Untergrenze. Das heißt nicht, dass der Tag belastbar ist. Dein Befinden zählt mehr.',
   odd: (n) => `Ungewöhnlicher Wert (${n}). Das ist nicht automatisch gut und kommt auch zufällig vor. Bleibt es so oder kommen Schwindel, Ohnmacht oder ein unregelmäßiger Puls dazu: ärztlich abklären.`,
+  low: 'Dein Puls ist niedriger als sonst. Das kommt auch zufällig vor und ist nicht automatisch ein gutes Zeichen; achte heute darauf, wie es dir geht.',
   1: (n) => `Ein Wert liegt außerhalb deines üblichen Bereichs (${n}). Das kommt auch zufällig vor; achte heute darauf, wie es dir geht.`,
   2: (n) => `Mehrere Werte liegen außerhalb deines üblichen Bereichs (${n}). Ein einzelner Morgen sagt wenig; wenn du dich auch so fühlst, plane den Tag eher ruhig.`,
 };
@@ -229,11 +230,11 @@ export const DAY_HINT = {
  * Tageshinweis. v = { rmssd, puls, night, ln7, n7, prevLn } (fehlend = null), R = Bezug (referenceFor), nightLow = Untergrenze Nacht-HRV.
  * RMSSD außerhalb: 7-Tage-Mittel von ln RMSSD (≥ 3 Tage) < Mittel − 0,5·SD (kleinste bedeutsame Änderung),
  * oder heute < Mittel − 2·SD, oder heute und am Vortag < Mittel − 1·SD.
- * Puls > Mittel + max(5, 2·SD); ungewöhnlich in die andere Richtung (odd): RMSSD > Mittel + 2,5·SD, Puls < Mittel − max(8, 2,5·SD); Nacht-HRV < Untergrenze. RMSSD und Puls erst ab 10 Tagen Bezug (oder Startwert).
+ * Puls > Mittel + max(5, 2·SD); ungewöhnlich in die andere Richtung (odd): RMSSD > Mittel + 2,5·SD, Puls < Mittel − max(8, 2,5·SD); schon ab derselben Grenze wie nach oben (max(5, 2·SD)) steht „niedriger als sonst“ (low). Nacht-HRV < Untergrenze. RMSSD und Puls erst ab 10 Tagen Bezug (oder Startwert).
  * Gibt null zurück, wenn nichts prüfbar ist.
  */
 export function dayHint(v, R, nightLow = SETTINGS_REF.nightLow) {
-  const names = [], odd = []; let checked = 0;
+  const names = [], odd = []; let checked = 0, low = false;
   const hasR = R && R.kind !== 'none' && (R.kind === 'settings' || (R.n ?? 0) >= HINT_MIN) && Number.isFinite(R.mu) && Number.isFinite(R.sd);
   const today = Number.isFinite(v.rmssd) && v.rmssd > 0 ? Math.log(v.rmssd) : null;
   if (hasR && (today !== null || Number.isFinite(v.ln7))) {
@@ -244,14 +245,15 @@ export function dayHint(v, R, nightLow = SETTINGS_REF.nightLow) {
   }
   if (hasR && today !== null && today > R.mu + 2.5 * R.sd && R.sd > 0) odd.push('RMSSD viel höher als sonst');
   if (hasR && Number.isFinite(v.puls) && Number.isFinite(R.hr_mu)) {
-    checked++; if (v.puls > R.hr_mu + Math.max(5, 2 * (Number.isFinite(R.hr_sd) ? R.hr_sd : 0))) names.push('Puls');
-    if (v.puls < R.hr_mu - Math.max(8, 2.5 * (Number.isFinite(R.hr_sd) ? R.hr_sd : 0))) odd.push('Puls viel niedriger als sonst');
+    const lim = Math.max(5, 2 * (Number.isFinite(R.hr_sd) ? R.hr_sd : 0));
+    checked++; if (v.puls > R.hr_mu + lim) names.push('Puls');
+    if (v.puls < R.hr_mu - Math.max(8, 2.5 * (Number.isFinite(R.hr_sd) ? R.hr_sd : 0))) odd.push('Puls viel niedriger als sonst'); else low = v.puls < R.hr_mu - lim;
   }
   if (Number.isFinite(v.night) && Number.isFinite(nightLow)) { checked++; if (v.night < nightLow) names.push('Nacht-HRV'); }
   if (!checked) return null;
   const n = names.length;
-  const main = n > 1 ? DAY_HINT[2](names.join(', ')) : n ? DAY_HINT[1](names[0]) : odd.length ? '' : hasR ? DAY_HINT[0] : DAY_HINT.night;
-  return { count: n, names, odd, text: [main, odd.length ? DAY_HINT.odd(odd.join(', ')) : ''].filter(Boolean).join(' ') };
+  const main = n > 1 ? DAY_HINT[2](names.join(', ')) : n ? DAY_HINT[1](names[0]) : odd.length || low ? '' : hasR ? DAY_HINT[0] : DAY_HINT.night;
+  return { count: n, names, odd, low, text: [main, low ? DAY_HINT.low : '', odd.length ? DAY_HINT.odd(odd.join(', ')) : ''].filter(Boolean).join(' ') };
 }
 /** 7-Tage-Mittel von ln RMSSD (ein Wert je Tag, Gruppe der Messung) bis einschließlich zum Tag der Messung */
 export function lnWeek(rows, row) {

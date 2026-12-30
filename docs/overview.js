@@ -107,20 +107,20 @@ export function overviewCalc(days, { heavy = HEAVY_DEF } = {}) {
   const hit = (i) => [1, 2, 3].some((k) => start.has(i + k));
   const known = days.map((_, i) => i).filter((i) => days[i].load !== null && days[i].crash === 0 && days[i].state !== 'wired' && (hit(i) || [1, 2, 3].every((k) => days[i + k] && days[i + k].crash !== null)));
   const part = (f) => { const a = known.filter((i) => f(days[i].load)); return { n: a.length, hit: a.filter(hit).length }; };
-  return { ep, heavy, night: compareStates(days).base, rmssd: morning('rmssd', true), pulse: morning('pulse'),
+  return { ep, heavy, night: compareStates(days).base, sleep_hr: compareStates(days, 'sleep_hr').base, rmssd: morning('rmssd', true), pulse: morning('pulse'),
     rate: { heavy: part((l) => l >= heavy), rest: part((l) => l < heavy) } };
 }
 
 /** Normaler Tag: gefragt und verneint, also ohne Dip, Einbruch und „tired & wired“, und nicht in den 3 Tagen nach einem Einbruch. Unbekannt zählt nicht als normal */
 const isCalm = (days, i) => days[i].state === 'none' && ![1, 2, 3].some((k) => days[i - k]?.crash === 1);
 /** Werte, die nach Art des Tages getrennt werden: Feld, Name, Einheit, Nachkommastellen, log (RMSSD). Nicht dabei: Schritte, Schlafdauer, Gewicht, VO₂max
- * (hängen am Verhalten oder ändern sich nicht von Tag zu Tag). Die letzten drei kommen von der Uhr (withWatch) */
+ * (hängen am Verhalten oder ändern sich nicht von Tag zu Tag). Die letzten vier kommen von der Uhr (withWatch) */
 export const STATE_KEYS = [['night', 'Nacht-HRV', 'ms', 0, true], ['rmssd', 'HRV morgens', 'ms', 0, true], ['pulse', 'Puls morgens', '/min', 0, false], ['stress', 'Stress', '', 0, false],
-  ['rhr', 'Ruhepuls (Uhr)', '/min', 0, false], ['bb_max', 'Body Battery', '', 0, false], ['resp', 'Atmung (Uhr)', '/min', 1, false]];
+  ['sleep_hr', 'Nachtpuls (Uhr)', '/min', 0, false], ['rhr', 'Ruhepuls (Uhr)', '/min', 0, false], ['bb_max', 'Body Battery', '', 0, false], ['resp', 'Atmung (Uhr)', '/min', 1, false]];
 /** Tage um Werte der Garmin-Uhr ergänzen; heute fehlt die Body Battery, denn ihr Höchstwert steht erst am Abend fest */
 export function withWatch(days, watch = []) {
   const by = new Map(watch.map((g) => [g.date, g])), last = days.length - 1;
-  return days.map((d, i) => { const g = by.get(d.date) || {}; return { ...d, rhr: fin(g.rhr), resp: fin(g.sleep_resp ?? g.resp), bb_max: i === last ? null : fin(g.bb_max) }; });
+  return days.map((d, i) => { const g = by.get(d.date) || {}; return { ...d, sleep_hr: fin(g.sleep_hr), rhr: fin(g.rhr), resp: fin(g.sleep_resp ?? g.resp), bb_max: i === last ? null : fin(g.bb_max) }; });
 }
 /** Zahl der Werte für ein Mittel im Vergleich und für die Baseline, Zeitraum des Vergleichs und der Baseline (Tage) */
 export const STATE_MIN = 3, BASE_MIN = 7, STATE_SPAN = 365, BASE_SPAN = 90;
