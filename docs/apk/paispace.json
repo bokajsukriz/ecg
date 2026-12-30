@@ -1,5 +1,5 @@
 {
- "version": "3.20.0",
- "notes": "Der Überblick vergleicht jetzt normale Tage mit Dips und Einbrüchen, zum Beispiel bei Nacht-HRV und Morgenpuls. Deine Baseline rechnet nur noch mit normalen Tagen.\n\nIn den Verlaufskurven verbindet eine feine Linie die Einzelwerte. Atemübungen haben jetzt auch ein 7-Tage-Mittel.",
- "sha256": "ebbcd432ac46b14e4084e7ece0772991dbc299978f0bbfb6712f8df5f719ca07"
+ "version": "3.21.0",
+ "notes": "Neu unter „Mehr → Einstellungen“: „Tagebuch aus Akte nachtragen“. Ein Chat übersetzt deine früheren Aufzeichnungen in Tagebuch-Einträge, und du prüfst sie vor dem Speichern.",
+ "sha256": "da6d15f0f282699636270a4ffd60618541615795d0beb7d38c4121e5455cc565"
 }
