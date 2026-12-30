@@ -11,6 +11,7 @@ import { standLimit } from './analyzer.js';
 import { fmt } from './analysis/format.js';
 import { Q_ITEMS, W_ITEMS, EV_FIELDS, W_FIELDS, W_NOTE, W_QUESTION, EV_STRENGTH, EV_TYPES, dayOf, addDays, weekLabel, wText, eventsOf, weeksOf } from './survey.js';
 import * as garmin from './garmin.js';
+import * as screentime from './screentime.js';
 import { compareFrom } from './start.js';
 import { compareStart, weekSeries, compareWeeks, trendWeeks, lastWeek, evalEvents, eventSummary, ONSET } from './weekly.js';
 
@@ -75,13 +76,16 @@ export async function buildBackup({ ids = null, note = '' } = {}, progress = () 
   let gd = null, garminError = null;
   if (!ids && globalThis.indexedDB) try { gd = await garmin.exportBackup(); } catch (e) { garminError = errText(e); }
   if (gd) files.push({ name: 'garmin.json', data: JSON.stringify(gd) });
+  let sd = null, screenError = null; // Bildschirmzeit ebenso: nur im Vollbackup, nie im Chat-Paket
+  if (!ids && globalThis.indexedDB) try { sd = await screentime.exportBackup(); } catch (e) { screenError = errText(e); }
+  if (sd) files.push({ name: 'bildschirm.json', data: JSON.stringify(sd) });
   const manifest = {
     format: 'hrv-backup', format_version: 1, created: new Date().toISOString(), created_by: `${APP} ${APP_VERSION}`,
     note: note || (ids ? 'Backup nach Messung (enthält diese Aufnahme und alle Einträge ohne Rohdaten)' : 'Vollbackup'),
-    recordings: recs, summaries: 'summaries.csv', settings: 'settings.json', app_settings: 'app_settings.json', ...(gd ? { garmin: 'garmin.json' } : {}),
+    recordings: recs, summaries: 'summaries.csv', settings: 'settings.json', app_settings: 'app_settings.json', ...(gd ? { garmin: 'garmin.json' } : {}), ...(sd ? { screen: 'bildschirm.json' } : {}),
   };
   files.push({ name: 'manifest.json', data: JSON.stringify(manifest, null, 1) });
-  return { blob: await makeZipAsync(files), count: recs.length, entries: entries.length, garminText: garminError ? ` Ohne Garmin-Daten: ${garminError}` : gd?.days.length ? ` Mit Garmin-Daten von ${gd.days.length} Tagen.` : '' };
+  return { blob: await makeZipAsync(files), count: recs.length, entries: entries.length, garminText: (garminError ? ` Ohne Garmin-Daten: ${garminError}` : gd?.days.length ? ` Mit Garmin-Daten von ${gd.days.length} Tagen.` : '') + (screenError ? ` Ohne Bildschirmzeit: ${screenError}` : '') };
 }
 export const fullBackupName = () => `hrv-backup_voll_${stamp()}.zip`;
 export const recBackupName = (meta) => `hrv-backup_${stamp(new Date(meta.started))}_${String(meta.id).slice(0, 8)}.zip`;
