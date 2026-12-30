@@ -2211,8 +2211,8 @@ async function renderSettingsInfo() {
   await renderHrRules();
 }
 // ---------- Garmin (nur in der Android-App)
-/** Baseline der Nacht-HRV: letzte 7 Nächte ohne Einbruch */
-const nightBase = (rows) => nightCompare(overviewDays(rows, today())).base.v;
+/** Baseline und Korridor der Nacht-HRV aus normalen Nächten */
+const nightBase = (rows) => nightCompare(overviewDays(rows, today())).base;
 async function drawNight(rows) {
   const html = window.ekgNative ? nightHtml((await garmin.allDays()).find((d) => d.date === today()), nightBase(rows || (await loadRows()).rows)) : '';
   $('garmin-night').hidden = !html; $('garmin-night').innerHTML = html;

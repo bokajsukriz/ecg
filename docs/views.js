@@ -440,7 +440,7 @@ function diaryHistoryHtml(rows, width = 360, { weeks = [], events = [] } = {}) {
   const ask = (k, title) => { const p = pts(k); return p.length ? trendChart({ title, unit: '0 = gar nicht, 10 = so stark wie vorstellbar', points: p, mean7: mean7(days, k), t0: t0 - pad, t1: t1 + pad, minSpan: 4, w: width }) : ''; };
   const charts = ask('erschoepfung', 'Erschöpfung') + ask('denkprobleme', 'Denkprobleme')
     + trendChart({ title: 'Befinden', unit: '0 = sehr schlecht, 10 = sehr gut', points: wb, mean7: mean7(days, 'befinden'), t0: t0 - pad, t1: t1 + pad, minSpan: 4, w: width })
-    + (gn.length ? trendChart({ title: 'Garmin-Nacht-HRV', unit: 'ms', points: gn, mean7: mean7(days, 'garmin_nacht_hrv'), t0: t0 - pad, t1: t1 + pad, minSpan: 10, log: true, w: width, ref: baseRef(nightCompare(overviewDays(rows, dayOf(Date.now()))).base.v) }) : '')
+    + (gn.length ? trendChart({ title: 'Garmin-Nacht-HRV', unit: 'ms', points: gn, mean7: mean7(days, 'garmin_nacht_hrv'), t0: t0 - pad, t1: t1 + pad, minSpan: 10, log: true, w: width, ...baseRef(nightCompare(overviewDays(rows, dayOf(Date.now()))).base) }) : '')
     + (sp.length ? trendChart({ title: 'Schritte', unit: 'pro Tag (Uhr)', points: sp, mean7: mean7(days, 'schritte'), t0: t0 - pad, t1: t1 + pad, minSpan: 2000, w: width }) : '')
     + (gs.length ? trendChart({ title: 'Stress (Garmin)', unit: 'Tagesdurchschnitt 0–100', points: gs, mean7: mean7(days, 'garmin_stress'), t0: t0 - pad, t1: t1 + pad, minSpan: 10, w: width }) : '');
   const lv = (o, act = false) => Object.entries(o || {}).filter(([, v]) => v > 0).map(([n, v]) => `${act ? catIcon(n) : ''}${esc(n)} <span class="muted">${LEVELS[v]}</span>`).join(', ');

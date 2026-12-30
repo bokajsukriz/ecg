@@ -2,7 +2,7 @@
 // Regeln (doku/AUDIT_MEDIZIN.md): Fehlendes bleibt null und wird nie zu 0; einzelne Tage werden nicht bewertet; keine Aussage über Ursachen.
 import { RESONANCE } from './breath.js';
 import { Q_ITEMS, addDays, dayOf } from './survey.js';
-import { rowMode, refUsable, firstPerDay, actCat, unsureRow } from './history.js';
+import { rowMode, refUsable, firstPerDay, actCat, unsureRow, crashRow } from './history.js';
 
 export const HEAVY_DEF = 7; // Punkte, ab denen ein Tag als belastend zählt (Einstellung overview.load_threshold)
 export const BAND_MIN = 14, EP_MIN = 5, RATE_MIN = 5, AFTER_DAYS = 3;
@@ -11,7 +11,6 @@ const MAX_DAYS = 730;
 const OLD_NAMES = { erschoepfung: ['Erschöpfung'], denkprobleme: ['Denkprobleme', 'Konzentration', 'Konzentration/Denkprobleme'], schwindel: ['Schwindel'],
   kopfschmerz: ['Kopfschmerz'], muskelschmerz: ['Muskelschmerz'], muskelschwaeche: ['Muskelschwäche'] };
 const NOT_ASKED = new Set(['muskelschwaeche']);
-const isCrashName = (n) => /crash|\bpem\b/i.test(n);
 
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 const sd = (a) => { const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); };
@@ -25,7 +24,7 @@ function oldLevels(levels) {
 }
 /** Einbruch: Abendabfrage oder früher „Crash/PEM“ in den Symptomen. „Nein“ nur, wenn danach gefragt war, sonst null (unbekannt) */
 function crashOf(r, lv) {
-  if (r.einbruch === 1 || Object.entries(r.sym_levels || {}).some(([n, v]) => v > 0 && isCrashName(n))) return 1;
+  if (crashRow(r)) return 1;
   return r.einbruch === 0 || lv ? 0 : null;
 }
 /** Tageszustand: 'crash' | 'wired' | 'dip' | 'none' | null (unbekannt) */
@@ -100,31 +99,33 @@ function band(v, log = false) {
 
 export function overviewCalc(days, { heavy = HEAVY_DEF } = {}) {
   const ep = episodes(days), start = new Set(ep), prior = days.slice(0, -1); // heute zählt nicht zum Vergleich
-  const calm = prior.filter((d, i) => i >= prior.length - 90 && d.crash === 0 && d.state !== 'wired' && ![1, 2, 3].some((k) => days[i - k]?.crash === 1));
+  const calm = prior.filter((d, i) => i >= prior.length - 90 && isCalm(days, i));
   const morning = (k, log) => { const all = valuesOf(prior, k); return { ...band(valuesOf(calm, k), log), all: all.length, mean: all.length ? mean(all) : null }; };
   // Einbruch in den 3 Tagen nach einem Tag: nur Tage ohne Einbruch, deren Folgetage bekannt sind (oder schon einen Beginn zeigen)
   const hit = (i) => [1, 2, 3].some((k) => start.has(i + k));
   const known = days.map((_, i) => i).filter((i) => days[i].load !== null && days[i].crash === 0 && days[i].state !== 'wired' && (hit(i) || [1, 2, 3].every((k) => days[i + k] && days[i + k].crash !== null)));
   const part = (f) => { const a = known.filter((i) => f(days[i].load)); return { n: a.length, hit: a.filter(hit).length }; };
-  return { ep, heavy, night: band(valuesOf(prior.slice(-30), 'night')), rmssd: morning('rmssd', true), pulse: morning('pulse'),
+  return { ep, heavy, night: nightCompare(days).base, rmssd: morning('rmssd', true), pulse: morning('pulse'),
     rate: { heavy: part((l) => l >= heavy), rest: part((l) => l < heavy) } };
 }
 
-/** Nacht-HRV: so viele Nächte braucht ein Mittel, so viele zählen zur Baseline, so alt dürfen sie höchstens sein (Tage) */
-export const NIGHT_MIN = 3, BASE_NIGHTS = 7, BASE_AGE = 90, NIGHT_SPAN = 365;
+/** Normaler Tag: gefragt und verneint, also ohne Dip, Einbruch und „tired & wired“, und nicht in den 3 Tagen nach einem Einbruch. Unbekannt zählt nicht als normal */
+const isCalm = (days, i) => days[i].state === 'none' && ![1, 2, 3].some((k) => days[i - k]?.crash === 1);
+/** Nacht-HRV: Nächte für ein Mittel im Vergleich, für die Baseline, Zeitraum des Vergleichs und der Baseline (Tage) */
+export const NIGHT_MIN = 3, BASE_MIN = 7, NIGHT_SPAN = 365, BASE_SPAN = 90;
 /**
- * Nacht-HRV an Tagen mit und ohne Einbruch und Baseline: Mittel der letzten 7 Nächte ohne Einbruch und ohne „tired & wired“.
- * Die Baseline zählt Nächte statt Kalendertage, sonst fehlte sie gerade während eines langen Einbruchs. Es gilt der Tag, an dem die Nacht endet.
- * Ein Dip zählt als „ohne Einbruch“, ein Tag ohne Angabe nirgends. Der letzte Tag (heute) bleibt draußen. Mittel auf ln wie beim 7-Tage-Mittel.
+ * Nacht-HRV an normalen Tagen, bei Dip, Einbruch und „tired & wired“, dazu die Baseline mit Korridor (Mittel ± 1 SD) aus den normalen Nächten der
+ * letzten 90 Tage. Ähnlich Garmin (ab etwa 3 Wochen, bis zu 90 Tage), dort aber ohne Herausrechnen. Damit verglichen wird der Schnitt der letzten 7 Tage.
+ * Es gilt der Tag, an dem die Nacht endet; heute zählt nur im 7-Tage-Schnitt. Gerechnet wird auf ln.
  */
 export function nightCompare(days) {
-  const prior = days.slice(0, -1), from = Math.max(0, prior.length - NIGHT_SPAN), ep = episodes(days);
-  const at = prior.map((d, i) => ({ i, date: d.date, v: d.night, s: d.state })).filter((x) => x.v > 0);
-  const avg = (a) => ({ n: a.length, v: a.length >= NIGHT_MIN ? Math.exp(mean(a.map((x) => Math.log(x.v)))) : null });
-  const isCalm = (x) => x.s === 'none' || x.s === 'dip', year = at.filter((x) => x.i >= from), crash = year.filter((x) => x.s === 'crash');
-  const last = at.filter((x) => isCalm(x) && x.i >= prior.length - BASE_AGE).slice(-BASE_NIGHTS);
-  return { calm: avg(year.filter(isCalm)), crash: { ...avg(crash), ep: new Set(crash.map((x) => ep.findLast((e) => e <= x.i))).size }, wired: avg(year.filter((x) => x.s === 'wired')),
-    unknown: year.filter((x) => x.s === null).length, base: { ...avg(last), from: last[0]?.date ?? null, to: last.at(-1)?.date ?? null } };
+  const prior = days.slice(0, -1), ep = episodes(days), lnMean = (a) => Math.exp(mean(a.map((x) => Math.log(x.v))));
+  const at = prior.map((d, i) => ({ i, date: d.date, v: d.night, s: d.state, calm: isCalm(days, i) })).filter((x) => x.v > 0);
+  const avg = (a, min = NIGHT_MIN) => ({ n: a.length, v: a.length >= min ? lnMean(a) : null });
+  const year = at.filter((x) => x.i >= prior.length - NIGHT_SPAN), of = (s) => year.filter((x) => x.s === s), crash = of('crash');
+  const last = at.filter((x) => x.calm && x.i >= prior.length - BASE_SPAN), week = days.slice(-7).filter((d) => d.night > 0).map((d) => ({ v: d.night }));
+  return { calm: avg(year.filter((x) => x.calm)), dip: avg(of('dip')), wired: avg(of('wired')), crash: { ...avg(crash), ep: new Set(crash.map((x) => ep.findLast((e) => e <= x.i))).size },
+    unknown: year.filter((x) => x.s === null).length, week: avg(week, 4), base: { ...band(last.map((x) => x.v), true), ...avg(last, BASE_MIN) } };
 }
 
 /** Mittel je Abstand zum ersten Tag eines Einbruchs; null bei weniger als EP_MIN bekannten Werten */

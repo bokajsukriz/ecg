@@ -2,10 +2,11 @@
 
 ## Unveröffentlicht
 
-### Nacht-HRV mit und ohne Einbruch (App 3.19.0)
-- Überblick: neue Karte mit dem Mittel der Nacht-HRV an Tagen ohne Einbruch, mit Einbruch und mit „tired & wired“, je mit Zahl der Nächte (ab 3 Nächten, letzte 12 Monate).
-- Baseline: Mittel der letzten 7 Nächte ohne Einbruch und ohne „tired & wired“. Sie zählt Nächte statt Kalendertage und bleibt deshalb während eines langen Einbruchs stehen. Tage ohne Angabe zählen nicht mit, Dips schon.
-- Die Baseline steht auch auf der Startseite unter „Letzte Nacht“, als gestrichelte Linie in den Nacht-HRV-Kurven (Tagebuch, Garmin) und im Chat-Paket. Service-Worker-Cache v130.
+### Nacht-HRV und Einbrüche, Korridor ohne schlechte Tage (App 3.19.0)
+- Überblick: neue Karte mit dem Mittel der Nacht-HRV an normalen Tagen, bei Dip, Einbruch und „tired & wired“, je mit Zahl der Nächte (ab 3 Nächten, letzte 12 Monate).
+- Baseline und Korridor nachts: normale Nächte der letzten 90 Tage (Baseline ab 7, Korridor ab 14), verglichen mit dem Schnitt der letzten 7 Tage. Bisher zählten im Korridor alle Nächte der letzten 30 Tage.
+- Der übliche Bereich lässt nachts und morgens jetzt dieselben Tage aus: Dip, Einbruch, die 3 Tage danach und „tired & wired“. Das gilt auch für die Ergebniskarte nach einer Messung und den Tageshinweis; dort zählen Tage ohne Angabe weiter mit.
+- Die Baseline steht auch auf der Startseite unter „Letzte Nacht“, mit Korridor in den Nacht-HRV-Kurven (Tagebuch, Garmin) und im Chat-Paket. Service-Worker-Cache v130.
 
 ### Dip und Verlauf nach einem Einbruch (App 3.17.0)
 - Die Abendabfrage unterscheidet jetzt „nein“, „Dip“ (kurze Erschöpfung nach zu viel, erholt sich schnell) und „Einbruch“ (Crash). Ein Dip zählt nirgends als Einbruch.

@@ -301,8 +301,8 @@ export function summaryMarkdown(rows, analyses, now = Date.now(), entries = []) 
     lines.push(`| ${lab} | ${withN(a.v, a.n, dd)} | ${withN(b.v, b.n, dd)} |`);
   }
   const nc = nightCompare(overviewDays(rows, today));
-  if (nc.calm.n + nc.crash.n + nc.wired.n) lines.push('', '### Nacht-HRV mit und ohne Einbruch (letzte 12 Monate, ms)', '', 'In Klammern: Zahl der Nächte. Tage ohne Angabe zum Einbruch zählen nicht mit.', '',
-    '| Ohne Einbruch | Einbruch | Tired & wired | Baseline: letzte 7 Nächte ohne Einbruch und „tired & wired“ |', '|---|---|---|---|', `| ${[nc.calm, nc.crash, nc.wired, nc.base].map((x) => withN(x.v, x.n)).join(' | ')} |`);
+  if (nc.calm.n + nc.dip.n + nc.crash.n + nc.wired.n) lines.push('', '### Nacht-HRV und Einbrüche (ms)', '', 'In Klammern: Zahl der Nächte aus den letzten 12 Monaten, bei der Baseline aus den letzten 90 Tagen. Tage ohne Angabe zählen nicht mit. Baseline: nur normale Tage, ohne Dip, Einbruch, „tired & wired“ und die 3 Tage nach einem Einbruch.', '',
+    '| Normale Tage | Dip | Einbruch | Tired & wired | Baseline | Korridor (± 1 SD) |', '|---|---|---|---|---|---|', `| ${[nc.calm, nc.dip, nc.crash, nc.wired, nc.base].map((x) => withN(x.v, x.n)).join(' | ')} | ${nc.base.lo != null ? `${r1(nc.base.lo)} bis ${r1(nc.base.hi)}` : '–'} |`);
   lines.push(...weeklyMarkdown(rows, entries, today));
   const walks = walkRows(rows);
   if (walks.length) {

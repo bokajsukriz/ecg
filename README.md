@@ -104,7 +104,7 @@ Import mit Vergleich alt → neu. Persönliche Werte stehen nur im Browser-Speic
 Messungen liegen, wenn sich nichts geändert hat). Dazu der Abstand zum Durchschnitt als Plus oder Minus, ohne Pfeile und Wertungsfarben, weil eine
 einzelne Messung nicht zeigt, ob es bergauf geht. Der Stressindex zeigt zusätzlich feste Zonen (grün 80–150, darüber orange, darunter grau). Atmung, DFA α1 und SNS-Index stehen eingeklappt unter „Weitere Werte“. Dazu Klartext, aufklappbarer Erklärung der Werte und
 deinem **üblichen Bereich** (ln RMSSD Mittel ± 1 SD; etwa jede dritte Messung liegt außerhalb).
-Bezug: je Tag die erste Messung aus den letzten 60 Tagen (bei seltenen Messungen die letzten 30 Tage mit Messung),
+Bezug: ohne Tage mit Dip, Einbruch (und die 3 danach) und „tired & wired“, je Tag die erste Messung aus den letzten 60 Tagen (bei seltenen Messungen die letzten 30 Tage mit Messung),
 in dieser Rangfolge: mindestens 5 Tage der eigenen Gruppe (Morgen gegen Morgen gleicher Lage, Ruhe gegen Ruhe gleicher
 Lage und Tageszeit; „vorläufig“ bis 14 Tage), sonst mindestens 5 Tage gleicher Lage, sonst der „Startwert aus den
 Einstellungen“ (wenn die Lage passt), sonst keiner. Demo-Messungen, unsichere Messungen und Messungen mit Mahlzeit in
@@ -138,8 +138,8 @@ Wischen nach links oder rechts zeigt stattdessen RMSSD am Morgen und bei der Ate
 **Verlauf → Überblick** (erster Reiter): alles zusammen auf einer Zeitachse (Befinden, Einbruch und Beschwerden, Belastung, HRV nachts
 und morgens, Puls morgens), dazu die letzten Werte als Kacheln, die Tage rund um jeden Einbruch und eine Tabelle aller Tage. Ein Tipp auf einen Tag zeigt die Einzelheiten. Beerenrot steht
 nur für Einbrüche; einzelne Werte werden nicht bewertet, unbekannte Tage sind schraffiert. Einen gemeinsamen Verlauf rund um Einbrüche gibt es ab 5 Einbrüchen, den
-üblichen Bereich ab 14 Tagen (morgens ohne Einbruchstage, die 3 Tage danach und „tired & wired“). Ab wie vielen Punkten ein Tag als belastend zählt (7), steht in den Einstellungen.
-**Nacht-HRV mit und ohne Einbruch** stellt die Mittel beider Arten von Tagen nebeneinander und nennt die Baseline: das Mittel der letzten 7 Nächte ohne Einbruch und ohne „tired & wired“.
+üblichen Bereich ab 14 Tagen (nachts und morgens ohne Dips, Einbruchstage, die 3 Tage danach und „tired & wired“). Ab wie vielen Punkten ein Tag als belastend zählt (7), steht in den Einstellungen.
+**Nacht-HRV und Einbrüche** zeigt die Baseline mit Korridor aus den normalen Nächten der letzten 90 Tage, den Schnitt der letzten 7 Tage dagegen und die Mittel an normalen Tagen, bei Dip, Einbruch und „tired & wired“.
 
 **Verlauf → Extraschläge:** alle erkannten Extraschläge im gewählten Zeitraum: Zahl, pro 10 min Messzeit, Anteil an allen Schlägen, Form, Zeitverlauf, Werte je Messart,
 die letzten 3 EKG-Ausschnitte und die Messungen zum Antippen. Mittelwerte erst ab 10 min Messzeit. Unklare Abstände, Demo-Messungen und Messungen mit unregelmäßiger Herzschlagfolge zählen nicht mit.

@@ -212,8 +212,8 @@ function logTicks(lo, hi) {
  * Gibt <figure> mit Überschrift (Titel, letzter Wert, 7-Tage-Mittel) und SVG zurück; data-tc enthält die Punkte für Touch.
  */
 let START_MARK = null;
-/** Bezugslinie für die Baseline der Nacht-HRV ohne Einbrüche; null, solange es keine gibt */
-export const baseRef = (v) => (v == null ? null : [{ v, label: `Baseline ${Math.round(v)}` }]);
+/** Baseline (Linie) und Korridor (Fläche) der Nacht-HRV aus normalen Nächten; leer, solange es keine gibt */
+export const baseRef = (b) => (b?.v == null ? {} : { ref: [{ v: b.v, label: `Baseline ${Math.round(b.v)}` }], normal: b.lo != null ? [b.lo, b.hi] : null });
 /** „Neuer Start ab“ (JJJJ-MM-TT) als senkrechte Linie in allen Verlaufsgrafiken; null = keine */
 export function setStartMark(d) { START_MARK = d ? Date.parse(d + 'T00:00:00') : null; }
 export function trendChart({ title, unit = '', points, mean7 = [], band = null, bandLabel = '', normal = null, ref = null, t0, t1, w = 360, h = 150, minSpan = 1, log = false, decimals = 0, gapDays = 3 }) {

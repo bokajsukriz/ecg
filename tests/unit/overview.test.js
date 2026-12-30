@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { overviewDays, overviewCalc, episodes, sum3, episodeCurve, loadBefore, wellbeing, breathDays, nightCompare } from '../../docs/overview.js';
 import { overviewHtml, spansFor, spanFor, defaultDay, timelineSvg, homeTrend, homeTrendDay, homeTrendSvg, homeTrendKey, msScale, nightCompareHtml } from '../../docs/overviewview.js';
 import { addDays } from '../../docs/survey.js';
+import { normalRange } from '../../docs/history.js';
 
 const D0 = '2027-03-20', at = (i) => addDays(D0, i);
 const day = (i, v = {}) => ({ kind: 'day', id: 'day-' + at(i), datum: at(i), time: Date.parse(at(i) + 'T12:00:00'), protocol: 'tag', rohdaten: 0, sym_levels: {}, act_levels: {}, ...v });
@@ -59,9 +60,9 @@ describe('Einbrüche und Belastung', () => {
 });
 
 describe('Üblicher Bereich', () => {
-  it('nachts ab 14 Nächten aus den letzten 30 Tagen, ohne heute', () => {
-    const mk = (n) => overviewCalc(days(Array.from({ length: n + 1 }, (_, i) => day(i, { garmin_nacht_hrv: i === n ? 200 : i < n - 30 ? 100 : 49 + 2 * (i % 2) })), n + 1)).night;
-    expect(mk(13)).toEqual({ n: 13 }); expect(mk(40).n).toBe(30); expect((mk(40).lo + mk(40).hi) / 2).toBeCloseTo(50, 5);
+  it('nachts ab 14 normalen Nächten aus den letzten 90 Tagen, ohne heute; ohne Angabe zählt keine', () => {
+    const mk = (n, v = { einbruch: 0 }) => overviewCalc(days(Array.from({ length: n + 1 }, (_, i) => day(i, { garmin_nacht_hrv: i === n ? 200 : 50 + (i % 2), ...v })), n + 1)).night;
+    expect(mk(13)).toMatchObject({ n: 13 }); expect(mk(13).lo).toBeUndefined(); expect(mk(120).n).toBe(90); expect(mk(40).hi).toBeLessThan(52); expect(mk(40, {}).n).toBe(0);
   });
   it('morgens ohne Einbruchstage, die 3 Tage danach und Tage mit unbekanntem Stand; RMSSD auf dem Logarithmus', () => {
     const rows = Array.from({ length: 21 }, (_, i) => [rec(i, i >= 5 && i <= 8 ? { rmssd: 10, ln_rmssd: Math.log(10) } : i % 2 ? { rmssd: 80, ln_rmssd: Math.log(80) } : { rmssd: 20, ln_rmssd: Math.log(20) }), ...(i === 12 ? [] : [day(i, { einbruch: i === 5 ? 1 : 0 })])]).flat();
@@ -133,23 +134,30 @@ describe('Startseite: Gesamtbefinden und Belastung', () => {
   });
 });
 
-describe('Nacht-HRV mit und ohne Einbruch', () => {
+describe('Nacht-HRV und Einbrüche', () => {
   const night = (i, v, s) => day(i, { garmin_nacht_hrv: v, ...(s ? { einbruch: Number(s === 'crash'), tired_wired: Number(s === 'wired'), dip: Number(s === 'dip') } : {}) });
-  it('trennt die Tage, Dip zählt als ohne Einbruch, Unbekanntes und heute nirgends', () => {
-    const d = days([night(0, 50, 'none'), night(1, 50, 'dip'), night(2, 50, 'none'), night(3, 30, 'crash'), night(4, 30, 'crash'), night(5, 30, 'crash'), night(6, 40, 'wired'), night(7, 90), night(8, 99, 'none')], 9);
-    const r = nightCompare(d);
-    expect(r).toMatchObject({ calm: { n: 3 }, crash: { n: 3, ep: 1 }, wired: { n: 1, v: null }, unknown: 1, base: { n: 3, from: at(0), to: at(2) } });
-    expect(r.calm.v).toBeCloseTo(50); expect(r.crash.v).toBeCloseTo(30); expect(r.base.v).toBeCloseTo(50);
-    const h = nightCompareHtml(d); expect(h).toContain('Baseline 50 ms'); expect(h).toContain('Letzte Nacht: 99 ms, 49 ms über der Baseline'); expect(h).toContain('20 ms unter dem Wert ohne Einbruch'); expect(h).toContain('1 von 3 nötigen Nächten');
+  const many = (n, from, v, s) => Array.from({ length: n }, (_, i) => night(from + i, typeof v === 'function' ? v(i) : v, s));
+  it('trennt die Tage; Dip, 3 Tage nach dem Einbruch, Unbekanntes und heute fehlen in Baseline und Korridor', () => {
+    const d = days([...many(14, 0, (i) => (i % 2 ? 45 : 55), 'none'), night(14, 20, 'dip'), ...many(3, 15, 30, 'crash'), night(18, 40, 'wired'), night(19, 90, 'none'), night(20, 90, 'none'), night(21, 95), night(22, 99, 'none')], 23);
+    const r = nightCompare(d), m = Math.sqrt(45 * 55);
+    expect(r).toMatchObject({ calm: { n: 14 }, dip: { n: 1, v: null }, crash: { n: 3, ep: 1 }, wired: { n: 1 }, unknown: 1, base: { n: 14 } });
+    expect(r.base.v).toBeCloseTo(m); expect(r.base.lo).toBeLessThan(46); expect(r.base.hi).toBeGreaterThan(54); expect(r.crash.v).toBeCloseTo(30); expect(overviewCalc(d).night).toEqual(r.base);
+    const h = nightCompareHtml(d); expect(h).toContain('Baseline 50 ms</b>, Korridor 45 bis 55 ms'); expect(h).toContain('über dem Korridor'); expect(h).toContain('20 ms unter dem Wert an normalen Tagen');
   });
-  it('Baseline: die letzten 7 Nächte ohne Einbruch, bleibt in einem langen Einbruch stehen und verfällt nach 90 Tagen', () => {
-    const calm = Array.from({ length: 10 }, (_, i) => night(i, i < 3 ? 80 : 40, 'none')), crash = (n) => Array.from({ length: n }, (_, i) => night(10 + i, 25, 'crash'));
-    expect(nightCompare(days([...calm, ...crash(12)], 23)).base).toMatchObject({ n: 7, from: at(3), to: at(9) });
-    expect(nightCompare(days([...calm, ...crash(12)], 23)).base.v).toBeCloseTo(40);
-    expect(nightCompare(days([...calm, ...crash(100)], 111)).base).toMatchObject({ n: 0, v: null, from: null });
+  it('Baseline ab 7 Nächten, bleibt in einem langen Einbruch stehen, 90 Tage zurück', () => {
+    expect(nightCompare(days(many(6, 0, 40, 'none'), 7)).base).toMatchObject({ n: 6, v: null });
+    const calm = many(10, 0, 40, 'none'); let b = nightCompare(days([...calm, ...many(60, 10, 25, 'crash')], 71)).base;
+    expect(b.n).toBe(10); expect(b.v).toBeCloseTo(40); expect(b.lo).toBeUndefined();
+    b = nightCompare(days([...calm, ...many(100, 10, 25, 'crash')], 111)).base; expect(b).toMatchObject({ n: 0, v: null });
   });
   it('ohne Nachtwerte keine Karte, ohne Einbruch kein Vergleich', () => {
     expect(nightCompareHtml(days([day(0, { befinden: 5 })], 2))).toBe(''); expect(nightCompare([])).toMatchObject({ calm: { n: 0, v: null }, base: { v: null } });
-    const h = nightCompareHtml(days([night(0, 50, 'none'), night(1, 50, 'none')], 3)); expect(h).toContain('2 von 3'); expect(h).not.toContain('An Einbruchstagen');
+    const h = nightCompareHtml(days(many(2, 0, 50, 'none'), 3)); expect(h).toContain('2 von 7'); expect(h).not.toContain('An Einbruchstagen');
+  });
+  it('Ergebniskarte: üblicher Bereich ohne Dip, Einbruch, 3 Tage danach und tired & wired; ohne Angabe zählt mit', () => {
+    const bad = { 10: { einbruch: 1 }, 14: { tired_wired: 1, einbruch: 0 }, 16: { dip: 1, einbruch: 0 } };
+    const rows = [...Array.from({ length: 20 }, (_, i) => rec(i, { rmssd: i in bad || (i > 10 && i < 14) ? 10 : 40, ln_rmssd: Math.log(i in bad || (i > 10 && i < 14) ? 10 : 40) })), ...Object.entries(bad).map(([i, v]) => day(Number(i), v))];
+    const r = normalRange(rows, rec(20)); expect(r.n).toBe(14); expect(r.lo).toBeCloseTo(40); expect(r.label).toContain('ohne Dips und Einbrüche');
+    expect(normalRange(rows.filter((x) => x.kind !== 'day'), rec(20)).n).toBe(20);
   });
 });
