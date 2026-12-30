@@ -158,6 +158,7 @@ svg.chart text { font-family: Nunito, system-ui, sans-serif; }
 .tc-dot { fill: var(--c-dot); stroke: var(--card); stroke-width: 1.5; }
 .tc-dot.last { stroke-width: 2; }
 .tc-dot.hollow { fill: var(--card); stroke: var(--c-dot); stroke-width: 1.8; }
+.tc-dot.soft { stroke-opacity: .55; stroke-dasharray: 2 1.6; } .tc-legend .k-hollow.soft { opacity: .6; border-style: dashed; }
 .tc-out { fill: var(--c-out); }
 .tc-cross { stroke: var(--fg); stroke-width: 1; stroke-dasharray: 2 2; }
 .tc-tip { position: absolute; top: 26px; background: var(--fg); color: var(--card); font-size: .85rem; padding: 4px 8px; border-radius: 6px; pointer-events: none; white-space: nowrap; }
@@ -393,6 +394,9 @@ table.wk td { font-variant-numeric: tabular-nums; } table.wk.txt td { white-spac
 .ov-svg .val { fill: var(--fg); font-weight: 600; font-size: 19px; } .ov-svg .unit { fill: var(--mut); font-weight: 400; font-size: 13px; } .ov-svg .halo { paint-order: stroke; stroke: var(--card); stroke-width: 4px; }
 .ov-grid { stroke: var(--c-grid); } .ov-hat { fill: var(--ov-hat); } .ov-none { fill: var(--ov-soft); } .ov-sym, .ov-heavy { fill: var(--ov-sym); } .ov-load { fill: var(--ov-load); }
 .ov-crash { fill: var(--c-out); } .ov-wired { fill: var(--c-out); fill-opacity: .4; } .ov-dip { fill: var(--ov-sym); } .ov-crashbg { fill: var(--ov-crashbg); } .ov-band { fill: var(--c-band); } .ov-switch { stroke: var(--fg); stroke-width: 1.5; } .ov-sel { fill: none; stroke: var(--fg); stroke-width: 1.5; }
+/* aus der Akte nachgetragen, geschätzt: helle Streifen über der Farbe, Linien blass und gestrichelt */
+.ov-est { fill: url(#ov-esth); } .ov-esthat { fill: var(--card); } .ovs .line.est { stroke-opacity: .5; stroke-dasharray: 3 4; } .ovs .solid.est { opacity: .5; }
+.ov-key .est { background: repeating-linear-gradient(135deg, var(--ov-sym) 0 2.5px, var(--card) 2.5px 5px); } table.grid td.est { background-image: repeating-linear-gradient(135deg, transparent 0 2.5px, var(--card) 2.5px 5px); }
 #ov-day { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; } .ov-cr { color: var(--c-out); }
 .ov-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 24px; margin: 14px 0 0; } .ov-dl dt { color: var(--mut); font-size: .875rem; } .ov-dl dd { margin: 0; overflow-wrap: anywhere; }
 .ov-after { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin: 14px 0 8px; } .ov-after h3 { margin-top: 0; }

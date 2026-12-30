@@ -28,8 +28,21 @@ export function spansFor(n) {
 export function spanFor(days, want) { const s = spansFor(days.length), hit = s.find(([d]) => d === want) || s.at(want > s.at(-1)[0] ? -1 : 0); return { key: hit[0], n: Math.min(hit[0], days.length) }; }
 export function defaultDay(days) { const i = lastIndex(days, (d) => d.crash); return i < 0 ? days.length - 1 : i; }
 
-/** Linie über Werte mit Lücken; einzeln stehende Werte als Punkt */
-function path(vals, X, Y, cls) {
+/** Ist der gezeigte Wert aus der Akte nachgetragen? Namen wie in den Verlaufszeilen */
+const EST = { wb: 'befinden', load: 'act_levels' };
+const estOf = (d, k) => (k === 'well' ? (d.wb !== null && !!d.est?.has('befinden')) || (d.q?.[0] != null && !!d.est?.has(Q_ITEMS[0].col)) : !!d.est?.has(EST[k] || k));
+const anyEst = (days) => days.some((d) => d.est?.size);
+/** Linie über Werte mit Lücken; einzeln stehende Werte als Punkt. soft(i): geschätzt, dort blass und gestrichelt */
+function path(vals, X, Y, cls, soft = null) {
+  if (soft && vals.some((v, i) => v != null && soft(i))) {
+    const xy = (i) => px(X(i)) + ' ' + px(Y(vals[i])); let a = '', b = '', dots = '';
+    vals.forEach((v, i) => {
+      if (v == null) return;
+      if (vals[i - 1] != null) { const l = `M${xy(i - 1)}L${xy(i)}`; if (soft(i) || soft(i - 1)) b += l; else a += l; }
+      else if (vals[i + 1] == null) dots += `<circle cx="${px(X(i))}" cy="${px(Y(v))}" r="2" class="${cls} solid${soft(i) ? ' est' : ''}"/>`;
+    });
+    return `<path d="${b}" class="${cls} line est"/><path d="${a}" class="${cls} line"/>${dots}`;
+  }
   let p = '', pen = false, dots = '';
   vals.forEach((v, i) => {
     if (v == null) { pen = false; return; }
@@ -116,7 +129,7 @@ export function timelineSvg(days, calc, { width: W, span, sel }) {
   const step = [1, 2, 7, 14, 28].find((x) => x * bw >= 44) || 28;
   for (let i = n - 1; i >= 0; i -= step) s += `<text x="${px(X(i))}" y="12" text-anchor="middle">${dShort(A[i].date)}</text>`;
 
-  lane(64, 'Befinden', fmt(cur.wb), '0 bis 10', (y0, h) => { gaps((d) => d.wb, y0, h); s += path(A.map((d) => d.wb), X, scale(y0, h, 0, 10, [0, 5, 10]), 'c-main'); });
+  lane(64, 'Befinden', fmt(cur.wb), '0 bis 10', (y0, h) => { gaps((d) => d.wb, y0, h); s += path(A.map((d) => d.wb), X, scale(y0, h, 0, 10, [0, 5, 10]), 'c-main', (i) => estOf(A[i], 'wb')); });
 
   { // Einbruch und sechs Beschwerden als Zeilen
     const rh = 20, y0 = y + 4, rows = ['Einbruch', ...Q_ITEMS.map((q) => q.label)];
@@ -129,10 +142,12 @@ export function timelineSvg(days, calc, { width: W, span, sel }) {
         s += box(i, 'ov-none');
         if (!j && d.state === 'wired') s += box(i, 'ov-wired');
         if (!j && d.state === 'dip') s += `<rect x="${px(X(i) - pw / 2)}" y="${yy + rh / 2}" width="${px(pw)}" height="${rh / 2 - 1}" class="ov-dip"/>`;
-        if (!v) return;
+        const est = d.est?.has(j ? Q_ITEMS[j - 1].col : 'einbruch') && (v || (!j && ['wired', 'dip'].includes(d.state))) ? box(i, 'ov-est') : ''; // helle Streifen über der Farbe
+        if (!v) { s += est; return; }
         if (!j) s += box(i, 'ov-crash');
         else if (old) s += `<circle cx="${px(X(i))}" cy="${yy + rh / 2}" r="${px(Math.min(pw / 2, [0, 2, 3.5, 5][v]))}" class="c-sym solid"/>`;
         else s += box(i, 'ov-sym', ` fill-opacity="${(v / 10).toFixed(2)}"`);
+        s += est;
       });
     });
     const b = A.findIndex((d, i) => d.q && A.slice(0, i).some((x) => x.lv)); // Wechsel von Stufen auf 0–10
@@ -144,7 +159,7 @@ export function timelineSvg(days, calc, { width: W, span, sel }) {
   lane(58, 'Belastung', fmt(cur.load), s3 !== null ? `3 Tage: ${s3}` : 'Punkte', (y0, h) => {
     gaps((d) => d.load, y0, h);
     const Y = scale(y0, h, 0, Math.max(calc.heavy + 2, ...valuesOf(A, 'load')), [0, calc.heavy]), w = Math.min(24, Math.max(bw - 2, 1.6)), r = Math.min(4, w / 2);
-    A.forEach((d, i) => { if (d.load) s += `<path d="M${px(X(i) - w / 2)} ${y0 + h}V${px(Y(d.load) + r)}q0 ${-r} ${r} ${-r}h${px(w - 2 * r)}q${r} 0 ${r} ${r}V${y0 + h}z" class="${d.load >= calc.heavy ? 'ov-heavy' : 'ov-load'}"/>`; });
+    A.forEach((d, i) => { if (d.load) for (const c of [d.load >= calc.heavy ? 'ov-heavy' : 'ov-load', ...(estOf(d, 'load') ? ['ov-est'] : [])]) s += `<path d="M${px(X(i) - w / 2)} ${y0 + h}V${px(Y(d.load) + r)}q0 ${-r} ${r} ${-r}h${px(w - 2 * r)}q${r} 0 ${r} ${r}V${y0 + h}z" class="${c}"/>`; });
   });
 
   lane(92, 'HRV', null, '', (y0, h) => {
@@ -163,7 +178,7 @@ export function timelineSvg(days, calc, { width: W, span, sel }) {
 
   const bot = y - 3, sw = Math.max(bw, 6);
   const bg = A.map((d, i) => (d.crash === 1 ? `<rect x="${px(X(i) - bw / 2)}" y="${top}" width="${px(bw + 0.3)}" height="${bot - top}" class="ov-crashbg"/>` : '')).join('');
-  return { height: bot + 2, inner: `<defs><pattern id="ov-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.4" height="5" class="ov-hat"/></pattern></defs>${bg}${s}
+  return { height: bot + 2, inner: `<defs><pattern id="ov-esth" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.4" height="5" class="ov-esthat"/></pattern><pattern id="ov-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.4" height="5" class="ov-hat"/></pattern></defs>${bg}${s}
     <rect x="${px(X(sel - F) - sw / 2)}" y="${top - 2}" width="${px(sw)}" height="${bot - top + 2}" rx="4" class="ov-sel"/>` };
 }
 
@@ -174,7 +189,7 @@ export function dayHtml(days, sel, span) {
   const q = d.q ? Q_ITEMS.map((x, j) => (d.q[j] === null ? '' : `${x.label} ${d.q[j]}`)).filter(Boolean).join(', ') : '', syms = list(d.syms), acts = list(d.acts);
   const ev = d.events.map((e) => [Number(e.ev_duration_min) > 0 ? `${fmt(Number(e.ev_duration_min))} min` : '', evTypes(e).map((t) => EV_TYPES[t]).join(' und '), EV_STRENGTH[e.ev_strength] || ''].filter(Boolean).join(', ')).map(esc);
   return `<div class="day-nav"><button type="button" id="ov-prev" aria-label="Tag davor"${sel <= N - span ? ' disabled' : ''}>‹</button>
-      <div class="day-title"><b>${dLong(d.date, 'short')}</b><span class="small muted">${relDay(N - 1 - sel)}${d.crash === 1 ? ', <strong class="ov-cr">Einbruch</strong>' : d.crash === null ? ', Einbruch unbekannt' : d.state === 'none' ? '' : `, ${STATE[d.state]}`}${d.infection ? ', Infekt oder Fieber' : ''}</span></div>
+      <div class="day-title"><b>${dLong(d.date, 'short')}</b><span class="small muted">${relDay(N - 1 - sel)}${d.crash === 1 ? ', <strong class="ov-cr">Einbruch</strong>' : d.crash === null ? ', Einbruch unbekannt' : d.state === 'none' ? '' : `, ${STATE[d.state]}`}${d.infection ? ', Infekt oder Fieber' : ''}${d.est?.size ? ', nachgetragen (geschätzt)' : ''}</span></div>
       <button type="button" id="ov-next" aria-label="Tag danach"${sel >= N - 1 ? ' disabled' : ''}>›</button></div>
     <dl class="ov-dl">${item(q ? 'Beschwerden (0 bis 10)' : 'Beschwerden', [q, syms].filter(Boolean).join('<br>') || no)}
       ${item('Aktivitäten', [acts, ...ev.map((e) => `Fordernde Belastung: ${e}`), d.steps !== null ? `${d.steps.toLocaleString('de-DE')} Schritte` : ''].filter(Boolean).join('<br>') || no)}
@@ -219,7 +234,7 @@ export function statesHtml(days) {
   const n1 = (v, nk) => fmt(v, nk), th = ({ name, unit }) => `<th scope="row">${name}${unit ? `<small>${unit}</small>` : ''}</th>`;
   const pos = ({ r: { week, base }, nk }) => { const q = (v) => Number(v.toFixed(nk)); return week.v === null || base.lo == null ? '' : q(week.v) < q(base.lo) ? 'darunter' : q(week.v) > q(base.hi) ? 'darüber' : 'im Korridor'; };
   const main = all[0], { calm, crash } = main.r, hrv = main.k === 'night' && calm.v !== null && crash.v !== null, c = hrv ? Math.round(crash.v) - Math.round(calm.v) : 0;
-  const ep = Math.max(...all.map(({ r }) => r.crash.ep)), unknown = Math.max(...all.map(({ r }) => r.unknown));
+  const ep = Math.max(...all.map(({ r }) => r.crash.ep)), unknown = Math.max(...all.map(({ r }) => r.unknown)), est = Math.max(...all.map(({ r }) => r.est));
   return `<div class="card" id="ov-states"><h2>Normale Tage und Einbrüche</h2>
     <h3>Baseline</h3><p class="small muted">Nur normale Tage der letzten ${BASE_SPAN} Tage, ohne Dips, Einbrüche und „tired &amp; wired“.</p>
     <table class="ov-st" id="ov-base"><tr><th></th><th scope="col">Baseline</th><th scope="col">Korridor</th><th scope="col">letzte 7 Tage</th></tr>
@@ -229,6 +244,7 @@ export function statesHtml(days) {
     ${all.map((x) => `<tr>${th(x)}${cols.map(([k]) => `<td>${k === 'calm' ? `<b>${n1(x.r[k].v, x.nk)}</b>` : n1(x.r[k].v, x.nk)}<small>${x.r[k].n}</small></td>`).join('')}</tr>`).join('')}</table>
     ${hrv ? `<p class="small">An Einbruchstagen lag die Nacht-HRV im Mittel ${c ? `${Math.abs(c)} ms ${c < 0 ? 'unter' : 'über'} dem Wert` : 'gleichauf mit dem Wert'} an normalen Tagen.</p>` : ''}
     ${ep && ep < EP_MIN ? `<p class="small">Die Werte bei Einbruch stammen erst aus ${ep === 1 ? 'einem Einbruch' : `${ep} Einbrüchen`}, das ist noch kein verlässliches Muster.</p>` : ''}
+    ${est ? `<p class="small muted">Bei ${est} ${est === 1 ? 'Tag' : 'Tagen'} ist die Art des Tages nachgetragen und geschätzt, sie ${est === 1 ? 'zählt' : 'zählen'} mit.</p>` : ''}
     ${unknown ? `<p class="small muted">${unknown} ${unknown === 1 ? 'Tag' : 'Tage'} ohne Angabe zu Dip oder Einbruch ${unknown === 1 ? 'zählt' : 'zählen'} nicht mit.</p>` : ''}</div>`;
 }
 function needHtml(calc) {
@@ -241,7 +257,7 @@ function needHtml(calc) {
 function tableHtml(days) {
   const FIRST = 60, rows = [...days].reverse(), sym = (d) => (d.q ? Q_ITEMS.map((q, j) => (d.q[j] === null ? '' : `${q.label} ${d.q[j]}`)) : d.lv ? Q_ITEMS.map((q, j) => (d.lv[j] ? `${q.label} (${LEVELS[d.lv[j]]})` : '')) : ['–']).filter(Boolean).join(', ');
   return `<details class="fold"><summary>Alle Tage als Tabelle</summary><div class="scroll"><table class="sticky1"><thead><tr><th>Datum</th><th>Einbruch</th><th>Befinden</th><th>Belastung</th><th>HRV nachts</th><th>HRV morgens</th><th>Puls morgens</th><th>Schritte</th><th>Beschwerden</th></tr></thead><tbody>
-    ${rows.map((d, i) => `<tr${i >= FIRST ? ' data-more hidden' : ''} data-id="day-${d.date}" data-kind="day" data-date="${d.date}"><th scope="row">${dShort(d.date)}</th><td>${d.crash === 1 ? 'ja' : STATE[d.state] || '–'}</td>${['wb', 'load', 'night', 'rmssd', 'pulse'].map((k) => `<td>${fmt(d[k])}</td>`).join('')}<td>${d.steps !== null ? d.steps.toLocaleString('de-DE') : '–'}</td><td>${sym(d)}</td></tr>`).join('')}
+    ${rows.map((d, i) => `<tr${i >= FIRST ? ' data-more hidden' : ''} data-id="day-${d.date}" data-kind="day" data-date="${d.date}"><th scope="row">${dShort(d.date)}${d.est?.size ? ' <span class="muted small">geschätzt</span>' : ''}</th><td>${d.crash === 1 ? 'ja' : STATE[d.state] || '–'}</td>${['wb', 'load', 'night', 'rmssd', 'pulse'].map((k) => `<td>${fmt(d[k])}</td>`).join('')}<td>${d.steps !== null ? d.steps.toLocaleString('de-DE') : '–'}</td><td>${sym(d)}</td></tr>`).join('')}
     </tbody></table></div>${rows.length > FIRST ? `<button type="button" class="secondary small-btn" data-act="more-rows">Alle ${rows.length} Tage zeigen</button>` : ''}</details>`;
 }
 const howHtml = (heavy) => `<details class="fold"><summary>So wird gerechnet</summary>
@@ -259,7 +275,7 @@ export function overviewHtml(days, calc, { width = 360, span = 14, sel = days.le
   return `<div class="card"><h2 class="ov-h" id="ov-finding">${h}</h2>${p ? `<p>${p}</p>` : ''}${tilesHtml(days, calc)}
       <p class="small muted">Ein einzelner Tag sagt wenig: Auch ohne echte Veränderung liegt etwa jeder dritte Wert außerhalb des üblichen Bereichs.</p></div>
     <div class="card"><div class="ov-head"><h2>Alles auf einer Zeitachse</h2>${spans.length > 1 ? `<div class="seg" role="radiogroup" aria-label="Zeitraum der Grafik">${spans.map(([d, l]) => `<button type="button" role="radio" data-ovspan="${d}" aria-checked="${d === sp.key}">${l}</button>`).join('')}</div>` : ''}</div>
-      <div class="ov-key"><span><i class="crash"></i>Einbruch</span>${stateKey(days)}<span><i class="hatch"></i>unbekannt</span><span><i class="grad"></i>Beschwerden 0 bis 10</span>${days.some((d) => d.lv) ? '<span><i class="old"></i>frühere Stufen leicht bis schwer</span>' : ''}<span><i class="heavy"></i>ab ${calc.heavy} Punkten</span><span><i class="night"></i>Garmin, nachts</span><span><i class="morn"></i>Brustgurt, morgens</span>${calc.night.lo != null ? '<span><i class="band"></i>üblicher Bereich nachts</span>' : ''}</div>
+      <div class="ov-key"><span><i class="crash"></i>Einbruch</span>${stateKey(days)}<span><i class="hatch"></i>unbekannt</span>${anyEst(days) ? '<span><i class="est"></i>nachgetragen, geschätzt</span>' : ''}<span><i class="grad"></i>Beschwerden 0 bis 10</span>${days.some((d) => d.lv) ? '<span><i class="old"></i>frühere Stufen leicht bis schwer</span>' : ''}<span><i class="heavy"></i>ab ${calc.heavy} Punkten</span><span><i class="night"></i>Garmin, nachts</span><span><i class="morn"></i>Brustgurt, morgens</span>${calc.night.lo != null ? '<span><i class="band"></i>üblicher Bereich nachts</span>' : ''}</div>
       <svg id="ov-big" class="ov-svg ovs" tabindex="0" role="img" aria-label="Befinden, Beschwerden, Belastung, HRV und Morgenpuls je Tag. Mit den Pfeiltasten den Tag wechseln." viewBox="0 0 ${width} ${svg.height}">${svg.inner}</svg>
       <div id="ov-day" aria-live="polite">${dayHtml(days, sel, sp.n)}</div></div>
     ${statesHtml(days)}${afterHtml(days, calc, width)}${needHtml(calc)}<div class="card">${tableHtml(days)}${howHtml(calc.heavy)}</div>`;
@@ -310,7 +326,7 @@ export function homeTrendSvg({ kind, A }, { width: W, sel }) {
   const step = [1, 2, 7, 14].find((x) => x * bw >= 44) || 14;
   let dates = ''; for (let i = A.length - 1; i >= 0; i -= step) if (X(i) >= 16) dates += `<text x="${px(X(i))}" y="${HOME_H - 4}" text-anchor="middle">${dShort(A[i].date)}</text>`;
   const curve = ([k, cls], j) => {
-    if (!join) return path(A.map((d) => d[k]), X, Ys[j], cls);
+    if (!join) return path(A.map((d) => d[k]), X, Ys[j], cls, (i) => estOf(A[i], k));
     const p = A.map((d, i) => (d[k] === null ? null : [px(X(i)), px(Ys[j](d[k])), k === 'breath' ? d.pattern : ''])).filter(Boolean);
     return `<path d="${p.map(([x, y, m], i) => `${i && p[i - 1][2] === m ? 'L' : 'M'}${x} ${y}`).join('')}" class="${cls} line"/>${p.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" class="${cls} pt"/>`).join('')}`;
   };
@@ -321,7 +337,7 @@ export function homeTrendSvg({ kind, A }, { width: W, sel }) {
 /** Legende mit den Werten des gewählten Tages */
 export function homeTrendKey({ kind, A }, sel) {
   const d = A[sel], val = (v) => (v === null ? '–' : fmt(v, kind === 'hrv' || Number.isInteger(v) ? 0 : 1));
-  return `<b class="ht-day">${dLong(d.date, 'short')}</b>${HOME[kind].series.map(([k, , sw, name, unit]) => `<div class="ht-v"><span><i class="${sw}"></i>${name}</span><b>${val(d[k])}</b>${d[k] === null ? '' : `<small>${unit(d[k])}</small>`}</div>`).join('')}
+  return `<b class="ht-day">${dLong(d.date, 'short')}</b>${HOME[kind].series.map(([k, , sw, name, unit]) => `<div class="ht-v"><span><i class="${sw}"></i>${name}</span><b>${val(d[k])}</b>${d[k] === null ? '' : `<small>${unit(d[k])}${estOf(d, k) ? ', geschätzt' : ''}</small>`}</div>`).join('')}
     <div class="ht-v">${d.state === 'dip' || d.state === 'wired' ? `<span><i class="${d.state}"></i>${STATE[d.state]}</span><b>ja</b>` : `<span><i class="crash"></i>Einbruch</span><b>${d.crash === 1 ? 'ja' : d.crash === 0 ? 'nein' : '–'}</b>`}</div>`;
 }
 export function homeTrendHtml(t, { width, sel }) {

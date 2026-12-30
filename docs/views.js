@@ -1,6 +1,6 @@
 // Darstellung: Kontextfelder, Ergebniskarte/Einzelansicht, Verlauf, Papierkorb.
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
-import { isEstimated, EST_PART } from './nachtrag.js';
+import { isEstimated, estUnclear, EST_PART } from './survey.js';
 import { icon, rowIcon, actIcon } from './icons.js';
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
 import { standChart, hrChart, spectrumChart, poincareChart, medianChart, ecgStrip, trendChart, baseRef, walkCharts, walkTrendCharts, WALK_TREND_NOTE, recPosture } from './charts.js';
@@ -258,7 +258,7 @@ export function historyTabHtml(tab, rows, { lage = '', includeSummaries = true, 
 }
 
 const LEGEND_BREATH = `<div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Übung</span><span><i class="k-mean"></i>7-Tage-Mittel</span><span><i class="k-hollow"></i>unsicher, zählt nicht im Mittel</span></div>`;
-const LEGEND_DIARY = `<div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Tageswert</span><span><i class="k-mean"></i>7-Tage-Mittel</span></div>`;
+const legendDiary = (est) => `<div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Tageswert</span>${est ? '<span><i class="k-hollow soft"></i>nachgetragen, geschätzt</span>' : ''}<span><i class="k-mean"></i>7-Tage-Mittel</span></div>`;
 const LEGEND = `<div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Messung</span><span><i class="k-mean"></i>7-Tage-Mittel</span><span><i class="k-band"></i>dein üblicher Bereich</span><span><i class="k-hollow"></i>ohne Rohdaten oder unsicher</span><span><i class="k-out"></i>außerhalb der Skala</span></div>`;
 
 function historyHtml(shown, allRows, { includeSummaries = true, standChart = false, range = '91', width = 360, now = Date.now() } = {}) {
@@ -392,7 +392,7 @@ function levelGrid(title, days, key, keys, filled) {
   const head = keys.map((k) => { const wd = new Date(k + 'T12:00:00').getDay(); return `<th class="${wd === 1 ? 'mon' : ''}" title="${dmy(k)}">${Number(k.slice(8))}</th>`; }).join('');
   const body = names.map((n) => `<tr><th class="name">${esc(n)} <span class="muted">${count[n]}</span></th>${keys.map((k) => {
     const v = byKey[k]?.[key]?.[n] || 0;
-    return v || filled(byKey[k]) ? `<td class="lv lv${v}" title="${dmy(k)} ${esc(n)}: ${v ? LEVELS[v] : 'nicht dabei'}"></td>` : `<td class="lv na" title="${dmy(k)} nicht ausgefüllt"></td>`;
+    return v || filled(byKey[k]) ? `<td class="lv lv${v}${v && byKey[k].est?.has(key) ? ' est' : ''}" title="${dmy(k)} ${esc(n)}: ${v ? LEVELS[v] : 'nicht dabei'}${v && byKey[k].est?.has(key) ? ' (geschätzt)' : ''}"></td>` : `<td class="lv na" title="${dmy(k)} nicht ausgefüllt"></td>`;
   }).join('')}</tr>`).join('');
   return `<h3>${title}</h3><div class="scroll"><table class="grid"><tr><th class="name muted">Tage</th>${head}</tr>${body}</table></div>`;
 }
@@ -412,7 +412,7 @@ function exertionHeatmap(days, keys) {
   const head = keys.map((k) => { const wd = new Date(k + 'T12:00:00').getDay(); return `<th class="${wd === 1 ? 'mon' : ''}" title="${dmy(k)}">${Number(k.slice(8))}</th>`; }).join('');
   const row = (key, label, icon) => `<tr><th class="name">${icon} ${label}</th>${keys.map((k) => {
     const e = ex[k], v = e ? e[key] : null;
-    return `<td class="hm ${key}${e ? ' b' + hmBin(v) : ' na'}" title="${dmy(k)} ${label}: ${e ? v : 'kein Eintrag'}"></td>`;
+    return `<td class="hm ${key}${e ? ' b' + hmBin(v) + (v && byKey[k].est?.has('act_levels') ? ' est' : '') : ' na'}" title="${dmy(k)} ${label}: ${e ? v : 'kein Eintrag'}"></td>`;
   }).join('')}</tr>`;
   const stepRow = `<tr><th class="name">${icon('footprints')} Schritte</th>${keys.map((k) => {
     const v = st[k];
@@ -439,7 +439,7 @@ function diaryHistoryHtml(rows, width = 360, { weeks = [], events = [] } = {}) {
   const keys = []; for (let i = 0; i < 28; i++) keys.push(keyOf(new Date(last.getTime() - i * DAY_MS)));
   const recent = days.filter((d) => d.datum >= keys[keys.length - 1]);
   const t0 = days[0].time, t1 = Math.max(days[days.length - 1].time, Date.now()), pad = Math.max((t1 - t0) * 0.04, 12 * 3600000);
-  const pts = (k) => days.filter((r) => Number.isFinite(r[k])).map((r) => ({ time: r.time, v: r[k], title: `${dmy(r.datum)}: ${fmt(r[k])}` }));
+  const pts = (k) => days.filter((r) => Number.isFinite(r[k])).map((r) => ({ time: r.time, v: r[k], title: `${dmy(r.datum)}: ${fmt(r[k])}${r.est?.has(k) ? ' (nachgetragen, geschätzt)' : ''}`, ...(r.est?.has(k) ? { hollow: true, soft: true } : {}) }));
   const od = overviewDays(rows, dayOf(Date.now()));
   const wb = pts('befinden'), gn = pts('garmin_nacht_hrv'), sp = pts('schritte'), gs = pts('garmin_stress');
   const ask = (k, title) => { const p = pts(k); return p.length ? trendChart({ title, unit: '0 = gar nicht, 10 = so stark wie vorstellbar', points: p, mean7: mean7(days, k), t0: t0 - pad, t1: t1 + pad, minSpan: 4, w: width }) : ''; };
@@ -449,12 +449,12 @@ function diaryHistoryHtml(rows, width = 360, { weeks = [], events = [] } = {}) {
     + (sp.length ? trendChart({ title: 'Schritte', unit: 'pro Tag (Uhr)', points: sp, mean7: mean7(days, 'schritte'), t0: t0 - pad, t1: t1 + pad, minSpan: 2000, w: width }) : '')
     + (gs.length ? trendChart({ title: 'Stress (Garmin)', unit: 'Tagesdurchschnitt 0–100', points: gs, mean7: mean7(days, 'garmin_stress'), t0: t0 - pad, t1: t1 + pad, minSpan: 10, w: width, ...baseRef(compareStates(od, 'stress').base) }) : '');
   const lv = (o, act = false) => Object.entries(o || {}).filter(([, v]) => v > 0).map(([n, v]) => `${act ? catIcon(n) : ''}${esc(n)} <span class="muted">${LEVELS[v]}</span>`).join(', ');
-  return `${weeklyHtml(rows, weeks, events, dayOf(Date.now()))}<div class="card charts2"><h2>Verlauf</h2>${LEGEND_DIARY}${charts}</div>
-    <div class="card"><h2>Letzte 4 Wochen</h2><p class="small muted">Links heute, nach rechts zurück. Je dunkler, desto stärker (leicht, mittel, schwer). Zahl hinter dem Namen: an wie vielen Tagen. Schraffiert: nicht ausgefüllt, also unbekannt.</p>
+  return `${weeklyHtml(rows, weeks, events, dayOf(Date.now()))}<div class="card charts2"><h2>Verlauf</h2>${legendDiary(days.some((d) => d.est?.size))}${charts}</div>
+    <div class="card"><h2>Letzte 4 Wochen</h2><p class="small muted">Links heute, nach rechts zurück. Je dunkler, desto stärker (leicht, mittel, schwer). Zahl hinter dem Namen: an wie vielen Tagen. Schraffiert: nicht ausgefüllt, also unbekannt.${recent.some((d) => d.est?.size) ? ' Farbig mit hellen Streifen: nachgetragen, geschätzt.' : ''}</p>
       ${levelGrid('Symptome', recent, 'sym_levels', keys, symFilled)}${levelGrid('Aktivitäten', recent, 'act_levels', keys, actFilled)}</div>
     ${exertionHeatmap(days, keys)}
     <div class="card"><h2>Alle Tage</h2><div class="scroll"><table><tr><th>Datum</th><th>Erschöpfung</th><th>Denkprobleme</th><th>Befinden</th><th>Schritte</th><th>Stress</th><th>Symptome</th><th>Aktivitäten</th><th>Notiz</th></tr>
-      ${[...days].reverse().map((d) => `<tr data-id="${esc(d.id)}" data-kind="day" data-date="${d.datum}"><td>${dmy(d.datum)}</td><td class=n>${fmt(d.erschoepfung)}</td><td class=n>${fmt(d.denkprobleme)}</td><td class=n>${fmt(d.befinden)}</td><td class=n>${fmt(d.schritte)}</td><td class=n>${fmt(d.garmin_stress)}</td><td>${lv(d.sym_levels)}</td><td>${lv(d.act_levels, true)}</td><td>${esc(d.notiz || '')}</td></tr>`).join('')}</table></div></div>`;
+      ${[...days].reverse().map((d) => `<tr data-id="${esc(d.id)}" data-kind="day" data-date="${d.datum}"><td>${dmy(d.datum)}${d.est?.size ? ' <span class="muted small">geschätzt</span>' : ''}</td><td class=n>${fmt(d.erschoepfung)}</td><td class=n>${fmt(d.denkprobleme)}</td><td class=n>${fmt(d.befinden)}</td><td class=n>${fmt(d.schritte)}</td><td class=n>${fmt(d.garmin_stress)}</td><td>${lv(d.sym_levels)}</td><td>${lv(d.act_levels, true)}</td><td>${esc(d.notiz || '')}</td></tr>`).join('')}</table></div></div>`;
 }
 /** Erschöpfung, Denkprobleme, Schwindel, Kopf- und Muskelschmerz stehen in der Abendabfrage (0–10), nicht mehr hier; alte Einträge bleiben sichtbar */
 export const DIARY_SYMPTOMS = ['Herzstolpern', 'Herzrasen', 'Kurzatmigkeit', 'Schlafprobleme', 'Übelkeit'];
@@ -507,7 +507,7 @@ export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = fals
   const actNames = [...new Set([...allAct.filter((n) => !hidden.act.includes(n)), ...Object.keys(act)])];
   const wb = e?.wellbeing_0_10;
   const chipsAct = levelChips('act', actNames, act), chipsSym = levelChips('sym', symNames, sym);
-  return `${isEstimated(e) ? `<p class="small muted" id="diary-est">${e.quality === EST_PART ? 'Teilweise aus' : 'Aus'} der Akte nachgetragen, Werte geschätzt.</p>` : ''}
+  return `${estNote(e)}
     ${sec(`${icon('moon-stars')}Abendabfrage`, '', eveningHtml(e, { follow, day }))}
     ${sec(`${icon('lightning')}Fordernde Belastung`, '', `<div id="ev-box">${eventsHtml(events, day, evEdit)}</div>`)}
     ${week ? sec(`${icon('calendar-dots')}Wochenfragebogen`, '', weekLinkHtml(week.monday, week.entry)) : ''}
@@ -527,6 +527,8 @@ export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = fals
     <p class="small muted right" id="diary-saved">${e ? 'gespeichert' : ''}</p>
     ${recsHtml ? sec(`${icon('heartbeat')}Messungen an diesem Tag`, '', `<ul class="list">${recsHtml}</ul>`) : ''}`;
 }
+/** Hinweis über einem Tag mit Nachgetragenem, mit Knopf zum Entfernen */
+export const estNote = (e) => (isEstimated(e) ? `<p class="small muted" id="diary-est">${e.quality === EST_PART ? 'Teilweise aus' : 'Aus'} der Akte nachgetragen, geschätzt.${estUnclear(e) ? '' : ' <button type="button" class="linkish small" id="diary-est-del">Nachgetragenes entfernen</button>'}</p>` : '');
 export function readDiary(el) {
   const lv = (kind) => levelsString(Object.fromEntries([...el.querySelectorAll(`[data-kind="${kind}"]`)].map((b) => [b.dataset.name, Number(b.dataset.level)])));
   const wbBtn = el.querySelector('[data-wb][aria-checked="true"]');

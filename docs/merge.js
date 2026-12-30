@@ -1,10 +1,10 @@
 // Import: schon vorhandene Einträge Angabe für Angabe mit dem Backup abgleichen, statt sie ganz zu überspringen.
 // Es zählt nur, was im Backup ausgefüllt ist; leere Felder löschen nie etwas.
 import { parseLevels, levelsString, LEVELS } from './history.js';
-import { Q_STATE, Q_ITEMS, Q_YESNO, LOADS, W_ITEMS, W_FIELDS, EV_WORSE, EV_STRENGTH, EV_TYPES, evTypes, wText, dayOf } from './survey.js';
+import { Q_STATE, Q_ITEMS, Q_YESNO, LOADS, W_ITEMS, W_FIELDS, EV_WORSE, EV_STRENGTH, EV_TYPES, evTypes, wText, dayOf, estFields, estMark, estUnclear, isEstimated, EST_PART } from './survey.js';
 
 const LEVEL_LISTS = ['symptoms', 'activities']; // „Schwindel:2; Haushalt:1“: jeder Punkt zählt einzeln
-const SKIP = new Set(['entry_id', 'kind', 'source', 'quality', 'imported', 'duplicate', 'deleted_at', 'created', 'week_start', 'q_time', 'answered_at']);
+const SKIP = new Set(['entry_id', 'kind', 'source', 'quality', 'imported', 'duplicate', 'deleted_at', 'created', 'week_start', 'q_time', 'answered_at', 'est']);
 const LABELS = {
   note: 'Notiz', wellbeing_0_10: 'Befinden', garmin_night_hrv_ms: 'Nacht-HRV', steps: 'Schritte', garmin_stress: 'Stress', q_short: 'Schlechter Tag', q_load: 'Belastung',
   datetime: 'Beginn', ev_duration_min: 'Dauer (min)', ev_types: 'Art', ev_strength: 'Stärke', ev_worse: 'Verschlechterung', ev_worse_at: 'Schlechter ab', ev_recovered_at: 'Wieder wie vorher',
@@ -36,6 +36,7 @@ const change = (k, from, to) => ({ label: LABELS[k] || k, from: showValue(k, fro
 /** Eintrag abgleichen. overwrite=false ergänzt nur, was bisher leer war. → { entry, changes: [{ label, from, to }] } */
 export function mergeEntry(old, inc, { overwrite = true } = {}) {
   const entry = { ...old }, changes = [];
+  const est = estFields(old), incEst = estFields(inc), took = (k) => (incEst.has(k) ? est.add(k) : est.delete(k)); // nachgetragen oder eigen: gilt je Angabe, wie in der Quelle
   let survey = false;
   // Bis 2.11.0 wurde ein Tag mit mehrzeiliger Notiz beim Einspielen nach der ersten Zeile abgeschnitten (Art „summary“, Rest fehlt): aus dem Backup reparieren
   const cut = (a, b) => (a.kind || 'summary') === 'summary' && (b.kind || 'summary') !== 'summary' && a.entry_id === b.entry_id;
@@ -49,14 +50,16 @@ export function mergeEntry(old, inc, { overwrite = true } = {}) {
         if (have[name] === level || (have[name] && !overwrite)) continue;
         now[name] = level; changes.push({ label: name, from: have[name] ? LEVELS[have[name]] : 'leer', to: LEVELS[level] });
       }
-      entry[k] = levelsString(now);
+      const s = levelsString(now); if (s !== (old[k] ?? null)) took(k);
+      entry[k] = s;
     } else if (norm(k, old[k]) !== norm(k, v) && (overwrite || empty(old[k]))) {
-      entry[k] = v; changes.push(change(k, old[k], v));
+      entry[k] = v; took(k); changes.push(change(k, old[k], v));
       if (/^[qw]_/.test(k)) survey = true;
     }
   }
   // Uhrzeit der Abfrage gehört zu den Antworten und wechselt nur mit ihnen
   if (survey) for (const k of ['q_time', 'answered_at']) if (!empty(inc[k])) entry[k] = inc[k];
+  if (changes.length && (isEstimated(old) || isEstimated(inc))) Object.assign(entry, estUnclear(old) || estUnclear(inc) ? { quality: EST_PART, est: null } : estMark(entry, est));
   return { entry, changes };
 }
 

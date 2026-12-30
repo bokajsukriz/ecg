@@ -6,21 +6,21 @@ import * as importer from './importer.js';
 import * as backup from './backup.js';
 import { icon } from './icons.js';
 import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, referenceFor, setReferenceSettings, isRestProtocol, setActCats, actCat } from './history.js';
-import { resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips } from './views.js';
+import { resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips, estNote } from './views.js';
 import { setCompareFrom } from './start.js';
 import { setStartMark } from './charts.js';
 import { overviewDays, overviewCalc, compareStates, withWatch } from './overview.js';
 import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay, homeTrend, HOME_TABS, homeTrendDay, homeTrendGeom, homeTrendSvg, homeTrendKey, homeTrendHtml } from './overviewview.js';
 import { extraBeats, extraBeatsHtml } from './extrabeats.js';
 import { followHtml, readState, eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
-import { crashFollow, dayState, eveningDone, Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel } from './survey.js';
+import { crashFollow, dayState, eveningDone, Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel, estAfterEdit, withoutEst } from './survey.js';
 import { breathSetupHtml, paceHtml, paceNumber, clampPace, dotAt, waveLoop, SIGH, SLOW } from './breathview.js';
 import { BREATH, BREATH_WORD, RESONANCE, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS, wholeCycles } from './breath.js';
 import { RES, resonancePlan, testState } from './resonance.js';
 import { resonanceHtml } from './resonanceview.js';
 import * as prefs from './prefs.js';
 import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
-import { buildPrompt, parseNachtrag, planNachtrag, showFields, isEstimated, EST_PART } from './nachtrag.js';
+import { buildPrompt, parseNachtrag, planNachtrag, showFields, estimatedDays } from './nachtrag.js';
 import * as garmin from './garmin.js';
 import { nightHtml, garminHistoryHtml, garminMoreHtml } from './garminview.js';
 import { buildReport, reportName } from './report.js';
@@ -102,7 +102,7 @@ async function routeInner(my) {
     case 'settings': await renderSettings(); return show('settings');
     case 'week': if (/^\d{4}-\d\d-\d\d$/.test(arg || '')) { await renderWeek(mondayOf(arg)); return show('week'); } break;
     case 'dayvalues': await renderDayValues(); return show('dayvalues');
-    case 'nachtrag': await flushDiary(); renderNachtrag(); return show('nachtrag');
+    case 'nachtrag': await flushDiary(); await renderNachtrag(); return show('nachtrag');
     case 'manual': await renderManual(arg ? decodeURIComponent(arg) : null); return show('manual');
     case 'setup': if (SETUP[arg]) { if (arg === 'atemuebung') await loadResonance(); renderSetup(arg); return show('setup'); } break;
     case 'resonance': await loadResonance(); renderResonance(); return show('resonance');
@@ -1746,10 +1746,15 @@ async function putDay(key, prev, v) {
   const [y, m, d] = key.split('-').map(Number);
   await store.putEntry({
     ...e, entry_id: prev?.entry_id || 'day-' + key, datetime: prev?.datetime || new Date(y, m - 1, d, 12).toISOString(),
-    source: 'EKG-Logger (Tagebuch)', quality: isEstimated(prev) ? EST_PART : 'eigene Angabe', kind: 'day',
+    source: 'EKG-Logger (Tagebuch)', ...estAfterEdit(prev, v), kind: 'day',
     protocol: null, posture: null, context: null, hr_bpm: null, rmssd_ms: null, sdnn_ms: null, lf_ms2: null, hf_ms2: null, lf_hf: null, stressindex: null,
     extra_beats: null, stand_rise_bpm: null,
   });
+}
+/** Tageseinträge in einem Zug ersetzen; null löscht */
+async function writeDays(old, now) {
+  await store.addAll({ metas: [], blobs: [], entries: now.filter(Boolean), dropEntries: old.filter((_, i) => !now[i]).map((e) => e.entry_id) });
+  scheduleBackup();
 }
 async function saveDiary() {
   clearTimeout(diarySaveTimer); diarySaveTimer = null;
@@ -1760,6 +1765,7 @@ async function saveDiary() {
   v.q_time = !qAnswered(v) ? null : changed || !prev?.q_time ? new Date().toISOString() : prev.q_time;
   await putDay(key, prev, v);
   $('diary-saved').textContent = 'gespeichert';
+  if ($('diary-est')) $('diary-est').outerHTML = estNote(await dayEntry(key)) || '<span hidden></span>';
   scheduleBackup();
 }
 const queueDiarySave = () => { $('diary-saved').textContent = '…'; clearTimeout(diarySaveTimer); diarySaveTimer = setTimeout(() => saveDiary().catch(showError), 600); };
@@ -1768,6 +1774,11 @@ $('diary').addEventListener('click', async (e) => {
     const prev = await dayEntry(shiftDay(diaryDate, -1));
     if (prev) { await flushDiary(); await renderDiary(diaryDate, { copyFrom: prev }); await saveDiary(); }
     return;
+  }
+  if (e.target.closest('#diary-est-del')) {
+    await flushDiary(); const x = await dayEntry(diaryDate);
+    if (!x || !confirm('Alles entfernen, was an diesem Tag nachgetragen wurde? Eigene Angaben und Uhrwerte bleiben.')) return;
+    await writeDays([x], [withoutEst(x)]); await renderDiary(diaryDate); toast('Nachgetragenes entfernt'); return;
   }
   const q = e.target.closest('[data-q]');
   if (q) { const was = q.getAttribute('aria-checked') === 'true'; for (const b of q.parentElement.children) b.setAttribute('aria-checked', String(b === q && !was)); queueDiarySave(); return; }
@@ -2397,8 +2408,29 @@ function ntReset() { ntPlan = null; $('nt-apply').disabled = true; $('nt-preview
 function renderNachtrag() {
   const y = addDays(today(), -1);
   $('nt-from').value = addDays(y, -20); $('nt-to').value = y; $('nt-from').max = $('nt-to').max = today();
-  $('nt-text').value = ''; $('nt-copied').textContent = ''; $('nt-status').textContent = ''; $('nt-prompt-box').hidden = true;
-  ntUndo = null; $('nt-undo').hidden = true; ntReset();
+  $('nt-text').value = ''; $('nt-copied').textContent = ''; $('nt-status').textContent = ''; $('nt-est-status').textContent = ''; $('nt-prompt-box').hidden = true;
+  ntUndo = null; $('nt-undo').hidden = true; ntReset(); return drawEstimated();
+}
+/** Liste dessen, was nachgetragen ist, zum Entfernen */
+const ntDay = (k) => new Date(k + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+const ntValues = (f) => { const v = showFields(f); return v.length ? `<br><span class="small">${v.map(([k, x]) => `${esc(k)}: ${esc(x)}`).join(' · ')}</span>` : ''; };
+async function drawEstimated() {
+  const l = estimatedDays(await dayEntriesByDate());
+  $('nt-est').hidden = !l.length && !ntUndo; $('nt-est-n').textContent = `${l.length} ${l.length === 1 ? 'Tag' : 'Tage'}`;
+  $('nt-est-list').innerHTML = `<ul class="list nt-list">${l.map((d) => `<li><label class="check"><input type="checkbox" data-est="${d.datum}"${d.unclear ? ' disabled' : ''}>
+    <span><b>${ntDay(d.datum)}</b>${d.unclear ? ' <span class="small muted">Eigenes und Nachgetragenes nicht mehr trennbar, bitte im Tagebuch ändern</span>' : d.rest ? ' <span class="small muted">deine eigenen Angaben bleiben</span>' : ''}${ntValues(d.fields)}</span></label></li>`).join('')}</ul>`;
+  estCount();
+}
+function estCount() {
+  const all = [...$('nt-est-list').querySelectorAll('[data-est]:not(:disabled)')], n = all.filter((b) => b.checked).length;
+  $('nt-est-del').disabled = !n; $('nt-est-del').textContent = n ? `Bei ${n} ${n === 1 ? 'Tag' : 'Tagen'} entfernen` : 'Entfernen';
+  $('nt-est-all').textContent = n && n === all.length ? 'Auswahl aufheben' : 'Alle auswählen';
+}
+async function removeEstimated() {
+  const on = [...$('nt-est-list').querySelectorAll('[data-est]:checked')].map((b) => b.dataset.est), byDate = await dayEntriesByDate(), old = on.map((k) => byDate[k]).filter(Boolean);
+  await writeDays(old, old.map(withoutEst));
+  ntUndo = old.map((e) => ({ id: e.entry_id, prev: e })); $('nt-est-status').after($('nt-undo')); $('nt-undo').hidden = false;
+  await drawEstimated(); $('nt-est-status').textContent = `Bei ${old.length} ${old.length === 1 ? 'Tag' : 'Tagen'} entfernt. Mit „Rückgängig“ kommt es zurück, solange du auf dieser Seite bleibst.`;
 }
 async function copyNachtrag() {
   const from = $('nt-from').value, to = $('nt-to').value;
@@ -2408,7 +2440,7 @@ async function copyNachtrag() {
   try { await navigator.clipboard.writeText(text); $('nt-copied').textContent = 'Kopiert. Jetzt in den Chat einfügen und die Akte dahinter setzen.'; }
   catch { $('nt-copied').textContent = 'Kopieren ging nicht. Bitte den Text darunter von Hand markieren und kopieren.'; }
 }
-const NT_WORD = { neu: '', luecken: 'schon ausgefüllt: ergänzt nur, was fehlt', geschaetzt: 'ersetzt den früheren Nachtrag', gleich: 'nichts zu ergänzen' };
+const NT_WORD = { neu: '', luecken: 'schon ausgefüllt: ergänzt nur, was fehlt', geschaetzt: 'ersetzt früher Nachgetragenes', gleich: 'nichts zu ergänzen' };
 function ntCount() {
   const n = $('nt-preview').querySelectorAll('[data-nt]:checked').length;
   $('nt-apply').disabled = !n; $('nt-apply').textContent = n ? `${n} ${n === 1 ? 'Tag' : 'Tage'} übernehmen` : 'Übernehmen';
@@ -2419,8 +2451,7 @@ async function checkNachtrag() {
   ntPlan = planNachtrag(days, await dayEntriesByDate());
   $('nt-status').textContent = error || `${days.length} ${days.length === 1 ? 'Tag' : 'Tage'} erkannt. Bitte kurz durchsehen, gespeichert ist noch nichts.`;
   $('nt-preview').innerHTML = (ntPlan.length ? `<ul class="list nt-list">${ntPlan.map((p) => `<li><label class="check"><input type="checkbox" data-nt="${p.datum}"${p.on ? ' checked' : ''}${p.status === 'gleich' ? ' disabled' : ''}>
-      <span><b>${new Date(p.datum + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })}</b>${NT_WORD[p.status] ? ` <span class="small muted">${NT_WORD[p.status]}</span>` : ''}
-      ${showFields(p.set).length ? `<br><span class="small">${showFields(p.set).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(' · ')}</span>` : ''}</span></label></li>`).join('')}</ul>` : '')
+      <span><b>${ntDay(p.datum)}</b>${NT_WORD[p.status] ? ` <span class="small muted">${NT_WORD[p.status]}</span>` : ''}${ntValues(p.set)}</span></label></li>`).join('')}</ul>` : '')
     + (notes.length ? `<p class="small warn">Nicht übernommen oder auffällig:</p><ul class="small">${notes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
   ntCount();
 }
@@ -2432,22 +2463,25 @@ async function applyNachtrag() {
   const write = planNachtrag(days, byDate).filter((p) => on.has(p.datum) && p.status !== 'gleich');
   ntReset();
   ntUndo = await Promise.all(write.map(async (p) => { const id = byDate[p.datum]?.entry_id || 'day-' + p.datum; return { id, prev: (await store.getEntry(id)) || null }; }));
-  await store.addAll({ metas: [], blobs: [], entries: write.map((p) => ({ ...(byDate[p.datum] || newDay(p.datum)), ...p.set, quality: p.quality })) });
-  scheduleBackup();
-  $('nt-text').value = ''; $('nt-undo').hidden = false; ntCount();
-  $('nt-status').textContent = `${write.length} ${write.length === 1 ? 'Tag' : 'Tage'} nachgetragen. Im Tagebuch sind sie als geschätzt gekennzeichnet und lassen sich dort ändern.`;
+  await store.addAll({ metas: [], blobs: [], entries: write.map((p) => ({ ...(byDate[p.datum] || newDay(p.datum)), ...p.set, ...p.mark })) });
+  scheduleBackup(); await drawEstimated();
+  $('nt-text').value = ''; $('nt-status').after($('nt-undo')); $('nt-undo').hidden = false; $('nt-est-status').textContent = ''; ntCount();
+  $('nt-status').textContent = `${write.length} ${write.length === 1 ? 'Tag' : 'Tage'} nachgetragen. In den Verläufen sind sie als geschätzt markiert. Entfernen kannst du sie auch später, hier unten oder im Tagebuch.`;
 }
 async function undoNachtrag() {
   if (!ntUndo) return;
   const u = ntUndo; ntUndo = null; $('nt-undo').hidden = true;
   await store.addAll({ metas: [], blobs: [], entries: u.filter((x) => x.prev).map((x) => x.prev), dropEntries: u.filter((x) => !x.prev).map((x) => x.id) });
-  scheduleBackup(); $('nt-status').textContent = 'Der Nachtrag ist zurückgenommen.';
+  scheduleBackup(); await drawEstimated(); $('nt-est-status').textContent = ''; $('nt-status').textContent = ''; toast('Rückgängig gemacht');
 }
 $('nt-copy').onclick = () => copyNachtrag().catch(showError);
 $('nt-check').onclick = () => checkNachtrag().catch(showError);
 $('nt-apply').onclick = () => applyNachtrag().catch(showError);
 $('nt-undo').onclick = () => undoNachtrag().catch(showError);
 $('nt-preview').addEventListener('change', ntCount);
+$('nt-est-list').addEventListener('change', estCount);
+$('nt-est-all').onclick = () => { const all = [...$('nt-est-list').querySelectorAll('[data-est]:not(:disabled)')], on = all.some((b) => !b.checked); for (const b of all) b.checked = on; estCount(); };
+$('nt-est-del').onclick = () => removeEstimated().catch(showError);
 $('nt-text').addEventListener('input', () => { ntReset(); $('nt-status').textContent = ''; ntCount(); });
 
 /** Welcher Bezug gilt gerade, je Lage (Tageszeit von jetzt) */

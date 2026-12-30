@@ -25,7 +25,7 @@ test('Tagebuch aus Akte nachtragen', async ({ page, context }) => {
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
   await page.check(`[data-nt="${d1}"]`); await page.click('#nt-apply'); await expect(page.locator('#nt-status')).toContainText('3 Tage nachgetragen');
   expect(await get(1)).toMatchObject({ q_fatigue: 3, q_headache: 2, quality: 'teils nachgetragen, geschätzt' });
-  await page.click('#nt-undo'); await expect(page.locator('#nt-status')).toContainText('zurückgenommen');
+  await page.click('#nt-undo'); await expect(page.locator('#toast')).toContainText('Rückgängig gemacht');
   expect(await get(3)).toBeUndefined(); expect(await get(1)).toMatchObject({ q_fatigue: 3, q_headache: null, quality: 'eigene Angabe' });
   await page.fill('#nt-text', answer); await page.click('#nt-check'); await page.click('#nt-apply'); await expect(page.locator('#nt-status')).toContainText('2 Tage nachgetragen');
   // Hinweis im Tagebuch, bleibt nach einer Änderung und im Backup
@@ -35,4 +35,14 @@ test('Tagebuch aus Akte nachtragen', async ({ page, context }) => {
   await page.click('[data-q="q_fatigue"][data-v="6"]'); await expect.poll(async () => (await get(3)).q_fatigue).toBe(6);
   await page.evaluate(async () => { const { backup, importer } = window.__ekg, { blob } = await backup.buildBackup(); await importer.replaceAll(await importer.inspect([new File([blob], 'b.zip')])); });
   expect(await get(3)).toMatchObject({ q_fatigue: 6, q_crash: 1, wellbeing_0_10: 2, symptoms: 'Herzrasen:2', quality: 'teils nachgetragen, geschätzt' });
+  // Verlauf und Startseite: als geschätzt markiert
+  await page.click('nav [data-go="history"]'); await page.click('[data-tab="ueberblick"]'); await expect(page.locator('.ov-key')).toContainText('nachgetragen, geschätzt'); await expect(page.locator('#ov-big .ov-est').first()).toBeAttached();
+  await page.click('[data-tab="tagebuch"]'); await expect(page.locator('#history .tc-dot.soft').first()).toBeAttached(); await expect(page.locator('#history td.lv.est')).toHaveCount(1);
+  // entfernen: am Tag selbst bleibt die geänderte Erschöpfung, dann alles übrige auf der Seite
+  await page.click('nav [data-go="diary"]'); for (let i = 0; i < 3; i++) await page.click('#day-prev');
+  page.on('dialog', (d) => d.accept()); await page.click('#diary-est-del'); await expect(page.locator('#diary-est')).toHaveCount(0);
+  expect(await get(3)).toMatchObject({ q_fatigue: 6, q_crash: null, wellbeing_0_10: null, note: null, quality: 'eigene Angabe' });
+  await page.click('nav [data-go="more"]'); await page.click('#open-nachtrag'); await expect(page.locator('[data-est]')).toHaveCount(1);
+  await page.click('#nt-est-all'); await page.click('#nt-est-del'); await expect(page.locator('#nt-est-status')).toContainText('Bei 1 Tag entfernt'); expect(await get(2)).toBeUndefined();
+  await page.click('#nt-undo'); await expect(page.locator('[data-est]')).toHaveCount(1); expect(await get(2)).toMatchObject({ q_fatigue: 7 });
 });

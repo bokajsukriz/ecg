@@ -39,6 +39,7 @@ export function weekStats(rows, monday) {
     monday, end, q: Object.fromEntries(Q_ITEMS.map((q) => [q.col, stat(col(q.col))])),
     crash: col('einbruch').filter((v) => v > 0).length, dip: col('dip').filter((v) => v > 0).length, wired: col('tired_wired').filter((v) => v > 0).length,
     asked: col('dip').length, // Tage, an denen schon nach Dip und „tired & wired“ gefragt wurde
+    est: days.filter((d) => d.est?.size).length, // Tage mit nachgetragenen, geschätzten Angaben
     infect: col('infekt').filter((v) => v > 0).length,
     short: col('schlechter_tag').filter((v) => v > 0).length, load,
     steps: stat(col('schritte')), pulse: stat(morning.map((r) => r.puls).filter(Number.isFinite)),

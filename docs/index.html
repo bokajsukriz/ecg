@@ -374,8 +374,16 @@
       <div class="btns"><button id="nt-check" class="secondary">Prüfen</button></div>
       <p id="nt-status" class="small" role="status"></p>
       <div id="nt-preview"></div>
-      <div class="btns"><button id="nt-apply" disabled>Übernehmen</button><button id="nt-undo" class="secondary" hidden>Rückgängig</button></div>
+      <div class="btns"><button id="nt-apply" disabled>Übernehmen</button></div>
       <p class="small muted">Was du selbst eingetragen hast, wird nie ersetzt.</p>
+      <button id="nt-undo" class="secondary" hidden>Rückgängig</button>
+    </div>
+    <div class="card" id="nt-est" hidden>
+      <h2>Nachgetragenes entfernen</h2>
+      <p class="small muted"><span id="nt-est-n"></span> mit nachgetragenen Angaben. Entfernt wird nur, was aus der Akte kam. Was du danach selbst geändert hast, bleibt, ebenso deine eigenen Einträge und Uhrwerte.</p>
+      <div class="btns"><button id="nt-est-all" class="secondary">Alle auswählen</button><button id="nt-est-del" disabled>Entfernen</button></div>
+      <p id="nt-est-status" class="small" role="status"></p>
+      <div id="nt-est-list"></div>
     </div>
   </section>
 

@@ -3,7 +3,7 @@
 import { HIST_COLS, EXTRA_COLS, localParts, autoContext, modeOf } from './analysis/auswertung.js';
 import { BREATH, RESONANCE } from './breath.js';
 import { fmt } from './analysis/format.js';
-import { Q_COLS, qRow, SURVEY_KINDS, addDays } from './survey.js';
+import { Q_COLS, qRow, SURVEY_KINDS, addDays, estFields, EST_ROW } from './survey.js';
 
 export const EXPORT_COLS = [...HIST_COLS, ...EXTRA_COLS, 'anstieg_stehtest', 'aktivitaeten', 'schritte', 'garmin_stress',
   // ab App 2.6: Stehtest (Beschwerden, Abbruch, Blutdruck) und Abendabfrage
@@ -97,7 +97,7 @@ export function buildRows(metas, analyses, entries) {
       strecke: e.route || '', gehen_puls_gleichmaessig: num(e.walk_hr_steady_bpm), erholung_60s: num(e.walk_hrr60_bpm),
       symptome: levelsText(e.symptoms), aktivitaeten: levelsText(e.activities),
       sym_levels: parseLevels(e.symptoms), act_levels: parseLevels(e.activities),
-      ...(e.kind === 'day' ? qRow(e) : {}),
+      ...(e.kind === 'day' ? { ...qRow(e), est: new Set([...estFields(e)].map((f) => EST_ROW[f])) } : {}), // est: aus der Akte nachgetragen
     });
   }
   return rows.sort((a, b) => a.time - b.time);

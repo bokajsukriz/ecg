@@ -64,6 +64,44 @@ export const stateOptions = (follow) => (follow
   : [['none', 'nein'], ['dip', 'Dip'], ['crash', 'Einbruch']]);
 export const STATE_HELP = 'Dip: sehr müde nach zu viel, erholt sich schnell. Einbruch (Crash): deutlich schlechter als sonst, der Alltag ging nicht wie üblich.';
 
+// ------------------------------------------------------------------ Aus der Akte Nachgetragenes (nachtrag.js)
+/** Kennzeichen in `quality`: ganzer Tag geschätzt, oder auch Eigenes dabei (selbst ausgefüllt oder nachträglich geändert) */
+export const EST_ALL = 'nachgetragen, geschätzt', EST_PART = 'teils nachgetragen, geschätzt';
+/** Felder, die nachgetragen sein können → Name in den Verlaufszeilen (history.js). Der Tageszustand sind drei Felder, die zusammengehören */
+export const EST_ROW = { wellbeing_0_10: 'befinden', ...Object.fromEntries([...Q_ITEMS, ...Q_YESNO, ...Q_STATE].map((q) => [q.f, q.col])), q_load: 'belastung_gefuehl', symptoms: 'sym_levels', activities: 'act_levels', note: 'notiz' };
+const STATE_F = ['q_crash', 'q_dip', 'q_wired'], filled = (v) => v !== null && v !== undefined && v !== '';
+export const isEstimated = (e) => e?.kind === 'day' && [EST_ALL, EST_PART].includes(e.quality);
+/** 3.21.0 merkte sich nicht, welche Angaben geschätzt sind. War der Tag schon teils eigen, lässt es sich nicht mehr trennen */
+export const estUnclear = (e) => isEstimated(e) && !filled(e.est) && e.quality === EST_PART;
+/** Nachgetragene Felder eines Tages (Set); bei estUnclear vorsichtshalber alle ausgefüllten */
+export function estFields(e) {
+  if (!isEstimated(e)) return new Set();
+  const all = Object.keys(EST_ROW).filter((f) => filled(e[f]));
+  if (!filled(e.est)) return new Set(all);
+  const own = new Set(String(e.est).split(';').map((s) => s.trim()));
+  return new Set(all.filter((f) => own.has(f)));
+}
+/** Kennzeichen zu einer Menge nachgetragener Felder; e: der Eintrag mit seinen neuen Werten */
+export function estMark(e, est) {
+  const all = Object.keys(EST_ROW).filter((f) => filled(e[f])), l = all.filter((f) => est.has(f));
+  return l.length ? { est: l.join('; '), quality: l.length === all.length ? EST_ALL : EST_PART } : { est: null, quality: 'eigene Angabe' };
+}
+/** Von Hand geändert (v: neue Werte): Diese Felder sind ab jetzt eigene Angaben */
+export function estAfterEdit(prev, v) {
+  if (!isEstimated(prev)) return { quality: 'eigene Angabe' };
+  if (estUnclear(prev)) return { quality: EST_PART };
+  const est = estFields(prev), diff = (f) => f in v && (v[f] ?? null) !== (prev[f] ?? null), state = STATE_F.some(diff);
+  for (const f of [...est]) if (diff(f) || (state && STATE_F.includes(f))) est.delete(f);
+  return estMark({ ...prev, ...v }, est);
+}
+/** Nachgetragenes entfernen, Eigenes und Uhrwerte bleiben → Eintrag, oder null, wenn nichts übrig ist */
+export function withoutEst(e) {
+  const out = { ...e, est: null, quality: 'eigene Angabe' };
+  for (const f of estFields(e)) out[f] = null;
+  if (!qAnswered(out)) out.q_time = null;
+  return qAnswered(out) || ['q_short', 'wellbeing_0_10', 'garmin_night_hrv_ms', 'steps', 'garmin_stress', 'note', 'symptoms', 'activities'].some((f) => filled(out[f])) ? out : null;
+}
+
 /** Tageseintrag → Spalten; fehlende Antworten bleiben null und werden nie zu 0 */
 export function qRow(e) {
   const n = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));

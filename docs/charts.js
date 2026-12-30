@@ -265,7 +265,7 @@ export function trendChart({ title, unit = '', points, mean7 = [], band = null, 
       continue;
     }
     const big = p.highlight || p === lastSolid;
-    s += `<circle class="${p.hollow ? 'tc-dot hollow' : big ? 'tc-dot last' : dense ? 'tc-dot dense' : 'tc-dot'}" cx="${f1(x)}" cy="${f1(Y(p.v))}" r="${big ? 5 : dense ? 2 : 3}"><title>${esc(p.title || '')}</title></circle>`;
+    s += `<circle class="${p.hollow ? `tc-dot hollow${p.soft ? ' soft' : ''}` : big ? 'tc-dot last' : dense ? 'tc-dot dense' : 'tc-dot'}" cx="${f1(x)}" cy="${f1(Y(p.v))}" r="${big ? 5 : dense ? 2 : 3}"><title>${esc(p.title || '')}</title></circle>`;
   }
   // 7-Tage-Mittel als Linie, an Lücken > gapDays unterbrochen
   if (mean7.length > 2) {
