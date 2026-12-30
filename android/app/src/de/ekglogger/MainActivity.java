@@ -165,6 +165,13 @@ public class MainActivity extends Activity {
             case "bt.read": strap.read(a.getString("s"), a.getString("c"), r); return;
             case "bt.write": strap.write(a.getString("s"), a.getString("c"), a.getString("v"), r); return;
             case "bt.notify": strap.notify(a.getString("s"), a.getString("c"), a.getBoolean("on"), r); return;
+            case "usage.status": r.ok(new Usage(this).status()); return;
+            case "usage.open": new Usage(this).open(a.optBoolean("info")); r.ok(null); return;
+            case "usage.get": files(r, new Job() { public void run() throws Exception {
+                Usage u = new Usage(MainActivity.this);
+                if (!Usage.SUPPORTED || !u.granted()) { r.fail("NotAllowedError", "Der Nutzungsdatenzugriff ist nicht erlaubt."); return; }
+                r.ok(u.get(a.getLong("from")));
+            } }); return;
             case "screen": screen(a.getBoolean("on")); r.ok(null); return;
             case "bar": bar(a.getString("color")); r.ok(null); return;
             case "copy": ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("PAISPace", a.getString("text"))); r.ok(null); return;

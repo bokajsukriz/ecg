@@ -47,6 +47,8 @@ function fakeAndroid() {
       return R[name] ? JSON.stringify(R[name]()) : null;
     },
     'file.share': (a) => { A.share = a; return null; },
+    'usage.status': () => ({ supported: true, granted: !!A.usage }), 'usage.open': ({ info }) => { A.opened = info ? 'info' : 'access'; return null; },
+    'usage.get': ({ from }) => { A.usageFrom = from; return A.usage(from); },
   };
   window.EkgNative = { call(id, method, args) {
     A.log.push(method);
@@ -240,4 +242,64 @@ test('Garmin-Reiter: ältere Nacht-HRV aus dem Tagebuch, Einbruch, Dip und tired
   const n = await page.evaluate(async () => { const { overviewDays, compareStates } = await import('./overview.js'), { buildRows } = await import('./history.js'), t = (await import('./survey.js')).dayOf(Date.now()); return compareStates(overviewDays(buildRows([], [], await window.__ekg.store.allEntries()), t), 'night').base.n; });
   if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await page.locator('#history .charts2').screenshot({ path: `${process.env.BILDER}/garmin-${scheme}.png` }); }
   expect(n).toBe(26);
+});
+
+test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, löschen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(async () => { // erfundene Werte: 40 Tage Tagebuch und ältere Summen, dazu 10 Tage Ereignisse von Android
+    const { addDays, dayOf } = await import('./survey.js'), t = dayOf(Date.now()), old = [];
+    for (let a = 40; a >= 0; a--) {
+      const k = addDays(t, -a), crash = a >= 14 && a <= 16;
+      await window.__ekg.store.putEntry({ entry_id: 'day-' + k, kind: 'day', datetime: new Date(k + 'T12:00:00').toISOString(), garmin_night_hrv_ms: crash ? 34 : 42 + (a % 4) * 2, q_fatigue: 4, q_crash: Number(crash), q_dip: Number(a === 25), q_wired: Number(a === 13) });
+      if (a > 9) old.push({ date: k, at: new Date(k + 'T12:00:00').getTime() + 86400000, seg: [[30000, 1200 + (a * 37 % 11) * 300, 'org.example.lesen'], [40000, 1500 + (a * 5 % 7) * 900, 'org.example.karte'], [60000, a > 16 && a < 20 ? 7000 : 900, 'org.example.lesen'], [76000, 600 + (a * 7 % 5) * 900, 'org.example.video']] });
+    }
+    window.__old = old; location.hash = 'more';
+  });
+  const card = page.locator('#screen-more');
+  await expect(card).toContainText('Verschickt wird nichts');
+  expect(await A(page, () => window.__android.log.includes('usage.get'))).toBe(false);
+  await card.getByText('Einschalten').click();
+  await expect(card).toContainText('Eingeschränkte Einstellungen zulassen');
+  if (process.env.BILDER) await card.screenshot({ path: process.env.BILDER + '/bildschirm-zugriff.png' });
+  await card.locator('[data-screen="info"]').click();
+  await expect.poll(() => A(page, () => window.__android.opened)).toBe('info');
+  await card.locator('[data-screen="access"]').click();
+  await expect.poll(() => A(page, () => window.__android.opened)).toBe('access');
+  await A(page, () => { // Zugriff erlaubt, zurück in der App
+    window.__android.usage = (from) => {
+      const now = Date.now(), first = Math.max(from, now - 10 * 86400000), on = [];
+      for (let x = Math.floor(first / 3600000) * 3600000; x < now; x += 3600000) { const h = new Date(x).getHours(); if (h >= 8 && h <= 22 && x > first) on.push([x, Math.min(now, x + ((x / 3600000) % 5 + 1) * 300000), h === 20 ? 'com.getsomeheadspace.android' : h % 3 ? 'org.example.lesen' : 'org.example.video']); }
+      return { first, now, on, apps: { 'com.getsomeheadspace.android': 'Headspace', 'org.example.lesen': 'Lesen <b>', 'org.example.video': 'Video', 'org.example.karte': 'Karten' } };
+    };
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(card).toContainText('Eingeschaltet. 10 Tage gespeichert');
+  await page.evaluate(async () => (await import('./screentime.js')).merge({ days: window.__old }));
+  await card.getByText('Verlauf ansehen').click();
+  await expect(page.locator('#history figure')).toHaveCount(4);
+  await expect(page.locator('#history figure').first().locator('svg')).toHaveAttribute('aria-label', /: 40 Werte .*Einbruch an 3 Tagen/); // heute fehlt
+  await expect(page.locator('#scr-today')).toContainText('Heute bisher');
+  await expect(page.locator('#scr-hrv')).toContainText('Zusammenhang, keine Ursache');
+  await expect(page.locator('#scr-states')).toContainText('Davor');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await page.locator('#history').screenshot({ path: `${process.env.BILDER}/bildschirm-${scheme}.png` }); }
+  // App ausnehmen: wirkt auch auf alte Tage und bleibt gewählt
+  const app = (n) => page.locator('#scr-apps label', { hasText: n }), old = () => page.evaluate(async () => { const S = await import('./screentime.js'), o = await S.load(); return S.perDay(o.days, (p) => S.isSkipped(p, o.skip))[0]; });
+  await expect(app('Headspace')).toContainText('zählt nicht mit'); await expect(app('Headspace').locator('input')).not.toBeChecked(); await expect(app('Lesen <b>').locator('input')).toBeChecked();
+  const was = await old(); await app('Karten').locator('input').uncheck();
+  await expect(app('Karten')).toContainText('zählt nicht mit');
+  expect((await old()).total).toBe(was.total - was.apps['org.example.karte']);
+  // Vollbackup und zurück; Chat-Paket ohne Bildschirmzeit
+  const back = await page.evaluate(async () => {
+    const S = await import('./screentime.js'), { blob } = await window.__ekg.backup.buildBackup(), before = await S.load(), one = await window.__ekg.backup.buildBackup({ ids: [] }), has = async (b) => (await b.text()).includes('bildschirm.json');
+    const pv = await window.__ekg.importer.inspect([new File([blob], 'b.zip')]);
+    await S.wipe(); const res = await window.__ekg.importer.apply(pv);
+    return { same: JSON.stringify(before) === JSON.stringify(await S.load()), err: res.screenError, n: before.days.length, skip: before.skip, full: await has(blob), single: await has(one.blob) };
+  });
+  expect(back).toEqual({ same: true, err: null, n: 41, skip: { 'org.example.karte': true }, full: true, single: false });
+  page.on('dialog', (d) => d.accept());
+  await page.evaluate(() => { location.hash = 'more'; });
+  await card.getByText('Bildschirmzeit löschen').click();
+  await expect(card).toContainText('Einschalten');
+  expect(await page.evaluate(async () => (await (await import('./screentime.js')).load()).days.length)).toBe(0);
 });

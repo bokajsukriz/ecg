@@ -26,6 +26,17 @@ await check('Backup-Ordner wählen und schreiben', async () => {
 await check('Teilen', async () => { await js('navigator.share({ files: [new File(["x"], "a.txt")] })'); await sleep(2500); const t = adb('shell', 'dumpsys activity activities | grep -i -m3 resumed'); adb('shell', 'input', 'keyevent', 'BACK'); if (!/chooser|resolver|intentresolver/i.test(t)) throw new Error(t); });
 await check('Bildschirm anlassen', async () => { await js('navigator.wakeLock.request("screen").then((l) => void (window.__l = l))'); const t = adb('shell', 'dumpsys window | grep -c KEEP_SCREEN_ON').trim(); await js('window.__l.release()'); if (!Number(t)) throw new Error('nicht gesetzt'); });
 await check('Vibration', async () => eq(await js('navigator.vibrate(1100)'), true));
+await check('Bildschirmzeit: Zugriff, Zeiten je App', async () => {
+  eq(await js('ekgNative.call("usage.status")'), { supported: true, granted: false });
+  await js('ekgNative.call("usage.open", {})'); await sleep(2500);
+  const seen = adb('shell', 'dumpsys activity activities | grep -i -m1 resumed').trim();
+  adb('shell', 'input', 'keyevent', 'BACK'); await sleep(1500);
+  adb('shell', 'appops', 'set', 'de.ekglogger', 'GET_USAGE_STATS', 'allow');
+  eq((await js('ekgNative.call("usage.status")')).granted, true);
+  const r = await js('ekgNative.call("usage.get", { from: Date.now() - 86400000 })');
+  eq([Object.keys(r).sort().join(), r.first > 0], ['apps,first,now,on', true]);
+  return `${r.on.length} Zeiträume, ${JSON.stringify(r.apps)}; Einstellungen: ${seen.slice(-90)}`;
+});
 await check('Rückfrage und Neustart: Daten sind noch da', async () => {
   adb('shell', 'am', 'force-stop', 'de.ekglogger'); adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity'); await sleep(5000); await attach();
   await until('Start', 'window.__ekgReady'); return eq(await js('Promise.all([__ekg.store.allMeta().then((m) => m.length), __ekg.backup.dirState()])'), [1, 'granted']);
