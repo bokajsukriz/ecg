@@ -74,7 +74,7 @@ function showView(view) {
   for (const b of document.querySelectorAll('button.nav')) b.classList.toggle('active', b.dataset.go === (view === 'setup' ? 'home' : view));
   document.querySelector('header.menu').hidden = document.querySelector('nav').hidden = view === 'measure' || view === 'welcome' || view === 'practice';
   document.body.dataset.page = view; // Lage der Sonne und Platz für das Menü (style.css)
-  window.scrollTo(0, 0);
+  window.scrollTo(0, 0); sideRun();
   drawJob();
 }
 async function go(view, arg) {
@@ -328,17 +328,21 @@ function ensureLive() {
   dash = new LiveDash(liveOpts()); cbuf = new CaptureBuffer(); liveSkip = true; liveStart = Date.now(); lastHrBpm = null;
 }
 function liveOpts() { return { alarm: !!S.liveAlarm, hrLimit: hrLimit(), alphaThreshold: Number(pv('walk.alpha1_threshold')) || 0.75 }; }
-function liveReset() { dash = null; cbuf = null; liveSkip = true; lastHrBpm = null; meter = new MotionMeter(); accAt = 0; moving = false; }
+const newView = () => ({ spots: [], n: 0, open: -1, done: -1, base: 0, on: false, screen: null, worker: null });
+const newFlow = () => ({ seq: 0, lastTs: null, recent: [], moved: [] });
+let flow = newFlow(), liveView = newView();
+const curView = () => (rec ? rec.view : liveView);
+function liveReset() { sideStop(liveView); liveView = newView(); flow = newFlow(); if (!rec) sideMount(); dash = null; cbuf = null; liveSkip = true; lastHrBpm = null; meter = new MotionMeter(); accAt = 0; moving = false; }
 function liveReconnected() { if (!dash) return; dash.gap(); cbuf.reconnected(); liveSkip = true; }
 let meter = new MotionMeter(), accAt = 0, moving = false; // accAt: letztes Paket des Beschleunigungssensors (Date.now())
 function liveAcc(f) {
   if (!dash) return;
   accAt = Date.now();
-  for (const m of meter.push(f.samples)) { moving = m; dash.motion(m); if (rec && m) { if (rec.ekg) ekgMotion(); else sideMoved(); } }
+  for (const m of meter.push(f.samples)) { moving = m; dash.motion(m); if (m) { sideMoved(); if (rec?.ekg) ekgMotion(); } }
 }
 const motionText = () => (Date.now() - accAt > 5000 ? 'ohne Bewegungssensor' : moving ? 'in Bewegung' : 'ruhig');
 let lastLiveEcgTs = null;
-function liveEcg(f, arrival) { if (f.ts === lastLiveEcgTs) return; lastLiveEcgTs = f.ts; ensureLive(); cbuf.addEcg(f, arrival); }
+function liveEcg(f, arrival) { if (f.ts === lastLiveEcgTs) return; lastLiveEcgTs = f.ts; ensureLive(); cbuf.addEcg(f, arrival); flowEcg(f); }
 function liveHr(m, arrival) {
   ensureLive();
   cbuf.addRr(m, arrival);
@@ -371,6 +375,7 @@ function syncDash(p) {
 }
 function showAlarm() { const b = $('lv-alarm'); b.setAttribute('aria-checked', String(!!S.liveAlarm)); b.innerHTML = icon(S.liveAlarm ? 'bell' : 'bell-slash'); }
 function renderLive() {
+  if ($('ekg-panel').parentElement.id !== 'lv-ekg-slot') sideMount();
   showAlarm();
   $('lv-lage').value = S.liveLage;
   syncDash('lv-');
@@ -410,9 +415,10 @@ const gapText = (n) => (n ? `${n} ${n === 1 ? 'Lücke' : 'Lücken'}` : 'keine L�
 function liveTick() {
   if (!liveVisible()) return;
   const silent = strapSilent();
-  $('lv-connect-box').hidden = !!dev && !silent; $('lv-main').hidden = !dev; $('lv-main').classList.toggle('stale', silent);
+  $('lv-connect-box').hidden = !!dev && !silent; $('lv-main').hidden = $('lv-ekg').hidden = !dev; $('lv-main').classList.toggle('stale', silent);
   if (!dev) return;
-  paintDash('lv-', LIVE_CFG, dashSt('lv-'));
+  sideRun();
+  if (!liveView.on) paintDash('lv-', LIVE_CFG, dashSt('lv-'));
   const D = dash; if (!D) return;
   const q = D.quality(), sec = cbuf.seconds(), few = sec < DASH.captureMinS;
   $('lv-q').textContent = `Vorläufige Werte${q.n ? ` · ${q.pct.toFixed(1).replace('.', ',')} % korrigiert` : ''} · ${motionText()} · ${gapText(D.gaps)} · seit ${fmtDur(Math.round((Date.now() - liveStart) / 1000))}`;
@@ -601,10 +607,11 @@ async function startRecording() {
     breath: mode === 'atemuebung' ? { key: S.breath, last: null, t0: null, el0: 0, timer: null } : null,
     pulse: mode === 'atemuebung' && !resRun ? { trace: new PulseTrace({ speed: dev.speed || 1 }), range: null, last: 0, drawn: 0, raf: 0 } : null,
     bp: protocol === 'stehtest' ? bpSetup(phases) : null,
-    ekg: mode === 'ekg', recent: [], moved: [], // Messart EKG; sonst die letzten 32 s EKG und bewegte Sekunden zum Umschalten auf die EKG-Ansicht
-    view: { spots: [], n: 0, open: -1, done: -1, on: false, screen: null, worker: null }, // laufende EKG-Kurve
+    ekg: mode === 'ekg',
+    view: newView(), // laufende EKG-Kurve
     sw: protocol === 'stehtest' && dev.hasAcc ? swSetup(phases) : null,
   };
+  sideStop(liveView);
   if (rec.bp) rec.bp.last = await lastBp();
   await store.putMeta(rec.meta);
   await requestWakeLock();
@@ -655,11 +662,7 @@ function recordEcg(f, arrival) {
   const x = rec.seq + n - 1, y = Number(f.ts - g.ts0) / 1e9;
   if (y >= 0) { g.n++; g.sx += x; g.sy += y; g.sxx += x * x; g.sxy += x * y; }
   rec.frames.push({ seq: rec.seq, ts: f.ts.toString(), miss, arr: +(arrival - rec.t0).toFixed(1), s: f.samples });
-  if (!rec.ekg) {
-    rec.recent.push([rec.seq, f.samples]); while (rec.recent[0][0] < rec.seq - 32 * ECG_FS) rec.recent.shift();
-    if (rec.walk && Date.now() - accAt > 5000) sideMoved(); // unterwegs ohne Bewegungssensor: gilt als bewegt
-  }
-  if (rec.view.worker) { rec.view.screen.push(rec.seq, f.samples); rec.view.worker.postMessage({ seq: rec.seq, s: f.samples }); }
+  if (rec.ekg) { rec.view.screen.push(rec.seq, f.samples); rec.view.worker.postMessage({ seq: rec.seq, s: f.samples }); }
   rec.seq += n; rec.meta.samples += n;
   rec.lastEcgWall = Date.now(); rec.hiddenSincePacket = false;
   if (g.n % 20 === 0) rec.fs = estimateFs(g) || rec.fs;
@@ -1340,25 +1343,19 @@ $('stand-abort').onclick = async () => {
 $('lie-ok').onclick = () => { $('lie-advice').hidden = true; };
 // ---------- EKG-Aufnahme: laufende Kurve, Markierungen aus dem Worker (nur Anzeige) und „Ich spüre was“
 function startEkg() {
-  const own = rec.ekg, v = rec.view;
-  if (rec.breath) $('pacer').before($('view-btns')); else $('live').after($('view-btns')); // beim Atmen über dem Bild: ohne Blättern erreichbar
-  $('ekg-panel').hidden = !own; $('ms-box').classList.remove('ekg-on'); $('toggle-ekg').hidden = own; $('toggle-ekg').innerHTML = `${icon('pulse')} EKG zeigen`; $('toggle-ekg').setAttribute('aria-pressed', 'false');
-  $('ek-hr-box').hidden = !!rec.meta.resonance; $('ek-hr-box').classList.remove('over'); // Resonanztest: Die Pulszahl würde das Atmen beeinflussen
-  $('ek-felt').hidden = !own; $('ek-112').hidden = !!rec.walk; // unterwegs steht der Hinweis schon darunter
-  $('ek-hr').textContent = '–'; $('ek-state').textContent = 'lernt deinen normalen Schlag …'; $('ek-speed').textContent = '25 mm/s'; $('ek-felt').textContent = FELT;
-  $('ek-spots').hidden = true; $('ek-list').innerHTML = $('ek-strip').innerHTML = '';
-  if (own) { v.screen = new EkgScreen($('ek-grid'), $('ek-cv'), { speed: rec.speed }); ekgWorker(); }
+  sideMount();
+  if (rec.ekg) { rec.view.screen = new EkgScreen($('ek-grid'), $('ek-cv'), { speed: rec.speed }); ekgWorker(); } else rec.view.base = flow.seq;
 }
 function ekgWorker() {
-  const v = rec.view, w = v.worker = new Worker(new URL('./ekg-worker.js', import.meta.url), { type: 'module' });
-  w.onmessage = (m) => { if (rec?.view === v && v.worker === w) onEkg(m.data); };
+  const v = curView(), w = v.worker = new Worker(new URL('./ekg-worker.js', import.meta.url), { type: 'module' });
+  w.onmessage = (m) => { if (curView() === v && v.worker === w) onEkg(m.data); };
 }
 const FELT = 'Ich spüre was', FAST_MSG = 'Dein Puls ist gerade sehr schnell. Wie geht es dir? Bei Brustschmerz, starker Atemnot oder Ohnmacht: 112.';
 function onEkg(d) {
-  const e = rec.view; e.screen.addMarks(d.beats); if (d.beats.length) e.done = d.beats.at(-1)[0];
-  if (rec.ekg) $('ek-hr').textContent = d.hr ? fmt(d.hr) : '–';
-  $('ek-state').textContent = d.moved ? 'In Bewegung, keine Markierungen' : d.quality === 'gut' ? 'Signal gut' : rec.walk ? 'Signal unruhig' : 'Signal unruhig, bitte still halten';
-  if (!rec.walk && d.veryFast !== !!e.fast) { e.fast = d.veryFast; if (d.veryFast) alertMsg(FAST_MSG); else if ($('alert').textContent === FAST_MSG) alertMsg(''); }
+  const e = curView(); e.screen.addMarks(d.beats); if (d.beats.length) e.done = d.beats.at(-1)[0];
+  if (rec?.ekg) $('ek-hr').textContent = d.hr ? fmt(d.hr) : '–';
+  $('ek-state').textContent = d.moved && !rec?.ekg ? (d.quality === 'gut' ? 'In Bewegung, lesbar' : 'Bewegung stört das EKG') : d.quality === 'gut' ? 'Signal gut' : rec?.walk ? 'Signal unruhig' : 'Signal unruhig, bitte still halten';
+  if (rec && !rec.walk && d.veryFast !== !!e.fast) { e.fast = d.veryFast; if (d.veryFast) alertMsg(FAST_MSG); else if ($('alert').textContent === FAST_MSG) alertMsg(''); }
   if (!d.spots.length) return;
   for (const s of d.spots) {
     const last = e.spots.at(-1); // wächst eine Stelle (ein früher Schlag, dann ein zweiter), ersetzt sie den Eintrag davor
@@ -1367,16 +1364,16 @@ function onEkg(d) {
   paintSpots();
 }
 function paintSpots() {
-  const e = rec.view, from = Math.max(0, e.spots.length - 3);
+  const e = curView(), from = Math.max(0, e.spots.length - 3);
   $('ek-spots').hidden = false; $('ek-n').textContent = `${e.n} auffällige ${e.n === 1 ? 'Stelle' : 'Stellen'}.`;
-  $('ek-list').innerHTML = e.spots.slice(from).map((s, k) => `<button type="button" data-spot="${from + k}" aria-pressed="${from + k === e.open}">${fmtDur(s.p / (rec.fs || ECG_FS))} ${esc(spotLabel(s))}</button>`).reverse().join('');
+  $('ek-list').innerHTML = e.spots.slice(from).map((s, k) => `<button type="button" data-spot="${from + k}" aria-pressed="${from + k === e.open}">${fmtDur((s.p - e.base) / (rec?.fs || ECG_FS))} ${esc(spotLabel(s))}${s.move ? ', in Bewegung' : ''}</button>`).reverse().join('');
 }
 $('ek-list').onclick = (ev) => {
-  const b = ev.target.closest('[data-spot]'), e = rec?.view; if (!b || !e) return;
+  const b = ev.target.closest('[data-spot]'), e = curView(); if (!b) return;
   const i = +b.dataset.spot, s = e.spots[i]; e.open = e.open === i ? -1 : i; paintSpots();
   $('ek-strip').innerHTML = e.open < 0 || !s ? '' : ekgStrip({ snip: s.snip, sec: 4, label: spotLabel(s) });
 };
-$('ek-screen').onclick = () => { const s = rec?.view.screen; if (s) $('ek-speed').textContent = `${fmt(s.toggleSpeed(), s.mmS % 1 ? 1 : 0)} mm/s`; };
+$('ek-screen').onclick = () => { const s = curView().screen; if (s) $('ek-speed').textContent = `${fmt(s.toggleSpeed(), s.mmS % 1 ? 1 : 0)} mm/s`; };
 let feltTimer = null;
 $('ek-felt').onclick = () => {
   if (!rec?.ekg) return;
@@ -1390,37 +1387,63 @@ function ekgMotion() {
   rec.view.worker.postMessage({ moving: true });
 }
 
-// ---------- EKG-Ansicht in den anderen Messungen: nur Anzeige, Aufnahme und Ablauf laufen unverändert weiter. Gerechnet und gezeichnet wird nur, solange sie zu sehen ist
-$('toggle-ekg').onclick = () => { if (rec && !rec.ekg) sideShow(!rec.view.on); };
-function sideShow(on) {
-  const v = rec.view; v.on = on;
-  $('ekg-panel').hidden = !on; $('ms-box').classList.toggle('ekg-on', on); // blendet die Wertekacheln aus (style.css)
-  $('toggle-ekg').innerHTML = `${icon('pulse')} ${on ? 'EKG ausblenden' : 'EKG zeigen'}`; $('toggle-ekg').setAttribute('aria-pressed', String(on));
-  if (msCfg.time) { if (on) $('time-slot').append($('time-tile')); else $('ms-tiles').prepend($('time-tile')); }
-  if (!on && $('alert').textContent === FAST_MSG) { v.fast = false; alertMsg(''); }
-  sideRun(); if (!on) paintRmssdBox(); msTick();
+// ---------- EKG-Ansicht in „Live“ und in den anderen Messungen: nur Anzeige, Aufnahme und Ablauf laufen unverändert weiter. Gerechnet und gezeichnet wird nur, solange sie zu sehen ist
+$('toggle-ekg').onclick = $('lv-ekg').onclick = () => { if (!rec?.ekg) sideShow(!curView().on); };
+/** Feld (es gibt nur eines) an den Platz der laufenden Messung oder in „Live“ setzen und auf Anfang stellen */
+function sideMount() {
+  const v = curView(), own = !!rec?.ekg;
+  $(rec ? 'ekg-slot' : 'lv-ekg-slot').append($('ekg-panel'));
+  $('ek-hr-box').hidden = !!rec?.meta.resonance; $('ek-hr-box').classList.remove('over'); // Resonanztest: Die Pulszahl würde das Atmen beeinflussen
+  $('ek-felt').hidden = !own; $('ek-112').hidden = !!rec?.walk; // unterwegs steht der Hinweis schon darunter
+  $('ek-hr').textContent = '–'; $('ek-state').textContent = 'lernt deinen normalen Schlag …'; $('ek-speed').textContent = '25 mm/s'; $('ek-felt').textContent = FELT;
+  $('ek-spots').hidden = true; $('ek-list').innerHTML = $('ek-strip').innerHTML = ''; v.open = -1;
+  sideDom(); $('ekg-panel').hidden = !own && !v.on; $('toggle-ekg').hidden = own;
+  if (v.spots.length) paintSpots();
 }
-/** Kurve und Rechnung an- oder abschalten: nicht im Taschenmodus und nicht im Hintergrund. Beim Einschalten stehen die letzten Sekunden sofort da */
+function sideDom() {
+  const on = curView().on, t = on ? 'EKG ausblenden' : 'EKG zeigen';
+  $('ekg-panel').hidden = !on; $(rec ? 'ms-box' : 'lv-main').classList.toggle('ekg-on', on); // blendet die Wertekacheln aus (style.css)
+  $('toggle-ekg').innerHTML = `${icon('pulse')} ${t}`; $('lv-ekg').setAttribute('aria-label', t);
+  for (const id of ['toggle-ekg', 'lv-ekg']) $(id).setAttribute('aria-pressed', String(on));
+}
+function sideShow(on) {
+  const v = curView(); v.on = on; sideDom();
+  if (rec && msCfg.time) { if (on) $('time-slot').append($('time-tile')); else $('ms-tiles').prepend($('time-tile')); }
+  if (!on && $('alert').textContent === FAST_MSG) { v.fast = false; alertMsg(''); }
+  sideRun(); if (rec && !on) paintRmssdBox(); msTick(); if (!rec) liveTick();
+}
+const sideStop = (v) => { if (!v.worker) return; v.screen.stop(); v.worker.terminate(); v.worker = null; };
+/** Kurve und Rechnung an- oder abschalten: nicht im Taschenmodus, nicht im Hintergrund, nicht in anderen Reitern. Beim Einschalten stehen die letzten Sekunden sofort da */
 function sideRun() {
-  if (!rec || rec.ekg) return;
-  const v = rec.view, on = v.on && $('pocket').hidden && document.visibilityState === 'visible';
+  if (rec?.ekg) return;
+  const v = curView(), on = v.on && !!dev && $('pocket').hidden && document.visibilityState === 'visible' && (!!rec || liveVisible());
   if (on === !!v.worker) return;
-  if (!on) { v.screen.stop(); v.worker.terminate(); v.worker = null; return; }
-  v.screen ??= new EkgScreen($('ek-grid'), $('ek-cv'), { speed: rec.speed });
-  for (const [seq, s] of rec.recent) if (seq >= v.screen.end) v.screen.push(seq, s);
-  ekgWorker(); v.worker.postMessage({ fill: { packets: rec.recent, moved: rec.moved, after: v.done }, opts: { quiet: true } });
+  if (!on) { sideStop(v); return; }
+  const packets = flow.recent.filter(([q]) => q >= v.base);
+  v.screen ??= new EkgScreen($('ek-grid'), $('ek-cv'), { speed: dev.speed || 1 });
+  for (const [seq, s] of packets) if (seq >= v.screen.end) v.screen.push(seq, s);
+  ekgWorker(); v.worker.postMessage({ fill: { packets, moved: flow.moved, after: v.done }, opts: { quiet: true } });
   v.screen.start();
 }
-/** Diese Sekunde war Bewegung: dort markiert die EKG-Ansicht nichts */
+/** EKG-Strom seit dem Verbinden: laufende Nummer, die letzten 32 s und bewegte Sekunden, damit die Ansicht jederzeit sofort aufgehen kann */
+function flowEcg(f) {
+  const n = f.samples.length;
+  if (flow.lastTs != null) { const m = Math.round(Number(f.ts - flow.lastTs) * ECG_FS / 1e9) - n; if (m > 2) flow.seq += Math.min(m, 40 * ECG_FS); }
+  flow.lastTs = f.ts; flow.recent.push([flow.seq, f.samples]); while (flow.recent[0][0] < flow.seq - 32 * ECG_FS) flow.recent.shift();
+  if (rec?.walk && Date.now() - accAt > 5000) sideMoved(); // unterwegs ohne Bewegungssensor: gilt als bewegt
+  const v = curView(); if (!rec?.ekg && v.worker) { v.screen.push(flow.seq, f.samples); v.worker.postMessage({ seq: flow.seq, s: f.samples }); }
+  flow.seq += n;
+}
+/** Diese Sekunde war Bewegung: Dort markiert die EKG-Ansicht strenger */
 function sideMoved() {
-  const k = Math.floor(rec.seq / ECG_FS); if (rec.moved.at(-1) === k) return;
-  rec.moved.push(k); if (rec.moved.length > 40) rec.moved.shift();
-  rec.view.worker?.postMessage({ moving: true });
+  const k = Math.floor(flow.seq / ECG_FS); if (flow.moved.at(-1) === k) return;
+  flow.moved.push(k); if (flow.moved.length > 40) flow.moved.shift();
+  if (!rec?.ekg) curView().worker?.postMessage({ moving: true });
 }
 /** Puls in der EKG-Ansicht: vom Gurt, denn aus dem EKG ist er in Bewegung unsicher */
 function sideHr() {
-  if (!rec?.view.on) return;
-  const h = rec.walk ? rec.walk.own?.hr : { text: lastHrBpm ? String(lastHrBpm) : '–' }, silent = strapSilent();
+  if (rec?.ekg || !curView().on) return;
+  const h = rec?.walk ? rec.walk.own?.hr : { text: lastHrBpm ? String(lastHrBpm) : '–' }, silent = strapSilent();
   $('ek-hr').textContent = silent ? '–' : h?.text ?? '–'; $('ek-hr-box').classList.toggle('over', !silent && !!h?.over);
   if (silent) $('ek-state').textContent = 'Keine Daten vom Gurt';
 }

@@ -2,9 +2,9 @@
 import { ecgRhythm } from './analysis/ecgrhythm.js';
 import { mean } from './analysis/num.js';
 
-export const LR = { fs: 130, winS: 30, firstS: 8, stepS: 1, edgeS: 0.7, veryFast: 150, fastS: 30, quiet: false };
+export const LR = { fs: 130, winS: 30, firstS: 8, stepS: 1, edgeS: 0.7, veryFast: 150, fastS: 30, quiet: false, moveS: 2, moveBad: 0.5 };
 
-/** quiet: in bewegten Sekunden (und je einer davor und danach) nichts markieren, für Messungen in Bewegung */
+/** quiet: Messungen in Bewegung. Bewegte Stellen nur markieren, wenn das EKG in moveS Sekunden davor und danach ungestört ist; sie tragen move: true */
 /** Fortlaufende Einordnung der Schläge. push() → null oder { learning, beats: [[Nummer des Werts, Klasse]], spots, hr, quality, veryFast } */
 export class LiveRhythm {
   constructor(o = {}) { this.o = { ...LR, ...o }; this.pk = []; this.end = 0; this.next = null; this.done = -1; this.moved = new Set(); this.fastFrom = null; this.pend = []; this.seen = new Set(); }
@@ -26,31 +26,37 @@ export class LiveRhythm {
     this.next = this.start + firstS * fs; if (this.end < this.next) return null;
     this.next = this.end + stepS * fs; return this.run();
   }
-  /** Bewegung zwischen zwei Stellen (Nummern der Werte), mit 1 s Rand */
-  shaky(p0, p1 = p0) { if (!this.o.quiet) return false; for (let k = Math.floor(p0 / this.o.fs) - 1; k <= Math.floor(p1 / this.o.fs) + 1; k++) if (this.moved.has(k)) return true; return false; }
+  /** In Bewegung nur markieren, wo das EKG auch rundherum (moveS) sauber ist: bewegt und Störung in der Nähe → nicht beurteilt. bad: Störungen, s ab Aufnahmebeginn */
+  moving(p0, p1 = p0) { for (let k = Math.floor(p0 / this.o.fs) - 1; k <= Math.floor(p1 / this.o.fs) + 1; k++) if (this.moved.has(k)) return true; return false; }
+  /** Klasse für die Anzeige. Frühe Schläge mit normaler Form sind in Bewegung nicht verlässlich zu erkennen und bleiben dort ohne Zeichen */
+  cls(a, b) { const p = a + b.p; return this.shaky(p) ? 'X' : b.c === 'S' && this.o.quiet && this.moving(p) ? 'N' : b.c; }
+  shaky(p0, p1 = p0) { const { fs, quiet, moveS, moveBad } = this.o; return quiet && this.moving(p0, p1) && this.bad.reduce((n, m) => n + Math.max(0, Math.min(m.b, p1 / fs + moveS) - Math.max(m.a, p0 / fs - moveS)), 0) > moveBad; }
   run() {
-    const { fs } = this.o, edgeS = this.o.quiet ? 2.2 : this.o.edgeS, moved = this.shaky(this.end - fs, this.end), a = this.pk[0][0], x = [], t = [];
+    const { fs } = this.o, edgeS = this.o.quiet ? this.o.moveS + 0.2 : this.o.edgeS, moved = this.moving(this.end - fs, this.end), a = this.pk[0][0], x = [], t = [];
     for (const [q, s] of this.pk) for (let i = 0; i < s.length; i++) { x.push(s[i]); t.push((q - a + i) / fs); }
     const s0 = Math.floor(a / fs), R = ecgRhythm({ ecg_uV: x, time_s: t }, fs, fs, { moving: new Set([...this.moved].map((k) => k - s0)) });
     const recent = (this.end - a) / fs - 4;
     if (!R) return { learning: false, beats: [], spots: [], hr: null, quality: 'unruhig', veryFast: false, moved };
+    this.bad = R.mask.map((m) => ({ a: m.a + a / fs, b: m.b + a / fs }));
     const bad = R.mask.reduce((p, m) => p + Math.max(0, m.b - Math.max(m.a, recent)), 0), quality = bad > 1.2 ? 'unruhig' : 'gut';
     // Schläge am Rand des Fensters sind noch nicht sicher: Filterrand, und der Abstand zum nächsten fehlt
     const lim = this.end - edgeS * fs, beats = [], spots = [], B = R.beats;
     for (let k = 1; k < B.length - 1; k++) {
       const p = a + B[k].p; if (B[k + 1].p + a > lim) break;
       if (p <= this.done + 0.12 * fs) continue;
-      this.done = p; beats.push([p, this.shaky(p) ? 'X' : B[k].c]);
+      this.done = p; beats.push([p, this.cls(a, B[k])]);
     }
     const first = beats[0]?.[0] ?? Infinity;
     for (const e of R.events) {
       const p0 = a + B[e.i0].p, p1 = a + B[e.i1].p; if (p1 < first || p1 > this.done || this.shaky(p0, p1)) continue;
+      const move = this.o.quiet && this.moving(p0, p1);
       const E = 'extra paar serie'.includes(e.type);
+      if (E && move && !e.wide) continue;
       if (!E && !['pause', 'auslasser'].includes(e.type)) continue;
       // Eine Folge früher Schläge kann über zwei Durchläufe wachsen: dieselbe Stelle, nur mit mehr Schlägen
-      spots.push({ p: p0, p1, type: e.type, n: e.n, s: e.s, wide: e.wide, snip: this.strip(R, a, B[e.i0].p) });
+      spots.push({ p: p0, p1, type: e.type, n: e.n, s: e.s, wide: e.wide, move, snip: this.strip(R, a, B[e.i0].p) });
     }
-    for (const [type, step] of [['bigeminus', 2], ['trigeminus', 3]]) for (const e of R.events) if (e.type === type) for (let k = e.i0; k <= e.i1; k += step) { const p = a + B[k].p; if (p >= first && p <= this.done && !this.shaky(p)) spots.push({ p, p1: p, type: 'extra', n: 1, wide: B[k].c === 'V', snip: this.strip(R, a, B[k].p) }); }
+    for (const [type, step] of [['bigeminus', 2], ['trigeminus', 3]]) for (const e of R.events) if (e.type === type) for (let k = e.i0; k <= e.i1; k += step) { const p = a + B[k].p; if (p >= first && p <= this.done && 'VS'.includes(this.cls(a, B[k]))) spots.push({ p, p1: p, type: 'extra', n: 1, wide: B[k].c === 'V', move: this.o.quiet && this.moving(p), snip: this.strip(R, a, B[k].p) }); }
     const d = B.slice(-10).filter((b, k, l) => k && b.dt && b.c !== 'X' && l[k - 1].c !== 'X').map((b) => b.dt), hr = d.length >= 4 && quality === 'gut' ? 60 / mean(d) : null;
     this.fastFrom = hr > this.o.veryFast ? this.fastFrom ?? this.end : null;
     return { learning: false, beats, spots: spots.sort((p, q) => p.p - q.p), hr, quality, veryFast: this.fastFrom != null && (this.end - this.fastFrom) / fs >= this.o.fastS, moved };
@@ -58,7 +64,7 @@ export class LiveRhythm {
   /** 4 s um eine Stelle für das stehende Bild */
   strip(R, a, p) {
     const f = R.fs, k0 = Math.max(0, p - 2 * f), k1 = Math.min(R.S.n, p + 2 * f);
-    return { fs: f, t0: (a + k0) / f, v: Array.from(R.S.xm.subarray(k0, k1), (v) => (Number.isFinite(v) ? Math.round(v) : null)), marks: R.beats.filter((b) => b.p >= k0 && b.p < k1 && b.c !== 'N' && !this.shaky(a + b.p)).map((b) => [b.p - k0, b.c]) };
+    return { fs: f, t0: (a + k0) / f, v: Array.from(R.S.xm.subarray(k0, k1), (v) => (Number.isFinite(v) ? Math.round(v) : null)), marks: R.beats.filter((b) => b.p >= k0 && b.p < k1 && !'NX'.includes(this.cls(a, b))).map((b) => [b.p - k0, b.c]) };
   }
 }
 

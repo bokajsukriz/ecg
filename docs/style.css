@@ -596,5 +596,7 @@ html.native .web-only, html:not(.native) .native-only { display: none !important
 .ekg-screen canvas { position: absolute; inset: 0; height: 100%; background: transparent; border-radius: 0; } .ekg-speed { position: absolute; right: 8px; bottom: 4px; font-size: .75rem; color: var(--mut); }
 .ekg-spots { text-align: left; } .ekg-spots p { margin: 4px 0; } @media (min-width: 620px) { .ekg-screen { height: 240px; } }
 /* EKG-Ansicht in den anderen Messungen (3.26): steht an der Stelle der Wertekacheln, das Atembild bleibt kleiner sichtbar */
-.ekg-on #live, .ekg-on #live-vals, .ekg-on #toggle-live { display: none; } .ekg-on .pacer-dot { width: 130px; transition-property: none; } .ekg-hr.over { color: var(--danger); }
+.ekg-on #lv-dash, .ekg-on #live, .ekg-on #live-vals, .ekg-on #toggle-live { display: none; } .ekg-on .pacer-dot { width: 130px; transition-property: none; } .ekg-hr.over { color: var(--danger); }
 #ms-title { min-width: 0; font-size: min(2.1rem, 8.4vw); }
+#ekg-slot:empty, #ekg-slot:has(> [hidden]) { display: none; } #lv-ekg[aria-pressed="true"] { background: var(--t-mint); }
+@media (max-width: 440px) { [data-view="live"] .mhead { gap: 6px; } [data-view="live"] .mhead .sound { min-width: 50px; width: 50px; padding: 0; } #lv-strap { padding: 8px 10px; } #lv-strap .pi { display: none; } }
