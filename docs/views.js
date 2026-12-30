@@ -256,6 +256,7 @@ export function historyTabHtml(tab, rows, { lage = '', includeSummaries = true, 
   return { filter, body: historyHtml(sel, rows, { includeSummaries, standChart: tab === 'morgen', range, width, now }) };
 }
 
+const LEGEND_BREATH = `<div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Übung</span><span><i class="k-mean"></i>7-Tage-Mittel</span><span><i class="k-hollow"></i>unsicher, zählt nicht im Mittel</span></div>`;
 const LEGEND_DIARY = `<div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Tageswert</span><span><i class="k-mean"></i>7-Tage-Mittel</span></div>`;
 const LEGEND = `<div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Messung</span><span><i class="k-mean"></i>7-Tage-Mittel</span><span><i class="k-band"></i>dein üblicher Bereich</span><span><i class="k-hollow"></i>ohne Rohdaten oder unsicher</span><span><i class="k-out"></i>außerhalb der Skala</span></div>`;
 
@@ -364,14 +365,16 @@ function breathingHistoryHtml(rows, width = 360) {
   const parts = keys.map((k) => {
     const sel = ex.filter((r) => (r.atemuebung || '') === k);
     const t0 = sel[0].time, t1 = sel[sel.length - 1].time, pad = Math.max((t1 - t0) * 0.04, 6 * 3600000);
-    const pts = (key, d = 0) => sel.filter((r) => Number.isFinite(r[key])).map((r) => ({ time: r.time, v: r[key], title: `${r.datum} ${r.uhrzeit}: ${fmt(r[key], d)}` }));
-    const c = (title, key, minSpan, d, unit = '/min') => trendChart({ title, unit, points: pts(key, d), t0: t0 - pad, t1: t1 + pad, minSpan, decimals: d, w: width, log: key === 'rmssd' });
+    const usable = (r) => !r.demo && !unsureRow(r);
+    const pts = (key, d = 0) => sel.filter((r) => Number.isFinite(r[key])).map((r) => ({ time: r.time, v: r[key], hollow: !usable(r), title: `${r.datum} ${r.uhrzeit}: ${fmt(r[key], d)}${r.demo ? ' (Demo)' : unsureRow(r) ? ' (unsicher)' : ''}` }));
+    // Übungen liegen oft mehrere Tage auseinander: Die Mittel-Linie reißt erst nach 14 Tagen ab
+    const c = (title, key, minSpan, d, unit = '/min') => trendChart({ title, unit, points: pts(key, d), mean7: mean7(sel.filter(usable), key, { log: key === 'rmssd', all: true }), gapDays: 14, t0: t0 - pad, t1: t1 + pad, minSpan, decimals: d, w: width, log: key === 'rmssd' });
     return `<h3>${esc(BREATH[k]?.title || 'Atemübung (ältere Aufnahmen: 4/6)')} (${sel.length})</h3>
       ${sel.length > 1 ? (sel.some((r) => Number.isFinite(r.puls_hub_takt)) ? c('Puls-Hub im Takt (Median je Atemzug)', 'puls_hub_takt', 4, 1) : '') + c('RMSSD', 'rmssd', 10, 0, 'ms') + c('Puls-Hub je Atemzug (aus dem EKG)', 'rsa_bpm', 4, 1) + c('Puls', 'puls', 10, 0) : ''}
       <div class="scroll"><table><tr><th>Datum</th><th>Dauer</th><th>Puls</th><th>RMSSD</th><th>Atmung</th><th>Hub im Takt</th><th>Hub vorher</th><th>Puls-Hub (EKG)</th><th>Kopplung</th></tr>
       ${[...sel].reverse().map((r) => `<tr data-id="${esc(r.id)}" data-kind="rec"><td>${r.datum.slice(8)}.${r.datum.slice(5, 7)}. ${r.uhrzeit}</td><td class=n>${fmt((r.dauer_s || 0) / 60)} min</td><td class=n>${fmt(r.puls)}</td><td class=n>${fmt(r.rmssd)}</td><td class=n>${fmt(r.atmung_min, 1)}</td><td class=n>${fmt(r.puls_hub_takt, 1)}</td><td class=n>${fmt(r.puls_hub_vorher, 1)}</td><td class=n>${fmt(r.rsa_bpm, 1)}</td><td class=n>${fmt(r.kohaerenz, 2)}</td></tr>`).join('')}</table></div>`;
   });
-  return `<div class="card"><h2>Atemübungen</h2><p class="small muted">${esc(HUB_NOTE)} Vergleiche innerhalb derselben Übung. Ein größerer Puls-Hub und eine engere Kopplung zeigen, dass Herz und Atmung im Takt schwingen.</p>${parts.join('')}</div>`;
+  return `<div class="card"><h2>Atemübungen</h2><p class="small muted">${esc(HUB_NOTE)} Vergleiche innerhalb derselben Übung. Ein größerer Puls-Hub und eine engere Kopplung zeigen, dass Herz und Atmung im Takt schwingen.</p>${ex.length > keys.length ? LEGEND_BREATH : ''}${parts.join('')}</div>`;
 }
 
 // ------------------------------------------------------------------ Tagebuch

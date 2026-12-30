@@ -1,6 +1,7 @@
 // Verlauf, Normalbereich, Exporte und summaries.csv – reine Funktionen, synthetische Werte.
 import { describe, it, expect } from 'vitest';
 import { buildRows, filterRows, comparable, normalRange, normalRangeText, mean7, meanDays, verlaufCsv, shortMarkdown, EXPORT_COLS, stepsShade, stepsMax, restRows, walkRows, walkRoutes, isWalkRow } from '../../docs/history.js';
+import { historyTabHtml } from '../../docs/views.js';
 import { parseSummaries, SUMMARY_COLS } from '../../docs/importer.js';
 import { summariesCsv, summaryMarkdown } from '../../docs/backup.js';
 import { SURVEY_COLS } from '../../docs/survey.js';
@@ -12,6 +13,15 @@ const row = (i, extra = {}) => ({ id: 'r' + i, kind: 'rec', time: t0 + i * DAY, 
   rmssd: 30 + i, ln_rmssd: Math.log(30 + i), puls: 60, datum: new Date(t0 + i * DAY).toISOString().slice(0, 10), uhrzeit: '07:30', ...extra });
 
 describe('Verlauf', () => {
+  it('Atemübungen: 7-Tage-Mittel aus jeder Übung, ohne Demo und unsichere, auch bei Abstand über 3 Tagen', () => {
+    const ex = (i, rmssd, extra = {}) => row(i, { id: 'a' + i, protocol: 'uebung', modus: 'atemuebung', atemuebung: '4-6', rmssd, rsa_bpm: 9, ...extra });
+    expect(mean7([ex(0, 20), ex(0.3, 80)], 'rmssd', { log: true, all: true }).map((p) => Math.round(p.v))).toEqual([20, 40]);
+    const html = (rows) => historyTabHtml('atemuebung', rows).body;
+    const h = html([ex(0, 20), ex(0.3, 80), ex(5, 40), ex(5.2, 300, { qualitaet_unsicher: 1 }), ex(5.3, 300, { demo: true })]);
+    expect(h.match(/class="tc-mean" d="M[^M"]+"/g)).toHaveLength(3); // RMSSD, Puls-Hub (EKG), Puls: je eine durchgehende Linie
+    expect(h).toContain('7-T.-Mittel 40');
+    expect(h).toContain('(unsicher)');
+  });
   it('Normalbereich erst ab 5 vergleichbaren Messungen (gleiche Lage und Kontext, keine Übung)', () => {
     const rows = [0, 1, 2, 3].map((i) => row(i));
     rows.push(row(4, { lage: 'sitzend' }), row(5, { protocol: 'uebung' }), row(6, { rohdaten: 0, kind: 'summary' }));

@@ -147,9 +147,9 @@ die letzten 3 EKG-Ausschnitte und die Messungen zum Antippen. Mittelwerte erst a
 **Verlauf, übrige Reiter:** oben Tabs je Modus und Zeitraum (4 Wochen, 3 Monate, 1 Jahr, Alles). Morgen und Ruhe: RMSSD
 (logarithmische Achse), Puls und Stehtest-Anstieg als Punkte mit 7-Tage-Mittel (ein Wert je Tag, RMSSD auf ln
 gerechnet, nur innerhalb einer Lage) und üblichem Bereich als Fläche; Ausreißer am Rand mit Zahl; Antippen zeigt
-Datum und Wert; Stehtests verschiedener Dauer je Zeitpunkt in eigenen Diagrammen; Stressindex und PNS-Index eingeklappt; Tabelle mit fixierter Datumsspalte (Ruhe mit Lage-Filter).
+Datum und Wert; eine dünne Linie verbindet die Einzelwerte (nicht über Lücken von mehr als 14 Tagen); Stehtests verschiedener Dauer je Zeitpunkt in eigenen Diagrammen; Stressindex und PNS-Index eingeklappt; Tabelle mit fixierter Datumsspalte (Ruhe mit Lage-Filter).
 Aktivität: je Strecke (Puls im Hauptabschnitt, Gehdauer, Erholung 1 min bei gleicher Haltung, α1-Median) und je Art. Atemübung: eigener Verlauf je Übung (RMSSD, Puls-Hub,
-Puls). Tagebuch: **Woche für Woche** (Mittel Montag bis Sonntag mit Zahl der Tage, gültig ab 5 Tagen). „Besser“ oder „schlechter“
+Puls) mit 7-Tage-Mittel über alle Übungen, ohne Demo und unsichere. Tagebuch: **Woche für Woche** (Mittel Montag bis Sonntag mit Zahl der Tage, gültig ab 5 Tagen). „Besser“ oder „schlechter“
 erscheint nur, wenn Erschöpfung oder Denkprobleme sich stärker ändern als die eigene Schwankung (anfangs 2 Punkte, nach 4 gültigen
 Wochen eigene Grenze, nie unter 1 Punkt); dazu ein Trend über 6 Wochen, die Änderungen im Wochenfragebogen (erst nach zwei Wochen
 hintereinander) und die Belastungen (Aussage erst ab 8 auswertbaren). Außerdem Befinden, Nacht-HRV, Schritte und Garmin-Stress im Zeitverlauf, Symptome und Aktivitäten der letzten 4 Wochen als

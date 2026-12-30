@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### Verlaufskurven übersichtlicher (App 3.20.0)
+- Alle Verlaufsgrafiken: Eine dünne, blasse Linie verbindet die Einzelwerte, die Punkte sind etwas kleiner. Bei mehr als 14 Tagen Abstand bleibt eine Lücke. Gestrichelt sind weiterhin nur Bezugslinien.
+- Atemübungen: 7-Tage-Mittel als kräftige Linie in allen vier Grafiken, dazu eine Legende. Jede Übung zählt, auch mehrere am Tag; Demo-Aufnahmen und unsichere Messungen erscheinen als hohle Punkte und zählen nicht mit. Service-Worker-Cache v131.
+
 ### Normale Tage und Einbrüche getrennt, Korridor ohne schlechte Tage (App 3.19.0)
 - Überblick: neue Karte mit Mitteln an normalen Tagen, bei Dip, Einbruch und „tired & wired“ (ab 3 Tagen, letzte 12 Monate) für Nacht-HRV, HRV und Puls am Morgen und Stress, mit Garmin-Daten auch Ruhepuls, Body Battery und Atmung.
 - Baseline und Korridor für dieselben Werte aus den normalen Tagen der letzten 90 Tage (Baseline ab 7, Korridor ab 14), verglichen mit dem Schnitt der letzten 7 Tage. Nachts zählten im Korridor bisher alle Nächte der letzten 30 Tage.
