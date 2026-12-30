@@ -399,6 +399,7 @@ table.wk td { font-variant-numeric: tabular-nums; } table.wk.txt td { white-spac
 .ov-ep { border-collapse: separate; border-spacing: 2px; font-size: .875rem; margin: 6px 0 14px; table-layout: fixed; }
 .ov-ep th, .ov-ep td { border: 0; padding: 5px 0; text-align: center; } .ov-ep th { font-size: .8125rem; font-weight: 400; } .ov-ep th:first-child { text-align: left; width: 92px; color: var(--fg); }
 .ov-ep td { border-radius: 4px; background: var(--ov-soft); } .ov-ep td.x { background: var(--ov-crashbg); } .ov-ep td.w { box-shadow: inset 0 0 0 1.5px var(--ov-crashbg); } .ov-ep td.off { background: none; }
+.ov-st { table-layout: fixed; margin: 6px 0 14px; } .ov-st th, .ov-st td { white-space: normal; vertical-align: top; padding: 7px 4px 7px 0; line-height: 1.25; } .ov-st th[scope="row"] { color: var(--fg); } .ov-st td { font-size: 1rem; } .ov-st small { display: block; color: var(--mut); font-size: .8125rem; font-weight: 400; }
 .ov-need { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; margin: 0 0 12px; } .ov-need progress { grid-column: 1 / -1; accent-color: var(--ov-sym); }
 @media (max-width: 615px) { .ov-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; } .ov-after, .ov-need { grid-template-columns: 1fr; } .ov-head .seg { flex-basis: 100%; }
   .ov-tile .k { font-size: .84rem; gap: 0 4px; } .ov-ep { border-spacing: 1px; font-size: .8125rem; } .ov-ep th:first-child { width: 76px; } }

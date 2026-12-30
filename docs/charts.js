@@ -215,6 +215,8 @@ function logTicks(lo, hi) {
 let START_MARK = null;
 /** Einzelwerte mit größerem Abstand (Tage) werden nicht verbunden: Dazwischen ist nichts bekannt */
 const LINK_DAYS = 14;
+/** Baseline (Linie) und Korridor (Fläche) aus normalen Tagen; leer, solange es keine gibt */
+export const baseRef = (b, decimals = 0) => (b?.v == null ? {} : { ref: [{ v: b.v, label: `Baseline ${fmt1(b.v, decimals)}` }], normal: b.lo != null ? [b.lo, b.hi] : null });
 /** „Neuer Start ab“ (JJJJ-MM-TT) als senkrechte Linie in allen Verlaufsgrafiken; null = keine */
 export function setStartMark(d) { START_MARK = d ? Date.parse(d + 'T00:00:00') : null; }
 export function trendChart({ title, unit = '', points, mean7 = [], band = null, bandLabel = '', normal = null, ref = null, t0, t1, w = 360, h = 150, minSpan = 1, log = false, decimals = 0, gapDays = 3 }) {

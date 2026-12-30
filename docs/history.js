@@ -156,6 +156,21 @@ const meanSd = (v) => {
   const mu = v.reduce((a, b) => a + b, 0) / v.length;
   return { mu, sd: v.length > 1 ? Math.sqrt(v.reduce((a, b) => a + (b - mu) ** 2, 0) / (v.length - 1)) : 0 };
 };
+const isCrashName = (n) => /crash|\bpem\b/i.test(n);
+/** Einbruch laut Tagebuch: Abendabfrage oder früher „Crash/PEM“ in den Symptomen */
+export const crashRow = (r) => r.einbruch === 1 || Object.entries(r.sym_levels || {}).some(([n, v]) => v > 0 && isCrashName(n));
+const offCache = new WeakMap();
+/** Tage, die nicht in den üblichen Bereich gehören: Dip, „tired & wired“, Einbruch und die 3 Tage danach. Tage ohne Angabe bleiben drin */
+export function offDays(rows) {
+  let s = offCache.get(rows); if (s) return s;
+  s = new Set();
+  for (const r of rows) {
+    if (r.kind !== 'day') continue;
+    if (crashRow(r)) for (let k = 0; k <= 3; k++) s.add(addDays(r.datum, k));
+    else if (r.dip === 1 || r.tired_wired === 1) s.add(r.datum);
+  }
+  offCache.set(rows, s); return s;
+}
 /** Basis: Tage der letzten 60 Tage; sind es weniger als 5, die letzten 30 Tage mit Messung (seltene Messungen) */
 function baseWindow(days, ref) {
   const recent = days.filter((r) => r.time >= ref.time - REF_DAYS * DAY);
@@ -165,16 +180,18 @@ function baseWindow(days, ref) {
  * Bezug für eine Ruhemessung, in dieser Reihenfolge:
  * (1) ≥ 5 Tage der eigenen Gruppe (Morgen: gleiche Lage; Ruhe: gleiche Lage und Tageszeit),
  * (2) ≥ 5 Tage gleicher Lage (Morgen und Ruhe), (3) Startwert aus den Einstellungen, wenn die Lage passt, (4) sonst keiner.
- * Je Tag die erste Messung, Basis der letzten 60 Tage: Mittel ± SD von ln RMSSD, Puls als Mittel und SD.
+ * Ohne Tage mit Dip, Einbruch (und die 3 danach) und „tired & wired“. Je Tag die erste Messung, Basis der letzten 60 Tage: Mittel ± SD von ln RMSSD, Puls als Mittel und SD.
  */
 export function referenceFor(rows, ref, { includeSummaries = false, rest = SETTINGS_REF.rest } = {}) {
-  const prior = rows.filter((r) => r.id !== ref.id && r.time < ref.time && (!ref.datum || dayKey(r) !== ref.datum) && r.lage === ref.lage && refUsable(r, { includeSummaries }));
+  const off = offDays(rows), cut = new Set();
+  const prior = rows.filter((r) => r.id !== ref.id && r.time < ref.time && (!ref.datum || dayKey(r) !== ref.datum) && r.lage === ref.lage && refUsable(r, { includeSummaries })
+    && !(off.has(dayKey(r)) && cut.add(dayKey(r))));
   const group = firstPerDay(prior.filter((r) => sameGroup(r, ref)));
   const lage = firstPerDay(prior);
   const pick = (days, kind, what) => {
     const last = baseWindow(days, ref), ln = meanSd(last.map((r) => r.ln_rmssd)), hrs = last.map((r) => r.puls).filter(Number.isFinite);
     const hr = hrs.length ? meanSd(hrs) : { mu: null, sd: null };
-    return { kind, label: `${last.length} Tage, ${what}`, n: last.length, mu: ln.mu, sd: ln.sd, hr_mu: hr.mu, hr_sd: hr.sd, prelim: last.length < REF_FULL };
+    return { kind, label: `${last.length} Tage, ${what}${cut.size ? ', ohne Dips und Einbrüche' : ''}`, n: last.length, mu: ln.mu, sd: ln.sd, hr_mu: hr.mu, hr_sd: hr.sd, prelim: last.length < REF_FULL };
   };
   const gm = groupMode(ref);
   if (group.length >= REF_MIN) return pick(group, 'lage_tageszeit', gm === 'morgen' ? `Morgenmessungen ${ref.lage}` : `Ruhe ${ref.lage}, gleiche Tageszeit`);
