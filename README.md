@@ -18,7 +18,7 @@ Aufnahme-ZIPs oder `summaries.csv`; Mehrfachauswahl) oder „Leer starten“. Vo
 ist und was schon vorhanden ist. Vorhandene Einträge werden Angabe für Angabe abgeglichen (jede Frage, Beschwerde, Aktivität, Notiz einzeln): Die Vorschau
 zeigt „bisher → neu“, das Backup überschreibt Abweichendes oder ergänzt ohne Häkchen nur Leeres. Leere Felder im Backup löschen nichts.
 
-**Messen:** Messmodus antippen, Ruhe startet sofort, Morgen, Aktivität und Atemübung nach einer Rückfrage. Beim
+**Messen:** Messmodus antippen, Ruhe startet sofort, Morgen, Aktivität, Atemübung und EKG nach einer Rückfrage. Beim
 ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt direkt.
 Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (z. B. nach Nutzung in einer anderen App).
 
@@ -28,6 +28,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 | Ruhe | liegend, Einschwingen + 5 min |
 | Aktivität · Spaziergang | Strecke „TT“, nach „Starten“ sofort losgehen, Dauer offen. Großer Knopf „Stehen bleiben“, danach 2 min Erholung im Stehen, automatisches Ende 125 s nach dem Marker |
 | Aktivität · Offene Messung | läuft ohne Zeitlimit bis „Fertig“, ohne Erholungsphase. Live-Puls, α1, Pulsgrenze, Pause und Taschenmodus wie beim Spaziergang; ausgewertet werden Pulsverlauf, Mittel, Spitze (10-s-Mittel) und Zeit über der Grenze |
+| EKG | 1 min, 5 min oder offen (höchstens 30 min), ohne Einschwingen. Laufendes EKG, vorläufige Markierungen, Taste „Ich spüre was“; danach Muster mit Ausschnitten, Zeitleiste, ganzes EKG und Ausdruck für den Arzt. Keine HRV-Werte, zählt nicht zu Ruhe-Trends (`doku/RHYTHMUS.md`) |
 | Atemübung | erst 1 min Ausgangswert ohne Takt, dann 5, 10 (Standard), 15 oder 20 min im Liegen: langsam atmen mit 4 bis 7 Atemzügen pro Minute (Standard 6, Ein- zu Ausatmen 40:60) oder zyklisches Seufzen (2 s ein, 1 s weiter ein, 6 s aus). „Starten“ verbindet den Gurt. Mit Ton Klangschale, ohne Ton Vibration beim Ein-, Weiter-Ein- und Ausatmen. Live: RMSSD und Puls-Hub je Atemzug (Mittel der letzten 3) neben dem Ausgangswert |
 
 - **Resonanztest** (Atemübung → „Langsam atmen“ → „Tempo testen“, mit Gurt): sechs Tempi von 4,5 bis 7 Atemzügen pro Minute, 2 Blöcke am Tag zu je 8 Minuten, Ergebnis nach 4 oder 6 Tagen:
@@ -216,7 +217,8 @@ Farben stehen als Variablen oben in `docs/style.css` (hell und dunkel). Icons ko
   `study_meta.json` nur ergänzt: `source`, `protocol`, `settle_seconds`, `stand_at_seconds`,
   `ecg_sampling_rate_estimated_hz`, `background_events`, `posture`, `context`, `wellbeing_0_10`, `symptoms`,
   `meal_last_2h`, `caffeine`, `garmin_night_hrv_ms`; ab 2.2 `wall_duration_seconds`, `time_base`,
-  `pacer_*`, `alpha1_*` und in `markers.csv` die Spalte `uncertain`.
+  `pacer_*`, `alpha1_*` und in `markers.csv` die Spalte `uncertain`; ab 3.25 `protocol: ekg`, `motion_seconds` ([von, bis) in s)
+  und die Markierung `gespürt`.
 - Persönliche Einstellungen: `settings.json` im Format `hrv-settings` (siehe `IMPORT_FORMAT.md`).
 - Backup: Format aus `IMPORT_FORMAT.md`.
 

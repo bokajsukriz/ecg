@@ -33,6 +33,7 @@ const MOVED = 2; // Kennzeichen eines Punktes: 1 = Störungen, 2 = Bewegung
 export function dashConfig(protocol) {
   switch (protocol) {
     case 'gehen': case 'aktivitaet': return { tiles: ['hr', 'alpha'], time: true, hrLine: true };
+    case 'ekg': return { tiles: [], time: false, hrLine: false }; // eigene Ansicht mit laufendem EKG
     case 'uebung': return { tiles: [], time: false, hrLine: false }; // eigene Kacheln unter dem Atembild
     case 'stehtest': return { tiles: ['hr', 'rmssd'], time: false, hrLine: false };
     case 'live': return { tiles: ['hr', 'rmssd', 'alpha', 'si'], time: false, hrLine: false, all: true };

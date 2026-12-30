@@ -66,6 +66,7 @@
         <button data-mode="ruhe"><svg class="pi" aria-hidden="true"><use href="icons.svg#couch"/></svg>Ruhe</button>
         <button data-mode="aktivitaet"><svg class="pi" aria-hidden="true"><use href="icons.svg#sneaker-move"/></svg>Aktivität</button>
         <button data-mode="atemuebung"><svg class="pi" aria-hidden="true"><use href="icons.svg#wind"/></svg>Atemübung</button>
+        <button data-mode="ekg"><svg class="pi" aria-hidden="true"><use href="icons.svg#pulse"/></svg><span>EKG aufzeichnen<small>mit Rhythmusanalyse</small></span></button>
       </div>
       <div id="home-slot"><div id="ctl">
         <div class="ctl"><button id="sound-main" class="sound" role="switch" aria-checked="true" aria-label="Ton"></button><button id="strap" class="strap"><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="status" role="status" aria-live="polite">Gurt verbinden</span></button></div>
@@ -130,6 +131,13 @@
       <div class="mhead"><h1 id="ms-title" class="page">Messung</h1><button id="sound-toggle" class="sound" role="switch"></button><button id="mark" class="sound" aria-label="Markierung setzen"><svg class="pi" aria-hidden="true"><use href="icons.svg#flag"/></svg></button></div>
       <div id="alert" role="alert" class="alert" hidden></div>
       <div id="time-slot"><div id="time-tile" class="mt m-time"><span id="phase" class="mt-k">–</span><b id="countdown" class="mt-v">–</b><progress id="progress" max="1" value="0"></progress></div></div>
+      <div id="ekg-panel" class="ekg-live" hidden>
+        <div class="ekg-top"><span class="ekg-hr"><b id="ek-hr">–</b> /min</span><span id="ek-state" class="small" role="status">lernt deinen normalen Schlag …</span></div>
+        <button type="button" id="ek-screen" class="ekg-screen" aria-label="Laufendes EKG, antippen ändert die Geschwindigkeit"><canvas id="ek-grid"></canvas><canvas id="ek-cv"></canvas><span id="ek-speed" class="ekg-speed">25 mm/s</span></button>
+        <button id="ek-felt" class="big">Ich spüre was</button>
+        <div id="ek-spots" class="ekg-spots" hidden><p class="small muted"><b id="ek-n"></b> Vorläufig, antippen zeigt das EKG.</p><div id="ek-list" class="chips"></div><div id="ek-strip"></div></div>
+        <p class="small muted">Bei Brustschmerz, Ohnmacht oder starker Atemnot: 112.</p>
+      </div>
       <button id="skip-settle" class="secondary" hidden>Einschwingen überspringen</button>
     <div id="stand-safe" class="stand-safe" hidden>
       <p>Sofort hinlegen bei Schwindel, Schwarzwerden, Übelkeit, Schweißausbruch oder Sehstörung. Nicht durchhalten.</p>
@@ -210,6 +218,7 @@
     <div class="tabs" id="hist-tabs" role="tablist">
       <button data-tab="ueberblick" role="tab">Überblick</button>
       <button data-tab="extraschlaege" role="tab">Extraschläge</button>
+      <button data-tab="ekg" role="tab">EKG</button>
       <button data-tab="morgen" role="tab">Morgen</button>
       <button data-tab="ruhe" role="tab">Ruhe</button>
       <button data-tab="aktivitaet" role="tab">Aktivität</button>

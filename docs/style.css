@@ -436,6 +436,8 @@ body:has(header.menu):not([data-page="measure"], [data-page="practice"], [data-p
 /* Messmodus als Kacheln, jede mit eigener Farbe; dieselben Farben tragen die Icons in den Listen */
 .modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .modes button { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; border-radius: 22px; color: var(--fg); font-size: 1.125rem; font-weight: 800; text-align: left; }
+/* EKG: volle Breite, damit fünf Knöpfe keine Lücke lassen */
+.modes [data-mode="ekg"] { grid-column: 1 / -1; flex-direction: row; align-items: center; } .modes [data-mode="ekg"], .tile-ic.m-ekg { background: var(--hr); } .modes small { display: block; font-size: .85rem; font-weight: 600; }
 .modes .pi { width: 42px; height: 42px; }
 .modes [data-mode="morgen"], .tile-ic.m-morgen { background: var(--t-yellow); } .modes [data-mode="ruhe"], .tile-ic.m-ruhe { background: var(--t-lilac); }
 .modes [data-mode="aktivitaet"], .tile-ic.m-aktivitaet { background: var(--t-mint); } .modes [data-mode="atemuebung"], .tile-ic.m-atemuebung { background: var(--t-sky); }
@@ -577,3 +579,19 @@ svg.chart.bp [stroke="#d9534f"] { stroke: var(--fg); } svg.chart.bp [fill="#d953
 /* Unterschiede zwischen Android-App und Web-App */
 html.native .web-only, html:not(.native) .native-only { display: none !important; }
 #app-update-notes { white-space: pre-line; } /* Zeilenumbrüche aus der Veröffentlichung */
+
+/* EKG-Aufnahme (3.25): Millimeterraster 25 mm/s und 10 mm/mV. eg = Streifen, et = Zeitleiste, --ek-* auch für die laufende Kurve (Canvas) */
+:root { --ek-bg: #fff8f6; --ek-g1: #fae3dd; --ek-g5: #f0bfb3; --ek-l: #2b1233; --ek-m: #b93a0c; --ek-f: #1f68b4; --ek-gap: #d9d2dc; }
+@media (prefers-color-scheme: dark) { :root { --ek-bg: #1a0f21; --ek-g1: #33202f; --ek-g5: #56323f; --ek-l: #f7ecf9; --ek-m: #ff9a6b; --ek-f: #8cc6ff; --ek-gap: #453a4c; } }
+.eg { display: block; width: 100%; height: auto; background: var(--ek-bg); border-radius: 6px; }
+.eg-g1 { stroke: var(--ek-g1); stroke-width: .15; fill: none; } .eg-g5 { stroke: var(--ek-g5); stroke-width: .25; fill: none; } .eg-l { stroke: var(--ek-l); stroke-width: .55; fill: none; stroke-linejoin: round; }
+.eg-V { fill: var(--ek-m); stroke: var(--ek-m); stroke-width: .4; } .eg-S, .eg-U { fill: var(--ek-bg); stroke: var(--ek-m); stroke-width: .5; } .eg-felt { stroke: var(--ek-f); stroke-width: .8; stroke-dasharray: 2 1.2; } .eg-gap { fill: var(--ek-gap); } .eg-t { fill: var(--mut); font-size: 4px; font-weight: 700; }
+.et { display: block; width: 100%; height: auto; cursor: pointer; } .et-g { stroke: var(--line); } .et-t { fill: var(--mut); font-size: 10.5px; } .et-l { fill: none; stroke: var(--hr-s); stroke-width: 1.6; stroke-linejoin: round; }
+.et-V { fill: var(--ek-m); stroke: var(--ek-m); } .et-S { fill: var(--card); stroke: var(--ek-m); } .et-o { fill: var(--rm-s); } .et-x { fill: var(--ek-gap); } .et-f { fill: var(--ek-f); }
+.ekg-lanes { margin: 4px 0; padding: 0; list-style-position: inside; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.eg-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; } .eg-key svg { width: 16px; height: 16px; margin-left: 6px; } .eg-key svg:first-child { margin-left: 0; }
+.ekg-head { font-size: 1.2rem; margin: 10px 0; } .ekg-find .tag.zeigen { background: var(--warnbg); color: var(--fg); } .ekg-find h2 { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; } .ekg-row { margin: 0 0 6px; } .ekg-row.sel { outline: 3px solid var(--ek-f); outline-offset: 1px; border-radius: 6px; }
+.ekg-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } .ekg-hr b { font-size: 2.6rem; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ekg-screen { position: relative; display: block; width: 100%; height: 190px; padding: 0; background: var(--ek-bg); border-radius: 12px; overflow: hidden; }
+.ekg-screen canvas { position: absolute; inset: 0; height: 100%; background: transparent; border-radius: 0; } .ekg-speed { position: absolute; right: 8px; bottom: 4px; font-size: .75rem; color: var(--mut); }
+.ekg-spots { text-align: left; } .ekg-spots p { margin: 4px 0; } @media (min-width: 620px) { .ekg-screen { height: 240px; } }

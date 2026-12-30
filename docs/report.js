@@ -166,7 +166,7 @@ Erstellt mit ${APP} ${APP_VERSION}, Auswertung ${esc(a.analysis_version)} (${esc
 </body></html>`;
   return html;
 }
-export const reportName = (a) => `${a.kind === 'walk' ? 'Geh-Bericht' : a.kind === 'activity' ? 'Aktivitaets-Bericht' : 'HRV-Bericht'} ${a.row.datum} ${a.row.uhrzeit.replace(':', '')}.html`;
+export const reportName = (a) => `${a.kind === 'walk' ? 'Geh-Bericht' : a.kind === 'ekg' ? 'EKG' : a.kind === 'activity' ? 'Aktivitaets-Bericht' : 'HRV-Bericht'} ${a.row.datum} ${a.row.uhrzeit.replace(':', '')}.html`;
 
 /** Geh-Bericht wie build_walk_html in kardio_report.py (Version 3); keine Ruhekennzahlen */
 export function buildWalkReport(a, rows, meta = {}) {

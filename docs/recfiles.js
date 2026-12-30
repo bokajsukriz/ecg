@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { ECG_FS } from './ble.js';
 import { makeZipAsync, readZip } from './zip.js';
 
-export const APP = 'EKG-Logger', APP_VERSION = '3.24.0';
+export const APP = 'EKG-Logger', APP_VERSION = '3.25.0';
 /** Felder, die nachträglich änderbar sind (Schlüssel wie in study_meta.json) */
 export const PATCH_KEYS = ['posture', 'context', 'note', 'wellbeing_0_10', 'garmin_night_hrv_ms', 'symptoms', 'meal_last_2h', 'caffeine', 'route',
   'stand_symptoms_before', 'stand_symptoms_during', 'stand_symptoms_after'];
@@ -74,6 +74,8 @@ function ownFiles(meta, chunks) {
     // ab App 3.8: Resonanztest, Tempi mit Beginn und Ende auf der RR-Achse
     ...(meta.resonance ? { resonance: meta.resonance } : {}),
     ...(meta.alpha1Threshold ? { alpha1_threshold: meta.alpha1Threshold, alpha1_alert: !!meta.alpha1Alert } : {}),
+    // ab App 3.25: EKG-Aufnahme, Sekunden mit Bewegung (Beschleunigungssensor) als [von, bis)
+    ...(meta.motion?.length ? { motion_seconds: meta.motion } : {}),
     ...(meta.capture ? { capture_from_live_buffer: true } : {}),
     ...(meta.demo ? { synthetic: true, demo: true } : {}),
   };
