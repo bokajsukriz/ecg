@@ -9,7 +9,7 @@ import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, referenceFor, setR
 import { resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips } from './views.js';
 import { setCompareFrom } from './start.js';
 import { setStartMark } from './charts.js';
-import { overviewDays, overviewCalc } from './overview.js';
+import { overviewDays, overviewCalc, compareStates, withWatch } from './overview.js';
 import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay, homeTrend, HOME_TABS, homeTrendDay, homeTrendGeom, homeTrendSvg, homeTrendKey, homeTrendHtml } from './overviewview.js';
 import { extraBeats, extraBeatsHtml } from './extrabeats.js';
 import { followHtml, readState, eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
@@ -1522,7 +1522,7 @@ async function renderHome() {
   htData = { days: overviewDays(all, today()), rows: all }; drawHomeTrend();
   $('recent').innerHTML = rows.map((r) => listItem(r, metas.find((m) => m.id === r.id))).join('');
   // abends an die Abendabfrage, von Sonntag bis Dienstag an den Wochenfragebogen erinnern (nur auf der Startseite, ohne Benachrichtigung)
-  await drawNight();
+  await drawNight(all);
   const now = new Date(), td = today(), asks = [], wk = surveyWeek(td);
   const te = await dayEntry(td), follow = crashFollow(entries, td); // nach einem Einbruch jeden Tag nach dem Verlauf fragen, bis „Ende“ gewählt ist
   $('crash-follow').hidden = !follow || dayState(te) !== null; $('crash-follow').innerHTML = $('crash-follow').hidden ? '' : followHtml(te, follow, td);
@@ -1922,8 +1922,8 @@ async function renderHistory() {
   const { rows, entries, analyses } = await loadRows();
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === S.histTab));
   const width = cardW();
-  if (S.histTab === 'garmin' && window.ekgNative) { const o = garminHistoryHtml(await garmin.allDays(), { range: S.histRange ?? '91', width, today: today() }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return; }
-  if (S.histTab === 'ueberblick') { renderOverview(rows, entries, width); return; }
+  if (S.histTab === 'garmin' && window.ekgNative) { const watch = await garmin.allDays(), o = garminHistoryHtml(watch, { range: S.histRange ?? '91', width, today: today(), base: watchBase(rows, watch) }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return; }
+  if (S.histTab === 'ueberblick') { renderOverview(rows, entries, width, await garmin.allDays().catch(() => [])); return; }
   const range = S.histRange ?? '91';
   const out = S.histTab === 'extraschlaege' ? extraBeatsHtml(extraBeats(rows, analyses, { range, today: today() }), { range, width }) : historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range, width, weeks: weeksOf(entries), events: eventsOf(entries) });
   $('hist-filter').innerHTML = out.filter;
@@ -1931,8 +1931,8 @@ async function renderHistory() {
 }
 // Überblick: gewählter Tag und Zeitraum; Antippen oder Pfeiltasten wechseln den Tag, ohne die Seite neu aufzubauen
 let ov = null; // { days, calc, sel, width, date }
-function renderOverview(rows, entries, width) {
-  const days = overviewDays(rows, today(), { events: eventsOf(entries) }), calc = overviewCalc(days, { heavy: pv('overview.load_threshold') });
+function renderOverview(rows, entries, width, watch) {
+  const days = withWatch(overviewDays(rows, today(), { events: eventsOf(entries) }), watch), calc = overviewCalc(days, { heavy: pv('overview.load_threshold') });
   const old = ov?.date ? days.findIndex((d) => d.date === ov.date) : -1;
   ov = { days, calc, width, date: ov?.date ?? null, sel: old >= 0 ? old : defaultDay(days) };
   if (days.length) ov.sel = Math.max(days.length - ovSpan(), ov.sel);
@@ -2241,8 +2241,14 @@ async function renderSettingsInfo() {
   await renderHrRules();
 }
 // ---------- Garmin (nur in der Android-App)
-async function drawNight() {
-  const html = window.ekgNative ? nightHtml((await garmin.allDays()).find((d) => d.date === today())) : '';
+/** Baseline und Korridor aus normalen Tagen für die Werte der Uhr, benannt wie in den Garmin-Daten */
+function watchBase(rows, watch) {
+  const days = withWatch(overviewDays(rows, today()), watch), b = (k) => compareStates(days, k).base;
+  return { hrv: b('night'), rhr: b('rhr'), bb_max: b('bb_max'), stress: b('stress'), resp: b('resp') };
+}
+async function drawNight(rows) {
+  const watch = window.ekgNative ? await garmin.allDays() : [], d = watch.find((x) => x.date === today());
+  const html = d ? nightHtml(d, watchBase(rows || (await loadRows()).rows, watch)) : '';
   $('garmin-night').hidden = !html; $('garmin-night').innerHTML = html;
 }
 const goGarminTab = async () => { S.histTab = 'garmin'; await store.setSetting('histTab', S.histTab); await go('history'); };
