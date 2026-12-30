@@ -1,5 +1,5 @@
 {
- "version": "3.21.0",
- "notes": "Neu unter „Mehr → Einstellungen“: „Tagebuch aus Akte nachtragen“. Ein Chat übersetzt deine früheren Aufzeichnungen in Tagebuch-Einträge, und du prüfst sie vor dem Speichern.",
- "sha256": "da6d15f0f282699636270a4ffd60618541615795d0beb7d38c4121e5455cc565"
+ "version": "3.22.0",
+ "notes": "Aus der Akte Nachgetragenes ist in den Verläufen als geschätzt markiert und lässt sich einzeln oder ganz entfernen. Der Update-Knopf steht jetzt ganz oben auf „Mehr“.",
+ "sha256": "1d3d651ba63fc2a59617498b469b83b47611e1bd51a71aaf0ae8b4db234c8d2b"
 }
