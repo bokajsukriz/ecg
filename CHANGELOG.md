@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### EKGs ohne persönliche Angaben exportieren (App 3.28.0)
+- „Mehr → EKGs ohne persönliche Angaben“ speichert oder teilt alle EKGs in einer Datei (`ekg-anonym.zip`), zum Prüfen der Erkennung.
+- Hinein kommen nur EKG, Herzschlag-Abstände, technische Angaben, Messart, Lage, Bewegung und Markierungen, alles ab Aufnahmebeginn gezählt. Datum, Gerätename, Kennungen, Notizen, Symptome, Tagebuch und Garmin-Daten bleiben draußen. Aufbau: `IMPORT_FORMAT.md`. Service-Worker-Cache v139.
+
 ### Extraschläge zuverlässiger erkennen (App 3.27.0)
 - Messart „EKG“ und laufendes EKG finden deutlich mehr Extraschläge. Geprüft an 174 Aufnahmen, die beim Einstellen nicht benutzt wurden: breitere 95 % und 81 % gefunden (vorher 79 % und 68 %), normal geformte 65 % und 67 % (vorher 49 % und 18 %).
 - Falsche breitere Extraschläge sind dort auf 8 und 14 je Stunde gesunken (vorher 83 und 57), meist waren es doppelt gezählte T-Wellen. Normal geformte: 2 und 31 je Stunde (vorher 6 und 20).

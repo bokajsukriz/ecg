@@ -160,3 +160,14 @@ Fehlende Spalten gelten ebenfalls als unbekannt (ältere Dateien haben z. B. die
    und Qualität im Tooltip) und standardmäßig nicht im persönlichen Normalbereich mitgerechnet.
 6. Das Vollbackup der App erzeugt genau dieses Format; Export → Import muss verlustfrei sein.
 7. Einstellungen werden getrennt von Aufnahmen bestätigt; die Vorschau zeigt jede Änderung alt → neu.
+
+## EKG-Export ohne persönliche Angaben (`ekg-anonym`, Version 1)
+
+`ekg-anonym.zip` (`docs/anonexport.js`) ist kein Backup, die App spielt es nicht ein. `manifest.json` nennt `format`, `format_version` und die
+Aufnahmen; je Aufnahme gibt es `ekg-001.zip` usw. mit den Dateien einer Aufnahme (siehe oben), lesbar mit `parseRecordingZip()`. Abweichungen:
+
+- `study_meta.json` enthält nur Felder einer festen Liste (Zahlen und feste Wörter). `study_id` ist die laufende Nummer, `study_datetime` fehlt.
+  Die geschätzte Abtastrate ist auf 0,1 Hz gerundet. Reihenfolge: Messart EKG zuerst, dann nach Länge, nicht nach Datum.
+- `ecg_raw.tsv` hat die Spalte `time_s` nur bei Aufnahmen mit Lücken; sonst sind die Werte fortlaufend abgetastet.
+- `markers.csv` enthält nur die festen Marker `gespürt` und `Markierung`. `ecg_packets.csv` (Uhrzeit des Gurts) fehlt.
+- Zeitstempel im ZIP sind fest auf den 1.1.1980 gesetzt.
