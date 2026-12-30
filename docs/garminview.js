@@ -4,6 +4,7 @@ import { trendChart, baseRef } from './charts.js';
 import { mean7 } from './history.js';
 import { HIST_RANGES } from './views.js';
 import { icon } from './icons.js';
+import { EST_PATTERN } from './overviewview.js';
 
 export const hm = (s) => `${Math.floor(Math.round(s / 60) / 60)}:${String(Math.round(s / 60) % 60).padStart(2, '0')}`;
 const dmy = (k) => `${k.slice(8)}.${k.slice(5, 7)}.${k.slice(0, 4)}`, clock = (ms) => new Date(ms).toISOString().slice(11, 16); // Garmins „Local“ ist Ortszeit als UTC
@@ -32,21 +33,35 @@ const CHARTS = [
   ['steps', 'Schritte', 'pro Tag', { minSpan: 2000 }], ['resp', 'Atmung', '/min', { decimals: 1, minSpan: 3 }], ['spo2', 'Sauerstoff', '% im Mittel', { minSpan: 4 }],
   ['vo2max', 'VO₂max', 'Schätzung der Uhr', { decimals: 1, minSpan: 4 }], ['weight_kg', 'Gewicht', 'kg', { decimals: 1, minSpan: 3 }],
 ];
-/** Reiter „Garmin“ im Verlauf */
-export function garminHistoryHtml(days, { range = '91', width = 360, today, base = {} } = {}) {
+const FROM_DIARY = { hrv: 'night', stress: 'stress', steps: 'steps' }, STATES = { crash: 'Einbruch', dip: 'Dip', wired: 'Tired & wired' };
+/** Fehlt ein Wert in den abgerufenen Garmin-Daten, gilt der aus dem Tagebuch (früher von Hand eingetragen oder importiert). diary: Tage aus overviewDays; r.own nennt solche Werte */
+export function withDiary(days, diary) {
+  const by = new Map(days.map((d) => [d.date, { ...d }]));
+  for (const d of diary) for (const [k, from] of Object.entries(FROM_DIARY)) {
+    if (d[from] == null || by.get(d.date)?.[k] != null) continue;
+    const r = by.get(d.date) || { date: d.date }; r[k] = d[from]; (r.own ??= []).push(k); by.set(d.date, r);
+  }
+  return [...by.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+/** Reiter „Garmin“ im Verlauf; diary: Tage aus overviewDays (Dip, Einbruch, „tired & wired“ und Uhrwerte aus dem Tagebuch) */
+export function garminHistoryHtml(watch, { range = '91', width = 360, today, base = {}, diary = [] } = {}) {
+  const days = watch.length ? withDiary(watch, diary) : [];
   const filter = `<div class="card filter"><div class="seg" role="radiogroup" aria-label="Zeitraum">${HIST_RANGES.map(([v, l]) => `<button type="button" role="radio" data-hrange="${v}" aria-checked="${range === v}">${l}</button>`).join('')}</div></div>`;
   if (!days.length) return { filter: '', body: '<div class="card"><p class="muted">Noch keine Garmin-Daten. Unter „Mehr → Garmin“ verbinden und abrufen.</p></div>' };
   const at = (k) => new Date(k + 'T12:00:00').getTime(), t1 = at(today) + 43200000, t0 = range ? t1 - Number(range) * 86400000 : at(days[0].date) - 43200000;
   const rows = days.map((d) => ({ ...d, datum: d.date, time: at(d.date), sleep_h: d.sleep_s != null ? d.sleep_s / 3600 : null }));
+  const marks = diary.filter((d) => STATES[d.state]).map((d) => ({ date: d.date, time: at(d.date), state: d.state, est: !!d.est?.has('einbruch') })).filter((k) => k.time >= t0);
+  const note = new Map(marks.map((k) => [k.date, `, ${STATES[k.state]}${k.est ? ' (geschätzt)' : ''}`]));
   // Der laufende Tag ist bei Stress und Schritten noch nicht zu Ende
   const has = (k) => rows.filter((r) => Number.isFinite(r[k]) && !(r.date === today && (k === 'stress' || k === 'steps')));
   const charts = CHARTS.map(([k, title, unit, o]) => {
-    const all = has(k), points = all.filter((r) => r.time >= t0).map((r) => ({ time: r.time, v: r[k], title: `${dmy(r.date)}: ${k === 'sleep_h' ? hm(r.sleep_s) : fmt(r[k], o.decimals || 0)}` }));
-    return points.length ? trendChart({ title, unit, points, mean7: k === 'vo2max' || k === 'weight_kg' ? [] : mean7(all, k, { log: !!o.log }), t0, t1, w: width, ...baseRef(base[k], o.decimals), ...o }) : '';
+    const all = has(k), points = all.filter((r) => r.time >= t0).map((r) => ({ time: r.time, v: r[k], title: `${dmy(r.date)}: ${k === 'sleep_h' ? hm(r.sleep_s) : fmt(r[k], o.decimals || 0)}${r.own?.includes(k) ? ' (Tagebuch)' : ''}${note.get(r.date) || ''}` }));
+    return points.length ? trendChart({ title, unit, points, mean7: k === 'vo2max' || k === 'weight_kg' ? [] : mean7(all, k, { log: !!o.log }), t0, t1, w: width, marks, ...baseRef(base[k], o.decimals), ...o }) : '';
   }).join('');
+  const key = marks.length ? `<div class="ov-key">${Object.entries(STATES).filter(([s]) => marks.some((k) => k.state === s)).map(([s, l]) => `<span><i class="${s}"></i>${esc(l)}</span>`).join('')}${marks.some((k) => k.est) ? '<span><i class="est"></i>nachgetragen, geschätzt</span>' : ''}</div><svg width="0" height="0" class="tc-defs" aria-hidden="true">${EST_PATTERN}</svg>` : '';
   const acts = rows.filter((r) => r.time >= t0).flatMap((r) => (r.activities || []).map((a) => ({ ...a, date: r.date }))).reverse();
-  return { filter, body: `<div class="card charts2"><h2>Garmin-Uhr</h2><div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Tageswert</span><span><i class="k-mean"></i>7-Tage-Mittel</span></div>${charts || '<p class="muted">In diesem Zeitraum keine Werte.</p>'}
-    <p class="small muted">Schätzungen der Uhr am Handgelenk. Sie gehen nicht in deinen üblichen Bereich aus den Gurt-Messungen ein.</p></div>${acts.length ? `<div class="card"><h2>Aktivitäten</h2><div class="scroll"><table><tr><th>Datum</th><th>Art</th><th>Dauer</th><th>km</th><th>Ø Puls</th><th>max. Puls</th></tr>
+  return { filter, body: `<div class="card charts2"><h2>Garmin-Uhr</h2><div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Tageswert</span><span><i class="k-mean"></i>7-Tage-Mittel</span></div>${key}${charts || '<p class="muted">In diesem Zeitraum keine Werte.</p>'}
+    <p class="small muted">Schätzungen der Uhr am Handgelenk. Sie gehen nicht in deinen üblichen Bereich aus den Gurt-Messungen ein. Fehlen Nacht-HRV, Stress oder Schritte in den Garmin-Daten, stehen hier die Werte aus deinem Tagebuch.</p></div>${acts.length ? `<div class="card"><h2>Aktivitäten</h2><div class="scroll"><table><tr><th>Datum</th><th>Art</th><th>Dauer</th><th>km</th><th>Ø Puls</th><th>max. Puls</th></tr>
     ${acts.slice(0, 60).map((a) => `<tr><td>${dmy(a.date)} ${esc(a.time)}</td><td>${esc(typeName(a.type))}</td><td class=n>${a.duration_s != null ? hm(a.duration_s) : '–'}</td><td class=n>${a.distance_m ? fmt(a.distance_m / 1000, 1) : ''}</td><td class=n>${fmt(a.hr)}</td><td class=n>${fmt(a.hr_max)}</td></tr>`).join('')}</table></div></div>` : ''}` };
 }
 

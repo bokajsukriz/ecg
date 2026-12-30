@@ -210,6 +210,7 @@ function logTicks(lo, hi) {
  * points: [{time, v, hollow, highlight, title}], mean7: [{time, v}], normal: [lo, hi] (Fläche),
  * Die Einzelwerte verbindet eine dünne, blasse Linie (Lücken > LINK_DAYS unterbrechen sie), gestrichelt sind nur Bezugslinien.
  * ref: [{v, label}] Bezugslinien (gestrichelt), log: logarithmische Achse (RMSSD), unit, decimals.
+ * marks: [{time, state, est}] Tage mit Einbruch ('crash': Streifen und Balken), „tired & wired“ und Dip (nur Balken unten), est: geschätzt.
  * Gibt <figure> mit Überschrift (Titel, letzter Wert, 7-Tage-Mittel) und SVG zurück; data-tc enthält die Punkte für Touch.
  */
 let START_MARK = null;
@@ -219,7 +220,7 @@ const LINK_DAYS = 14;
 export const baseRef = (b, decimals = 0) => (b?.v == null ? {} : { ref: [{ v: b.v, label: `Baseline ${fmt1(b.v, decimals)}` }], normal: b.lo != null ? [b.lo, b.hi] : null });
 /** „Neuer Start ab“ (JJJJ-MM-TT) als senkrechte Linie in allen Verlaufsgrafiken; null = keine */
 export function setStartMark(d) { START_MARK = d ? Date.parse(d + 'T00:00:00') : null; }
-export function trendChart({ title, unit = '', points, mean7 = [], band = null, bandLabel = '', normal = null, ref = null, t0, t1, w = 360, h = 150, minSpan = 1, log = false, decimals = 0, gapDays = 3 }) {
+export function trendChart({ title, unit = '', points, mean7 = [], band = null, bandLabel = '', normal = null, ref = null, t0, t1, w = 360, h = 150, minSpan = 1, log = false, decimals = 0, gapDays = 3, marks = [] }) {
   const refs = ref || (band ? [{ v: band[0], label: '' }, { v: band[1], label: bandLabel }] : []);
   const vals = points.map((p) => p.v);
   const D = robustDomain(vals, { extra: [...(normal || []), ...refs.map((r) => r.v)], minSpan, log });
@@ -234,6 +235,14 @@ export function trendChart({ title, unit = '', points, mean7 = [], band = null, 
   if (normal) {
     const y1 = Math.max(m.t, Y(normal[1])), y0 = Math.min(h - m.b, Y(normal[0]));
     s += `<rect class="tc-normal" x="${m.l}" y="${f1(y1)}" width="${w - m.l - m.r}" height="${f1(Math.max(0, y0 - y1))}"/>`;
+  }
+  let crashDays = 0;
+  for (const k of marks) { // ganzer Kalendertag um den Punkt am Mittag
+    const a = Math.max(m.l, X(k.time - DAYMS / 2)), b = Math.min(w - m.r, X(k.time + DAYMS / 2)), y = h - m.b;
+    if (b <= a) continue;
+    const bar = (cls, dy = 0) => `<rect class="${cls}" x="${f1(a)}" y="${y + dy}" width="${f1(Math.max(1.5, b - a + 0.3))}" height="${5 - dy}"/>`;
+    if (k.state === 'crash') { crashDays++; s += `<rect class="tc-crash" x="${f1(a)}" y="${m.t}" width="${f1(b - a)}" height="${y - m.t}"/>`; }
+    s += bar(`ov-${k.state}`, k.state === 'dip' ? 2 : 0) + (k.est ? bar('ov-est', k.state === 'dip' ? 2 : 0) : '');
   }
   for (const t of yt) s += `<line class="tc-grid" x1="${m.l}" x2="${w - m.r}" y1="${f1(Y(t))}" y2="${f1(Y(t))}"/><text class="tc-tick" x="${m.l - 5}" y="${f1(Y(t) + 4)}" text-anchor="end">${fmtTick(t)}</text>`;
   for (const t of xt.ticks) s += `<line class="tc-grid" x1="${f1(X(t))}" x2="${f1(X(t))}" y1="${m.t}" y2="${h - m.b}"/><text class="tc-tick" x="${f1(X(t))}" y="${h - 7}" text-anchor="middle">${xt.fmt(t)}</text>`;
@@ -281,7 +290,7 @@ export function trendChart({ title, unit = '', points, mean7 = [], band = null, 
   if (!vis.length) s += `<text class="tc-tick" x="${w / 2}" y="${h / 2}" text-anchor="middle">keine Werte im Zeitraum</text>`;
   const lastM = [...mean7].reverse().find((p) => p.time <= t1);
   const head = `<figcaption><b>${esc(title)}</b>${unit ? ` <span class="tc-unit">${esc(unit)}</span>` : ''}${lastSolid ? `<span class="tc-now">zuletzt <b>${n1(lastSolid.v)}</b>${lastM && mean7.length > 2 ? ` · 7-T.-Mittel ${n1(lastM.v)}` : ''}</span>` : ''}</figcaption>`;
-  const aria = `${title}${unit ? ' in ' + unit : ''}: ${vis.length} Werte${vis.length ? ` vom ${dfmtLong(vis[0].time)} bis ${dfmtLong(vis[vis.length - 1].time)}` : ''}${lastSolid ? `, zuletzt ${n1(lastSolid.v)}` : ''}${lastM ? `, 7-Tage-Mittel ${n1(lastM.v)}` : ''}${normal ? `, üblicher Bereich ${n1(normal[0])} bis ${n1(normal[1])}` : ''}.`;
+  const aria = `${title}${unit ? ' in ' + unit : ''}: ${vis.length} Werte${vis.length ? ` vom ${dfmtLong(vis[0].time)} bis ${dfmtLong(vis[vis.length - 1].time)}` : ''}${lastSolid ? `, zuletzt ${n1(lastSolid.v)}` : ''}${lastM ? `, 7-Tage-Mittel ${n1(lastM.v)}` : ''}${normal ? `, üblicher Bereich ${n1(normal[0])} bis ${n1(normal[1])}` : ''}${crashDays ? `, Einbruch an ${crashDays} ${crashDays === 1 ? 'Tag' : 'Tagen'}` : ''}.`;
   return `<figure class="tc ${metricCls(title)}">${head}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(aria)}" class="chart tc-svg" data-tc='${esc(JSON.stringify(tip))}'>${s}</svg></figure>`;
 }
 const fmt1 = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d).replace('.', ',').replace('-', '−') : '–');

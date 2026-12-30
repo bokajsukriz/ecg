@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### Garmin-Reiter: Einbrüche hinterlegt, Werte aus dem Tagebuch (App 3.24.0)
+- Alle Kurven im Reiter „Garmin“ zeigen jetzt Einbruch (Streifen und Balken), „tired & wired“ und Dip (Balken am unteren Rand), Nachgetragenes gestreift als geschätzt. Antippen nennt den Zustand des Tages.
+- Nacht-HRV, Stress und Schritte, die nicht in den abgerufenen Garmin-Daten, aber im Tagebuch stehen, erscheinen nun auch dort. Baseline und Korridor rechneten schon mit den Tagebuchwerten. Service-Worker-Cache v135.
+
 ### Nachgetragenes markiert und entfernbar, Update-Knopf oben (App 3.22.0)
 - Aus der Akte Nachgetragenes ist jetzt je Angabe gekennzeichnet (Feld `est`, im Backup enthalten) und in Verlauf, Überblick und auf der Startseite als geschätzt zu sehen: helle Streifen über der Farbe, blasse gestrichelte Linien, hohle Punkte. In Mitteln, Baseline und Wochenvergleich zählt es weiter mit; betroffene Wochen tragen ein Sternchen.
 - Entfernen unter „Tagebuch aus Akte nachtragen“ für einzelne oder alle Tage, oder am Tag selbst im Tagebuch. Eigene Angaben und Uhrwerte bleiben. Wer eine nachgetragene Angabe ändert, macht sie zur eigenen.
