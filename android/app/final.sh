@@ -1,6 +1,6 @@
 #!/bin/bash
 # Endgültige App bauen und signieren: final.sh "Was neu ist, in einfachen Sätzen" (steht so in der App)
-# Legt die App und ihre Beschreibung in docs/apk ab. Mit dem Merge ist sie öffentlich, und installierte Apps finden sie.
+# Legt die App und ihre Beschreibung in docs/apk ab. Wenige Minuten nach dem Merge ist sie öffentlich, und installierte Apps finden sie.
 # PAISPACE_SIGN_PW: Passwort des Signaturschlüssels (steht nur in der Umgebung, nie in Dateien oder Ausgaben).
 # SCHLUESSEL: verschlüsselter Schlüssel (PKCS12). Mit NEU=1 wird er angelegt, sonst muss er da sein: Ein neuer Schlüssel kann die installierte App nicht aktualisieren.
 set -euo pipefail

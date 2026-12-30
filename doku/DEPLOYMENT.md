@@ -3,23 +3,29 @@
 Feste Adresse der App: **https://bokajsukriz.github.io/ecg/**
 
 Diese Adresse darf sich nach dem ersten Deployment nicht mehr ändern: Die Daten (IndexedDB), die installierte
-App und der Offline-Cache hängen am Origin `https://bokajsukriz.github.io` **und** am Pfad `/ecg/`. Deshalb:
-Repository nicht umbenennen, nicht auf eine eigene Domain umziehen, Pages-Quelle nicht wechseln.
+App und der Offline-Cache hängen am Origin `https://bokajsukriz.github.io` **und** am Pfad `/ecg/`; auch PAISPace
+sucht Updates nur dort. Deshalb: nicht auf eine eigene Domain umziehen und den Ordner `ecg/` nicht umbenennen.
 
-## Wie veröffentlicht wird (ohne GitHub Actions, ohne Zusatz-Branch)
+## Zwei Repositories
 
-Die App liegt im Ordner `docs/` des Branches `main`; GitHub Pages liefert genau diesen Ordner aus. Jeder Push auf
-`main` ist damit nach 1–2 Minuten online. `docs/.nojekyll` sorgt dafür, dass GitHub die Dateien unverändert
-ausliefert. Die Dokumentation steht deshalb in `doku/`.
+- **`ecg`** (privat): Quellcode, Tests, Dokumentation. Hier wird gearbeitet.
+- **`bokajsukriz.github.io`** (öffentlich): nur die fertigen Dateien. Sein Ordner `ecg/` erscheint unter der Adresse
+  oben. Nie von Hand ändern, die nächste Auslieferung überschreibt es.
+
+Nach jedem Merge auf `main`, der `docs/` ändert, überträgt `.github/workflows/ausliefern.yml` den Ordner
+(`tools/ausliefern.sh`). Nach wenigen Minuten ist er online. Schlägt das fehl, bleibt die alte Fassung stehen; erneut
+starten unter Actions → Ausliefern → Run workflow.
+
+In `ecg` muss GitHub Pages ausgeschaltet bleiben: Eine eigene Seite dort hätte unter `/ecg/` Vorrang.
 
 ## Einmalig einrichten
 
-1. `main` ist Default-Branch (Settings → General → Default branch).
-2. GitHub → Repository → **Settings → Pages → Build and deployment → Source: „Deploy from a branch“**,
-   Branch **`main`**, Ordner **`/docs`** → Save.
-3. Nach 1–2 Minuten die Adresse oben in Chrome auf Android öffnen → Menü → **„App installieren“**
-   bzw. „Zum Startbildschirm hinzufügen“. Erst die installierte App bekommt verlässlich dauerhaften Speicher
-   (`navigator.storage.persist()`; Anzeige unter „Mehr → Speicher“).
+1. Schlüsselpaar erzeugen (`ssh-keygen -t ed25519`). Öffentlicher Teil: `bokajsukriz.github.io` → Settings → Deploy keys,
+   mit „Allow write access“. Privater Teil: `ecg` → Settings → Secrets and variables → Actions, Name `AUSLIEFERN_KEY`.
+2. `bokajsukriz.github.io` → Settings → Pages → „Deploy from a branch“, Branch `main`, Ordner `/ (root)`.
+3. Die Adresse oben in Chrome auf Android öffnen → Menü → **„App installieren“** bzw. „Zum Startbildschirm hinzufügen“.
+   Erst die installierte App bekommt verlässlich dauerhaften Speicher (`navigator.storage.persist()`; Anzeige unter
+   „Mehr → Speicher“).
 
 ## Updates
 

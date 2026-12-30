@@ -1,0 +1,28 @@
+name: Ausliefern
+# Dieses Repository ist privat. Web-App und App-Datei (docs/) kommen nach jedem Merge ins öffentliche bokajsukriz.github.io.
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**', 'tools/ausliefern.sh', '.github/workflows/ausliefern.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: ausliefern # nie zwei gleichzeitig
+jobs:
+  ausliefern:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, path: quelle } # immer der neueste Stand, auch bei erneutem Start eines alten Laufs
+      - uses: actions/checkout@v4
+        with:
+          repository: bokajsukriz/bokajsukriz.github.io
+          ssh-key: ${{ secrets.AUSLIEFERN_KEY }} # darf nur in dieses eine Repository schreiben
+          path: ziel
+      - run: |
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          quelle/tools/ausliefern.sh ziel
+          git -C ziel push

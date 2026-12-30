@@ -21,7 +21,7 @@
 ## Neue Version herausgeben
 1. Alle Änderungen seit der letzten Version durchsehen; `APP_VERSION` muss höher sein als in `docs/apk/paispace.json`.
 2. Auf dem Stand, der gemergt werden soll, `android/app/final.sh "Was neu ist"` ausführen und `docs/apk` als eigenen Commit hinzufügen. Ändert sich danach noch etwas an der App, neu bauen.
-3. Mit dem Merge liegt die Datei auf GitHub Pages, installierte Apps finden sie beim nächsten Öffnen. `docs/apk` kommt weder in die APK noch in den Offline-Speicher der Web-App.
+3. Wenige Minuten nach dem Merge liegt die Datei auf GitHub Pages (`doku/DEPLOYMENT.md`), installierte Apps finden sie beim nächsten Öffnen. `docs/apk` kommt weder in die APK noch in den Offline-Speicher der Web-App.
 
 ## Bauen und prüfen
 `android/app/build.sh` (Voraussetzungen im Kopf der Datei). `VORAB=1` baut eine Vorabversion mit eigenem Paketnamen. `android/app/final.sh` baut und signiert die endgültige App (`de.paispace`); vorher alle Änderungen seit der letzten Version durchsehen. Schlüssel und Passwort gehören nie ins Repository.

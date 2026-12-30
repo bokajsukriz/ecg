@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+### Quellcode privat, Auslieferung aus eigenem Repository
+- Web-App und App-Datei kommen künftig aus dem öffentlichen Repository `bokajsukriz.github.io` (Ordner `ecg/`), übertragen nach jedem Merge. Die Adresse bleibt gleich, an den Apps ändert sich nichts (`doku/DEPLOYMENT.md`).
+
 ### Normale Tage und Einbrüche getrennt, Korridor ohne schlechte Tage (App 3.19.0)
 - Überblick: neue Karte mit Mitteln an normalen Tagen, bei Dip, Einbruch und „tired & wired“ (ab 3 Tagen, letzte 12 Monate) für Nacht-HRV, HRV und Puls am Morgen und Stress, mit Garmin-Daten auch Ruhepuls, Body Battery und Atmung.
 - Baseline und Korridor für dieselben Werte aus den normalen Tagen der letzten 90 Tage (Baseline ab 7, Korridor ab 14), verglichen mit dem Schnitt der letzten 7 Tage. Nachts zählten im Korridor bisher alle Nächte der letzten 30 Tage.

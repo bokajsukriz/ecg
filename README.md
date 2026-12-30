@@ -8,7 +8,7 @@ Extraschläge, Stressindex, PNS-Index, Stehtest …).
 
 Adresse: **https://bokajsukriz.github.io/ecg/** (Einrichtung: `doku/DEPLOYMENT.md`)
 
-Dieses Repository ist öffentlich und enthält **keine echten Daten**, nur Code, Dokumentation und synthetische
+Dieses Repository ist privat; `docs/` wird öffentlich ausgeliefert. Es enthält **keine echten Daten**, nur Code, Dokumentation und synthetische
 Testdaten (siehe „Datenschutz im Repository“).
 
 ## Bedienung

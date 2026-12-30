@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Schutz gegen echte Daten im öffentlichen Repository.
+Schutz gegen echte Daten im Repository (docs/ wird öffentlich ausgeliefert).
 
 Lehnt ab:
   * jede ZIP-Datei, die (auch verschachtelt, z. B. in einem Backup-Container unter recordings/)
