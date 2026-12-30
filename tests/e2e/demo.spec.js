@@ -237,6 +237,21 @@ test('Atemübung zyklisches Seufzen: 1 min Ausgangswert ohne Takt, dann Taktgebe
   await expect(page.locator('#history')).toContainText('Hub im Takt');
 });
 
+test('Atemübung mit Gurt: Pulskurve als drittes Atembild, bleibt gemerkt', async ({ page }) => {
+  await emptyStart(page, '?demo&speed=4');
+  await page.click('[data-mode="atemuebung"]'); await opt(page, 'breathDur', '5'); await page.click('#start');
+  await expect(page.locator('#pacer .art-dots i')).toHaveCount(3);
+  await page.click('#pacer'); await expect(page.locator('#pacer-dot .trunk')).toBeAttached();
+  await page.click('#pacer'); await expect(page.locator('#pacer-dot .pu')).toBeVisible();
+  expect(await page.evaluate(() => window.__ekg.store.getSetting('breathArt'))).toBe('puls');
+  await expect(page.locator('.pu-v')).toHaveText(/^\d{2,3}$/);
+  await expect(page.locator('.pu-in')).toHaveCount(0); // Ausgangswert: noch kein Takt
+  await expect(page.locator('#pacer-txt')).toHaveText('einatmen', { timeout: 25000 });
+  await expect(page.locator('.pu .bw-d')).toBeAttached(); await expect(page.locator('.pu-in').first()).toBeAttached();
+  const d = await page.getAttribute('.pu .lc-line', 'd'); await expect.poll(() => page.getAttribute('.pu .lc-line', 'd')).not.toBe(d);
+  await page.click('#pacer'); await expect(page.locator('#pacer-dot .leaf')).toBeAttached(); await expect(page.locator('.pu')).toHaveCount(0);
+});
+
 test('Einstellungen: Voreinstellung, Ändern, Export, Import mit Vergleich, Backup enthält settings.json', async ({ page }) => {
   const { readZip } = await import('../../docs/zip.js');
   await emptyStart(page);
@@ -1173,6 +1188,8 @@ test('Atemübung ohne Gurt: nur Taktgeber, kein Bluetooth, nichts gespeichert', 
   await expect(page.locator('#pr-dot .leaf')).toBeAttached();
   await page.click('#pr-pacer'); await expect(page.locator('#pr-dot .trunk')).toBeAttached();
   expect(await page.evaluate(() => window.__ekg.store.getSetting('breathArt'))).toBe('panda');
+  // ohne Gurt kein Puls: nur zwei Bilder
+  await expect(page.locator('#pr-pacer .art-dots i')).toHaveCount(2);
   await expect(page.locator('#pr-txt')).toHaveText('ausatmen', { timeout: 6000 });
   await expect(page.locator('#pr-time')).toHaveText(/^9:5\d$/);
   expect(await page.evaluate(() => window.__ekg.dev)).toBeNull();

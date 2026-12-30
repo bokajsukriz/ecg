@@ -507,7 +507,7 @@ svg.chart.bp [stroke="#d9534f"] { stroke: var(--fg); } svg.chart.bp [fill="#d953
 .lv-lage { display: flex; flex-direction: row; gap: 10px; align-items: center; justify-content: space-between; margin: 12px 0; font-size: .95rem; } .lv-lage select { width: auto; }
 /* Atembild: --k Größe je Phase; Dauer der Bewegung setzt app.js, Kinder erben sie */
 .pacer { display: grid; justify-items: center; gap: 0; width: 100%; padding: 8px 8px 18px; border-radius: 28px; background: var(--pc-bg); color: var(--fg); overflow: hidden; }
-.pacer > span:last-child { font-size: 1.6rem; font-weight: 800; } .pacer-dot { display: block; width: min(100%, 340px); transition-duration: 1s; } .pacer-dot.top { display: block; max-width: none; margin: 0; padding: 0; } .pacer-dot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.pacer-txt { font-size: 1.6rem; font-weight: 800; } .pacer-dot { display: block; width: min(100%, 340px); transition-duration: 1s; } .pacer-dot.top { display: block; max-width: none; margin: 0; padding: 0; } .pacer-dot svg { display: block; width: 100%; height: auto; overflow: visible; }
 .pacer-dot * { transition-duration: inherit; animation-duration: inherit; }
 .pacer-dot .glow, .pacer-dot .mv { transition-property: transform; transition-timing-function: ease-in-out; } .pacer-dot.top .glow, .pacer-dot.top .mv { transition-timing-function: ease-out; }
 .glow { transform: scale(.5); } .g2 { fill: var(--pc-2); } .g1 { fill: var(--pc-1); } .lf { fill: var(--pc-lf); } .vn { fill: var(--pc-1); }
@@ -518,6 +518,9 @@ svg.chart.bp [stroke="#d9534f"] { stroke: var(--fg); } svg.chart.bp [fill="#d953
 .trunk { transform: scale(.93, .95); } .in .trunk { transform: scale(1.09, 1.05); } .top .trunk { transform: scale(1.14, 1.08); } .head { transform: translateY(6px); } .in .head { transform: translateY(-5px); } .top .head { transform: translateY(-9px); }
 .pacer-dot .open, .pacer-dot .shut { transition: opacity .25s; } .shut, .out .open, .puff { opacity: 0; } .out .shut { opacity: 1; } .puff { fill: var(--pc-lf); } .out .puff { animation-name: puff; animation-timing-function: ease-out; }
 @keyframes puff { from { opacity: 0; transform: scale(.3); } 25% { opacity: .9; } 80%, to { opacity: 0; transform: translate(104px, -6px) scale(1.7); } }
+/* Pulskurve als drittes Atembild, Punkte zeigen Zahl und Lage der Bilder */
+.pacer { touch-action: pan-y; } .art-dots { display: flex; gap: 8px; margin-top: 10px; } .art-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--fg); opacity: .25; } .art-dots i.on { opacity: 1; }
+.pu-in { fill: var(--pc-1); fill-opacity: .7; } .pu-u { fill: var(--fg); font-size: 15px; font-weight: 700; } .pu-v { font-size: 38px; font-weight: 900; }
 /* Bluetooth-Knopf mit Zustand: verbindet, verbunden getönt, dann trennt ein Tipp */
 .strap { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 16px; border-radius: 18px; background: var(--soft); color: var(--fg); font-weight: 700; text-align: left; overflow-wrap: anywhere; } .strap .pi { width: 26px; height: 26px; }
 .stale { opacity: .45; } .strap.on { background: var(--t-mint); } .mhead .strap { padding: 8px 12px; font-size: .9rem; }
