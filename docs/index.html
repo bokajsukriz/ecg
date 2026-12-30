@@ -286,9 +286,10 @@
         <label>Einschwingphase (s)<input id="set-settle" type="number" min="0" max="120" step="10"></label>
         <label class="check"><input id="set-blind" type="checkbox"> Blindmodus bei Morgen, Ruhe und Atemübung (Puls, Werte, Verlauf und EKG während der Messung ausblenden)</label>
       </div>
-      <div class="btns"><button id="open-settings" class="secondary" data-go="settings">Persönliche Einstellungen</button><button id="open-dayvalues" class="secondary" data-go="dayvalues">Tageswerte eintragen</button><button class="secondary" data-go="manual">Ruhemessung nachtragen</button></div>
+      <div class="btns"><button id="open-settings" class="secondary" data-go="settings">Persönliche Einstellungen</button><button id="open-dayvalues" class="secondary" data-go="dayvalues">Tageswerte eintragen</button><button id="open-nachtrag" class="secondary" data-go="nachtrag">Tagebuch aus Akte nachtragen</button><button class="secondary" data-go="manual">Ruhemessung nachtragen</button></div>
       <p class="small muted">Pulsgrenze, α1-Hinweis, Atemübung, Startwerte für den Vergleich, Live-Anzeigen. Als settings.json im Vollbackup.
-        „Tageswerte eintragen“: Stress, Schritte oder Nacht-HRV für viele Tage auf einmal ins Tagebuch übernehmen (z. B. von der Garmin-Uhr).</p>
+        „Tageswerte eintragen“: Stress, Schritte oder Nacht-HRV für viele Tage auf einmal ins Tagebuch übernehmen (z. B. von der Garmin-Uhr).
+        „Tagebuch aus Akte nachtragen“: ein Chat übersetzt deine früheren Aufzeichnungen in Tagebuch-Einträge.</p>
       <h3>App-Version</h3>
       <p class="small">Version <b id="ver-app"></b> <span class="web-only">· Stand <span id="ver-cache">–</span></span> · Auswertung <span id="ver-analysis"></span></p>
       <div class="btns web-only"><button id="update-check" class="secondary">Update prüfen</button><button id="update-reload" hidden>Jetzt neu laden</button></div>
@@ -350,6 +351,29 @@
       <div class="btns"><button id="dv-check" class="secondary">Prüfen</button><button id="dv-apply" disabled>Übernehmen</button></div>
       <p id="dv-status" class="small" role="status"></p>
       <div id="dv-preview"></div>
+    </div>
+  </section>
+
+  <!-- Tagebuch mit Hilfe eines Chats aus der Patientenakte nachtragen -->
+  <section data-view="nachtrag" hidden>
+    <div class="card">
+      <h2>Tagebuch aus Akte nachtragen</h2>
+      <h3>1. Auftrag kopieren</h3>
+      <p class="small muted">Der Auftrag enthält auch deine bisherigen Tagebuch-Einträge, damit der Chat deinen Maßstab kennt. Füge ihn im Chat ein und setze deine Akte dahinter.</p>
+      <div class="ctx">
+        <label>Von<input id="nt-from" type="date"></label>
+        <label>Bis<input id="nt-to" type="date"></label>
+      </div>
+      <div class="btns"><button id="nt-copy">Auftrag und App-Stand kopieren</button></div>
+      <p id="nt-copied" class="small" role="status"></p>
+      <div class="ctx"><label class="wide" id="nt-prompt-box" hidden>Text des Auftrags<textarea id="nt-prompt" rows="6" readonly></textarea></label></div>
+      <h3>2. Antwort einfügen</h3>
+      <div class="ctx"><label class="wide">Antwort des Chats<textarea id="nt-text" rows="6" spellcheck="false" placeholder="{&quot;format&quot;: …}"></textarea></label></div>
+      <div class="btns"><button id="nt-check" class="secondary">Prüfen</button></div>
+      <p id="nt-status" class="small" role="status"></p>
+      <div id="nt-preview"></div>
+      <div class="btns"><button id="nt-apply" disabled>Übernehmen</button><button id="nt-undo" class="secondary" hidden>Rückgängig</button></div>
+      <p class="small muted">Was du selbst eingetragen hast, wird nie ersetzt.</p>
     </div>
   </section>
 

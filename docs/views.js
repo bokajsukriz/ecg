@@ -1,5 +1,6 @@
 // Darstellung: Kontextfelder, Ergebniskarte/Einzelansicht, Verlauf, Papierkorb.
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
+import { isEstimated, EST_PART } from './nachtrag.js';
 import { icon, rowIcon, actIcon } from './icons.js';
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
 import { standChart, hrChart, spectrumChart, poincareChart, medianChart, ecgStrip, trendChart, baseRef, walkCharts, walkTrendCharts, WALK_TREND_NOTE, recPosture } from './charts.js';
@@ -506,7 +507,7 @@ export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = fals
   const actNames = [...new Set([...allAct.filter((n) => !hidden.act.includes(n)), ...Object.keys(act)])];
   const wb = e?.wellbeing_0_10;
   const chipsAct = levelChips('act', actNames, act), chipsSym = levelChips('sym', symNames, sym);
-  return `
+  return `${isEstimated(e) ? `<p class="small muted" id="diary-est">${e.quality === EST_PART ? 'Teilweise aus' : 'Aus'} der Akte nachgetragen, Werte geschätzt.</p>` : ''}
     ${sec(`${icon('moon-stars')}Abendabfrage`, '', eveningHtml(e, { follow, day }))}
     ${sec(`${icon('lightning')}Fordernde Belastung`, '', `<div id="ev-box">${eventsHtml(events, day, evEdit)}</div>`)}
     ${week ? sec(`${icon('calendar-dots')}Wochenfragebogen`, '', weekLinkHtml(week.monday, week.entry)) : ''}
