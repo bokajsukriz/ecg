@@ -14,7 +14,7 @@ PAKET=${PAKET:-${VORAB:+de.ekglogger.vorab}}; PAKET=${PAKET:-de.ekglogger}
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; mkdir -p "$W/classes" "$W/gen" "$W/assets/www"
 cp -r ../../docs/. "$W/assets/www"
 # Nur für die Web-Fassung: Service Worker entfällt, die Referenz-Nachrechnung braucht das Internet
-rm -rf "$W"/assets/www/{referenz.*,referenz-worker.js,reference,README.md,LICENSES-ICONS.md,.nojekyll}
+rm -rf "$W"/assets/www/{referenz.*,referenz-worker.js,reference,README.md,LICENSES-ICONS.md,.nojekyll,apk}
 cp -r AndroidManifest.xml res "$W"
 sed -i "s/de\.ekglogger\.teilen/$PAKET.teilen/" "$W/AndroidManifest.xml"
 [ -z "${VORAB:-}" ] || sed -i 's/>PAISPace</>PAISPace Vorab</' "$W/res/values/strings.xml"

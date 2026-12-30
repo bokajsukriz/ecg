@@ -14,93 +14,78 @@ import java.util.regex.*;
 import org.json.*;
 
 /**
- * Neue Versionen aus den Veröffentlichungen des öffentlichen GitHub-Projekts, ohne Zugangsdaten. Übertragen wird nur die Anfrage selbst.
+ * Neue Versionen von GitHub Pages, wo auch die Web-App liegt (docs/apk), ohne Zugangsdaten. Übertragen wird nur die Anfrage selbst.
  * Installiert wird nur, was denselben Paketnamen, dieselbe Signatur und eine höhere Versionsnummer hat: Wer das GitHub-Konto übernimmt, kann ohne
  * den Signaturschlüssel nichts unterschieben. Android prüft die Signatur beim Installieren noch einmal selbst.
  */
 class Updater {
-    static final String API = "https://api.github.com/repos/bokajsukriz/ecg/releases/latest", PACKAGE = "de.paispace";
+    static final String BASE = "https://bokajsukriz.github.io/ecg/apk/", PACKAGE = "de.paispace";
     private static final int MAX_BYTES = 60 * 1024 * 1024;
-    private static final Pattern TAG = Pattern.compile("^app-((\\d{1,3})\\.(\\d{1,2})\\.(\\d{1,2}))$");
+    private static final Pattern VERSION = Pattern.compile("^(\\d{1,3})\\.(\\d{1,2})\\.(\\d{1,2})$");
 
     static class Failed extends Exception { final String code; Failed(String code, String text) { super(text); this.code = code; } }
 
-    private final MainActivity a; private final String api; private final boolean test;
-    /** api: nur Tests nennen eine andere Adresse */
-    Updater(MainActivity a, String api) { this.a = a; this.api = api; this.test = !API.equals(api); }
+    private final MainActivity a; private final String base; private final boolean test;
+    /** base: nur Tests nennen eine andere Adresse */
+    Updater(MainActivity a, String base) { this.a = a; this.base = base; this.test = !BASE.equals(base); }
 
     File file() { return new File(a.getCacheDir(), "update.apk"); }
 
-    /** Nur verschlüsselt und nur zu GitHub; Weiterleitungen werden einzeln geprüft */
+    /** Nur verschlüsselt und nur zu dieser einen Adresse */
     boolean allowed(URL u) {
         if (test) return u.getHost().equals("127.0.0.1");
-        String h = u.getHost();
-        return u.getProtocol().equals("https") && u.getPort() == -1 && u.getUserInfo() == null && (h.equals("api.github.com") || h.equals("github.com") || h.endsWith(".githubusercontent.com"));
+        return u.getProtocol().equals("https") && u.getHost().equals("bokajsukriz.github.io") && u.getPort() == -1 && u.getUserInfo() == null && u.getPath().startsWith("/ecg/apk/");
     }
-    /** null bei 404 */
-    private byte[] load(String from, String accept) throws Failed {
+    /** null bei 404. Weiterleitungen werden nie befolgt. */
+    private byte[] load(URL u) throws Failed {
+        if (!allowed(u)) throw new Failed("abgelehnt", "Die Adresse des Updates ist unerwartet. Es wurde nichts geladen.");
         HttpURLConnection c = null;
         try {
-            URL u = new URL(from);
-            for (int hop = 0; hop < 5; hop++) {
-                if (!allowed(u)) throw new Failed("abgelehnt", "Die Adresse des Updates ist unerwartet. Es wurde nichts geladen.");
-                c = (HttpURLConnection) u.openConnection();
-                c.setInstanceFollowRedirects(false);
-                c.setUseCaches(false);
-                c.setConnectTimeout(20000);
-                c.setReadTimeout(30000);
-                c.setRequestProperty("Accept", accept);
-                c.setRequestProperty("User-Agent", "PAISPace"); // die Voreinstellung nennt das Handymodell
-                int s = c.getResponseCode();
-                if (s == 404) return null;
-                if (s == 301 || s == 302 || s == 303 || s == 307 || s == 308) { String l = c.getHeaderField("Location"); c.disconnect(); if (l == null) break; u = new URL(u, l); continue; }
-                if (s == 403 || s == 429) throw new Failed("netz", "GitHub nimmt gerade keine weiteren Anfragen an. Bitte später noch einmal.");
-                if (s != 200) throw new Failed("netz", "GitHub antwortet nicht wie erwartet (HTTP " + s + ").");
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                InputStream in = c.getInputStream();
-                byte[] buf = new byte[16384];
-                for (int n; (n = in.read(buf)) > 0; ) { out.write(buf, 0, n); if (out.size() > MAX_BYTES) throw new Failed("abgelehnt", "Die Datei ist zu groß."); }
-                return out.toByteArray();
-            }
-            throw new Failed("netz", "GitHub leitet zu oft weiter.");
+            c = (HttpURLConnection) u.openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setUseCaches(false);
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(30000);
+            c.setRequestProperty("User-Agent", "PAISPace"); // die Voreinstellung nennt das Handymodell
+            int s = c.getResponseCode();
+            if (s == 404) return null;
+            if (s != 200) throw new Failed("netz", "GitHub antwortet nicht wie erwartet (HTTP " + s + ").");
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            InputStream in = c.getInputStream();
+            byte[] buf = new byte[16384];
+            for (int n; (n = in.read(buf)) > 0; ) { out.write(buf, 0, n); if (out.size() > MAX_BYTES) throw new Failed("abgelehnt", "Die Datei ist zu groß."); }
+            return out.toByteArray();
         } catch (IOException e) { throw new Failed("netz", "GitHub ist nicht erreichbar. Besteht eine Internetverbindung?");
         } finally { if (c != null) c.disconnect(); }
     }
     private static long code(PackageInfo p) { return Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode; }
 
-    /** Neueste Veröffentlichung, wenn sie neuer ist als diese App: { version, notes, url, digest }, sonst null */
+    /** Beschreibung der neuesten Version { version, notes, sha256 }, wenn sie neuer ist als diese App, sonst null */
     private JSONObject latest() throws Exception {
         if (!test && !a.getPackageName().equals(PACKAGE)) throw new Failed("abgelehnt", "Updates gibt es nur für die endgültige App.");
-        byte[] b = load(api, "application/vnd.github+json");
-        if (b == null) return null; // noch nichts veröffentlicht
+        byte[] b = load(new URL(base + "paispace.json"));
+        if (b == null) return null; // noch nichts bereitgestellt
         JSONObject o;
-        try { o = new JSONObject(new String(b, "UTF-8")); } catch (JSONException e) { throw new Failed("netz", "GitHubs Antwort ist nicht lesbar."); }
-        Matcher m = TAG.matcher(o.optString("tag_name"));
+        try { o = new JSONObject(new String(b, "UTF-8")); } catch (JSONException e) { throw new Failed("netz", "Die Antwort von GitHub ist nicht lesbar."); }
+        Matcher m = VERSION.matcher(o.optString("version"));
         if (!m.matches()) return null;
-        long v = Long.parseLong(m.group(2)) * 10000 + Long.parseLong(m.group(3)) * 100 + Long.parseLong(m.group(4));
-        if (v <= code(a.getPackageManager().getPackageInfo(a.getPackageName(), 0))) return null;
-        JSONArray f = o.optJSONArray("assets");
-        for (int i = 0; f != null && i < f.length(); i++) {
-            JSONObject x = f.getJSONObject(i);
-            if (x.optString("name").equals("paispace-" + m.group(1) + ".apk"))
-                return new JSONObject().put("version", m.group(1)).put("notes", o.isNull("body") ? "" : o.optString("body")).put("url", x.optString("browser_download_url")).put("digest", x.optString("digest"));
-        }
-        return null; // die Datei wird gerade erst hochgeladen
+        long v = Long.parseLong(m.group(1)) * 10000 + Long.parseLong(m.group(2)) * 100 + Long.parseLong(m.group(3));
+        return v > code(a.getPackageManager().getPackageInfo(a.getPackageName(), 0)) ? o : null;
     }
     synchronized JSONObject check() throws Exception {
         JSONObject o = latest();
-        return o == null ? null : new JSONObject().put("version", o.getString("version")).put("notes", o.getString("notes"));
+        return o == null ? null : new JSONObject().put("version", o.getString("version")).put("notes", o.optString("notes"));
     }
-    /** Laden und die Prüfsumme von GitHub vergleichen */
+    /** Laden und mit der Prüfsumme aus paispace.json vergleichen */
     synchronized void download() throws Exception {
         file().delete();
         JSONObject o = latest();
         if (o == null) throw new Failed("abgelehnt", "Es gibt keine neuere Version.");
-        byte[] b = load(o.getString("url"), "application/octet-stream");
+        byte[] b = load(new URL(base + "paispace-" + o.getString("version") + ".apk"));
         if (b == null) throw new Failed("netz", "Die Datei ist bei GitHub nicht zu finden.");
-        StringBuilder h = new StringBuilder("sha256:");
+        StringBuilder h = new StringBuilder();
         for (byte x : MessageDigest.getInstance("SHA-256").digest(b)) h.append(String.format("%02x", x));
-        if (!h.toString().equals(o.getString("digest"))) throw new Failed("netz", "Das Update kam nicht vollständig an. Bitte noch einmal versuchen.");
+        if (!h.toString().equals(o.optString("sha256"))) throw new Failed("netz", "Das Update kam nicht vollständig an. Bitte noch einmal versuchen.");
         FileOutputStream out = new FileOutputStream(file());
         try { out.write(b); } finally { out.close(); }
     }

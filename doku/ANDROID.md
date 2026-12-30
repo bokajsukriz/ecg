@@ -11,7 +11,7 @@
 - `docs/garmin.js` (Abrufplan, Ordnen, eigene Datenbank, Tagebuch), `docs/garminview.js` (Anzeige).
 
 ## Schutz
-- Der Web-Teil hat kein Netz (`setBlockNetworkLoads`, alles außer den eingepackten Dateien ist 404, CSP). Ins Internet gehen nur `Garmin.java` (nur zu `personal.connectapi.garmin.com`) und `Updater.java` (nur zu GitHub), beide nur verschlüsselt.
+- Der Web-Teil hat kein Netz (`setBlockNetworkLoads`, alles außer den eingepackten Dateien ist 404, CSP). Ins Internet gehen nur `Garmin.java` (nur zu `personal.connectapi.garmin.com`) und `Updater.java` (nur zu `bokajsukriz.github.io/ecg/apk/`), beide nur verschlüsselt.
 - Der Garmin-Schlüssel wird in einem Android-Dialog eingegeben (keine Bildschirmfotos), mit AES-256-GCM verschlüsselt abgelegt; der Schlüssel dafür liegt im Android-Schlüsselspeicher. Der Web-Teil bekommt ihn nie zu sehen.
 - Konto- und Ortsangaben entfernt `Garmin.java`, bevor eine Antwort weitergeht. Keine Protokolle.
 - Android-Backup und Geräteumzug sind ausgeschaltet. Garmin-Daten liegen in einer eigenen Datenbank und kommen ins Vollbackup (`garmin.json`), nicht ins Chat-Paket. Der Garmin-Schlüssel kommt in keine Datei.
@@ -19,8 +19,9 @@
 - Nach einer abgelehnten Anmeldung wartet die App 15 Minuten, nach einem abgelehnten Schlüssel bis zu einem neuen.
 
 ## Neue Version herausgeben
-1. Alle Änderungen seit der letzten Version durchsehen, mergen, dann vom gemergten Stand `android/app/final.sh` ausführen.
-2. Veröffentlichung bei GitHub anlegen: Tag `app-X.Y.Z` auf genau diesem Stand, Datei `paispace-X.Y.Z.apk`, im Text in einfachen Sätzen, was neu ist (steht so in der App). Erst als Entwurf anlegen, Datei hochladen, dann veröffentlichen: Die App sieht immer die neueste Veröffentlichung.
+1. Alle Änderungen seit der letzten Version durchsehen; `APP_VERSION` muss höher sein als in `docs/apk/paispace.json`.
+2. Auf dem Stand, der gemergt werden soll, `android/app/final.sh "Was neu ist"` ausführen und `docs/apk` als eigenen Commit hinzufügen. Ändert sich danach noch etwas an der App, neu bauen.
+3. Mit dem Merge liegt die Datei auf GitHub Pages, installierte Apps finden sie beim nächsten Öffnen. `docs/apk` kommt weder in die APK noch in den Offline-Speicher der Web-App.
 
 ## Bauen und prüfen
 `android/app/build.sh` (Voraussetzungen im Kopf der Datei). `VORAB=1` baut eine Vorabversion mit eigenem Paketnamen. `android/app/final.sh` baut und signiert die endgültige App (`de.paispace`); vorher alle Änderungen seit der letzten Version durchsehen. Schlüssel und Passwort gehören nie ins Repository.

@@ -1,7 +1,7 @@
 // Import: schon vorhandene Einträge Angabe für Angabe mit dem Backup abgleichen, statt sie ganz zu überspringen.
 // Es zählt nur, was im Backup ausgefüllt ist; leere Felder löschen nie etwas.
 import { parseLevels, levelsString, LEVELS } from './history.js';
-import { Q_ITEMS, Q_YESNO, LOADS, W_ITEMS, W_FIELDS, EV_WORSE, EV_STRENGTH, EV_TYPES, evTypes, wText, dayOf } from './survey.js';
+import { Q_STATE, Q_ITEMS, Q_YESNO, LOADS, W_ITEMS, W_FIELDS, EV_WORSE, EV_STRENGTH, EV_TYPES, evTypes, wText, dayOf } from './survey.js';
 
 const LEVEL_LISTS = ['symptoms', 'activities']; // „Schwindel:2; Haushalt:1“: jeder Punkt zählt einzeln
 const SKIP = new Set(['entry_id', 'kind', 'source', 'quality', 'imported', 'duplicate', 'deleted_at', 'created', 'week_start', 'q_time', 'answered_at']);
@@ -10,9 +10,9 @@ const LABELS = {
   datetime: 'Beginn', ev_duration_min: 'Dauer (min)', ev_types: 'Art', ev_strength: 'Stärke', ev_worse: 'Verschlechterung', ev_worse_at: 'Schlechter ab', ev_recovered_at: 'Wieder wie vorher',
   mode: 'Art der Messung', counts: 'Zählt mit', posture: 'Lage', context: 'Tageszeit', symptoms: 'Symptome', meal_last_2h: 'Mahlzeit', caffeine: 'Koffein', route: 'Strecke', protocol: 'Protokoll', hr_bpm: 'Puls', rmssd_ms: 'RMSSD', sdnn_ms: 'SDNN',
   stand_symptoms_before: 'Beschwerden vor dem Stehen', stand_symptoms_during: 'Beschwerden beim Stehen', stand_symptoms_after: 'Beschwerden danach',
-  ...Object.fromEntries([...Q_ITEMS, ...Q_YESNO, ...W_ITEMS].map((q) => [q.f, q.label.replace(/\?$/, '')])),
+  ...Object.fromEntries([...Q_ITEMS, ...Q_YESNO, ...Q_STATE, ...W_ITEMS].map((q) => [q.f, q.label.replace(/\?$/, '')])),
 };
-const YES_NO = new Set([...Q_YESNO.map((q) => q.f), 'q_short', 'counts']);
+const YES_NO = new Set([...Q_YESNO, ...Q_STATE].map((q) => q.f).concat( 'q_short', 'counts'));
 const TIMES = new Set(['datetime', 'ev_worse_at', 'ev_recovered_at']);
 const empty = (v) => v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length);
 /** Vergleichswert: Zahl oder Text, Zeitpunkt oder Liste gelten unabhängig von der Schreibweise in der Datei als gleich */

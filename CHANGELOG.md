@@ -2,14 +2,22 @@
 
 ## Unveröffentlicht
 
-### Atemübung: Pulskurve als drittes Atembild (App 3.16.0)
+### Atemübung: Pulskurve als drittes Atembild (App 3.18.0)
 - Neben Monstera und Panda gibt es mit Gurt die Pulskurve: oben der Puls Schlag für Schlag, darunter die Atemkurve auf derselben Zeitachse, das Einatmen hell hinterlegt. So ist zu sehen, ob der Puls mit dem Atem steigt und fällt.
 - Antippen oder Wischen wechselt das Bild, Punkte darunter zeigen, welches gerade zu sehen ist. Die Wahl bleibt gemerkt.
 - Fehlerhafte Herzschläge werden wie bei den anderen Live-Werten ersetzt, Funkaussetzer unterbrechen die Kurve. Nur Anzeige: Aufnahme und Auswertung sind unverändert.
-- Ohne Gurt und im Resonanztest gibt es die Kurve nicht; im Test würde sie das Atmen beeinflussen. Service-Worker-Cache v127.
+- Ohne Gurt und im Resonanztest gibt es die Kurve nicht; im Test würde sie das Atmen beeinflussen. Service-Worker-Cache v129.
+
+### Dip und Verlauf nach einem Einbruch (App 3.17.0)
+- Die Abendabfrage unterscheidet jetzt „nein“, „Dip“ (kurze Erschöpfung nach zu viel, erholt sich schnell) und „Einbruch“ (Crash). Ein Dip zählt nirgends als Einbruch.
+- Ab dem Tag nach einem Einbruch fragt die Startseite täglich „Einbruch Tag X“ mit „Weiter“, „W&T“ (tired & wired) oder „Ende“ (zurück auf Baseline). Die Abendabfrage fragt dann dasselbe, auch bei „Schlechter Tag“.
+  Die Fragen enden mit „Ende“ oder nach 14 Tagen ohne Antwort. Die Antwort am Morgen ersetzt die Erinnerung an die Abendabfrage nicht.
+- Überblick und Startseite zeigen „tired & wired“ blass beerenrot und Dips als halbhohen grauen Balken; „Woche für Woche“ zählt beides eigens.
+- Wird es aus „tired & wired“ wieder schlechter, gilt das als derselbe Einbruch. Tage mit „tired & wired“ fließen nicht in den üblichen Bereich am Morgen ein.
+- Neue Felder `q_dip` und `q_wired`, in `verlauf.csv` hinten `dip` und `tired_wired`. Frühere Einträge bleiben unverändert; nach einem Dip wurde dort nicht gefragt, das bleibt unbekannt. Service-Worker-Cache v128.
 
 ### PAISPace aktualisiert sich selbst (App 3.15.0)
-- Nur in der Android-App: Beim Öffnen fragt sie höchstens einmal am Tag bei GitHub nach einer neuen Version. Auf der Startseite steht dann, was neu ist; „Installieren“ lädt und installiert sie. Von Hand unter „Mehr → App-Version“.
+- Nur in der Android-App: Beim Öffnen fragt sie höchstens einmal am Tag bei GitHub nach einer neuen Version. Auf der Startseite steht dann, was neu ist; „Installieren“ lädt und installiert sie. Von Hand unter „Mehr → App-Version“. Die Datei liegt neben der Web-App in `docs/apk`.
 - Angenommen wird nur eine neuere Version mit derselben Signatur. Die App sendet dabei weder Messwerte noch eine Kennung. Service-Worker-Cache v126.
 
 ### Garmin-Daten im Vollbackup (App 3.13.0)
