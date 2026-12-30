@@ -43,7 +43,7 @@ describe('Antworten lesen', () => {
   it('Tagesübersicht, Schlaf, HRV; -1 und Fehlendes entfallen', () => {
     expect(readDays('tage', { data: [{ calendarDate: T, movement: { steps: { value: 1234, goal: 5000 } }, stress: { avgLevel: -1 }, heartRate: { restingValue: 61 }, bodyBattery: { maxValue: 55 }, intensityMinutes: { moderate: 3, vigorous: 2 } }, { calendarDate: '2026-03-09' }] }))
       .toEqual([[T, { steps: 1234, steps_goal: 5000, rhr: 61, bb_max: 55, intensity_min: 7 }]]);
-    expect(readDays('schlaf', [{ calendarDate: T, sleepTimeSeconds: 25200, sleepScores: { overall: { value: 70 } }, sleepStartTimestampLocal: null }])).toEqual([[T, { sleep_s: 25200, sleep_score: 70 }]]);
+    expect(readDays('schlaf', [{ calendarDate: T, sleepTimeSeconds: 25200, avgHeartRate: 58, sleepScores: { overall: { value: 70 } }, sleepStartTimestampLocal: null }])).toEqual([[T, { sleep_s: 25200, sleep_score: 70, sleep_hr: 58 }]]);
     expect(readDays('hrv', { hrvSummaries: [{ calendarDate: T, lastNightAvg: 40, baseline: { balancedLow: 35, balancedUpper: 50 } }] })).toEqual([[T, { hrv: 40, hrv_low: 35, hrv_high: 50 }]]);
   });
   it('Aktivitäten je Tag, leere und unbekannte Antworten', () => {

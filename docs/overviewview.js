@@ -164,11 +164,12 @@ export function timelineSvg(days, calc, { width: W, span, sel }) {
     A.forEach((d, i) => { if (d.load) for (const c of [d.load >= calc.heavy ? 'ov-heavy' : 'ov-load', ...(estOf(d, 'load') ? ['ov-est'] : [])]) s += `<path d="M${px(X(i) - w / 2)} ${y0 + h}V${px(Y(d.load) + r)}q0 ${-r} ${r} ${-r}h${px(w - 2 * r)}q${r} 0 ${r} ${r}V${y0 + h}z" class="${c}"/>`; });
   });
 
+  const bandRect = (b, lo, hi, Y) => { const cl = (x) => Math.max(lo, Math.min(hi, x)); if (b.lo != null && cl(b.hi) > cl(b.lo)) s += `<rect x="${L}" y="${px(Y(cl(b.hi)))}" width="${px(W - R - L)}" height="${px(Y(cl(b.lo)) - Y(cl(b.hi)))}" class="ov-band${b.prelim ? ' prelim' : ''}"/>`; };
   lane(92, 'HRV', null, '', (y0, h) => {
     const v = [...valuesOf(A, 'night'), ...valuesOf(A, 'rmssd')];
     if (v.length) {
-      const { lo, hi, at } = ticks(v), Y = (x) => y0 + h - (x - lo) / (hi - lo) * h, b = calc.night, cl = (x) => Math.max(lo, Math.min(hi, x));
-      if (b.lo != null && cl(b.hi) > cl(b.lo) && valuesOf(A, 'night').length) s += `<rect x="${L}" y="${px(Y(cl(b.hi)))}" width="${px(W - R - L)}" height="${px(Y(cl(b.lo)) - Y(cl(b.hi)))}" class="ov-band${b.prelim ? ' prelim' : ''}"/>`;
+      const { lo, hi, at } = ticks(v), Y = (x) => y0 + h - (x - lo) / (hi - lo) * h;
+      if (valuesOf(A, 'night').length) bandRect(calc.night, lo, hi, Y);
       scale(y0, h, lo, hi, at); s += path(A.map((d) => d.night), X, Y, 'c-night'); dots('rmssd', Y);
     }
     [['night', 'nachts'], ['rmssd', 'morgens']].forEach(([k, name], j) => {
@@ -176,7 +177,15 @@ export function timelineSvg(days, calc, { width: W, span, sel }) {
       s += `<text class="val" x="0" y="${yy}">${fmt(cur[k])}<tspan class="unit"> ms</tspan></text>${j ? `<circle cx="5" cy="${yy + 11}" r="4.5" class="c-morn solid"/>` : `<rect x="0" y="${yy + 10}" width="11" height="3" class="c-night solid"/>`}<text x="16" y="${yy + 16}">${name}</text>`;
     });
   });
-  lane(62, 'Puls morgens', fmt(cur.pulse), '/min', (y0, h) => { const v = valuesOf(A, 'pulse'); if (v.length) { const { lo, hi, at } = ticks(v); dots('pulse', scale(y0, h, lo, hi, at)); } });
+  if (!days.some((d) => d.sleep_hr != null)) lane(62, 'Puls morgens', fmt(cur.pulse), '/min', (y0, h) => { const v = valuesOf(A, 'pulse'); if (v.length) { const { lo, hi, at } = ticks(v); dots('pulse', scale(y0, h, lo, hi, at)); } });
+  else lane(92, 'Puls', null, '', (y0, h) => { // nachts von der Uhr als Linie, morgens vom Gurt als Punkte
+    const v = [...valuesOf(A, 'sleep_hr'), ...valuesOf(A, 'pulse')];
+    if (v.length) { const { lo, hi, at } = ticks(v), Y = (x) => y0 + h - (x - lo) / (hi - lo) * h; if (valuesOf(A, 'sleep_hr').length) bandRect(calc.sleep_hr, lo, hi, Y); scale(y0, h, lo, hi, at); s += path(A.map((d) => d.sleep_hr), X, Y, 'c-night'); dots('pulse', Y); }
+    [['sleep_hr', 'nachts'], ['pulse', 'morgens']].forEach(([k, name], j) => {
+      const yy = y0 + 34 + j * 38;
+      s += `<text class="val" x="0" y="${yy}">${fmt(cur[k])}<tspan class="unit"> /min</tspan></text>${j ? `<circle cx="5" cy="${yy + 11}" r="4.5" class="c-pulse solid"/>` : `<rect x="0" y="${yy + 10}" width="11" height="3" class="c-night solid"/>`}<text x="16" y="${yy + 16}">${name}</text>`;
+    });
+  });
 
   const bot = y - 3, sw = Math.max(bw, 6);
   const bg = A.map((d, i) => (d.crash === 1 ? `<rect x="${px(X(i) - bw / 2)}" y="${top}" width="${px(bw + 0.3)}" height="${bot - top}" class="ov-crashbg"/>` : '')).join('');
@@ -195,20 +204,23 @@ export function dayHtml(days, sel, span) {
       <button type="button" id="ov-next" aria-label="Tag danach"${sel >= N - 1 ? ' disabled' : ''}>›</button></div>
     <dl class="ov-dl">${item(q ? 'Beschwerden (0 bis 10)' : 'Beschwerden', [q, syms].filter(Boolean).join('<br>') || no)}
       ${item('Aktivitäten', [acts, ...ev.map((e) => `Fordernde Belastung: ${e}`), d.steps !== null ? `${d.steps.toLocaleString('de-DE')} Schritte` : ''].filter(Boolean).join('<br>') || no)}
-      ${item('HRV und Puls', `Nachts ${d.night !== null ? fmt(d.night) + ' ms' : 'kein Wert'}<br>Morgens ${d.rmssd !== null ? `${fmt(d.rmssd)} ms, Puls ${fmt(d.pulse)}${d.lage ? ` (${esc(d.lage)})` : ''}` : 'keine Messung'}`)}
+      ${item('HRV und Puls', `Nachts ${[d.night !== null ? fmt(d.night) + ' ms' : '', d.sleep_hr != null ? `Puls ${fmt(d.sleep_hr)}` : ''].filter(Boolean).join(', ') || 'kein Wert'}<br>Morgens ${d.rmssd !== null ? `${fmt(d.rmssd)} ms, Puls ${fmt(d.pulse)}${d.lage ? ` (${esc(d.lage)})` : ''}` : 'keine Messung'}`)}
       ${d.note ? item('Notiz', esc(d.note)) : ''}</dl>
     <div class="btns"><button type="button" class="secondary small-btn" data-id="day-${d.date}" data-kind="day" data-date="${d.date}">Im Tagebuch öffnen</button></div>`;
 }
 
 // ------------------------------------------------------------------ Rund um Einbrüche
+/** Beide Pulswerte der Uhr: Sie können bei einem Einbruch in verschiedene Richtungen gehen */
+const WATCH_PULSE = [['sleep_hr', 'Nachtpuls'], ['rhr', 'Ruhepuls']];
 function episodeTables(days, ep) {
-  const rows = [['wb', 'Befinden'], ['load', 'Belastung'], ['night', 'HRV nachts'], ['rmssd', 'HRV morg.'], ['pulse', 'Puls morg.']];
+  const rows = [['wb', 'Befinden'], ['load', 'Belastung'], ['night', 'HRV nachts'], ['rmssd', 'HRV morg.'], ['pulse', 'Puls morg.'], ...WATCH_PULSE.filter(([k]) => days.some((d) => d[k] != null))];
   return [...ep].reverse().map((i) => `<h3>Einbruch ab ${dShort(days[i].date)}</h3><table class="ov-ep"><tr><th scope="col">Tag</th>${OFFS.map((o) => `<th scope="col">${offLabel(o)}</th>`).join('')}</tr>
-    ${rows.map(([k, name]) => `<tr><th scope="row">${name}</th>${OFFS.map((o) => { const d = days[i + o]; return !d ? '<td class="off"></td>' : d[k] === null ? '<td class="u" aria-label="unbekannt"></td>' : `<td${d.crash === 1 ? ' class="x"' : d.state === 'wired' ? ' class="w"' : ''}>${fmt(d[k])}</td>`; }).join('')}</tr>`).join('')}</table>`).join('');
+    ${rows.map(([k, name]) => `<tr><th scope="row">${name}</th>${OFFS.map((o) => { const d = days[i + o]; return !d ? '<td class="off"></td>' : d[k] == null ? '<td class="u" aria-label="unbekannt"></td>' : `<td${d.crash === 1 ? ' class="x"' : d.state === 'wired' ? ' class="w"' : ''}>${fmt(d[k])}</td>`; }).join('')}</tr>`).join('')}</table>`).join('');
 }
 function episodeCurves(days, ep, width) {
   const W = width >= 560 ? Math.floor((width - 40) / 3) : width, H = 168, T = 24, B = 24, X = (j) => 12 + j / 9 * (W - 28);
-  return `<div class="ov-after">${[['wb', 'Befinden', '', 'c-main', 1], ['load', 'Belastung', '', 'c-sym', 1], ['night', 'HRV nachts', ' ms', 'c-night', 0]].map(([k, name, unit, cls, nk]) => {
+  return `<div class="ov-after">${[['wb', 'Befinden', '', 'c-main', 1], ['load', 'Belastung', '', 'c-sym', 1], ['night', 'HRV nachts', ' ms', 'c-night', 0],
+    ...WATCH_PULSE.filter(([k]) => days.some((d) => d[k] != null)).map(([k, name]) => [k, name, '/min', k === 'rhr' ? 'c-pulse' : 'c-night', 0])].map(([k, name, unit, cls, nk]) => {
     const each = ep.map((i) => OFFS.map((o) => days[i + o]?.[k] ?? null)), all = each.flat().filter((v) => v !== null), c = episodeCurve(days, ep, k, OFFS);
     if (!c.some((v) => v !== null)) return `<div><h3>${name}</h3><p class="small muted">Zu wenige Werte: je Tag sind ${EP_MIN} nötig.</p></div>`;
     const lo = k === 'load' ? 0 : Math.min(...all), hi = Math.max(...all), Y = (v) => T + (hi > lo ? (hi - v) / (hi - lo) : 0.5) * (H - T - B);
@@ -236,6 +248,8 @@ export function statesHtml(days) {
   const n1 = (v, nk) => fmt(v, nk), th = ({ name, unit }) => `<th scope="row">${name}${unit ? `<small>${unit}</small>` : ''}</th>`;
   const pos = ({ r: { week, base }, nk }) => { const q = (v) => Number(v.toFixed(nk)); return week.v === null || base.lo == null ? '' : q(week.v) < q(base.lo) ? 'darunter' : q(week.v) > q(base.hi) ? 'darüber' : 'im Korridor'; };
   const main = all[0], { calm, crash } = main.r, hrv = main.k === 'night' && calm.v !== null && crash.v !== null, c = hrv ? Math.round(crash.v) - Math.round(calm.v) : 0;
+  const pulses = WATCH_PULSE.map(([k, l]) => ({ l, r: all.find((x) => x.k === k)?.r })).filter(({ r }) => r && r.calm.v !== null && r.crash.v !== null)
+    .map(({ l, r }) => { const x = Math.round(r.crash.v - r.calm.v); return `${l} ${x ? `${Math.abs(x)}/min ${x < 0 ? 'unter' : 'über'} dem Wert` : 'gleichauf mit dem Wert'}`; });
   const ep = Math.max(...all.map(({ r }) => r.crash.ep)), unknown = Math.max(...all.map(({ r }) => r.unknown)), est = Math.max(...all.map(({ r }) => r.est));
   return `<div class="card" id="ov-states"><h2>Normale Tage und Einbrüche</h2>
     <h3>Baseline</h3><p class="small muted">Nur normale Tage der letzten ${BASE_SPAN} Tage, ohne Dips, Einbrüche und „tired &amp; wired“.${all.some(({ r }) => r.base.prelim) ? ` „Vorläufig“: aus weniger als ${BAND_MIN} Tagen geschätzt, deshalb etwas breiter gerechnet.` : ''}</p>
@@ -245,6 +259,7 @@ export function statesHtml(days) {
     <table class="ov-st" id="ov-means"><tr><th></th>${cols.map(([, l]) => `<th scope="col">${l}</th>`).join('')}</tr>
     ${all.map((x) => `<tr>${th(x)}${cols.map(([k]) => `<td>${k === 'calm' ? `<b>${n1(x.r[k].v, x.nk)}</b>` : n1(x.r[k].v, x.nk)}<small>${x.r[k].n}</small></td>`).join('')}</tr>`).join('')}</table>
     ${hrv ? `<p class="small">An Einbruchstagen lag die Nacht-HRV im Mittel ${c ? `${Math.abs(c)} ms ${c < 0 ? 'unter' : 'über'} dem Wert` : 'gleichauf mit dem Wert'} an normalen Tagen.</p>` : ''}
+    ${pulses.length ? `<p class="small">Puls der Uhr an Einbruchstagen: ${pulses.join(', ')} an normalen Tagen.</p>` : ''}
     ${ep && ep < EP_MIN ? `<p class="small">Die Werte bei Einbruch stammen erst aus ${ep === 1 ? 'einem Einbruch' : `${ep} Einbrüchen`}, das ist noch kein verlässliches Muster.</p>` : ''}
     ${est ? `<p class="small muted">Bei ${est} ${est === 1 ? 'Tag' : 'Tagen'} ist die Art des Tages nachgetragen und geschätzt, sie ${est === 1 ? 'zählt' : 'zählen'} mit.</p>` : ''}
     ${unknown ? `<p class="small muted">${unknown} ${unknown === 1 ? 'Tag' : 'Tage'} ohne Angabe zu Dip oder Einbruch ${unknown === 1 ? 'zählt' : 'zählen'} nicht mit.</p>` : ''}</div>`;

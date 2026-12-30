@@ -222,6 +222,9 @@ describe('Bezug und Tageshinweis (erfundene Testwerte)', async () => {
     // auch die andere Richtung: viel höherer RMSSD oder viel niedrigerer Puls gilt nicht als „nichts Auffälliges“
     const odd = dayHint({ rmssd: Math.exp(R.mu + 3 * R.sd), puls: R.hr_mu - 30 }, R, null);
     expect(odd.names).toEqual([]); expect(odd.odd).toHaveLength(2); expect(odd.text).toContain('nicht automatisch gut'); expect(odd.text).not.toContain('nichts Auffälliges');
+    // Puls: nach unten dieselbe Grenze wie nach oben, ohne Wertung
+    expect(h(38, 57, null)).toMatchObject({ count: 0, low: false, text: DAY_HINT[0] }); expect(h(38, 56, null)).toMatchObject({ count: 0, low: true, odd: [], text: DAY_HINT.low });
+    expect(h(26, 56, null).text).toBe(`${DAY_HINT[1]('RMSSD heute deutlich')} ${DAY_HINT.low}`); expect(h(38, 53, null)).toMatchObject({ low: false, odd: ['Puls viel niedriger als sonst'] });
     expect(dayHint({ night: 50 }, null, 40).text).toBe(DAY_HINT.night);
     expect(dayHint({ rmssd: 20, puls: 90 }, { ...R, kind: 'lage', n: 10 }, null).count).toBe(2);
   });

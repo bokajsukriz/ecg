@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Nachtpuls mit Einbrüchen vergleichen (App 3.31.0)
+- Nachtpuls (mittlerer Puls im Schlaf, von der Garmin-Uhr) mit Kurve, Baseline und Korridor wie die Nacht-HRV: im Reiter „Garmin“, auf der Startseite unter „Letzte Nacht“, im Überblick (Zeitachse, „Normale Tage und Einbrüche“) und im Chat-Paket. Garmin lieferte ihn schon mit, er gilt deshalb auch rückwirkend für alle geladenen Nächte.
+- Rund um Einbrüche stehen jetzt auch Nachtpuls und Ruhepuls. Ein Satz nennt für beide, ob sie an Einbruchstagen über oder unter dem Wert an normalen Tagen lagen.
+- Tageshinweis: Ein niedriger Morgenpuls fällt jetzt ab derselben Abweichung auf wie ein hoher (5/min oder 2 SD, vorher 8/min oder 2,5 SD). Service-Worker-Cache v142.
+
 ### EKGs ohne persönliche Angaben exportieren (App 3.28.0)
 - „Mehr → EKGs ohne persönliche Angaben“ speichert oder teilt alle EKGs in einer Datei (`ekg-anonym.zip`), zum Prüfen der Erkennung.
 - Hinein kommen nur EKG, Herzschlag-Abstände, technische Angaben, Messart, Lage, Bewegung und Markierungen, alles ab Aufnahmebeginn gezählt. Datum, Gerätename, Kennungen, Notizen, Symptome, Tagebuch und Garmin-Daten bleiben draußen. Aufbau: `IMPORT_FORMAT.md`. Service-Worker-Cache v139.
