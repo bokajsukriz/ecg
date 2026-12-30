@@ -1,5 +1,5 @@
 {
- "version": "3.28.0",
- "notes": "Das EKG erkennt Extraschläge zuverlässiger, alte EKG-Aufnahmen werden einmal neu ausgewertet. Unter „Mehr → EKGs ohne persönliche Angaben“ speicherst du alle EKGs in einer Datei, ohne Datum, Gerätename, Notizen und Tagebuch.",
- "sha256": "b0674be5df204c2e3f2803543a294621a59de59da48ef5ae2275e7c860c56475"
+ "version": "3.30.0",
+ "notes": "Neu unter „Mehr → Bildschirmzeit“: Zeit am Handy pro Tag, am späten Abend und am Stück, neben Einbrüchen und Nacht-HRV. Apps wie Headspace zählen nicht mit, weitere nimmst du per Haken aus. Das EKG meldet bei Bewegung weniger falsche Extraschläge. Alte EKG-Aufnahmen werden einmal neu ausgewertet.",
+ "sha256": "0f5dee6b08d1ab79f53761e7a72634f0fb9a763a9bccbfcc25cf2c61a4e87ce3"
 }
