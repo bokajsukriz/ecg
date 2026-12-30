@@ -15,6 +15,8 @@ const dLong = (k, weekday = 'long') => noon(k).toLocaleDateString('de-DE', { wee
 const relDay = (a) => (a === 0 ? 'heute' : a === 1 ? 'gestern' : `vor ${a} Tagen`);
 const offLabel = (o) => (o > 0 ? '+' + o : fmt(o));
 const px = (v) => v.toFixed(1);
+/** Helle Streifen über Geschätztem (.ov-est); muss einmal auf der Seite stehen */
+export const EST_PATTERN = '<pattern id="ov-esth" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.4" height="5" class="ov-esthat"/></pattern>';
 const WIRED = 'Tired &amp; wired', STATE = { crash: 'Einbruch', wired: WIRED, dip: 'Dip', none: 'nein' };
 /** Legende: Dip und „tired & wired“ nur, wenn sie vorkommen */
 const stateKey = (days) => [['wired', WIRED], ['dip', 'Dip']].filter(([k]) => days.some((d) => d.state === k)).map(([k, l]) => `<span><i class="${k}"></i>${l}</span>`).join('');
@@ -178,7 +180,7 @@ export function timelineSvg(days, calc, { width: W, span, sel }) {
 
   const bot = y - 3, sw = Math.max(bw, 6);
   const bg = A.map((d, i) => (d.crash === 1 ? `<rect x="${px(X(i) - bw / 2)}" y="${top}" width="${px(bw + 0.3)}" height="${bot - top}" class="ov-crashbg"/>` : '')).join('');
-  return { height: bot + 2, inner: `<defs><pattern id="ov-esth" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.4" height="5" class="ov-esthat"/></pattern><pattern id="ov-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.4" height="5" class="ov-hat"/></pattern></defs>${bg}${s}
+  return { height: bot + 2, inner: `<defs>${EST_PATTERN}<pattern id="ov-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.4" height="5" class="ov-hat"/></pattern></defs>${bg}${s}
     <rect x="${px(X(sel - F) - sw / 2)}" y="${top - 2}" width="${px(sw)}" height="${bot - top + 2}" rx="4" class="ov-sel"/>` };
 }
 

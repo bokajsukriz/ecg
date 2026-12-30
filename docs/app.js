@@ -1935,7 +1935,7 @@ async function renderHistory() {
   const { rows, entries, analyses } = await loadRows();
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === S.histTab));
   const width = cardW();
-  if (S.histTab === 'garmin' && window.ekgNative) { const watch = await garmin.allDays(), o = garminHistoryHtml(watch, { range: S.histRange ?? '91', width, today: today(), base: watchBase(rows, watch) }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return; }
+  if (S.histTab === 'garmin' && window.ekgNative) { const watch = await garmin.allDays(), o = garminHistoryHtml(watch, { range: S.histRange ?? '91', width, today: today(), base: watchBase(rows, watch), diary: overviewDays(rows, today()) }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return; }
   if (S.histTab === 'ueberblick') { renderOverview(rows, entries, width, await garmin.allDays().catch(() => [])); return; }
   const range = S.histRange ?? '91';
   const out = S.histTab === 'extraschlaege' ? extraBeatsHtml(extraBeats(rows, analyses, { range, today: today() }), { range, width }) : historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range, width, weeks: weeksOf(entries), events: eventsOf(entries) });

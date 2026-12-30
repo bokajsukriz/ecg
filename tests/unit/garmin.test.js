@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { plan, advance, readDays, planDiary, addDay, QUERIES, due, parseBackup, mergeState } from '../../docs/garmin.js';
+import { garminHistoryHtml, withDiary } from '../../docs/garminview.js';
 // Alle Werte erfunden.
 const T = '2026-03-10';
 const days = (a, b) => { const o = []; for (let d = a; d <= b; d = addDay(d, 1)) o.push(d); return o; };
@@ -81,5 +82,22 @@ describe('Vollbackup', () => {
     expect(mergeState(s('2026-01-20', '2026-03-01', '2025-06-01'), s('2026-01-01', '2026-02-01'))).toEqual(s('2026-01-01', '2026-03-01', '2025-06-01'));
     expect(mergeState(s('2026-02-02', '2026-03-01'), s('2026-01-01', '2026-02-01'))).toEqual(s('2026-02-02', '2026-03-01')); // 1. Februar war beim Sichern noch nicht zu Ende
     expect(mergeState(s('2026-01-01', '2026-02-01'), s('2026-02-10', '2026-03-01'))).toEqual(s('2026-02-10', '2026-03-01'));
+  });
+});
+
+describe('Reiter „Garmin“', () => {
+  const none = new Set(), D = (date, o) => ({ date, night: null, stress: null, steps: null, state: 'none', est: none, ...o });
+  const watch = [{ date: '2026-03-07', hrv: 44, rhr: 60 }, { date: '2026-03-08', rhr: 61 }, { date: '2026-03-09', hrv: 41, rhr: 62 }];
+  it('Lücken füllt das Tagebuch, Garmins Wert gilt vor', () => {
+    const r = withDiary(watch, [D('2026-03-05', { night: 50 }), D('2026-03-07', { night: 99 }), D('2026-03-08', { night: 39 })]);
+    expect(r.map((d) => [d.date, d.hrv])).toEqual([['2026-03-05', 50], ['2026-03-07', 44], ['2026-03-08', 39], ['2026-03-09', 41]]);
+    expect(watch[1].hrv).toBeUndefined();
+  });
+  it('Einbruch, Dip und „tired & wired“ in jeder Kurve, Geschätztes gestreift; ohne solche Tage nichts davon', () => {
+    const diary = [D('2026-03-05', { night: 50, state: 'dip' }), D('2026-03-07', { state: 'crash' }), D('2026-03-08', { state: 'wired', est: new Set(['einbruch']) })];
+    const { body } = garminHistoryHtml(watch, { today: T, diary }), n = (c) => body.split(`<rect class="${c}"`).length - 1;
+    expect(['tc-crash', 'ov-crash', 'ov-wired', 'ov-dip', 'ov-est'].map(n)).toEqual([2, 2, 2, 2, 2]); // Nacht-HRV und Ruhepuls
+    expect(body).toContain('05.03.2026: 50 (Tagebuch), Dip'); expect(body).toContain('Einbruch an 1 Tag.'); expect(body).toContain('nachgetragen, geschätzt');
+    expect(garminHistoryHtml(watch, { today: T, diary: [D('2026-03-08', {})] }).body).not.toMatch(/tc-crash|ov-key/);
   });
 });

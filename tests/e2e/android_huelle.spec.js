@@ -220,3 +220,24 @@ test('Update: höchstens einmal am Tag suchen, anzeigen, installieren nur auf Ti
   await page.click('#app-update-later');
   await expect(page.locator('#app-update')).toBeHidden();
 });
+
+test('Garmin-Reiter: ältere Nacht-HRV aus dem Tagebuch, Einbruch, Dip und tired & wired in den Kurven', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(async () => { // erfundene Werte: Garmin lieferte die HRV erst für 28 Tage, das Tagebuch hat sie für 38
+    const { addDays, dayOf } = await import('./survey.js'), { mergeBackup } = await import('./garmin.js'), t = dayOf(Date.now()), watch = [];
+    for (let a = 37; a >= 0; a--) {
+      const k = addDays(t, -a), crash = a === 33 || (a <= 12 && a >= 10), wired = a === 9 || a === 8, hrv = crash ? 36 : 46 + (a % 5);
+      await window.__ekg.store.putEntry({ entry_id: 'day-' + k, kind: 'day', datetime: new Date(k + 'T12:00:00').toISOString(), garmin_night_hrv_ms: hrv, q_fatigue: 4, q_crash: Number(crash), q_wired: Number(wired), q_dip: Number(a === 20), ...(a === 33 ? { quality: 'nachgetragen, geschätzt' } : {}) });
+      watch.push({ date: k, rhr: crash ? 66 : 57 + (a % 4), sleep_s: 25000 + (a % 6) * 900, ...(a < 28 ? { hrv } : {}) });
+    }
+    await mergeBackup({ days: watch, raw: [], state: {}, info: {} }); location.hash = 'history';
+  });
+  await page.click('[data-tab="garmin"]');
+  const fig = page.locator('#history figure', { hasText: 'Nacht-HRV' }), rhr = page.locator('#history figure', { hasText: 'Ruhepuls' });
+  await expect(fig.locator('svg')).toHaveAttribute('aria-label', /: 38 Werte .*Einbruch an 4 Tagen/); await expect(rhr.locator('.tc-crash')).toHaveCount(4);
+  await expect(fig.locator('.ov-wired')).toHaveCount(2); await expect(fig.locator('.ov-dip')).toHaveCount(1); await expect(page.locator('#history .ov-key')).toContainText('Tired & wired'); await expect(page.locator('#history .ov-key')).toContainText('geschätzt');
+  // Baseline: auch die Tage, die nur im Tagebuch stehen (37 ohne heute, davon 4 Einbruch, 6 danach, 1 Dip)
+  const n = await page.evaluate(async () => { const { overviewDays, compareStates } = await import('./overview.js'), { buildRows } = await import('./history.js'), t = (await import('./survey.js')).dayOf(Date.now()); return compareStates(overviewDays(buildRows([], [], await window.__ekg.store.allEntries()), t), 'night').base.n; });
+  if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await page.locator('#history .charts2').screenshot({ path: `${process.env.BILDER}/garmin-${scheme}.png` }); }
+  expect(n).toBe(26);
+});

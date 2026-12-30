@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### Garmin-Reiter: Einbrüche hinterlegt, Werte aus dem Tagebuch (App 3.24.0)
+- Alle Kurven im Reiter „Garmin“ zeigen jetzt Einbruch (Streifen und Balken), „tired & wired“ und Dip (Balken am unteren Rand), Nachgetragenes gestreift als geschätzt. Antippen nennt den Zustand des Tages.
+- Nacht-HRV, Stress und Schritte, die nicht in den abgerufenen Garmin-Daten, aber im Tagebuch stehen, erscheinen nun auch dort. Baseline und Korridor rechneten schon mit den Tagebuchwerten. Service-Worker-Cache v135.
+
 ### Vorläufiger Korridor schon ab 7 normalen Tagen (App 3.23.0)
 - Üblicher Bereich im Überblick, in den Kurven mit Baseline und im Chat-Paket: von 7 bis 13 normalen Tagen als „vorläufig“ gekennzeichnet (blasse Fläche mit Rand), ab 14 wie bisher. Gilt für alle Werte der Karte „Normale Tage und Einbrüche“.
 - Vorläufig ist er 8 bis 16 % breiter als Mittel ± 1 SD, weil sich die Streuung aus wenigen Tagen nur grob schätzen lässt. Service-Worker-Cache v134.
