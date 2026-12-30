@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+### Update-Knopf oben (App 3.21.1)
+- „Mehr“ beginnt jetzt mit der App-Version und dem Knopf zum Suchen nach Updates, vorher standen sie unter den Einstellungen. Service-Worker-Cache v133.
+
 ### Tagebuch aus der Patientenakte nachtragen (App 3.21.0)
 - Neu unter „Mehr → Einstellungen → Tagebuch aus Akte nachtragen“: Ein Knopf kopiert einen fertigen Auftrag für einen Chat, zusammen mit den bisherigen Tagebuch-Einträgen als Maßstab. Die Antwort des Chats wird eingefügt, geprüft und nach einer Vorschau je Tag übernommen, direkt danach auch wieder zurückgenommen.
 - Übertragen werden Befinden, Abendabfrage mit Dip, Einbruch und „tired & wired“, Infekt, Belastung, Symptome, Aktivitäten und Notiz. Nicht dabei: Wochenfragebogen, fordernde Belastungen mit Uhrzeit und Uhrwerte.

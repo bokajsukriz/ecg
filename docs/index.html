@@ -250,6 +250,14 @@
   <!-- Mehr: Backup, Export, Einstellungen -->
   <section data-view="more" hidden>
     <h1 class="page">Mehr</h1>
+    <div class="card" id="update-card">
+      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#sparkle"/></svg>App-Version</h2>
+      <p class="small">Version <b id="ver-app"></b> <span class="web-only">· Stand <span id="ver-cache">–</span></span> · Auswertung <span id="ver-analysis"></span></p>
+      <div class="btns web-only"><button id="update-check">Update prüfen</button><button id="update-reload" hidden>Jetzt neu laden</button></div>
+      <div class="btns native-only"><button id="native-update">Nach Updates suchen</button></div>
+      <p id="update-status" class="small muted" role="status"></p>
+      <p class="small muted native-only">PAISPace fragt beim Öffnen höchstens einmal am Tag bei GitHub nach einer neuen Version. Messwerte werden dabei nicht übertragen. Installiert wird nur, was mit dem Schlüssel von PAISPace signiert ist.</p>
+    </div>
     <div class="card">
       <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#cloud-arrow-up"/></svg>Sichern</h2>
       <p id="backup-status" class="small"></p>
@@ -290,12 +298,6 @@
       <p class="small muted">Pulsgrenze, α1-Hinweis, Atemübung, Startwerte für den Vergleich, Live-Anzeigen. Als settings.json im Vollbackup.
         „Tageswerte eintragen“: Stress, Schritte oder Nacht-HRV für viele Tage auf einmal ins Tagebuch übernehmen (z. B. von der Garmin-Uhr).
         „Tagebuch aus Akte nachtragen“: ein Chat übersetzt deine früheren Aufzeichnungen in Tagebuch-Einträge.</p>
-      <h3>App-Version</h3>
-      <p class="small">Version <b id="ver-app"></b> <span class="web-only">· Stand <span id="ver-cache">–</span></span> · Auswertung <span id="ver-analysis"></span></p>
-      <div class="btns web-only"><button id="update-check" class="secondary">Update prüfen</button><button id="update-reload" hidden>Jetzt neu laden</button></div>
-      <div class="btns native-only"><button id="native-update" class="secondary">Nach Updates suchen</button></div>
-      <p id="update-status" class="small muted" role="status"></p>
-      <p class="small muted native-only">PAISPace fragt beim Öffnen höchstens einmal am Tag bei GitHub nach einer neuen Version. Messwerte werden dabei nicht übertragen. Installiert wird nur, was mit dem Schlüssel von PAISPace signiert ist.</p>
     </div>
     <div class="card">
       <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#hard-drives"/></svg>Speicher</h2>
