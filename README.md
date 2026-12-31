@@ -148,6 +148,8 @@ nur für Einbrüche; einzelne Werte werden nicht bewertet, unbekannte Tage sind 
 üblichen Bereich ab 14 Tagen, vorläufig und etwas breiter schon ab 7 (nachts und morgens ohne Dips, Einbruchstage, die 3 Tage danach und „tired & wired“). Ab wie vielen Punkten ein Tag als belastend zählt (7), steht in den Einstellungen.
 **Normale Tage und Einbrüche** zeigt für Nacht-HRV, HRV und Puls am Morgen, Stress, Nachtpuls, Ruhepuls, Body Battery und Atmung die Baseline mit Korridor aus den normalen Tagen der letzten 90 Tage, den Schnitt der letzten 7 Tage dagegen und die Mittel an normalen Tagen, bei Dip, Einbruch und „tired & wired“.
 
+**Verlauf → Tag** (nur Android-App mit Garmin): Puls der Uhr über den Tag (Mittel je 10 Minuten) mit dem Band „sonst um diese Zeit“ aus anderen Tagen (ab 7, ohne Einbruchs- und Infekttage). Bei bis zu drei Abschnitten mit deutlich höherem Puls in der Wachzeit fragt die App, was war und wie anstrengend (oder „Weiß ich nicht mehr“). Kopfarbeit und Gespräche, die man am Puls oft nicht sieht, lassen sich über „Eintragen“ oder durch Tippen auf die Kurve ergänzen. Die höchste Stufe je Aktivität kommt ins Tagebuch, dort selbst Gewähltes bleibt.
+
 **Verlauf → Extraschläge:** alle erkannten Extraschläge im gewählten Zeitraum: Zahl, pro 10 min Messzeit, Anteil an allen Schlägen, Form, Zeitverlauf, Werte je Messart,
 die letzten 3 EKG-Ausschnitte und die Messungen zum Antippen. Mittelwerte erst ab 10 min Messzeit. Unklare Abstände, Demo-Messungen und Messungen mit unregelmäßiger Herzschlagfolge zählen nicht mit.
 
@@ -182,7 +184,7 @@ Stufen-Raster, die Heatmap „Empfundene Anstrengung (grob)“ (kognitiv, körpe
 ## Für Rückfragen im Chat
 
 - **Chat-Paket** (ZIP, < 5 MB): `verlauf.csv` (Spalten wie im Referenzskript, neue hinten), `zusammenfassung.md`
-  (Zeitraum, 7-Tage-Mittel mit Zahl der Tage, Woche für Woche, Wochenfragebogen, Belastungen, Auffälligkeiten, Notizen, Methoden), `belastungsereignisse.csv`, `wochenfragebogen.csv` und die Rohdaten der letzten N Messungen (Standard 3).
+  (Zeitraum, 7-Tage-Mittel mit Zahl der Tage, Woche für Woche, Wochenfragebogen, Belastungen, Auffälligkeiten, Notizen, Methoden), `belastungsereignisse.csv`, `wochenfragebogen.csv`, `aktivitaeten.csv` (benannte Abschnitte der Tageskurve, ohne den Pulsverlauf) und die Rohdaten der letzten N Messungen (Standard 3).
 - **EKGs ohne persönliche Angaben:** alle EKGs in einer Datei (`ekg-anonym.zip`), ohne Datum, Gerätename, Notizen und Tagebuch. Die EKG-Form selbst
   kann trotzdem einer Person zugeordnet werden.
 - **Kurzfassung kopieren:** Markdown-Tabelle der letzten 14 Tage in die Zwischenablage; Spaziergänge in einer eigenen kleinen Tabelle.

@@ -6,7 +6,7 @@ import * as importer from './importer.js';
 import * as backup from './backup.js';
 import { buildAnonExport, ANON_NAME } from './anonexport.js';
 import { icon } from './icons.js';
-import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, referenceFor, setReferenceSettings, isRestProtocol, setActCats, actCat } from './history.js';
+import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, referenceFor, setReferenceSettings, isRestProtocol, setActCats, actCat, parseLevels, levelsString } from './history.js';
 import { resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips, estNote } from './views.js';
 import { setCompareFrom } from './start.js';
 import { setStartMark } from './charts.js';
@@ -14,7 +14,7 @@ import { overviewDays, overviewCalc, compareStates, withWatch } from './overview
 import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay, homeTrend, HOME_TABS, homeTrendDay, homeTrendGeom, homeTrendSvg, homeTrendKey, homeTrendHtml } from './overviewview.js';
 import { extraBeats, extraBeatsHtml } from './extrabeats.js';
 import { followHtml, readState, eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
-import { crashFollow, dayState, eveningDone, Q_FIELDS, qAnswered, eventsOf, weeksOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel, estAfterEdit, withoutEst } from './survey.js';
+import { crashFollow, dayState, eveningDone, Q_FIELDS, qAnswered, eventsOf, weeksOf, actsOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel, estAfterEdit, withoutEst } from './survey.js';
 import { breathSetupHtml, paceHtml, paceNumber, clampPace, dotAt, waveLoop, SIGH, SLOW } from './breathview.js';
 import { BREATH, BREATH_WORD, RESONANCE, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS, wholeCycles } from './breath.js';
 import { RES, resonancePlan, testState } from './resonance.js';
@@ -24,6 +24,8 @@ import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
 import { buildPrompt, parseNachtrag, planNachtrag, showFields, estimatedDays } from './nachtrag.js';
 import * as garmin from './garmin.js';
 import { nightHtml, garminHistoryHtml, garminMoreHtml } from './garminview.js';
+import * as daycurve from './daycurve.js';
+import { dayHtml as curveHtml, geom as curveGeom } from './dayview.js';
 import * as screentime from './screentime.js';
 import { VALUES, valueHtml } from './detailview.js';
 import { screenHistoryHtml, screenHomeHtml, screenMoreHtml } from './screenview.js';
@@ -2093,6 +2095,7 @@ async function renderHistory() {
   const { rows, entries, analyses } = await loadRows();
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === S.histTab));
   const width = cardW();
+  if (S.histTab === 'tag' && window.ekgNative) { await loadCurve(rows, entries); $('hist-filter').innerHTML = ''; drawCurve(); return; }
   if (S.histTab === 'garmin' && window.ekgNative) { const watch = await garmin.allDays(), o = garminHistoryHtml(watch, { range: S.histRange ?? '91', width, today: today(), base: watchBase(rows, watch), diary: overviewDays(rows, today()) }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return; }
   if (S.histTab === 'bildschirm' && window.ekgNative) { const o = screenHistoryHtml(await screentime.load(), { range: S.histRange ?? '91', width, today: today(), diary: overviewDays(rows, today()) }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return; }
   if (S.histTab === 'ueberblick') { renderOverview(rows, entries, width, await garmin.allDays().catch(() => [])); return; }
@@ -2139,9 +2142,10 @@ $('history').addEventListener('keydown', (e) => {
   if (d && e.target.id === 'ov-big') { e.preventDefault(); pickDay(ov.sel + d); }
 });
 // Handy gedreht oder Fenster geändert: Grafik in der neuen Breite zeichnen
-addEventListener('resize', () => { if ($('ov-big') && !document.querySelector('[data-view="history"]').hidden && cardW() !== ov.width) renderHistory(); });
+addEventListener('resize', () => { if ($('ov-big') && !document.querySelector('[data-view="history"]').hidden && cardW() !== ov.width) renderHistory(); if ($('dc-svg') && viewOpen('history') && cardW() !== dc.width) { keepTimes(); drawCurve(); } });
 $('hist-tabs').onclick = async (e) => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
+  if (b.dataset.tab === 'tag') dcDay = null; // der Reiter beginnt bei heute, das Tagebuch öffnet seinen Tag
   S.histTab = b.dataset.tab; await store.setSetting('histTab', S.histTab); renderHistory();
 };
 $('hist-filter').onclick = async (e) => {
@@ -2216,7 +2220,7 @@ async function analyseMissing(progress = () => {}, target = 'history') {
 /** Vorschau: was sich an schon Vorhandenem ändert, je Angabe bisher → neu */
 function mergeBox(merges) {
   if (!merges.length) return '';
-  const kind = { rec: 'Messung', event: 'Belastung', week: 'Wochenfragebogen', summary: 'Eintrag' }, n = merges.reduce((a, m) => a + m.changes.length, 0);
+  const kind = { rec: 'Messung', event: 'Belastung', act: 'Aktivität', week: 'Wochenfragebogen', summary: 'Eintrag' }, n = merges.reduce((a, m) => a + m.changes.length, 0);
   const when = (m) => new Date(m.datetime).toLocaleString('de-DE', m.kind === 'day' || m.kind === 'week' ? { dateStyle: 'short' } : { dateStyle: 'short', timeStyle: 'short' });
   return `<details class="merge"${n <= 15 ? ' open' : ''}><summary>${n} ${n === 1 ? 'Angabe ist' : 'Angaben sind'} im Backup anders (bisher → neu)</summary>
     <ul class="small">${merges.map((m) => `<li><b>${when(m)}${kind[m.kind] ? ` · ${kind[m.kind]}` : ''}</b>${m.changes.map((c) => `<br>${esc(c.label)}: ${esc(c.from)} → ${esc(c.to)}`).join('')}</li>`).join('')}</ul></details>
@@ -2445,6 +2449,86 @@ $('value').addEventListener('click', async (e) => {
 });
 const goHistTab = async (tab) => { S.histTab = tab; await store.setSetting('histTab', S.histTab); await go('history'); };
 $('garmin-night').addEventListener('click', (e) => { const tab = e.target.closest('[data-garmin-tab]') ? 'garmin' : e.target.closest('[data-screen-tab]') ? 'bildschirm' : ''; if (tab) goHistTab(tab).catch(showError); });
+// ---------- Tageskurve (Reiter „Tag“, nur in der Android-App)
+let dc = null, dcDay = null; // dc: Daten des gezeigten Tages und offenes Formular; dcDay: gewählter Tag, null = heute
+/** Zusätzlich zur Auswahl im Tagebuch: Anstrengendes, das man am Puls nicht sieht oder leicht vergisst. Beim ersten Benutzen kommt es ins Tagebuch */
+const CURVE_ACTS = { Telefonat: 'k', Duschen: 'p' };
+async function loadCurve(rows, entries) {
+  const day = dcDay && dcDay <= today() ? dcDay : today(), same = dc?.day === day;
+  const [raw, watch] = await Promise.all([garmin.pulseDays(...daycurve.loadSpan(day)), garmin.allDays()]);
+  const days = new Map([...raw].map(([k, v]) => [k, daycurve.slotsOf(v, k)])), bad = new Set(rows.filter((r) => r.kind === 'day' && (r.einbruch === 1 || r.infekt === 1)).map((r) => r.datum));
+  const own = days.get(day) || daycurve.slotsOf([], day), usual = daycurve.usualOf(days, day, (k) => k === today() || bad.has(k)), at = (k) => watch.find((w) => w.date === k);
+  const awake = daycurve.awakeOf(day, at(day), at(addDays(day, 1))), all = actsOf(entries), acts = all.filter((e) => dateKey(new Date(e.datetime)) === day), sections = daycurve.sections(own.v, usual, awake);
+  const gone = [...lst(S.diaryHidden, 'act'), ...lst(S.diaryRemoved, 'act')], base = [...new Set([...DIARY_ACTIVITIES, ...S.customActivities, ...Object.keys(CURVE_ACTS)])].filter((n) => !gone.includes(n) && actCat(n) !== 'n');
+  dc = { day, today: today(), v: own.v, last: own.last, usual, awake, acts, sections, asks: daycurve.openSections(sections, acts), names: daycurve.rankNames(base, all, rows.filter((r) => r.kind === 'day')), days: raw.size,
+    watch: (at(day)?.activities || []).filter((a) => /^\d\d:\d\d/.test(a.time)).map((a) => ({ from: Number(a.time.slice(0, 2)) * 60 + Number(a.time.slice(3)), min: (a.duration_s || 0) / 60, type: a.type })),
+    measure: (from, min) => daycurve.measure(own.v, usual, from, min), canSync: !!(await garmin.status()).key, form: same ? dc.form : null };
+  if (dc.form?.ask !== undefined && !dc.asks.some((s) => s.from === dc.form.ask)) dc.form = null;
+  if (!dc.form && dc.asks.length) dc.form = { ask: dc.asks[0].from };
+}
+const drawCurve = () => { dc.width = cardW(); $('history').innerHTML = curveHtml(dc, dc.form, { width: dc.width, busy: dc.busy, canSync: dc.canSync }); };
+/** Aktivität speichern (e) oder löschen (null) und die Stufe im Tagebuch nachführen */
+async function putAct(id, e) {
+  dc.form = null; // sofort, damit ein zweiter Tipp nicht doppelt speichert
+  const day = dc.day, before = dc.acts, after = [...before.filter((x) => x.entry_id !== id), ...(e ? [e] : [])], prev = await dayEntry(day);
+  if (e) await store.putEntry(e); else await store.deleteEntryForever(id);
+  const name = e?.act_name;
+  if (name && !DIARY_ACTIVITIES.includes(name) && !S.customActivities.includes(name)) {
+    if (actCat(name) == null && CURVE_ACTS[name]) { S.actCat = { ...S.actCat, [name]: CURVE_ACTS[name] }; setActCats(S.actCat); await store.setSetting('actCat', S.actCat); }
+    S.customActivities = [...S.customActivities, name]; await store.setSetting('customActivities', S.customActivities);
+  }
+  const old = prev?.activities || null, now = levelsString(daycurve.diaryLevels(parseLevels(old), before, after));
+  if (now !== levelsString(parseLevels(old))) await putDay(day, prev, { activities: now });
+  scheduleBackup();
+  await renderHistory();
+}
+const newAct = (from, min, name, strength, id) => ({ ...(dc.acts.find((x) => x.entry_id === id) || {}), entry_id: id || 'act-' + crypto.randomUUID(), kind: 'act', source: 'EKG-Logger (Tageskurve)', quality: 'eigene Angabe', datetime: new Date(daycurve.timeAt(dc.day, from)).toISOString(), act_name: name, act_min: min, act_strength: strength });
+/** Eingetippte Zeiten übernehmen, bevor neu gezeichnet wird */
+const keepTimes = () => { if (dc.form && $('dc-start')) { dc.form.start = $('dc-start').value; dc.form.min = $('dc-min').value; } };
+async function saveForm() {
+  const f = dc.form, [h, m] = f.start.split(':').map(Number), from = h * 60 + m, min = Math.round(Number(f.min));
+  const err = !f.name ? 'Bitte eine Aktivität wählen.' : !Number.isFinite(from) ? 'Bitte den Beginn angeben.' : daycurve.timeAt(dc.day, from) > Date.now() ? 'Der Beginn liegt in der Zukunft.' : !(min >= 5 && min <= 1440) ? 'Bitte die Dauer in Minuten angeben (5–1440).' : !f.strength ? 'Bitte wählen, wie anstrengend es war.' : '';
+  if (err) { $('dc-err').textContent = err; $('dc-err').hidden = false; return; }
+  await putAct(f.id, newAct(from, min, f.name, f.strength, f.id));
+}
+async function curveClick(e) {
+  const t = e.target, on = (a) => t.closest(`[data-dc-${a}]`), act = t.closest('[data-dc]')?.dataset.dc, f = dc.form, redraw = (sel) => { drawCurve(); if (sel) $('history').querySelector(sel)?.focus({ preventScroll: true }); };
+  const add = (min, len = 30) => { dc.form = { start: daycurve.clock(min), min: len }; redraw(); $('dc-form').scrollIntoView({ block: 'nearest' }); };
+  /** Frage zu einem Abschnitt: Name und Stufe genügen */
+  const answer = async () => { const s = dc.asks.find((x) => x.from === f.ask); if (s && f.name && f.strength) { await putAct(null, newAct(s.from, s.to - s.from, f.name, f.strength)); return true; } return false; };
+  keepTimes();
+  if (!f && (on('name') || on('str') || on('min') || ['all', 'new', 'unknown', 'save', 'del'].includes(act))) return;
+  if (on('name')) { const n = on('name').dataset.dcName; f.name = n; if (!(f.ask !== undefined && await answer())) redraw(`[data-dc-name="${CSS.escape(n)}"]`); }
+  else if (on('str')) { f.strength = Number(on('str').dataset.dcStr); if (!(f.ask !== undefined && await answer())) redraw(`[data-dc-str="${f.strength}"]`); }
+  else if (on('min')) { f.min = Number(on('min').dataset.dcMin); redraw(`[data-dc-min="${f.min}"]`); }
+  else if (on('ask')) { const a = Number(on('ask').dataset.dcAsk); dc.form = f?.ask === a ? null : { ask: a }; redraw(`[data-dc-ask="${a}"]`); }
+  else if (on('edit')) { const x = dc.acts.find((y) => y.entry_id === on('edit').dataset.dcEdit); dc.form = { id: x.entry_id, start: daycurve.clock(daycurve.actFrom(x)), min: x.act_min, name: x.act_name, strength: x.act_strength }; redraw(); $('dc-form').scrollIntoView({ block: 'nearest' }); }
+  else if (act === 'prev' || act === 'next') { dcDay = addDays(dc.day, act === 'prev' ? -1 : 1); await renderHistory(); $('history').querySelector(`[data-dc="${act}"]`)?.focus({ preventScroll: true }); }
+  else if (act === 'all') { f.all = true; redraw('#dc-new'); }
+  else if (act === 'new') {
+    const n = $('dc-new').value.trim(), c = $('dc-new-cat').value; if (!n) return;
+    if (!dc.names.includes(n)) { if (!c) { banner('Bitte die Art der Anstrengung wählen (kognitiv, körperlich oder beides).'); $('dc-new-cat').focus(); return; } S.actCat = { ...S.actCat, [n]: c }; setActCats(S.actCat); await store.setSetting('actCat', S.actCat); dc.names.push(n); }
+    banner(''); f.name = n; f.all = false; if (!(f.ask !== undefined && await answer())) redraw(`[data-dc-name="${CSS.escape(n)}"]`);
+  } else if (act === 'unknown') { const s = dc.asks.find((x) => x.from === f.ask); await putAct(null, newAct(s.from, s.to - s.from, null, null)); }
+  else if (act === 'add') add(Math.max(0, Math.floor((dc.day === today() ? daycurve.minuteOf(Date.now()) : 780) / 60) * 60 - 60));
+  else if (act === 'cancel') { dc.form = null; redraw('[data-dc="add"]'); }
+  else if (act === 'save') await saveForm();
+  else if (act === 'del') { if (confirm('Diese Aktivität löschen?')) await putAct(f.id, null); }
+  else if (act === 'sync') {
+    dc.busy = true; redraw();
+    const r = await garmin.sync(today(), () => {}, undefined, 'puls-tag');
+    if (r.done) scheduleBackup();
+    if (!r.ok || r.rejected.length || r.later) toast(r.text || 'Garmin erlaubt heute keine weiteren Abfragen.');
+    dc.busy = false; if (viewOpen('history') && S.histTab === 'tag') await renderHistory();
+  } else if (t.closest('#dc-svg')) { // freie Stelle der Kurve: dort eintragen; markierter Abschnitt: dessen Frage öffnen
+    const svg = $('dc-svg'), r = svg.getBoundingClientRect(), m = curveGeom(cardW(), Number(svg.dataset.from)).min((e.clientX - r.left) * (svg.viewBox.baseVal.width / r.width));
+    if (m < 0 || m > 1440 || daycurve.timeAt(dc.day, m) > Date.now()) return;
+    const s = dc.asks.find((x) => m >= x.from && m <= x.to);
+    if (s) { dc.form = { ask: s.from }; redraw(`[data-dc-ask="${s.from}"]`); $('history').querySelector(`[data-dc-sec="${s.from}"]`).scrollIntoView({ block: 'nearest' }); } else add(Math.min(1430, Math.floor(m / 10) * 10));
+  }
+}
+$('history').addEventListener('click', (e) => { if (S.histTab === 'tag' && dc) curveClick(e).catch(showError); });
+$('day-curve').onclick = async () => { await flushDiary(); dcDay = diaryDate; await goHistTab('tag'); };
 async function drawGarmin() {
   if (!window.ekgNative) return;
   const [st, info, days] = await Promise.all([garmin.status(), garmin.info(), garmin.allDays()]);
@@ -2470,7 +2554,7 @@ async function syncGarmin() {
   if (r.done) await scheduleBackup();
   if (viewOpen('more')) await drawGarmin();
   if (viewOpen('home')) await drawNight();
-  if (viewOpen('history') && S.histTab === 'garmin') await renderHistory();
+  if (viewOpen('history') && (S.histTab === 'garmin' || (S.histTab === 'tag' && !dc?.form))) await renderHistory();
   if (r.code === 'schluessel') banner('Garmin nimmt den Schlüssel nicht mehr an, vermutlich ist er abgelaufen. Unter „Mehr → Garmin“ einen neuen eingeben. Alle geladenen Daten bleiben.');
   return r;
 }

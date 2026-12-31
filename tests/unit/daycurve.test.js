@@ -1,0 +1,67 @@
+// Tageskurve: Raster, üblicher Bereich, Abschnitte, benannte Aktivitäten. Alle Werte erfunden.
+import { describe, it, expect } from 'vitest';
+import { slotsOf, usualOf, sections, awakeOf, measure, openSections, rankNames, diaryLevels, timeAt, SLOT, REF_MIN } from '../../docs/daycurve.js';
+import { addDays, actsOf } from '../../docs/survey.js';
+import { mergeEntry } from '../../docs/merge.js';
+import { summariesCsv, actsCsv } from '../../docs/backup.js';
+import { parseSummaries } from '../../docs/importer.js';
+
+const DAY = '2026-03-20';
+const series = (day, f) => Array.from({ length: 720 }, (_, i) => [timeAt(day, i * 2), f(i * 2)]);
+const base = (m) => 70 + ((m / 2) % 5);
+const daysWith = (n, today) => new Map([[DAY, slotsOf(series(DAY, today), DAY)], ...Array.from({ length: n }, (_, i) => { const k = addDays(DAY, -1 - i); return [k, slotsOf(series(k, base), k)]; })]);
+const act = (from, min, name, strength) => ({ entry_id: `act-${from}`, kind: 'act', datetime: new Date(timeAt(DAY, from)).toISOString(), act_name: name, act_min: min, act_strength: strength });
+
+describe('Tageskurve', () => {
+  it('Raster: Lücken bleiben leer, fremde Tage und unmögliche Werte zählen nicht', () => {
+    const s = slotsOf([[timeAt(DAY, 600), 80], [timeAt(DAY, 602), 90], [timeAt(DAY, 604), null], [timeAt(DAY, 620), 0], [timeAt(addDays(DAY, 1), 600), 99]], DAY);
+    expect(s.v[60]).toBe(85); expect(s.v.filter((x) => x !== null)).toHaveLength(1); expect(s.last).toBe(timeAt(DAY, 602));
+    expect(slotsOf(null, DAY).last).toBeNull();
+  });
+  it('findet den Abschnitt über dem Üblichen und schweigt bei zu wenig Vergleichstagen', () => {
+    const today = (m) => base(m) + (m >= 640 && m < 680 ? 25 : 0), d = daysWith(10, today), v = d.get(DAY).v, u = usualOf(d, DAY);
+    const [s, ...rest] = sections(v, u);
+    expect(rest).toHaveLength(0); expect([s.from, s.to]).toEqual([640, 680]); expect(s.v - s.med).toBeCloseTo(25, 0);
+    const few = daysWith(REF_MIN - 1, today); expect(sections(v, usualOf(few, DAY))).toEqual([]);
+    expect(usualOf(d, DAY, (k) => k >= addDays(DAY, -5)).n).toBe(5);
+    expect(sections(v, u, { from: 700, to: 1440 })).toEqual([]);
+  });
+  it('kurze Spitzen zählen nicht, eine Lücke von 10 min trennt nicht, eine längere schon', () => {
+    const at = (list) => { const t = (m) => base(m) + (list.some(([a, b]) => m >= a && m < b) ? 25 : 0), d = daysWith(8, t); return sections(d.get(DAY).v, usualOf(d, DAY)).map((s) => [s.from, s.to]).sort((a, b) => a[0] - b[0]); };
+    expect(at([[600, 610]])).toEqual([]); expect(at([[600, 620], [630, 650]])).toEqual([[600, 650]]); expect(at([[600, 620], [650, 670]])).toEqual([[600, 620], [650, 670]]);
+  });
+  it('wach nach den Schlafzeiten der Uhr, sonst ab 6 Uhr', () => {
+    expect(awakeOf(DAY, { sleep_end: Date.UTC(2026, 2, 20, 7, 30) }, { sleep_start: Date.UTC(2026, 2, 20, 22, 0) })).toEqual({ from: 450, to: 1320 });
+    expect(awakeOf(DAY, undefined, { sleep_start: Date.UTC(2026, 2, 21, 0, 20) })).toEqual({ from: 360, to: 1440 });
+  });
+  it('Mittel eines Abschnitts ohne Werte ist null, nicht 0', () => {
+    const u = usualOf(new Map(), DAY); expect(measure(Array(1440 / SLOT).fill(null), u, 600, 30)).toEqual({ v: null, med: null });
+  });
+  it('beantwortete Abschnitte werden nicht noch einmal gefragt, auch nach „weiß nicht“', () => {
+    const list = [{ from: 900, to: 940, score: 50 }, { from: 600, to: 640, score: 40 }];
+    expect(openSections(list, []).map((s) => s.from)).toEqual([600, 900]);
+    expect(openSections(list, [act(900, 40, null, null)]).map((s) => s.from)).toEqual([600]);
+    expect(openSections(list, [act(600, 10, 'Haushalt', 1)])).toHaveLength(2);
+  });
+  it('Auswahl nach Häufigkeit', () => {
+    expect(rankNames(['A', 'B', 'C'], [act(1, 10, 'C', 1)], [{ act_levels: { B: 2 } }])).toEqual(['C', 'B', 'A']);
+  });
+  it('Stufen im Tagebuch: höchste Stufe, eigene Angabe bleibt, Löschen nimmt zurück', () => {
+    const a = act(600, 30, 'Haushalt', 2), b = act(700, 30, 'Haushalt', 3);
+    expect(diaryLevels({}, [], [a])).toEqual({ Haushalt: 2 }); expect(diaryLevels({ Haushalt: 2, Sport: 1 }, [a], [a, b])).toEqual({ Haushalt: 3, Sport: 1 });
+    expect(diaryLevels({ Haushalt: 1 }, [], [b])).toEqual({ Haushalt: 1 }); expect(diaryLevels({ Haushalt: 3 }, [a, b], [a])).toEqual({ Haushalt: 2 }); expect(diaryLevels({ Haushalt: 2 }, [a], [])).toEqual({});
+  });
+});
+describe('Benannte Aktivitäten speichern', () => {
+  it('gelöschte und unvollständige zählen nicht', () => {
+    const a = act(600, 30, 'Haushalt', 2); expect(actsOf([act(700, 10, 'X', 1), a, { ...a, deleted_at: '2026-03-21' }, { ...a, act_min: null }, { ...a, kind: 'day' }]).map((e) => e.act_name)).toEqual(['Haushalt', 'X']);
+  });
+  it('Sicherung und Wiederherstellung ergeben denselben Eintrag, Konflikt nennt die Felder', () => {
+    const a = act(600, 30, 'Besuch, lang', 3), [back] = parseSummaries(new TextEncoder().encode(summariesCsv([a])));
+    for (const k of Object.keys(a)) expect(back[k], k).toEqual(a[k]);
+    expect(mergeEntry(a, back).changes).toEqual([]);
+    const { changes } = mergeEntry(a, { ...back, act_strength: 1, act_min: 40, datetime: act(610, 30).datetime });
+    expect(changes).toContainEqual({ label: 'Stufe', from: 'schwer', to: 'leicht' }); expect(changes).toHaveLength(3);
+    expect(actsCsv([a, act(700, 20, null, null)]).trim().split('\n')).toHaveLength(2);
+  });
+});

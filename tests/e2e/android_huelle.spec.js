@@ -310,3 +310,38 @@ test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, lösc
   await expect(card).toContainText('Einschalten');
   expect(await page.evaluate(async () => (await (await import('./screentime.js')).load()).days.length)).toBe(0);
 });
+
+test('Tageskurve: Abschnitt benennen, Fehlendes eintragen, Stufe im Tagebuch, löschen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await page.clock.setFixedTime(new Date('2026-03-20T19:00:00'));
+  await page.evaluate(async () => { // erfundene Pulsreihen: 12 Vergleichstage, heute bis 18:40 mit zwei höheren Abschnitten und einer Lücke
+    window.__android.key = true;
+    const { addDays } = await import('./survey.js'), { timeAt } = await import('./daycurve.js'), { mergeBackup } = await import('./garmin.js'), T = '2026-03-20', raw = [], days = [];
+    for (let a = 12; a >= 0; a--) {
+      const k = addDays(T, -a), v = [];
+      for (let m = 0; m < (a ? 1440 : 1120); m += 2) { const wake = m > 430 && m < 1350, up = !a && ((m >= 640 && m < 690) || (m >= 910 && m < 960)); v.push([timeAt(k, m), !a && m >= 780 && m < 820 ? null : Math.round((wake ? 74 + 5 * Math.sin(m / 95 + a) : 58) + 3 * Math.sin(m * 1.7 + a) + (up ? 27 : 0))]); }
+      raw.push({ key: `puls-tag|${k}`, from: k, to: k, at: 1, json: { heartRateValues: v } });
+      days.push({ date: k, sleep_start: Date.parse(addDays(k, -1) + 'T22:40:00Z'), sleep_end: Date.parse(k + 'T07:10:00Z'), activities: a ? [] : [{ time: '15:12', duration_s: 2400, type: 'walking', hr: 101 }] });
+    }
+    await mergeBackup({ days, raw, state: {}, info: {} }); location.hash = 'history';
+  });
+  await page.click('[data-tab="tag"]');
+  const pic = async (n) => { if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await page.screenshot({ path: `${process.env.BILDER}/${n}-${scheme}.png`, fullPage: true }); } };
+  const h = page.locator('#history'), acts = () => page.evaluate(async () => (await window.__ekg.store.allEntries()).filter((e) => e.kind === 'act').map((e) => [e.act_name, e.act_min, e.act_strength])), diary = () => page.evaluate(async () => (await window.__ekg.store.getEntry('day-2026-03-20'))?.activities ?? null);
+  await expect(h.locator('.dc-q')).toHaveCount(2); await expect(h.locator('.dc-q').nth(0)).toContainText('10:40–11:30'); await expect(h.locator('.dc-q').nth(1)).toContainText('Uhr: Gehen');
+  await expect(h).toContainText('Stand 18:38 Uhr'); await pic('tag-frage');
+  await h.locator('[data-dc-name="Haushalt"]').click(); await h.locator('[data-dc-str="2"]').click();
+  await expect(h.locator('.dc-q')).toHaveCount(1); expect(await acts()).toEqual([['Haushalt', 50, 2]]); expect(await diary()).toBe('Haushalt:2');
+  await h.locator('[data-dc="unknown"]').click(); await expect(h.locator('#dc-asks')).toHaveCount(0);
+  // Fehlendes: Stelle in der Kurve antippen (Mitte ≈ 15:50), Pflichtangaben, neuer Name
+  await h.locator('#dc-svg').click({ position: { x: 190, y: 60 } }); await expect(page.locator('#dc-start')).not.toHaveValue('');
+  await page.fill('#dc-start', '12:00'); await h.locator('[data-dc="save"]').click(); await expect(page.locator('#dc-err')).toContainText('Aktivität wählen');
+  await h.locator('[data-dc="all"]').click(); await h.locator('[data-dc-name="Telefonat"]').click(); await h.locator('[data-dc-min="60"]').click(); await h.locator('[data-dc-str="3"]').click(); await pic('tag-eintragen');
+  await h.locator('[data-dc="save"]').click(); await expect(h.locator('.dc-row')).toHaveCount(2); await expect(h.locator('.dc-row').nth(1)).toContainText('12:00, 60 min'); expect(await diary()).toBe('Haushalt:2; Telefonat:3'); await pic('tag-fertig');
+  await page.reload(); await page.evaluate(() => { location.hash = 'history'; }); await expect(h.locator('.dc-row')).toHaveCount(2); await expect(h.locator('#dc-asks')).toHaveCount(0);
+  page.on('dialog', (d) => d.accept()); await h.locator('.dc-row').nth(0).click(); await h.locator('[data-dc="del"]').click();
+  await expect(h.locator('.dc-row')).toHaveCount(1); expect(await diary()).toBe('Telefonat:3'); await expect(h.locator('.dc-q')).toHaveCount(1);
+  // Aktualisieren fragt nur den Puls ab; Vortag hat keine Auffälligkeit
+  const asked = await A(page, () => window.__android.asked || 0); await A(page, () => { window.__android.key = true; }); await h.locator('[data-dc="prev"]').click(); await expect(h.locator('.day-title')).toContainText('19. März'); await expect(h).toContainText('Kein Abschnitt');
+  await h.locator('[data-dc="next"]').click(); await h.locator('[data-dc="sync"]').click(); await expect.poll(() => A(page, () => window.__android.asked || 0)).toBeGreaterThan(asked);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

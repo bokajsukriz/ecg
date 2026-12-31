@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht
 
+### Puls über den Tag: antippen, was anstrengend war (App 3.34.0)
+- Neuer Reiter „Tag“ im Verlauf (nur Android-App mit Garmin): Puls der Uhr über den Tag (Mittel je 10 Minuten) mit dem Band „sonst um diese Zeit“, den mittleren 60 % der Werte ± 30 min aus bis zu 28 anderen Tagen, ab 7 Tagen, ohne Einbruchs- und Infekttage.
+- Bis zu drei Abschnitte mit deutlich höherem Puls als sonst (in der Wachzeit, mindestens 20 min und im Mittel 10/min über dem mittleren Tag) werden nummeriert und gefragt: Aktivität und leicht, mittel oder schwer antippen, oder „Weiß ich nicht mehr“. Die Aktivität laut Uhr steht dabei.
+- Anstrengendes ohne hohen Puls wie Kopfarbeit oder Gespräche über „Eintragen“ oder Tippen auf die Kurve. Einträge antippen zum Ändern oder Löschen.
+- Die höchste Stufe je Aktivität kommt ins Tagebuch; was dort selbst gewählt wurde, bleibt.
+- „Puls aktualisieren“ holt nur den Puls. Im Tagebuch führt der Knopf „Puls über den Tag“ zum Reiter.
+- Einträge stehen in der Sicherung und im Chat-Paket (`aktivitaeten.csv`), der Pulsverlauf nicht im Chat-Paket. Service-Worker-Cache v145.
+
 ### Üblicher Bereich, Bildschirmzeit und Unterseiten auf der Startseite (App 3.33.0)
 - Schlaf, Nacht-HRV, Nachtpuls, Ruhepuls, Body Battery und Schlafwert zeigen auf der Startseite einen Balken und in Worten, ob sie im üblichen Bereich liegen, etwas oder deutlich (über 2 SD) darüber oder darunter.
 - Üblich: Mittel ± 1 SD deiner normalen Tage der letzten 90 Tage, ohne Einbruch, die 3 Tage danach, Dip und „tired & wired“, ab 7 Tagen. Im Reiter „Garmin“ haben Schlaf und Schlafwert jetzt ebenfalls Baseline und Korridor.

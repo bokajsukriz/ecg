@@ -141,14 +141,17 @@ export const evTypes = (e) => String(e.ev_types || '').split(';').map((s) => s.t
 export const evOpen = (e) => e.ev_worse !== 'nein' && !(e.ev_worse === 'ja' && e.ev_recovered_at);
 
 /** Eintragsarten neben Tag und „ohne Rohdaten“: eigene Listen, nie in Verlaufszeilen */
-export const SURVEY_KINDS = ['event', 'week'];
+export const SURVEY_KINDS = ['event', 'week', 'act'];
+/** Benannte Abschnitte der Tageskurve: Beginn (datetime), Name, Dauer in Minuten, Stufe 1–3. Ohne Name: „weiß ich nicht mehr“ */
+export const ACT_FIELDS = ['act_name', 'act_min', 'act_strength'];
+export const actsOf = (entries) => entries.filter((e) => e.kind === 'act' && !e.deleted_at && e.act_min > 0 && Number.isFinite(Date.parse(e.datetime))).sort((a, b) => Date.parse(a.datetime) - Date.parse(b.datetime));
 export const eventsOf = (entries) => entries.filter((e) => e.kind === 'event' && !e.deleted_at && Number.isFinite(Date.parse(e.datetime)))
   .sort((a, b) => Date.parse(a.datetime) - Date.parse(b.datetime));
 export const weeksOf = (entries) => entries.filter((e) => e.kind === 'week' && !e.deleted_at && /^\d{4}-\d\d-\d\d$/.test(e.week_start || ''))
   .sort((a, b) => (a.week_start < b.week_start ? -1 : 1));
 
 /** Spalten für summaries.csv (Backup) und das Einlesen */
-export const SURVEY_COLS = [...Q_FIELDS, ...EV_FIELDS, 'week_start', 'answered_at', ...W_FIELDS];
-export const SURVEY_NUM_COLS = [...Q_NUM_FIELDS, ...EV_NUM_FIELDS];
+export const SURVEY_COLS = [...Q_FIELDS, ...EV_FIELDS, 'week_start', 'answered_at', ...W_FIELDS, ...ACT_FIELDS];
+export const SURVEY_NUM_COLS = [...Q_NUM_FIELDS, ...EV_NUM_FIELDS, 'act_min', 'act_strength'];
 /** Antwort des Wochenfragebogens aus Text: Stufe oder „nicht vorgekommen“ */
 export const parseW = (v) => (v === NA ? NA : v === '' || v == null || !Number.isInteger(Number(v)) ? null : Number(v));
