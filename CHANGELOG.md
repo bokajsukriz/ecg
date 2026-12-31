@@ -5,6 +5,8 @@
 ### Tachos: normal oder rot (App 3.39.0)
 - Tachos, Unterseiten und Verlauf kennen nur noch zwei Zustände: Grün ist im üblichen Bereich, Rot mit rotem Rahmen ist außerhalb. Orange entfällt.
 - Schlaf ist nach oben offen: Mehr als üblich gilt immer als normal, auch in „Tage im Bereich“ und unter „Was auffällt“. Rot wird er nur, wenn er zu kurz ist.
+- Über den Tachos und der Pulskurve steht keine Überschrift mehr. Bildschirmzeit gibt es jetzt an allen Tagen, frühere Tage im Vergleich mit ganzen normalen Tagen und ausgegraut, wenn nichts aufgezeichnet ist.
+- Einbruchstage tragen auf der Startseite oben das Zeichen „Einbruchstag“.
 - Service-Worker-Cache v150.
 
 ### Startseite „Tag“, Messen und Live auf einer Seite (App 3.38.0)

@@ -3,7 +3,6 @@ import { fmt, esc } from './analysis/format.js';
 import { trendChart, baseRef } from './charts.js';
 import { mean7 } from './history.js';
 import { HIST_RANGES } from './views.js';
-import { icon } from './icons.js';
 import { dayLimit } from './garmin.js';
 import { EST_PATTERN } from './overviewview.js';
 import { BASE_MIN, isOut, place } from './overview.js';
@@ -32,15 +31,15 @@ export function rangeTile({ k, v, u = '', x, base, range, opt, less, more, note 
 const ZONES = [[0, 33.3, -1], [33.3, 66.7, 0], [66.7, 100, 1]];
 /**
  * Tacho im Streifen der Startseite, Angaben wie rangeTile. Der Punkt zeigt die Lage zum üblichen Bereich, in Worten steht sie im aria-label
- * und auf der Unterseite. go leer: kein Knopf (vergangene Tage).
+ * und auf der Unterseite. go leer: kein Knopf (vergangene Tage). x null: ausgegraut ohne Wert.
  */
 export function gaugeTile({ k, v, u = '', x, base, range, opt, less, more, go = '' }) {
   const { p, calm, out, state } = judge(x, base, opt, less, more);
   const at = (q, r = 28) => { const a = ((200 - 2.2 * q) * Math.PI) / 180; return [36 + r * Math.cos(a), 33 - r * Math.sin(a)].map((n) => n.toFixed(2)); };
   const arc = (a, b, cls) => `<path class="gz-z ${cls}" d="M${at(a)}A28 28 0 0 1 ${at(b)}"/>`;
-  const words = p ? `${state}, üblich ${base.prelim ? 'etwa ' : ''}${range}` : `dein Bereich entsteht noch, ${base?.n ?? 0} von ${BASE_MIN} normalen Tagen`;
+  const none = x == null, words = none ? 'keine Werte' : p ? `${state}, üblich ${base.prelim ? 'etwa ' : ''}${range}` : `dein Bereich entsteht noch, ${base?.n ?? 0} von ${BASE_MIN} normalen Tagen`;
   const el = go ? 'button' : 'div', dot = p && at(50 + Math.max(-3, Math.min(3, p.z)) * 50 / 3);
-  return `<${el}${go ? ` type="button" data-go="value/${go}"` : ' role="img"'} class="gz${out ? ' gz-out' : ''}" aria-label="${esc(`${k} ${v}${u ? ` ${u}` : ''}, ${words}`)}"><span>${esc(k)}</span><svg viewBox="0 0 72 48" aria-hidden="true">
+  return `<${el}${go ? ` type="button" data-go="value/${go}"` : ' role="img"'} class="gz${none ? ' gz-none' : out ? ' gz-out' : ''}" aria-label="${esc(`${k} ${v}${u ? ` ${u}` : ''}, ${words}`)}"><span>${esc(k)}</span><svg viewBox="0 0 72 48" aria-hidden="true">
     ${p ? ZONES.map(([a, b, z]) => arc(a + (a ? 1 : 0), b - (b < 100 ? 1 : 0), isOut({ side: z }, calm) ? 'z-out' : 'z-ok')).join('') : arc(0, 100, 'z-')}${dot ? `<circle class="gz-p" cx="${dot[0]}" cy="${dot[1]}" r="6.5"/>` : ''}
     <text class="gz-v" x="36" y="36" text-anchor="middle">${v}</text>${u ? `<text class="gz-u" x="36" y="46" text-anchor="middle">${esc(u)}</text>` : ''}</svg></${el}>`;
 }
@@ -60,11 +59,10 @@ export function nightGauges(d, base = {}, link = true) {
     num('Nacht-HRV', 'hrv', 'ms'), num('Nachtpuls', 'sleep_hr', '/min'), num('Ruhepuls', 'rhr', '/min'), num('Body Battery', 'bb_max', ''), num('Schlafwert', 'sleep_score', ''),
   ].join('');
 }
-/** Streifen auf der Startseite: night und screen sind Tachos oder leer; short: Zahl der normalen Tage, solange der Bereich noch entsteht */
-export function stripHtml(night, screen, { today = true, short = null } = {}) {
+/** Streifen auf der Startseite: night und screen sind Tachos oder leer. Ohne Überschrift, die Tachos sind beschriftet. short: Zahl der normalen Tage, solange der Bereich noch entsteht */
+export function stripHtml(night, screen, { short = null } = {}) {
   if (!night && !screen) return '';
-  const title = [night && (today ? 'Letzte Nacht' : 'Nacht davor'), screen && (night ? 'Bildschirm' : 'Bildschirm heute')].filter(Boolean).join(' und ');
-  return `<h2 class="ih">${icon(night ? 'moon-stars' : 'laptop')}${title}</h2><div class="gzs">${night}${screen}</div>${short === null ? '' : `<p class="small muted">Dein üblicher Bereich entsteht noch: ${short} von ${BASE_MIN} normalen Tagen.</p>`}`;
+  return `<div class="gzs" role="group" aria-label="${[night && 'Nacht', screen && 'Bildschirm'].filter(Boolean).join(' und ')}">${night}${screen}</div>${short === null ? '' : `<p class="small muted">Dein üblicher Bereich entsteht noch: ${short} von ${BASE_MIN} normalen Tagen.</p>`}`;
 }
 
 const TYPES = { walking: 'Gehen', running: 'Laufen', cycling: 'Radfahren', indoor_cycling: 'Radfahren drinnen', hiking: 'Wandern', strength_training: 'Krafttraining', yoga: 'Yoga', breathwork: 'Atemübung', lap_swimming: 'Schwimmen', open_water_swimming: 'Schwimmen', treadmill_running: 'Laufband', indoor_walking: 'Gehen drinnen', casual_walking: 'Gehen', speed_walking: 'Gehen', cardio_training: 'Cardio', pilates: 'Pilates', elliptical: 'Crosstrainer' };

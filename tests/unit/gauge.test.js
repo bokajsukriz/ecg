@@ -27,5 +27,6 @@ describe('Tacho', () => {
     const r = (x, o) => rangeTile({ k: 'Schlaf', v: x, x, base: sl, range: '', opt: { step: 1 / 60 }, ...o });
     expect(r(12, { more: 'mehr als üblich' })).not.toContain('rt-out'); expect(r(5, { more: 'mehr als üblich' })).toContain('rt-out'); expect(r(12)).toContain('rt-out');
   });
-  it('ohne Werte kein Streifen', () => { expect(stripHtml('', '')).toBe(''); expect(stripHtml('', 'x')).toContain('Bildschirm heute'); });
+  it('ohne Werte kein Streifen', () => { expect(stripHtml('', '')).toBe(''); expect(stripHtml('', 'x')).toContain('aria-label="Bildschirm"'); });
+  it('ohne Wert ausgegraut', () => { const h = tile(null, { v: '–', u: '', base: undefined }); expect(h).toContain('gz-none'); expect(h).toContain('aria-label="Nacht-HRV –, keine Werte"'); });
 });

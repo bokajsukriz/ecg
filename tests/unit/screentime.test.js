@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { perDay as sums, toDays, byApp, isSkipped, totalDone, eveDone, withScreen, screenStates, eveningHrv, screenNow, parseBackup, BACKUP_FORMAT } from '../../docs/screentime.js';
+import { perDay as sums, toDays, byApp, isSkipped, totalDone, eveDone, withScreen, screenStates, eveningHrv, screenNow, screenOn, parseBackup, BACKUP_FORMAT } from '../../docs/screentime.js';
 import { place } from '../../docs/overview.js';
 import { addDays } from '../../docs/survey.js';
 // Alle Werte erfunden.
@@ -69,6 +69,11 @@ describe('Startseite: heute gegen normale Tage bis zur selben Uhrzeit', () => {
     expect([s.total, s.long, s.base.total.n]).toEqual([60, 60, 9]);
     expect(s.base.total.v).toBeCloseTo(24); expect(s.full.total.v).toBeCloseTo(144); expect(s.full.long.v).toBeCloseTo(120);
     expect(place(s.total, s.base.total, { min: 5 })).toMatchObject({ side: 1 });
+  });
+  it('früherer Tag: ganzer Tag gegen ganze Tage; laufender oder fehlender Tag ohne Wert', () => {
+    const f = (k, l = days) => screenOn(l, diary, () => false, k), s = f(D[3]);
+    expect([s.total, s.long]).toEqual([143, 120]); expect(s.base).toEqual(screenNow(days, diary).full);
+    expect(f(D[3], days.filter((d) => d.date !== D[3]))).toMatchObject({ total: null, long: null }); expect(f(today)).toMatchObject({ total: null, long: null }); expect(f('2020-01-01')).toBeNull();
   });
   it('Phase, die beim Abruf noch läuft, wird überall zur selben Uhrzeit abgeschnitten', () => {
     const s = screenNow(days.map((d) => (d.date === today ? { ...d, at: at(today, 21) } : d)), diary);

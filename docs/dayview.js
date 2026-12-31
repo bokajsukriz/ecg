@@ -62,7 +62,7 @@ const askHtml = (s, d) => `<button type="button" class="dc-row" data-dc-ask="${s
 /** Kopf der Startseite: Tag mit Blättern */
 export function headHtml(d) {
   const date = new Date(d.day + 'T12:00:00'), ago = Math.round((new Date(d.today + 'T12:00:00') - date) / 86400000), long = (o) => date.toLocaleDateString('de-DE', o), word = ['Heute', 'Gestern'][ago];
-  return `<div class="day-head"><div class="day-title"><h1 class="page">${word || long({ weekday: 'long' })}</h1><p>${long(word ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
+  return `<div class="day-head"><div class="day-title"><h1 class="page">${word || long({ weekday: 'long' })}</h1><p>${long(word ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' })}</p>${d.crash ? `<p class="day-crash">${icon('battery-low')}Einbruchstag</p>` : ''}</div>
     <button type="button" class="sound" data-dc="prev" aria-label="Vortag">‹</button><button type="button" class="sound" data-dc="next" aria-label="Folgetag"${ago <= 0 ? ' disabled' : ''}>›</button></div>`;
 }
 /**
@@ -72,10 +72,10 @@ export function headHtml(d) {
 export function dayHtml(d, { width = 360, busy = false, canSync = false, native = true } = {}) {
   const isToday = d.day === d.today, own = d.last !== null, few = d.usual.own, ready = d.usual.at.some(Boolean);
   const refresh = isToday && canSync ? `<button type="button" class="link" data-dc="sync"${busy ? ' disabled' : ''}>${busy ? 'Lädt …' : 'Puls aktualisieren'}</button>` : '';
-  const head = `<div class="dc-h"><h2>Puls über den Tag</h2>${own && isToday ? `<span class="small muted">Stand ${new Date(d.last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</span>` : ''}</div>`;
-  const chart = own ? `${head}${curve({ ...d, width })}<div class="vd-key"><span><svg aria-hidden="true"><line x1="0" x2="16" y1="5" y2="5" class="vd-now"/></svg>Puls</span>${few ? '' : '<span><svg aria-hidden="true"><rect width="16" height="10" rx="3" class="dc-band"/></svg>sonst um diese Zeit</span>'}${refresh}</div>
+  const at = own && isToday ? `<span>Stand ${new Date(d.last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</span>` : '';
+  const chart = own ? `${curve({ ...d, width })}<div class="vd-key"><span><svg aria-hidden="true"><line x1="0" x2="16" y1="5" y2="5" class="vd-now"/></svg>Puls</span>${few ? '' : '<span><svg aria-hidden="true"><rect width="16" height="10" rx="3" class="dc-band"/></svg>sonst um diese Zeit</span>'}${at}${refresh}</div>
       ${few ? `<p class="small muted">${ready ? 'Vorläufig mit dem Rest des Tages verglichen. ' : ''}Der Vergleich mit anderen Tagen kommt ab ${REF_MIN} Tagen ohne Einbruch, bisher ${d.usual.n}.</p>` : ''}`
-    : native ? `${head}<p class="muted">${d.days ? 'Für diesen Tag ist kein Pulsverlauf gespeichert.' : 'Noch kein Pulsverlauf. Unter „Mehr → Garmin“ verbinden und abrufen.'}</p>${refresh}` : '';
+    : native ? `<p class="muted">${d.days ? 'Für diesen Tag ist kein Pulsverlauf gespeichert.' : 'Noch kein Pulsverlauf. Unter „Mehr → Garmin“ verbinden und abrufen.'}</p>${refresh}` : '';
   const calm = own && ready && !d.sections.length ? '<p class="small muted">Kein Abschnitt mit deutlich höherem Puls als sonst.</p>' : '';
   const add = `<button type="button" class="big dc-add" data-dc="add">${icon('pencil-simple-line')}Was hat Kraft gekostet?</button>`;
   const asks = d.asks.length ? `<div class="card" id="dc-asks">${d.asks.map((s) => askHtml(s, d)).join('')}</div>` : '';
