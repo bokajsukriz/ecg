@@ -5,7 +5,7 @@ import { addDays, dayOf } from './survey.js';
 import { DIARY_ACTIVITIES } from './views.js';
 
 export const CURVE_FORMAT = 'tageskurve-test', CURVE_NAME = 'tageskurve-testdaten.json', CURVE_DAYS = 30, STEP = 2;
-const KNOWN = [...DIARY_ACTIVITIES, 'Telefonat', 'Duschen'], CAT = { k: 'eigene (kognitiv)', p: 'eigene (körperlich)', b: 'eigene (beides)' };
+const KNOWN = [...DIARY_ACTIVITIES, 'Telefonat', 'Duschen', 'Aufregung', 'Lärm und Reize'], CAT = { k: 'eigene (kognitiv)', p: 'eigene (körperlich)', b: 'eigene (beides)' };
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 const minute = (ms, day) => (isNum(ms) && new Date(ms).toISOString().slice(0, 10) === day ? Math.floor((ms % 86400000) / 60000) : null); // Uhrzeit der Uhr, als wäre sie UTC
 /** pulse: Map Tag → Garmins Pulsreihe, watch: Tageswerte der Uhr, rows: Verlaufszeilen, acts: benannte Aktivitäten, catOf(Name) → k/p/b/n */
