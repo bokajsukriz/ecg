@@ -1,5 +1,5 @@
 {
- "version": "3.35.0",
- "notes": "Neuer Reiter „Tag“ im Verlauf: dein Puls über den Tag im Vergleich zu sonst um diese Zeit. Tippe an, was bei auffälligen Abschnitten war und wie anstrengend, oder trage Kopfarbeit und Gespräche selbst ein. Unter „Mehr → Testdaten zur Tageskurve“ speicherst du die letzten 30 Tage ohne Datum, Name und Notizen. Das Beenden einer EKG-Aufnahme ist zuverlässiger.",
- "sha256": "a3a68aa3d695471395738b587b6529a2136b0d7cef270f06fd6d3baf11cc4916"
+ "version": "3.36.0",
+ "notes": "Die Tageskurve fragt jetzt schon ab dem ersten Tag nach auffälligen Abschnitten, zuerst im Vergleich mit dem Rest des Tages, ab 7 Tagen mit anderen Tagen. Ältere Pulsverläufe lädt die App zuerst nach.",
+ "sha256": "0342f20d797e29eb537fe3dfc065b37aa8ddb75c9f8e6bf45cfb5968dee956d4"
 }
