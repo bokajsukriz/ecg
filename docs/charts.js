@@ -269,14 +269,14 @@ export function trendChart({ title, unit = '', points, mean7 = [], band = null, 
     tip.push([Math.round(x), p.title || '']);
     if (D.isOut(p.v)) {
       const up = tf(p.v) > D.hi, y = up ? m.t + 1 : h - m.b - 1;
-      s += `<path class="tc-out" d="M${f1(x - 5)} ${f1(up ? y + 8 : y - 8)}L${f1(x + 5)} ${f1(up ? y + 8 : y - 8)}L${f1(x)} ${f1(y)}Z"><title>${esc(p.title || '')} (außerhalb der Skala)</title></path>`;
+      s += `<path class="${p.out === false ? 'tc-in' : 'tc-out'}" d="M${f1(x - 5)} ${f1(up ? y + 8 : y - 8)}L${f1(x + 5)} ${f1(up ? y + 8 : y - 8)}L${f1(x)} ${f1(y)}Z"><title>${esc(p.title || '')} (außerhalb der Skala)</title></path>`;
       if (x - (outX[up] ?? -99) < 24) continue; // sonst liegen zwei Zahlen übereinander, der Wert steht auch im Titel
       outX[up] = x;
       s += `<text class="tc-lab" x="${f1(Math.min(w - m.r - 2, x + 7))}" y="${f1(up ? y + 9 : y - 2)}">${n1(p.v)}</text>`;
       continue;
     }
     const big = p.highlight || p === lastSolid;
-    s += `<circle class="${p.lv == null ? '' : `tc-lv${p.lv} `}${p.hollow ? `tc-dot hollow${p.soft ? ' soft' : ''}` : big ? 'tc-dot last' : dense ? 'tc-dot dense' : 'tc-dot'}" cx="${f1(x)}" cy="${f1(Y(p.v))}" r="${big ? 5 : dense ? 2 : 3}"><title>${esc(p.title || '')}</title></circle>`;
+    s += `<circle class="${p.out == null ? '' : p.out ? 'tc-out ' : 'tc-in '}${p.hollow ? `tc-dot hollow${p.soft ? ' soft' : ''}` : big ? 'tc-dot last' : dense ? 'tc-dot dense' : 'tc-dot'}" cx="${f1(x)}" cy="${f1(Y(p.v))}" r="${big ? 5 : dense ? 2 : 3}"><title>${esc(p.title || '')}</title></circle>`;
   }
   // 7-Tage-Mittel als Linie, an Lücken > gapDays unterbrochen
   if (mean7.length > 2) {

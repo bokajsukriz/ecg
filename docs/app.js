@@ -2438,7 +2438,7 @@ async function drawNight(rows) {
     const day = dc?.day ?? today(), now = day === today(), [watch, on] = await Promise.all([garmin.allDays(), store.getSetting('screenTime', false)]), d = watch.find((x) => x.date === day);
     rows ||= (await loadRows()).rows;
     const base = watchBase(rows, watch), diary = overviewDays(rows, today()), night = nightGauges(d, base, now), n = base.sleep_h?.lo == null && base.hrv?.lo == null;
-    html = stripHtml(night, on && now ? screenGauges(await screentime.load(), diary) : '', { today: now, short: night && n ? Math.max(base.sleep_h?.n ?? 0, base.hrv?.n ?? 0) : null });
+    html = stripHtml(night, on ? screenGauges(await screentime.load(), diary, day) : '', { short: night && n ? Math.max(base.sleep_h?.n ?? 0, base.hrv?.n ?? 0) : null });
   }
   $('garmin-night').hidden = !html; $('garmin-night').innerHTML = html;
 }
@@ -2472,6 +2472,7 @@ async function loadCurve(rows, entries) {
 }
 function drawCurve() {
   dc.width = cardW(); $('home-today').hidden = dc.day !== dc.today;
+  dc.crash = htData?.days.find((d) => d.date === dc.day)?.crash === 1;
   $('day-head').innerHTML = headHtml(dc); $('day').innerHTML = curveHtml(dc, { width: dc.width, busy: dc.busy, canSync: dc.canSync, native: !!window.ekgNative });
   if (!dc.form && $('dc-form')) drawSheet(); // der gefragte Abschnitt ist inzwischen beantwortet
 }

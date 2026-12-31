@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { perDay as sums, toDays, byApp, isSkipped, totalDone, eveDone, withScreen, screenStates, eveningHrv, screenNow, parseBackup, BACKUP_FORMAT } from '../../docs/screentime.js';
+import { perDay as sums, toDays, byApp, isSkipped, totalDone, eveDone, withScreen, screenStates, eveningHrv, screenNow, screenOn, parseBackup, BACKUP_FORMAT } from '../../docs/screentime.js';
 import { place } from '../../docs/overview.js';
 import { addDays } from '../../docs/survey.js';
 // Alle Werte erfunden.
@@ -68,7 +68,12 @@ describe('Startseite: heute gegen normale Tage bis zur selben Uhrzeit', () => {
     const s = screenNow(days, diary);
     expect([s.total, s.long, s.base.total.n]).toEqual([60, 60, 9]);
     expect(s.base.total.v).toBeCloseTo(24); expect(s.full.total.v).toBeCloseTo(144); expect(s.full.long.v).toBeCloseTo(120);
-    expect(place(s.total, s.base.total, { min: 5 })).toMatchObject({ side: 1, level: 2 });
+    expect(place(s.total, s.base.total, { min: 5 })).toMatchObject({ side: 1 });
+  });
+  it('früherer Tag: ganzer Tag gegen ganze Tage; laufender oder fehlender Tag ohne Wert', () => {
+    const f = (k, l = days) => screenOn(l, diary, () => false, k), s = f(D[3]);
+    expect([s.total, s.long]).toEqual([143, 120]); expect(s.base).toEqual(screenNow(days, diary).full);
+    expect(f(D[3], days.filter((d) => d.date !== D[3]))).toMatchObject({ total: null, long: null }); expect(f(today)).toMatchObject({ total: null, long: null }); expect(f('2020-01-01')).toBeNull();
   });
   it('Phase, die beim Abruf noch läuft, wird überall zur selben Uhrzeit abgeschnitten', () => {
     const s = screenNow(days.map((d) => (d.date === today ? { ...d, at: at(today, 21) } : d)), diary);
@@ -87,11 +92,11 @@ describe('Startseite: heute gegen normale Tage bis zur selben Uhrzeit', () => {
 describe('Lage zum üblichen Bereich', () => {
   const b = { lo: 43, hi: 50 };
   it('Stufen und Grenzen nach der angezeigten Rundung', () => {
-    expect(place(46.5, b)).toEqual({ z: 0, side: 0, level: 0 }); expect(place(42.6, b)).toEqual({ z: -1, side: 0, level: 0 });
-    expect(place(41, b)).toMatchObject({ side: -1, level: 1 }); expect(place(39, b)).toMatchObject({ side: -1, level: 2 }); expect(place(54, b)).toMatchObject({ side: 1, level: 2 });
+    expect(place(46.5, b)).toEqual({ z: 0, side: 0 }); expect(place(42.6, b)).toEqual({ z: -1, side: 0 });
+    expect(place(41, b)).toMatchObject({ side: -1 }); expect(place(39, b)).toMatchObject({ side: -1 }); expect(place(54, b)).toMatchObject({ side: 1 });
   });
-  it('fast gleiche Werte: Kleinigkeiten sind nicht deutlich; ohne Bereich oder Wert null', () => {
-    expect(place(59, { lo: 58, hi: 58 })).toMatchObject({ side: 1, level: 1 }); expect(place(64, { lo: 60, hi: 60 }, { min: 5 }).level).toBe(1);
+  it('fast gleiche Werte: Kleinigkeiten stehen nah am Bereich; ohne Bereich oder Wert null', () => {
+    expect(place(59, { lo: 58, hi: 58 })).toMatchObject({ side: 1, z: 2 }); expect(place(64, { lo: 60, hi: 60 }, { min: 5 }).z).toBeCloseTo(1.8);
     expect(place(5, { n: 3 })).toBeNull(); expect(place(null, b)).toBeNull(); expect(place(5, undefined)).toBeNull();
   });
 });

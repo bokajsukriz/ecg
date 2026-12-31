@@ -75,6 +75,8 @@ export function withScreen(days, screen) {
   const by = new Map(screen.map((s) => [s.date, s]));
   return days.map((d) => { const s = by.get(d.date), e = s && eveDone(s); return { ...d, scr: s && totalDone(s) ? s.total / 60 : null, scr_eve: e ? s.eve / 60 : null, scr_long: e ? s.long / 60 : null }; });
 }
+/** Üblicher Bereich in Minuten, nie unter 0 */
+const baseOf = (list, k) => { const b = compareStates(list, k).base; return b.lo == null ? b : { ...b, lo: Math.max(0, b.lo) }; };
 /**
  * Heute bis zum letzten Abruf gegen normale Tage bis zur selben Uhrzeit, in Minuten: So sagt der Vergleich schon mittags etwas, nicht erst am Abend.
  * diary: Tage aus overviewDays, der letzte ist heute. Jeder Tag endet dabei zur Uhrzeit des Abrufs und beginnt um Mitternacht. full: Bereich ganzer Tage, part: die Tage bis zur selben Uhrzeit. null ohne Werte für heute
@@ -86,8 +88,12 @@ export function screenNow(days, diary, out = () => false) {
   const cut = days.filter((d) => d === now || totalDone(d)).map((d) => ({ ...d, seg: d.seg.filter(([x]) => x < sec).map(([x, len, p]) => [x, Math.min(len, sec - x), p]) }));
   const by = new Map(cut.map((d) => [d.date, perDay([d], out)[0]])); // jeder Tag für sich, sonst zählte eine Phase über Mitternacht zum Vortag
   const part = diary.map((d) => { const r = by.get(d.date); return { ...d, scr: r ? r.total / 60 : null, scr_long: r ? r.long / 60 : null }; }), whole = withScreen(diary, perDay(days, out));
-  const base = (list, k) => { const b = compareStates(list, k).base; return b.lo == null ? b : { ...b, lo: Math.max(0, b.lo) }; };
-  return { at: now.at, part, total: part.at(-1).scr, long: part.at(-1).scr_long, base: { total: base(part, 'scr'), long: base(part, 'scr_long') }, full: { total: base(whole, 'scr'), long: base(whole, 'scr_long') } };
+  return { at: now.at, part, total: part.at(-1).scr, long: part.at(-1).scr_long, base: { total: baseOf(part, 'scr'), long: baseOf(part, 'scr_long') }, full: { total: baseOf(whole, 'scr'), long: baseOf(whole, 'scr_long') } };
+}
+/** Ein früherer Tag gegen ganze normale Tage, in Minuten; total und long null, solange sie nicht feststehen. null ohne Tag */
+export function screenOn(days, diary, out, day) {
+  const whole = withScreen(diary, perDay(days, out)), d = whole.find((x) => x.date === day);
+  return d ? { total: d.scr, long: d.scr_long, base: { total: baseOf(whole, 'scr'), long: baseOf(whole, 'scr_long') } } : null;
 }
 /** Bildschirmzeit über den Tag: je volle Stunde die Summe bis dahin, heute (bis zum Abruf) und als Bereich normaler Tage, in Minuten. null ohne Werte für heute */
 export function dayCurve(days, diary, out = () => false) {

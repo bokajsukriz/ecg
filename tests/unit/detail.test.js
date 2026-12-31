@@ -22,7 +22,7 @@ describe('Zeitraum', () => {
     expect(periodStats([{ date: today, v: null }], { key: 'rhr', range: '7', today, base })).toEqual({ n: 0 });
   });
   it('Bildschirmzeit: darunter zählt wie im Bereich', () => {
-    const low = ser(mk(7, () => 40)); expect(periodStats(low, { key: 'scr', range: '7', today, base }).inside).toBe(0); expect(periodStats(low, { key: 'scr', range: '7', today, base, calmLow: true }).inside).toBe(7);
+    const low = ser(mk(7, () => 40)); expect(periodStats(low, { key: 'scr', range: '7', today, base }).inside).toBe(0); expect(periodStats(low, { key: 'scr', range: '7', today, base, calm: -1 }).inside).toBe(7);
   });
 });
 describe('Einordnung und Einbrüche', () => {
@@ -46,6 +46,11 @@ describe('Einordnung und Einbrüche', () => {
   });
   it('Reihe außerhalb auf derselben Seite', () => {
     expect(streak(mk(9, (a) => (a < 3 ? 63 : 50)), 'rhr', base)).toEqual({ n: 3, side: 1 }); expect(streak(mk(9, (a) => (a ? 58 : 63)), 'rhr', base)).toBeNull();
+  });
+  it('nach oben offen (Schlaf): mehr zählt wie im Bereich, weniger weiter nicht', () => {
+    const hi = mk(20, () => 66, [6, 5]), lo = mk(20, () => 40, [6, 5]), o = [undefined, 1];
+    expect(periodStats(ser(hi), { key: 'rhr', range: '7', today, base, calm: 1 }).inside).toBe(7); expect(streak(hi, 'rhr', base, ...o)).toBeNull(); expect(recovery(hi, 'rhr', base, ...o)).toBeNull();
+    expect(periodStats(ser(lo), { key: 'rhr', range: '7', today, base, calm: 1 }).inside).toBe(0); expect(streak(lo, 'rhr', base, ...o)).toEqual({ n: 20, side: -1 });
   });
 });
 const D = Array.from({ length: 12 }, (_, i) => addDays(today, i - 11)), diary = D.map((date) => ({ date, state: 'none', crash: 0, night: 45 }));

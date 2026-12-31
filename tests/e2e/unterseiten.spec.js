@@ -28,6 +28,14 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('#garmin-night [data-go^="value/scr"]')).toHaveCount(2);
 });
 
+test('Frühere Tage: Bildschirmzeit ohne Überschrift, ausgegraut ohne Werte, Einbruchstag markiert', async ({ page }) => {
+  const strip = page.locator('#garmin-night'), screen = strip.locator('.gz').filter({ hasText: /Bildschirm|Am Stück/ }), back = async (n) => { for (let i = 0; i < n; i++) { const t = await page.locator('#day-head p').first().textContent(); await page.click('[data-dc="prev"]'); await expect(page.locator('#day-head p').first()).not.toHaveText(t); } };
+  await expect(strip.locator('h2')).toHaveCount(0); await expect(page.locator('.day-crash')).toHaveCount(0);
+  await back(1); await expect(screen).toHaveCount(2); await expect(screen.first()).toHaveAttribute('aria-label', /^Bildschirm \d+ min, .*üblich/); await expect(page.locator('.day-crash')).toHaveCount(0);
+  await back(9); await expect(page.locator('.day-crash')).toHaveText('Einbruchstag'); if (process.env.BILDER) await page.screenshot({ path: `${process.env.BILDER}/einbruchstag.png` });
+  await back(30); await expect(strip.locator('.gz-none')).toHaveCount(2); await expect(screen.first()).toHaveAttribute('aria-label', 'Bildschirm –, keine Werte'); if (process.env.BILDER) await page.screenshot({ path: `${process.env.BILDER}/ohne-bildschirm.png` });
+});
+
 const home = (page) => page.locator('[data-view="home"]'), view = (page) => page.locator('[data-view="value"]');
 const tile = (page, key) => page.locator(`#garmin-night [data-go="value/${key}"]`);
 const count = async (page) => Number((await page.locator('#value-hist figure svg').getAttribute('aria-label')).match(/(\d+) Werte/)[1]);

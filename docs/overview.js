@@ -142,17 +142,19 @@ export function compareStates(days, key = 'night') {
 }
 
 /**
- * Lage eines einzelnen Werts zum Korridor: z = -1 und 1 sind dessen Grenzen, also Mittel ± 1 SD; level 0 = darin, 1 = etwas, 2 = deutlich außerhalb (über 2 SD).
- * Verglichen wird, was angezeigt wird (step: Rundung). min: kleinste halbe Breite für den Abstand, damit bei fast gleichen Werten nicht jede Kleinigkeit deutlich heißt.
- * Etwa jeder dritte normale Tag liegt außerhalb von ± 1 SD, deshalb die Stufen. null ohne Wert oder Korridor.
+ * Lage eines einzelnen Werts zum Korridor: z = -1 und 1 sind dessen Grenzen, also Mittel ± 1 SD; side: -1 darunter, 0 darin, 1 darüber.
+ * Verglichen wird, was angezeigt wird (step: Rundung). min: kleinste halbe Breite für den Abstand, damit bei fast gleichen Werten nicht jede Kleinigkeit weit außerhalb steht.
+ * Etwa jeder dritte normale Tag liegt außerhalb von ± 1 SD. null ohne Wert oder Korridor.
  */
 export function place(v, base, { step = 1, min = step } = {}) {
   if (!Number.isFinite(v) || base?.lo == null) return null;
   const q = (x) => Math.round(x / step), { lo, hi } = base, h = Math.max((hi - lo) / 2, min);
   const side = q(v) < q(lo) ? -1 : q(v) > q(hi) ? 1 : 0;
   const z = side ? side * (1 + Math.max(0, side < 0 ? lo - v : v - hi) / h) : hi > lo ? Math.max(-1, Math.min(1, (2 * v - lo - hi) / (hi - lo))) : 0;
-  return { z, side, level: side ? (Math.abs(z) > 2 ? 2 : 1) : 0 };
+  return { z, side };
 }
+/** Außerhalb des Bereichs? calm: Seite, die nie auffällt (1: mehr Schlaf, -1: weniger Bildschirmzeit); null ohne Lage */
+export const isOut = (p, calm = 0) => (p ? p.side !== 0 && p.side !== calm : null);
 
 /** Mittel je Abstand zum ersten Tag eines Einbruchs; null bei weniger als EP_MIN bekannten Werten */
 export function episodeCurve(days, ep, key, offsets) {

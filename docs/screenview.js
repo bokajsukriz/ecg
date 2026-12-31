@@ -5,7 +5,7 @@ import { mean7 } from './history.js';
 import { HIST_RANGES } from './views.js';
 import { STATES, stateMarks, marksKey, gaugeTile } from './garminview.js';
 import { STATE_MIN } from './overview.js';
-import { perDay, byApp, isSkipped, withScreen, screenStates, eveningHrv, screenNow, totalDone, eveDone, dayKey, EVE_MIN, EVE_FROM, EVE_TO } from './screentime.js';
+import { perDay, byApp, isSkipped, withScreen, screenStates, eveningHrv, screenNow, screenOn, totalDone, eveDone, dayKey, EVE_MIN, EVE_FROM, EVE_TO } from './screentime.js';
 
 const dmy = (k) => `${k.slice(8)}.${k.slice(5, 7)}.${k.slice(0, 4)}`;
 /** Minuten als „2:05 h“ oder „35 min“ */
@@ -19,12 +19,11 @@ const CHARTS = [
 
 /** Bereich als „20–45 min“, „0:40–1:50 h“ oder „bis 45 min“ */
 export const span = ({ lo, hi }) => (Math.round(lo) < 1 ? `bis ${dur(hi)}` : Math.round(hi) < 60 ? `${Math.round(lo)}–${dur(hi)}` : `${hmm(lo)}–${hmm(hi)} h`);
-/** Tachos für die Startseite: Bildschirmzeit von heute neben dem Stand normaler Tage zur selben Uhrzeit; leer ohne Werte für heute */
-export function screenGauges(data, diary) {
-  const s = screenNow(data.days, diary, (p) => isSkipped(p, data.skip));
-  if (!s) return '';
-  const one = (k, x, base, go) => { const [v, u] = dur(x).split(' '); return gaugeTile({ k, v, u, x, base, range: base.lo == null ? '' : span(base), opt: { min: 5 }, less: 'weniger als üblich', go }); };
-  return one('Bildschirm', s.total, s.base.total, 'scr') + one('Am Stück', s.long, s.base.long, 'scr_long');
+/** Tachos für die Startseite: heute neben dem Stand normaler Tage zur selben Uhrzeit, frühere Tage neben ganzen Tagen und ohne Unterseite; ausgegraut, wo Werte fehlen */
+export function screenGauges(data, diary, day = diary.at(-1)?.date) {
+  const now = day === diary.at(-1)?.date, s = (now ? screenNow : screenOn)(data.days, diary, (p) => isSkipped(p, data.skip), day);
+  const one = (k, x, base, key) => { const go = now ? key : ''; if (x == null) return gaugeTile({ k, v: '–', x: null, go }); const [v, u] = dur(x).split(' '); return gaugeTile({ k, v, u, x, base, range: base.lo == null ? '' : span(base), opt: { min: 5 }, less: 'weniger als üblich', go }); };
+  return one('Bildschirm', s?.total, s?.base.total, 'scr') + one('Am Stück', s?.long, s?.base.long, 'scr_long');
 }
 function hrvHtml(days) {
   const e = eveningHrv(days), title = '<h2>Später Abend und Nacht-HRV</h2>';

@@ -137,8 +137,8 @@ Schläge und einen auffälligen Ruhepuls (über 100 oder unter 45/min). Keine Rh
 Wochen mit mindestens 10 Messtagen, für die Beschwerden die ersten 4 ausgefüllten Wochen. Verglichen werden die letzten 4 Wochen. Nach einem
 neuen Medikament o. Ä. lässt sich unter „Mehr → Einstellungen“ ein neuer Start setzen.
 
-**Tag (Startseite):** ein Tag, mit ‹ › zu früheren Tagen. In der Android-App stehen oben Tachos mit den Werten der letzten Nacht und der Bildschirmzeit von heute (wenn eingeschaltet, verglichen mit normalen Tagen bis zur selben Uhrzeit).
-Der Punkt zeigt, ob ein Wert im üblichen Bereich liegt (grün), etwas (orange) oder deutlich (rot, mit Rahmen) darüber oder darunter; Antippen öffnet eine Unterseite mit Verlauf und Vergleich mit Einbrüchen.
+**Tag (Startseite):** ein Tag, mit ‹ › zu früheren Tagen. In der Android-App stehen oben Tachos mit den Werten der letzten Nacht und der Bildschirmzeit (wenn eingeschaltet; heute verglichen mit normalen Tagen bis zur selben Uhrzeit, frühere Tage mit ganzen Tagen; ausgegraut ohne Werte). Einbruchstage sind neben dem Datum markiert.
+Der Punkt zeigt, ob ein Wert im üblichen Bereich liegt (grün) oder außerhalb (rot, mit rotem Rahmen). Mehr Schlaf und weniger Bildschirmzeit als üblich gelten immer als normal. Antippen öffnet eine Unterseite mit Verlauf und Vergleich mit Einbrüchen.
 Darunter der Puls der Garmin-Uhr über den Tag mit dem Band „sonst um diese Zeit“. „Was hat Kraft gekostet?“ öffnet das Eintragen: Aktivität (Körper, Kopf und Gefühle), Beginn, Dauer und leicht, mittel oder schwer. Einträge stehen als Zeichen unter der Kurve und als Liste;
 ein „?“ markiert Abschnitte mit deutlich höherem Puls als sonst, die noch keinen Namen haben. Auch Tippen auf die Kurve trägt ein. Die höchste Stufe je Aktivität kommt ins Tagebuch.
 Ein Graph zeigt die letzten 4 Wochen: Gesamtbefinden (Mittel aus Befinden und 10 minus Erschöpfung) und Belastung
