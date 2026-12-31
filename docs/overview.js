@@ -112,7 +112,7 @@ export function overviewCalc(days, { heavy = HEAVY_DEF } = {}) {
 }
 
 /** Normaler Tag: gefragt und verneint, also ohne Dip, Einbruch und „tired & wired“, und nicht in den 3 Tagen nach einem Einbruch. Unbekannt zählt nicht als normal */
-const isCalm = (days, i) => days[i].state === 'none' && ![1, 2, 3].some((k) => days[i - k]?.crash === 1);
+export const isCalm = (days, i) => days[i].state === 'none' && ![1, 2, 3].some((k) => days[i - k]?.crash === 1);
 /** Werte, die nach Art des Tages getrennt werden: Feld, Name, Einheit, Nachkommastellen, log (RMSSD). Nicht dabei: Schritte, Schlafdauer, Gewicht, VO₂max
  * (hängen am Verhalten oder ändern sich nicht von Tag zu Tag). Die letzten vier kommen von der Uhr (withWatch) */
 export const STATE_KEYS = [['night', 'Nacht-HRV', 'ms', 0, true], ['rmssd', 'HRV morgens', 'ms', 0, true], ['pulse', 'Puls morgens', '/min', 0, false], ['stress', 'Stress', '', 0, false],

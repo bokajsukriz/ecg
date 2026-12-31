@@ -207,7 +207,7 @@ function logTicks(lo, hi) {
 
 /**
  * Verlaufsgrafik einer Kennzahl, gezeichnet in echten CSS-Pixeln (w = Breite des Containers).
- * points: [{time, v, hollow, highlight, title}], mean7: [{time, v}], normal: [lo, hi] (Fläche; prelim: vorläufig, blass mit Rand),
+ * points: [{time, v, hollow, highlight, title, lv}] (lv 0–2: Farbe nach Lage zum üblichen Bereich), mean7: [{time, v}], normal: [lo, hi] (Fläche; prelim: vorläufig, blass mit Rand),
  * Die Einzelwerte verbindet eine dünne, blasse Linie (Lücken > LINK_DAYS unterbrechen sie), gestrichelt sind nur Bezugslinien.
  * ref: [{v, label}] Bezugslinien (gestrichelt), log: logarithmische Achse (RMSSD), unit, decimals.
  * marks: [{time, state, est}] Tage mit Einbruch ('crash': Streifen und Balken), „tired & wired“ und Dip (nur Balken unten), est: geschätzt.
@@ -245,7 +245,7 @@ export function trendChart({ title, unit = '', points, mean7 = [], band = null, 
     s += bar(`ov-${k.state}`, k.state === 'dip' ? 2 : 0) + (k.est ? bar('ov-est', k.state === 'dip' ? 2 : 0) : '');
   }
   for (const t of yt) s += `<line class="tc-grid" x1="${m.l}" x2="${w - m.r}" y1="${f1(Y(t))}" y2="${f1(Y(t))}"/><text class="tc-tick" x="${m.l - 5}" y="${f1(Y(t) + 4)}" text-anchor="end">${fmtTick(t)}</text>`;
-  for (const t of xt.ticks) s += `<line class="tc-grid" x1="${f1(X(t))}" x2="${f1(X(t))}" y1="${m.t}" y2="${h - m.b}"/><text class="tc-tick" x="${f1(X(t))}" y="${h - 7}" text-anchor="middle">${xt.fmt(t)}</text>`;
+  for (const t of xt.ticks) s += `<line class="tc-grid" x1="${f1(X(t))}" x2="${f1(X(t))}" y1="${m.t}" y2="${h - m.b}"/><text class="tc-tick" x="${f1(X(t) > w - 20 ? w - 1 : X(t))}" y="${h - 7}" text-anchor="${X(t) > w - 20 ? 'end' : 'middle'}">${xt.fmt(t)}</text>`;
   let refLabs = ''; // Beschriftungen der Bezugslinien zuletzt, über Punkten und Mittel-Linie
   for (const r of refs) {
     if (tf(r.v) < D.lo || tf(r.v) > D.hi) continue;
@@ -253,7 +253,7 @@ export function trendChart({ title, unit = '', points, mean7 = [], band = null, 
     if (r.label) refLabs += `<text class="tc-lab tc-reflab" x="${w - m.r - 3}" y="${f1(Y(r.v) - 4)}" text-anchor="end">${esc(r.label)}</text>`;
   }
   if (START_MARK > t0 && START_MARK < t1) { const x = X(START_MARK), r = x > w - 90; s += `<line class="tc-ref" x1="${f1(x)}" x2="${f1(x)}" y1="${m.t}" y2="${h - m.b}"/>`; refLabs += `<text class="tc-lab tc-reflab" x="${f1(x + (r ? -4 : 4))}" y="${m.t + 9}" text-anchor="${r ? 'end' : 'start'}">neuer Start</text>`; }
-  const tip = [];
+  const tip = [], outX = {}; // Lage der letzten Zahl an einem Ausreißer, je Rand
   const vis = points.filter((p) => p.time >= t0 && p.time <= t1);
   const lastSolid = [...vis].reverse().find((p) => !p.hollow);
   const dense = vis.length > 70;
@@ -270,11 +270,13 @@ export function trendChart({ title, unit = '', points, mean7 = [], band = null, 
     if (D.isOut(p.v)) {
       const up = tf(p.v) > D.hi, y = up ? m.t + 1 : h - m.b - 1;
       s += `<path class="tc-out" d="M${f1(x - 5)} ${f1(up ? y + 8 : y - 8)}L${f1(x + 5)} ${f1(up ? y + 8 : y - 8)}L${f1(x)} ${f1(y)}Z"><title>${esc(p.title || '')} (außerhalb der Skala)</title></path>`;
+      if (x - (outX[up] ?? -99) < 24) continue; // sonst liegen zwei Zahlen übereinander, der Wert steht auch im Titel
+      outX[up] = x;
       s += `<text class="tc-lab" x="${f1(Math.min(w - m.r - 2, x + 7))}" y="${f1(up ? y + 9 : y - 2)}">${n1(p.v)}</text>`;
       continue;
     }
     const big = p.highlight || p === lastSolid;
-    s += `<circle class="${p.hollow ? `tc-dot hollow${p.soft ? ' soft' : ''}` : big ? 'tc-dot last' : dense ? 'tc-dot dense' : 'tc-dot'}" cx="${f1(x)}" cy="${f1(Y(p.v))}" r="${big ? 5 : dense ? 2 : 3}"><title>${esc(p.title || '')}</title></circle>`;
+    s += `<circle class="${p.lv == null ? '' : `tc-lv${p.lv} `}${p.hollow ? `tc-dot hollow${p.soft ? ' soft' : ''}` : big ? 'tc-dot last' : dense ? 'tc-dot dense' : 'tc-dot'}" cx="${f1(x)}" cy="${f1(Y(p.v))}" r="${big ? 5 : dense ? 2 : 3}"><title>${esc(p.title || '')}</title></circle>`;
   }
   // 7-Tage-Mittel als Linie, an Lücken > gapDays unterbrochen
   if (mean7.length > 2) {

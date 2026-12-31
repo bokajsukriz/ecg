@@ -140,7 +140,7 @@ neuen Medikament o. Ä. lässt sich unter „Mehr → Einstellungen“ ein neuer
 **Messen (Startseite):** Unter den Messmodi zeigt ein Graph die letzten 4 Wochen: Gesamtbefinden (Mittel aus Befinden und 10 minus Erschöpfung) und Belastung
 (Punkte wie im Überblick), Einbrüche beerenrot markiert, „tired & wired“ blass, Dips grau. Antippen zeigt die Werte des Tages.
 Wischen nach links oder rechts zeigt stattdessen RMSSD am Morgen und bei der Atemübung (gestrichelt).
-In der Android-App zeigen die Kacheln mit den Werten der letzten Nacht und mit der Bildschirmzeit von heute (wenn eingeschaltet, verglichen mit normalen Tagen bis zur selben Uhrzeit), ob ein Wert im üblichen Bereich liegt, etwas oder deutlich darüber oder darunter.
+In der Android-App zeigen die Kacheln mit den Werten der letzten Nacht und mit der Bildschirmzeit von heute (wenn eingeschaltet, verglichen mit normalen Tagen bis zur selben Uhrzeit), ob ein Wert im üblichen Bereich liegt, etwas oder deutlich darüber oder darunter; Antippen öffnet eine Unterseite mit Verlauf und Vergleich mit Einbrüchen.
 
 **Verlauf → Überblick** (erster Reiter): alles zusammen auf einer Zeitachse (Befinden, Einbruch und Beschwerden, Belastung, HRV nachts
 und morgens, Puls nachts und morgens), dazu die letzten Werte als Kacheln, die Tage rund um jeden Einbruch und eine Tabelle aller Tage. Ein Tipp auf einen Tag zeigt die Einzelheiten. Beerenrot steht

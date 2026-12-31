@@ -611,3 +611,18 @@ html.native .web-only, html:not(.native) .native-only { display: none !important
 @media (prefers-color-scheme: dark) { .rt-ok { fill: #8fdcb0; } }
 .rt-st { display: flex; align-items: center; gap: 5px; font-size: .84rem; font-weight: 800; line-height: 1.25; } .rt-st svg { width: 11px; height: 11px; flex: none; fill: var(--rt); }
 #garmin-night h3 { margin-top: 18px; }
+/* Unterseite zu einem Wert (3.33) */
+button.tile { display: block; width: 100%; background: var(--card); color: var(--fg); text-align: left; font-weight: 500; align-self: stretch; } button.tile .k::after { content: '›'; float: right; font-size: 1.2rem; line-height: 1; font-weight: 800; }
+button.tile { display: flex; flex-direction: column; justify-content: flex-start; } button.tile .k { width: 100%; }
+[data-view="value"] .mhead { margin: 16px 0 14px; } #value .tile.rt { border: 0; box-shadow: none; padding: 0; }
+#value .tile.rt .v { font-size: 3rem; font-weight: 900; line-height: 1.05; } #value .tile.rt .rt-u { font-size: 1.1rem; }
+#value .tc-normal, .vd-band { fill: #2f8f5f; fill-opacity: .2; } #value .tc-normal.prelim { fill-opacity: .1; stroke: #2f8f5f; stroke-opacity: .5; }
+.tc-lv0, .vd-0 { fill: #2f8f5f; } .tc-lv1, .vd-1 { fill: #d98200; } .tc-lv2, .vd-2 { fill: var(--c-out); } .vd-open { fill-opacity: .35; }
+@media (prefers-color-scheme: dark) { #value .tc-normal, .vd-band { fill: #8fdcb0; } .tc-lv0, .vd-0 { fill: #8fdcb0; } .tc-lv1, .vd-1 { fill: #ffc04d; } }
+#value .vd-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; } .vd-stats div { border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; font-size: .82rem; color: var(--mut); } .vd-stats b { display: block; font-size: 1.25rem; font-weight: 800; color: var(--fg); line-height: 1.25; }
+.vd-ins { list-style: none; margin: 0; padding: 0; } .vd-ins li { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); line-height: 1.35; } .vd-ins li:last-child { border: 0; padding-bottom: 0; } .vd-ins .pi { width: 26px; height: 26px; flex: none; } .vd-ins small { display: block; color: var(--mut); font-size: .82rem; }
+.vd-row { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; font-size: .92rem; } .vd-row b { min-width: 58px; text-align: right; white-space: nowrap; } .vd-row svg { display: block; width: 100%; height: 12px; } .vd-row span { overflow-wrap: anywhere; } .vd-app { fill: var(--btn); }
+.vd-svg { display: block; width: 100%; height: auto; margin-top: 8px; } .vd-l0, .vd-l1, .vd-l2, .vd-now { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; } .vd-l0 { stroke: var(--c-line); } .vd-l1 { stroke: var(--btn); } .vd-l2 { stroke: var(--c-dot); } .vd-now { stroke: var(--fg); stroke-width: 3.5; } .vd-dot { fill: var(--fg); stroke: var(--card); stroke-width: 2; }
+.vd-start { stroke: var(--c-out); stroke-dasharray: 4 3; } .vd-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .85rem; color: var(--mut); } .vd-key span { display: inline-flex; align-items: center; gap: 6px; } .vd-key svg { width: 16px; height: 10px; }
+#value details.card > summary { color: var(--fg); font-weight: 700; }
+#value-title { font-size: min(2.1rem, 8.4vw); min-width: 0; } #value .tc-now { display: none; }

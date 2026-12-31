@@ -77,7 +77,7 @@ export function withScreen(days, screen) {
 }
 /**
  * Heute bis zum letzten Abruf gegen normale Tage bis zur selben Uhrzeit, in Minuten: So sagt der Vergleich schon mittags etwas, nicht erst am Abend.
- * diary: Tage aus overviewDays, der letzte ist heute. Jeder Tag endet dabei zur Uhrzeit des Abrufs und beginnt um Mitternacht. full: Bereich ganzer Tage. null ohne Werte für heute
+ * diary: Tage aus overviewDays, der letzte ist heute. Jeder Tag endet dabei zur Uhrzeit des Abrufs und beginnt um Mitternacht. full: Bereich ganzer Tage, part: die Tage bis zur selben Uhrzeit. null ohne Werte für heute
  */
 export function screenNow(days, diary, out = () => false) {
   const now = days.at(-1), today = diary.at(-1)?.date;
@@ -87,7 +87,26 @@ export function screenNow(days, diary, out = () => false) {
   const by = new Map(cut.map((d) => [d.date, perDay([d], out)[0]])); // jeder Tag für sich, sonst zählte eine Phase über Mitternacht zum Vortag
   const part = diary.map((d) => { const r = by.get(d.date); return { ...d, scr: r ? r.total / 60 : null, scr_long: r ? r.long / 60 : null }; }), whole = withScreen(diary, perDay(days, out));
   const base = (list, k) => { const b = compareStates(list, k).base; return b.lo == null ? b : { ...b, lo: Math.max(0, b.lo) }; };
-  return { at: now.at, total: part.at(-1).scr, long: part.at(-1).scr_long, base: { total: base(part, 'scr'), long: base(part, 'scr_long') }, full: { total: base(whole, 'scr'), long: base(whole, 'scr_long') } };
+  return { at: now.at, part, total: part.at(-1).scr, long: part.at(-1).scr_long, base: { total: base(part, 'scr'), long: base(part, 'scr_long') }, full: { total: base(whole, 'scr'), long: base(whole, 'scr_long') } };
+}
+/** Bildschirmzeit über den Tag: je volle Stunde die Summe bis dahin, heute (bis zum Abruf) und als Bereich normaler Tage, in Minuten. null ohne Werte für heute */
+export function dayCurve(days, diary, out = () => false) {
+  const now = days.at(-1), today = diary.at(-1)?.date;
+  if (!now || now.date !== today) return null;
+  const upTo = (d, sec) => d.seg.reduce((s, [x, len, p]) => s + (out(p) ? 0 : Math.max(0, Math.min(len, sec - x))), 0) / 60;
+  const end = Math.min(24, (now.at - at(today)) / 3600000), by = new Map(days.filter(totalDone).map((d) => [d.date, d])), hours = Array.from({ length: 25 }, (_, h) => h);
+  const band = hours.map((h) => { const b = compareStates(diary.map((d) => ({ ...d, cum: by.has(d.date) ? upTo(by.get(d.date), h * 3600) : null })), 'cum').base; return b.lo == null ? null : { h, lo: Math.max(0, b.lo), hi: Math.max(0, b.hi) }; });
+  return { today: [...hours.filter((h) => h < end), end].map((h) => ({ h, v: upTo(now, h * 3600) })), band: band[0] ? band : null };
+}
+/** Phasen eines Tages ab min Minuten, Pausen wie in perDay: [{ from (Sekunden ab Mitternacht), s (aktive Zeit) }] in zeitlicher Folge */
+export function phases(day, out = () => false, min = 10) {
+  const list = [];
+  for (const [x, len, p] of day.seg) {
+    if (out(p)) continue;
+    const l = list.at(-1);
+    if (l && (x - l.end) * 1000 < PAUSE_MS) { l.s += len; l.end = x + len; } else list.push({ from: x, s: len, end: x + len });
+  }
+  return list.filter((l) => l.s >= min * 60).map(({ from, s }) => ({ from, s }));
 }
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 export const SCREEN_KEYS = [['scr', 'Pro Tag'], ['scr_eve', 'Später Abend'], ['scr_long', 'Längste Phase']];
