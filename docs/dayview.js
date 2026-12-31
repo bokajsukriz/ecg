@@ -1,12 +1,12 @@
-// Darstellung der Tageskurve: Reiter „Tag“ im Verlauf. Rechnung in daycurve.js. Markup ohne Inline-Styles (CSP), Nutzertexte immer über esc().
+// Darstellung der Tageskurve: Startseite „Tag“. Rechnung in daycurve.js. Markup ohne Inline-Styles (CSP), Nutzertexte immer über esc().
 import { fmt, esc } from './analysis/format.js';
 import { icon, actIcon } from './icons.js';
 import { LEVELS } from './history.js';
 import { typeName } from './garminview.js';
 import { SLOT, REF_MIN, clock, actFrom } from './daycurve.js';
 
-const f1 = (x) => x.toFixed(1), L = 34, H = 210, TOP = 12, BASE = H - 38;
-export const DURATIONS = [15, 30, 60, 120], CHIPS = 6;
+const f1 = (x) => x.toFixed(1), L = 34, H = 236, TOP = 12, BASE = H - 74, LANE = BASE + 22;
+export const DURATIONS = [15, 30, 60, 120], CHIPS = 8;
 /** Zeitachse: Beginn in Stunden und Umrechnung, auch für das Antippen */
 export const geom = (width, from) => ({ x: (m) => L + ((m - from * 60) * (width - L - 8)) / (1440 - from * 60), min: (x) => from * 60 + ((x - L) * (1440 - from * 60)) / (width - L - 8) });
 export const firstHour = (awake, acts) => Math.max(0, Math.min(8, Math.floor(Math.min(awake.from, ...acts.map(actFrom)) / 60)));
@@ -19,51 +19,68 @@ function curve({ v, usual, asks, acts, awake, width }) {
   const runs = []; u.forEach((b, i) => { if (!b) return; if (runs.at(-1)?.end === i - 1) { runs.at(-1).p.push([i, b]); runs.at(-1).end = i; } else runs.push({ p: [[i, b]], end: i }); });
   const band = runs.filter((r) => r.p.length > 1).map(({ p }) => `<path class="dc-band" d="M${p.map(([i, b]) => `${f1(mid(i))} ${f1(y(b.hi))}`).join('L')}L${p.map(([i, b]) => `${f1(mid(i))} ${f1(y(b.lo))}`).reverse().join('L')}Z"/>`).join('');
   const ticks = []; for (let p = Math.ceil(lo / step) * step; p <= hi; p += step) ticks.push(p);
-  const bar = (e) => { const a = x(Math.max(from * 60, actFrom(e))), b = x(Math.min(1440, actFrom(e) + e.act_min)); return `<rect class="dc-act lv${e.act_strength || 0}" x="${f1(a)}" width="${f1(Math.max(4, b - a))}" y="${BASE + 4}" height="10" rx="5"/>`; };
+  const named = acts.filter((e) => e.act_name).sort((a, b) => actFrom(a) - actFrom(b)), end = (e) => Math.min(1440, actFrom(e) + e.act_min);
+  const zone = (a, b, cls) => `<rect class="${cls}" x="${f1(x(Math.max(from * 60, a)))}" width="${f1(Math.max(4, x(b) - x(Math.max(from * 60, a))))}" y="${TOP}" height="${BASE - TOP}" rx="4"/>`;
+  // Zeichen unter der Kurve: zur Mitte des Abschnitts, bei Gedränge nebeneinander
+  const marks = [...named.map((e) => ({ m: (actFrom(e) + end(e)) / 2, e })), ...asks.map((s) => ({ m: (s.from + s.to) / 2, s }))].sort((a, b) => a.m - b.m), gap = Math.min(27, (width - L - 8 - 26) / Math.max(1, marks.length - 1));
+  marks.forEach((k, i) => { k.x = Math.max(L + 13, x(k.m), i ? marks[i - 1].x + gap : 0); });
+  for (let i = marks.length - 1, max = width - 21; i >= 0; i--, max = marks[i + 1].x - gap) marks[i].x = Math.min(marks[i].x, max);
+  const sign = (k) => (k.e ? `<g data-dc-edit="${esc(k.e.entry_id)}"><circle class="dc-sign lv${k.e.act_strength || 0}" cx="${f1(k.x)}" cy="${LANE}" r="13"/><svg class="dc-ic" x="${f1(k.x - 10)}" y="${LANE - 10}" width="20" height="20"><use href="icons.svg#${actIcon(k.e.act_name)}"/></svg></g>`
+    : `<g data-dc-ask="${k.s.from}"><circle class="dc-no" cx="${f1(k.x)}" cy="${LANE}" r="12"/><text class="dc-not" x="${f1(k.x)}" y="${LANE + 5.5}" text-anchor="middle">?</text></g>`);
   const label = `Puls über den Tag${asks.length ? `, höher als sonst: ${asks.map((s) => `${clock(s.from)} bis ${clock(s.to)} im Mittel ${fmt(s.v)}`).join('; ')}` : ''}`;
   return `<svg class="vd-svg" id="dc-svg" data-from="${from}" viewBox="0 0 ${width} ${H}" role="img" aria-label="${esc(label)}">
-    ${asks.map((s) => `<rect class="dc-ask" x="${f1(x(s.from))}" width="${f1(x(s.to) - x(s.from))}" y="${TOP}" height="${BASE - TOP}" rx="4"/>`).join('')}${ticks.map((p) => `<line class="tc-grid" x1="${L}" x2="${width - 8}" y1="${f1(y(p))}" y2="${f1(y(p))}"/><text class="tc-tick" x="${L - 6}" y="${f1(y(p) + 4)}" text-anchor="end">${p}</text>`).join('')}
-    ${band}<path class="vd-now dc-line" d="${line}"/>${acts.filter((e) => e.act_name).map(bar).join('')}
-    ${asks.map((s, i) => { const c = (x(s.from) + x(s.to)) / 2; return `<circle class="dc-no" cx="${f1(c)}" cy="${TOP + 10}" r="10"/><text class="dc-not" x="${f1(c)}" y="${TOP + 14.5}" text-anchor="middle">${i + 1}</text>`; }).join('')}
+    ${asks.map((s) => zone(s.from, s.to, 'dc-ask')).join('')}${named.map((e) => zone(actFrom(e), end(e), `dc-act lv${e.act_strength || 0}`)).join('')}${ticks.map((p) => `<line class="tc-grid" x1="${L}" x2="${width - 8}" y1="${f1(y(p))}" y2="${f1(y(p))}"/><text class="tc-tick" x="${L - 6}" y="${f1(y(p) + 4)}" text-anchor="end">${p}</text>`).join('')}
+    ${band}<path class="vd-now dc-line" d="${line}"/>${marks.map(sign).join('')}
     ${[0, 6, 9, 12, 15, 18, 21, 24].filter((h) => h >= from).map((h) => `<text class="tc-tick" x="${f1(x(h * 60))}" y="${H - 5}" text-anchor="${h === 24 ? 'end' : h === from ? 'start' : 'middle'}">${h}</text>`).join('')}</svg>`;
 }
 const compare = (m, own) => (m.v === null ? '' : `Puls ${fmt(m.v)}${m.med === null ? '' : `, sonst ${own ? 'an dem Tag ' : ''}${fmt(m.med)}`}`);
-function names(list, form) {
-  const top = form.all ? list : [...new Set([...(form.name ? [form.name] : []), ...list.slice(0, CHIPS)])];
-  return `<div class="chips dc-names">${top.map((n) => `<button type="button" data-dc-name="${esc(n)}" aria-pressed="${form.name === n}">${icon(actIcon(n))}${esc(n)}</button>`).join('')}${form.all ? '' : '<button type="button" data-dc="all">Andere …</button>'}</div>
+const chip = (form) => (n) => `<button type="button" data-dc-name="${esc(n)}" aria-pressed="${form.name === n}">${icon(actIcon(n))}${esc(n)}</button>`;
+/** Auswahl in zwei Gruppen; „beides“ steht beim Körper */
+function names({ names: list, body }, form) {
+  const cut = (l) => (form.all ? l : [...new Set([...l.filter((n) => n === form.name), ...l.slice(0, CHIPS)])].sort((a, b) => l.indexOf(a) - l.indexOf(b)));
+  const more = form.all ? '' : '<button type="button" data-dc="all">Andere …</button>', group = (t, l, extra = '') => `<h3>${t}</h3><div class="chips dc-names">${cut(l).map(chip(form)).join('')}${extra}</div>`;
+  return `${group('Körper', list.filter(body))}${group('Kopf und Gefühle', list.filter((n) => !body(n)), more)}
     ${form.all ? '<div class="add"><input id="dc-new" maxlength="30" placeholder="neue Aktivität" aria-label="neue Aktivität"><select id="dc-new-cat" aria-label="Art der Anstrengung"><option value="">Art …</option><option value="k">kognitiv</option><option value="p">körperlich</option><option value="b">beides</option></select><button type="button" class="small-btn" data-dc="new">Hinzufügen</button></div>' : ''}`;
 }
-const strength = (form) => `<div class="seg dc-str" role="radiogroup" aria-label="Wie anstrengend?">${[1, 2, 3].map((n) => `<button type="button" role="radio" data-dc-str="${n}" aria-checked="${form.strength === n}">${LEVELS[n]}</button>`).join('')}</div>`;
-/** Formular für einen freien oder schon benannten Abschnitt; Fragen zu auffälligen Abschnitten kommen ohne Zeitangabe aus */
-function formHtml(list, form) {
-  return `<div class="card" id="dc-form"><h2>${form.id ? 'Aktivität ändern' : 'Was war anstrengend?'}</h2>${names(list, form)}
-    <div class="ctx"><label>Beginn<input id="dc-start" type="time" value="${esc(form.start)}"></label><label>Dauer (min)<input id="dc-min" type="number" inputmode="numeric" min="5" max="1440" value="${esc(form.min)}"></label></div>
-    <div class="chips">${DURATIONS.map((n) => `<button type="button" data-dc-min="${n}" aria-pressed="${Number(form.min) === n}">${n < 60 ? `${n} min` : `${n / 60} h`}</button>`).join('')}</div>${strength(form)}
+const strength = (form) => `<h3>Wie viel Kraft?</h3><div class="dc-str" role="radiogroup" aria-label="Wie viel Kraft?">${[1, 2, 3].map((n) => `<button type="button" role="radio" class="lv${n}" data-dc-str="${n}" aria-checked="${form.strength === n}">${LEVELS[n]}</button>`).join('')}</div>`;
+/**
+ * Eintragen, von unten über die Seite geschoben. form: { ask } (Frage zu einem Abschnitt, Name und Stufe genügen) oder { id?, start, min }, dazu name, strength, all
+ */
+export function sheetHtml(d, form) {
+  if (!form) return '';
+  const s = form.ask !== undefined && d.asks.find((x) => x.from === form.ask);
+  const time = s ? '' : `<h3>Wann?</h3><div class="ctx"><label>Beginn<input id="dc-start" type="time" value="${esc(form.start)}"></label><label>Dauer (min)<input id="dc-min" type="number" inputmode="numeric" min="5" max="1440" value="${esc(form.min)}"></label></div>
+    <div class="chips">${DURATIONS.map((n) => `<button type="button" data-dc-min="${n}" aria-pressed="${Number(form.min) === n}">${n < 60 ? `${n} min` : `${n / 60} h`}</button>`).join('')}</div>`;
+  return `<div class="dc-dim"></div><div class="dc-sheet" id="dc-form" role="dialog" aria-modal="true" aria-labelledby="dc-title">
+    <div class="dc-sh"><h2 id="dc-title" tabindex="-1">${s ? 'Was war da?' : form.id ? 'Eintrag ändern' : 'Was hat Kraft gekostet?'}</h2><button type="button" class="sound" data-dc="cancel" aria-label="Schließen">${icon('x')}</button></div>
+    ${s ? `<p class="small muted">${clock(s.from)}–${clock(s.to)} · ${compare(s, d.usual.own)}${watchNote(s, d.watch)}</p>` : ''}${names(d, form)}${time}${strength(form)}
     <p class="warn small" id="dc-err" role="alert" hidden></p>
-    <div class="btns"><button type="button" data-dc="save">Speichern</button><button type="button" class="secondary" data-dc="cancel">Abbrechen</button>${form.id ? '<button type="button" class="secondary" data-dc="del">Löschen</button>' : ''}</div></div>`;
+    ${s ? '<button type="button" class="link dc-un" data-dc="unknown">Weiß ich nicht mehr</button>' : `<div class="dc-end"><button type="button" class="big" data-dc="save">Speichern</button>${form.id ? '<button type="button" class="big secondary" data-dc="del">Löschen</button>' : ''}</div>`}</div>`;
 }
-function askHtml(s, i, list, form, watch, day) {
-  const open = form?.ask === s.from, own = watch.find((a) => a.from < s.to && a.from + a.min > s.from);
-  return `<div class="dc-q" data-dc-sec="${s.from}"><button type="button" class="dc-qh" data-dc-ask="${s.from}" aria-expanded="${open}"><i>${i + 1}</i><span><b>${clock(s.from)}–${clock(s.to)}</b><small>${compare(s, day)}${own ? ` · Uhr: ${esc(typeName(own.type))}` : ''}</small></span></button>
-    ${open ? `${names(list, form)}${strength(form)}<button type="button" class="link" data-dc="unknown">Weiß ich nicht mehr</button>` : ''}</div>`;
+const watchNote = (s, watch) => { const own = watch.find((a) => a.from < s.to && a.from + a.min > s.from); return own ? ` · Uhr: ${esc(typeName(own.type))}` : ''; };
+const askHtml = (s, d) => `<button type="button" class="dc-row" data-dc-ask="${s.from}"><i aria-hidden="true">?</i><span><b>Was war da?</b><small>${clock(s.from)}–${clock(s.to)} · Puls ${fmt(s.v)}${watchNote(s, d.watch)}</small></span><u>Eintragen</u></button>`;
+/** Kopf der Startseite: Tag mit Blättern */
+export function headHtml(d) {
+  const date = new Date(d.day + 'T12:00:00'), ago = Math.round((new Date(d.today + 'T12:00:00') - date) / 86400000), long = (o) => date.toLocaleDateString('de-DE', o), word = ['Heute', 'Gestern'][ago];
+  return `<div class="day-head"><div class="day-title"><h1 class="page">${word || long({ weekday: 'long' })}</h1><p>${long(word ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
+    <button type="button" class="sound" data-dc="prev" aria-label="Vortag">‹</button><button type="button" class="sound" data-dc="next" aria-label="Folgetag"${ago <= 0 ? ' disabled' : ''}>›</button></div>`;
 }
 /**
- * d: { day, today, v, last, usual, sections (alle), asks (offen), acts, awake, names, watch: [{ from, min, type }], days: gespeicherte Tage mit Puls }.
- * form: null | { ask } (Frage zu einem Abschnitt) | { id?, start, min } mit name, strength, all
+ * d: { day, today, v, last, usual, sections (alle), asks (offen), acts, awake, names, body(name): körperlich, watch: [{ from, min, type }], days: gespeicherte Tage mit Puls }.
+ * native: Pulsverlauf der Uhr gibt es nur in der Android-App
  */
-export function dayHtml(d, form, { width = 360, busy = false, canSync = false } = {}) {
-  const date = new Date(d.day + 'T12:00:00'), isToday = d.day === d.today, own = d.last !== null;
-  const nav = `<div class="day-nav"><button type="button" class="secondary small-btn" data-dc="prev" aria-label="Vortag">‹</button><div class="day-title"><b>${date.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</b>
-    <span class="small muted">${own && isToday ? `heute, Stand ${new Date(d.last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : isToday ? 'heute' : ''}</span></div><button type="button" class="secondary small-btn" data-dc="next" aria-label="Folgetag"${isToday ? ' disabled' : ''}>›</button></div>`;
+export function dayHtml(d, { width = 360, busy = false, canSync = false, native = true } = {}) {
+  const isToday = d.day === d.today, own = d.last !== null, few = d.usual.own, ready = d.usual.at.some(Boolean);
   const refresh = isToday && canSync ? `<button type="button" class="link" data-dc="sync"${busy ? ' disabled' : ''}>${busy ? 'Lädt …' : 'Puls aktualisieren'}</button>` : '';
-  const few = d.usual.own, ready = d.usual.at.some(Boolean);
-  const chart = own ? `${curve({ ...d, width })}<div class="vd-key"><span><svg aria-hidden="true"><line x1="0" x2="16" y1="5" y2="5" class="vd-now"/></svg>Puls</span>${few ? '' : '<span><svg aria-hidden="true"><rect width="16" height="10" rx="3" class="dc-band"/></svg>sonst um diese Zeit</span>'}${refresh}</div>
+  const head = `<div class="dc-h"><h2>Puls über den Tag</h2>${own && isToday ? `<span class="small muted">Stand ${new Date(d.last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</span>` : ''}</div>`;
+  const chart = own ? `${head}${curve({ ...d, width })}<div class="vd-key"><span><svg aria-hidden="true"><line x1="0" x2="16" y1="5" y2="5" class="vd-now"/></svg>Puls</span>${few ? '' : '<span><svg aria-hidden="true"><rect width="16" height="10" rx="3" class="dc-band"/></svg>sonst um diese Zeit</span>'}${refresh}</div>
       ${few ? `<p class="small muted">${ready ? 'Vorläufig mit dem Rest des Tages verglichen. ' : ''}Der Vergleich mit anderen Tagen kommt ab ${REF_MIN} Tagen ohne Einbruch, bisher ${d.usual.n}.</p>` : ''}`
-    : `<p class="muted">${d.days ? 'Für diesen Tag ist kein Pulsverlauf gespeichert.' : 'Noch kein Pulsverlauf. Unter „Mehr → Garmin“ verbinden und abrufen.'}</p>${refresh}`;
-  const asks = d.asks.length ? `<div class="card" id="dc-asks"><h2>Was war da?</h2>${d.asks.map((s, i) => askHtml(s, i, d.names, form, d.watch, d.usual.own)).join('')}</div>`
-    : own && ready && !d.sections.length ? '<div class="card"><p>Kein Abschnitt mit deutlich höherem Puls als sonst.</p></div>' : '';
-  const add = form && form.ask === undefined ? formHtml(d.names, form) : `<div class="card" id="dc-more"><h2>Fehlt etwas Anstrengendes?</h2><p class="small muted">Kopfarbeit und Gespräche sieht man am Puls oft nicht.</p><div class="btns"><button type="button" class="secondary" data-dc="add">Eintragen</button></div></div>`;
-  const list = d.acts.filter((e) => e.act_name).map((e) => ({ e, m: d.measure(actFrom(e), e.act_min) }));
-  const done = list.length ? `<div class="card" id="dc-list"><h2>An diesem Tag</h2>${list.map(({ e, m }) => `<button type="button" class="dc-row" data-dc-edit="${esc(e.entry_id)}">${icon(actIcon(e.act_name))}<span><b>${esc(e.act_name)}</b><small>${clock(actFrom(e))}, ${fmt(e.act_min)} min${m.v === null ? '' : ` · ${compare(m, d.usual.own)}`}</small></span><em class="lv${e.act_strength}">${LEVELS[e.act_strength] || ''}</em></button>`).join('')}</div>` : '';
-  return `<div class="card" id="dc-card">${nav}${chart}</div>${asks}${add}${done}`;
+    : native ? `${head}<p class="muted">${d.days ? 'Für diesen Tag ist kein Pulsverlauf gespeichert.' : 'Noch kein Pulsverlauf. Unter „Mehr → Garmin“ verbinden und abrufen.'}</p>${refresh}` : '';
+  const calm = own && ready && !d.sections.length ? '<p class="small muted">Kein Abschnitt mit deutlich höherem Puls als sonst.</p>' : '';
+  const add = `<button type="button" class="big dc-add" data-dc="add">${icon('pencil-simple-line')}Was hat Kraft gekostet?</button>`;
+  const asks = d.asks.length ? `<div class="card" id="dc-asks">${d.asks.map((s) => askHtml(s, d)).join('')}</div>` : '';
+  const list = d.acts.filter((e) => e.act_name).sort((a, b) => actFrom(a) - actFrom(b)).map((e) => ({ e, m: d.measure(actFrom(e), e.act_min) }));
+  const sum = [1, 2, 3].map((n) => [list.filter(({ e }) => e.act_strength === n).length, LEVELS[n]]).filter(([n]) => n).map(([n, l]) => `${n} ${l}`).join(' · ');
+  const done = list.length ? `<div class="card" id="dc-list"><div class="dc-h"><h2>Kraft gekostet</h2><span class="small muted">${sum}</span></div>${list.map(({ e, m }) => `<button type="button" class="dc-row" data-dc-edit="${esc(e.entry_id)}">${icon(actIcon(e.act_name))}<span><b>${esc(e.act_name)}</b><small>${clock(actFrom(e))}, ${fmt(e.act_min)} min${m.v === null ? '' : ` · ${compare(m, d.usual.own)}`}</small></span><em class="lv${e.act_strength}">${LEVELS[e.act_strength] || ''}</em></button>`).join('')}</div>` : '';
+  return `<div class="card" id="dc-card">${chart}${calm}${add}</div>${asks}${done}`;
 }

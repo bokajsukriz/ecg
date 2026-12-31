@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
     await window.__ekg.store.setSetting('screenTime', true);
   });
   await page.reload();
-  await expect(page.locator('#home-screen .tile')).toHaveCount(2);
+  await expect(page.locator('#garmin-night [data-go^="value/scr"]')).toHaveCount(2);
 });
 
 const home = (page) => page.locator('[data-view="home"]'), view = (page) => page.locator('[data-view="value"]');

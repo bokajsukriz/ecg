@@ -40,13 +40,13 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 - **Beenden:** „Beenden“ fragt „Speichern und auswerten“, „Verwerfen“ (in den Papierkorb, 30 Tage, ohne Auswertung und Backup)
   oder „Weiter messen“; bei fester Dauer als „Messung vorzeitig beenden?“ mit bisheriger Dauer.
 - **Vibration:** prüfbar unter „Mehr → Persönliche Einstellungen → Vibration testen“. Im Lautlos- und Energiesparmodus unterdrückt Android sie.
-- Der **Ton-Schalter** (Lautsprecher) unter den Kacheln gilt für Klangschale und alle Signaltöne. Vibrationen kommen unabhängig davon.
+- Der **Ton-Schalter** (Lautsprecher) oben auf „Messen“ gilt für Klangschale und alle Signaltöne. Vibrationen kommen unabhängig davon.
 - Das Einschwingen lässt sich während der Messung mit „Einschwingen überspringen“ abkürzen (wird in der Aufnahme vermerkt).
 - **Darstellung** („Mehr → Einstellungen“): automatisch wie das Handy, hell oder dunkel. Rückmeldungen erscheinen als Einblendung und verschwinden von selbst, Fehler bleiben bis zum Schließen.
-- „EKG zeigen“: In jeder Messung mit Gurt und in „Live“ lässt sich auf das laufende EKG umschalten und zurück, Aufnahme und Ablauf laufen unverändert weiter. In Bewegung wird nur bei sauberem EKG markiert (`doku/RHYTHMUS.md`), im Resonanztest fehlt die Pulszahl.
+- „EKG zeigen“: In jeder Messung mit Gurt und bei den Live-Werten auf „Messen“ lässt sich auf das laufende EKG umschalten und zurück, Aufnahme und Ablauf laufen unverändert weiter. In Bewegung wird nur bei sauberem EKG markiert (`doku/RHYTHMUS.md`), im Resonanztest fehlt die Pulszahl.
 - Blindmodus (Standard): Puls und EKG sind bei Morgen, Ruhe mit fester Dauer und Atemübung ausgeblendet.
 - **Live-RMSSD:** groß „Sitzung“ (alle Schläge seit dem Startpunkt), klein mit Verlauf „letzte 60 s“, alle 5 s ab 60 s. Startpunkt ist das Ende des Einschwingens, bei der
-  Atemübung 0 und noch einmal der Taktstart, im Stehtest auch das Aufstehen, im Reiter „Live“ das Verbinden. Werte erscheinen 30 s nach dem Startpunkt und ab 20 Schlägen.
+  Atemübung 0 und noch einmal der Taktstart, im Stehtest auch das Aufstehen, bei den Live-Werten auf „Messen“ das Verbinden. Werte erscheinen 30 s nach dem Startpunkt und ab 20 Schlägen.
   Grau heißt: mehr als 5 % der Schläge im Fenster ersetzt. Nach drei solchen Werten in Folge steht bei Ruhe ohne feste Dauer und Atemübung „Gurt prüfen (anfeuchten, Sitz)“;
   dort ist die Kachel ohne Tippen sichtbar (abschaltbar).
 - **Zeitbasis ist die Gurtzeit:** Dauern und Markierungen richten sich nach den Daten des Gurts, nicht nach dem
@@ -54,7 +54,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 - Hinweise bei Kontaktverlust, Verbindungsabbruch, stummem Gurt (verbunden, aber keine Daten; die App startet ihn selbst neu) und wenn die App in den Hintergrund geht (wird in der Aufnahme vermerkt).
 - **Start:** Ruhe beginnt mit einem Tipp. Morgen (nur liegen oder mit Stehtest), Aktivität (Spaziergang oder offene Messung) und Atemübung (5 oder 10 Minuten, mit oder ohne Gurt) fragen vorher einmal nach.
   Der Bluetooth-Knopf neben dem Lautsprecher zeigt, ob der Gurt verbunden ist, und verbindet oder trennt ihn.
-- **Reiter „Live“:** Puls, RMSSD, α1 und Stressindex gleichzeitig, jeder mit Kurve auf gemeinsamer Zeitachse; Antippen wechselt den Zeitraum.
+- **Live auf „Messen“:** „Live“ verbindet den Gurt und zeigt Puls, RMSSD, α1 und Stressindex gleichzeitig, jeder mit kleiner Kurve auf gemeinsamer Zeitachse. Antippen macht eine Kurve groß, weiteres Antippen wechselt den Zeitraum (5 min, 15 min, alles) und macht sie wieder klein. Die Messungen starten darunter.
   Bei Bewegung (Beschleunigungssensor des Gurts) sind RMSSD und Stressindex abgeblasst, bis die Bewegung aus ihrem Zeitfenster gefallen ist (1 bzw. 5 min).
 - **Kacheln in der laufenden Messung:** eine Kachel ist groß und zeigt ihre Kurve; kleine Kachel antippen macht sie groß, große antippen wechselt den Zeitraum (5 min, 15 min, alles).
   Jeder Messwert hat in allen Ansichten dieselbe Farbe (`metricCls` in `docs/kpi.js`).
@@ -137,10 +137,13 @@ Schläge und einen auffälligen Ruhepuls (über 100 oder unter 45/min). Keine Rh
 Wochen mit mindestens 10 Messtagen, für die Beschwerden die ersten 4 ausgefüllten Wochen. Verglichen werden die letzten 4 Wochen. Nach einem
 neuen Medikament o. Ä. lässt sich unter „Mehr → Einstellungen“ ein neuer Start setzen.
 
-**Messen (Startseite):** Unter den Messmodi zeigt ein Graph die letzten 4 Wochen: Gesamtbefinden (Mittel aus Befinden und 10 minus Erschöpfung) und Belastung
+**Tag (Startseite):** ein Tag, mit ‹ › zu früheren Tagen. In der Android-App stehen oben Tachos mit den Werten der letzten Nacht und der Bildschirmzeit von heute (wenn eingeschaltet, verglichen mit normalen Tagen bis zur selben Uhrzeit).
+Der Punkt zeigt, ob ein Wert im üblichen Bereich liegt (grün), etwas (orange) oder deutlich (rot, mit Rahmen) darüber oder darunter; Antippen öffnet eine Unterseite mit Verlauf und Vergleich mit Einbrüchen.
+Darunter der Puls der Garmin-Uhr über den Tag mit dem Band „sonst um diese Zeit“. „Was hat Kraft gekostet?“ öffnet das Eintragen: Aktivität (Körper, Kopf und Gefühle), Beginn, Dauer und leicht, mittel oder schwer. Einträge stehen als Zeichen unter der Kurve und als Liste;
+ein „?“ markiert Abschnitte mit deutlich höherem Puls als sonst, die noch keinen Namen haben. Auch Tippen auf die Kurve trägt ein. Die höchste Stufe je Aktivität kommt ins Tagebuch.
+Ein Graph zeigt die letzten 4 Wochen: Gesamtbefinden (Mittel aus Befinden und 10 minus Erschöpfung) und Belastung
 (Punkte wie im Überblick), Einbrüche beerenrot markiert, „tired & wired“ blass, Dips grau. Antippen zeigt die Werte des Tages.
 Wischen nach links oder rechts zeigt stattdessen RMSSD am Morgen und bei der Atemübung (gestrichelt).
-In der Android-App zeigen die Kacheln mit den Werten der letzten Nacht und mit der Bildschirmzeit von heute (wenn eingeschaltet, verglichen mit normalen Tagen bis zur selben Uhrzeit), ob ein Wert im üblichen Bereich liegt, etwas oder deutlich darüber oder darunter; Antippen öffnet eine Unterseite mit Verlauf und Vergleich mit Einbrüchen.
 
 **Verlauf → Überblick** (erster Reiter): alles zusammen auf einer Zeitachse (Befinden, Einbruch und Beschwerden, Belastung, HRV nachts
 und morgens, Puls nachts und morgens), dazu die letzten Werte als Kacheln, die Tage rund um jeden Einbruch und eine Tabelle aller Tage. Ein Tipp auf einen Tag zeigt die Einzelheiten. Beerenrot steht

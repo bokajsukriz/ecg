@@ -251,7 +251,7 @@ export function historyTabHtml(tab, rows, { lage = '', includeSummaries = true, 
   if (tab === 'atemuebung') return { filter: '', body: breathingHistoryHtml(rows, width) };
   if (tab === 'ekg') {
     const l = rows.filter((r) => rowMode(r) === 'ekg').reverse();
-    return { filter: '', body: l.length ? `<div class="card"><h2>EKG-Aufnahmen</h2><ul class="list">${l.map((r) => listItem(r, null)).join('')}</ul><p class="small muted">Sie zählen nicht zu Ruhe-Trends und üblichem Bereich.</p></div>` : '<div class="card"><p class="muted">Noch kein EKG aufgezeichnet. Unter „Messen → EKG aufzeichnen“ starten.</p></div>' };
+    return { filter: '', body: l.length ? `<div class="card"><h2>EKG-Aufnahmen</h2><ul class="list">${l.map((r) => listItem(r, null)).join('')}</ul><p class="small muted">Sie zählen nicht zu Ruhe-Trends und üblichem Bereich.</p></div>` : '<div class="card"><p class="muted">Noch kein EKG aufgezeichnet. Unter „Messen → EKG“ starten.</p></div>' };
   }
   if (tab === 'tagebuch') return { filter: '', body: diaryHistoryHtml(rows, width, { weeks, events }) };
   const lagen = tab === 'ruhe' ? [['', 'alle'], ['liegend', 'liegend'], ['sitzend', 'sitzend'], ['stehend', 'stehend']] : [];

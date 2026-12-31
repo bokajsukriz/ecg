@@ -24,7 +24,7 @@ test('Ruhemessung nachtragen: im Verlauf sichtbar, änderbar, im Backup enthalte
   await page.click('nav [data-go="history"]');
   await expect(page.locator('#history tr[data-kind="summary"]')).toHaveCount(1);
   await expect(page.locator('#history tr[data-kind="summary"]')).toContainText('Elite HRV');
-  await page.click('nav [data-go="home"]');
+  await page.click('nav [data-go="live"]');
   await expect(page.locator('#recent')).toContainText('Ruhe · Elite HRV');
   // Backup und zurück: unverändert
   const [before, after] = await page.evaluate(async () => {
