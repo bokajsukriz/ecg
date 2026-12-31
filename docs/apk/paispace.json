@@ -1,5 +1,5 @@
 {
- "version": "3.36.0",
- "notes": "Die Tageskurve fragt jetzt schon ab dem ersten Tag nach auffälligen Abschnitten, zuerst im Vergleich mit dem Rest des Tages, ab 7 Tagen mit anderen Tagen. Ältere Pulsverläufe lädt die App zuerst nach.",
- "sha256": "0342f20d797e29eb537fe3dfc065b37aa8ddb75c9f8e6bf45cfb5968dee956d4"
+ "version": "3.37.0",
+ "notes": "Die App holt jetzt bis zu 150 Garmin-Abfragen am Tag, fehlende Tage sind damit schneller da. Sperrt Garmin früher, merkt sie sich die Grenze und bleibt künftig darunter. „Puls aktualisieren“ geht auch am Abend.",
+ "sha256": "b010b81d66909ef33845b370764a49868f23377c0b0cd72d9aa3b98289a5f51e"
 }
