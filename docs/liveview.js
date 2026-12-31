@@ -67,12 +67,12 @@ export function thinPts(pts, max) {
 
 /** Kacheln: Kennung des Werts, Beschriftung, Einheit; Farben je Messwert über die Klasse m-… (style.css) */
 export const LIVE_TILES = { hr: ['hr', 'Puls', '/min'], rmssd: ['rm', 'RMSSD', 'ms'], alpha: ['al', 'α1', ''], si: ['si', 'Stress', ''] };
-/** Zeiträume der Kurven: Antippen der großen Kachel (Reiter „Live“: jeder Kachel) schaltet weiter */
+/** Zeiträume der Kurven: Antippen der großen Kachel schaltet weiter */
 export const RANGES = [[300, 'Kurve: 5 min'], [900, 'Kurve: 15 min'], [1800, 'Kurve: alles']];
 
 /**
- * Kacheln eines Live-Bildes. p = Präfix der Element-Kennungen ('lv-' im Reiter „Live“, 'ms-' in der laufenden Messung), cfg aus dashConfig.
- * cfg.all (Reiter „Live“): alle Kacheln untereinander, jede mit ihrer Kurve. Sonst ist eine Kachel groß (Klasse big) und
+ * Kacheln eines Live-Bildes. p = Präfix der Element-Kennungen ('lv-' im „Messen“, 'ms-' in der laufenden Messung), cfg aus dashConfig.
+ * cfg.all („Messen“): jede Kachel zeigt ihre Kurve, klein zu zweit nebeneinander; Antippen macht eine groß. Sonst ist eine Kachel groß (Klasse big) und
  * zeigt ihre Kurve, Antippen einer kleinen macht diese groß. Das Markup steht fest,
  * gefüllt wird es in app.js: Beim Neuzeichnen im Sekundentakt ginge sonst ein Antippen verloren.
  */

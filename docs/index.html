@@ -27,8 +27,8 @@
 <header class="menu">
   <div class="top">
     <nav aria-label="Hauptmenü">
-      <button data-go="home" class="nav"><svg class="pi" aria-hidden="true"><use href="icons.svg#heart"/></svg>Messen</button>
-      <button data-go="live" class="nav"><svg class="pi" aria-hidden="true"><use href="icons.svg#heartbeat"/></svg>Live</button>
+      <button data-go="home" class="nav"><svg class="pi" aria-hidden="true"><use href="icons.svg#calendar-dots"/></svg>Tag</button>
+      <button data-go="live" class="nav"><svg class="pi" aria-hidden="true"><use href="icons.svg#heartbeat"/></svg>Messen</button>
       <button data-go="diary" class="nav"><svg class="pi" aria-hidden="true"><use href="icons.svg#notebook"/></svg>Tagebuch</button>
       <button data-go="history" class="nav"><svg class="pi" aria-hidden="true"><use href="icons.svg#chart-line-up"/></svg>Verlauf</button>
       <button data-go="more" class="nav"><svg class="pi" aria-hidden="true"><use href="icons.svg#dots-three-circle"/></svg>Mehr</button>
@@ -55,47 +55,36 @@
     </div>
   </section>
 
-  <!-- Startseite: Messen -->
+  <!-- Startseite: Tag -->
   <section data-view="home" hidden>
-    <h1 class="page" id="greeting">Hallo</h1>
+    <div id="day-head"></div>
+    <div id="home-today">
     <div class="card" id="crash-follow" hidden></div>
-    <p class="page-sub">Was möchtest du messen?</p>
-    <div class="start">
-      <div class="modes" id="protocols">
-        <button data-mode="morgen"><svg class="pi" aria-hidden="true"><use href="icons.svg#sun-horizon"/></svg>Morgen</button>
-        <button data-mode="ruhe"><svg class="pi" aria-hidden="true"><use href="icons.svg#couch"/></svg>Ruhe</button>
-        <button data-mode="aktivitaet"><svg class="pi" aria-hidden="true"><use href="icons.svg#sneaker-move"/></svg>Aktivität</button>
-        <button data-mode="atemuebung"><svg class="pi" aria-hidden="true"><use href="icons.svg#wind"/></svg>Atemübung</button>
-        <button data-mode="ekg"><svg class="pi" aria-hidden="true"><use href="icons.svg#pulse"/></svg><span>EKG aufzeichnen<small>mit Rhythmusanalyse</small></span></button>
-      </div>
-      <div id="home-slot"><div id="ctl">
-        <div class="ctl"><button id="sound-main" class="sound" role="switch" aria-checked="true" aria-label="Ton"></button><button id="strap" class="strap"><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="status" role="status" aria-live="polite">Gurt verbinden</span></button></div>
-        <p id="nobt" class="warn" hidden>Dieser Browser kann kein Web Bluetooth (z. B. iOS, Firefox). Bitte Chrome auf Android verwenden.</p>
-      </div></div>
-    </div>
     <p id="ask-hint" class="ask" hidden></p>
-    <p id="backup-hint" class="hint" hidden></p>
     <div class="card" id="app-update" hidden>
       <h2>Neue Version <span id="app-update-v"></span></h2>
       <p id="app-update-notes" class="small"></p>
       <p id="app-update-status" class="small" role="status">Deine Daten bleiben erhalten.</p>
       <div class="btns"><button id="app-update-go">Installieren</button><button id="app-update-later" class="secondary">Später</button></div>
     </div>
-    <div class="card" id="garmin-night" hidden></div>
-    <div class="card" id="home-trend" hidden></div>
-    <div class="card" id="recent-card" hidden>
-      <h2>Letzte Messungen</h2>
-      <ul id="recent" class="list"></ul>
     </div>
+    <div class="card" id="garmin-night" hidden></div>
+    <div id="day"></div>
+    <p id="backup-hint" class="hint" hidden></p>
+    <div class="card" id="home-trend" hidden></div>
+    <div id="day-sheet"></div>
   </section>
 
   <!-- Zwischenansicht: Auswahl vor Morgen, Aktivität und Atemübung -->
   <section data-view="setup" hidden>
-    <div class="mhead"><h1 id="setup-title" class="page"></h1><button class="sound" data-go="home" aria-label="Zurück"><svg class="pi" aria-hidden="true"><use href="icons.svg#x"/></svg></button></div>
+    <div class="mhead"><h1 id="setup-title" class="page"></h1><button class="sound" data-go="live" aria-label="Zurück"><svg class="pi" aria-hidden="true"><use href="icons.svg#x"/></svg></button></div>
     <div id="opts"></div>
     <button id="start" class="big"><svg class="pi" aria-hidden="true"><use href="icons.svg#play"/></svg>Starten</button>
     <p id="setup-msg" class="center" role="status" hidden></p>
-    <div id="setup-slot"></div>
+    <div id="setup-slot"><div id="ctl">
+      <div class="ctl"><button id="sound-setup" class="sound" role="switch" aria-checked="true" aria-label="Ton"></button><button id="strap" class="strap"><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="status" role="status" aria-live="polite">Gurt verbinden</span></button></div>
+      <div id="ble-box"><p id="nobt" class="warn" hidden>Dieser Browser kann kein Web Bluetooth (z. B. iOS, Firefox). Bitte Chrome auf Android verwenden.</p></div>
+    </div></div>
   </section>
 
   <!-- Unterseite zu einem Wert der Startseite -->
@@ -110,15 +99,16 @@
     <div id="res-body"></div>
   </section>
 
-  <!-- Live-Dashboard -->
+  <!-- Messen: Live-Werte und alle Messungen -->
   <section data-view="live" hidden>
-    <div class="mhead"><h1 class="page">Live</h1><button id="lv-strap" class="strap" hidden><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="lv-status" role="status"></span></button><button id="lv-ekg" class="sound" aria-pressed="false" aria-label="EKG zeigen" hidden><svg class="pi" aria-hidden="true"><use href="icons.svg#pulse"/></svg></button><button id="lv-alarm" class="sound" role="switch" aria-checked="false" aria-label="Alarm mit Vibration"><svg class="pi" aria-hidden="true"><use href="icons.svg#bell-slash"/></svg></button></div>
-    <div id="lv-connect-box" class="card">
-      <p class="small">Live zeigt deine Werte, ohne zu speichern. Gurt anfeuchten und anlegen.</p>
-      <p id="lv-msg" class="small" role="status" hidden></p>
-      <button id="lv-connect" class="big">Mit Gurt verbinden</button>
+    <div class="mhead"><h1 class="page">Messen</h1><button id="sound-main" class="sound" role="switch" aria-checked="true" aria-label="Ton"></button></div>
+    <div id="lv-connect-box">
+      <button id="lv-connect" class="big"><svg class="pi" aria-hidden="true"><use href="icons.svg#heartbeat"/></svg>Live</button>
+      <p id="lv-msg" class="small center" role="status" hidden></p>
     </div>
-    <div id="lv-main" hidden>
+    <div id="ble-slot"></div>
+    <div id="lv-main" class="card" hidden>
+      <div class="lv-top"><button id="lv-strap" class="strap" hidden><svg class="pi" aria-hidden="true"><use href="icons.svg#bluetooth"/></svg><span id="lv-status" role="status"></span></button><button id="lv-ekg" class="sound" aria-pressed="false" aria-label="EKG zeigen" hidden><svg class="pi" aria-hidden="true"><use href="icons.svg#pulse"/></svg></button><button id="lv-alarm" class="sound" role="switch" aria-checked="false" aria-label="Alarm mit Vibration"><svg class="pi" aria-hidden="true"><use href="icons.svg#bell-slash"/></svg></button></div>
       <div id="lv-alert" role="alert" class="alert" hidden></div>
       <div id="lv-ekg-slot"></div>
       <div id="lv-dash"></div>
@@ -126,9 +116,20 @@
         <button id="lv-rec" class="big">Aufnahme</button>
         <button id="lv-capture" class="big secondary">Sichern ab 1 min</button>
       </div>
-      <label class="lv-lage">Lage für Aufnahme und Sichern
-        <select id="lv-lage"><option value="liegend">liegend</option><option value="sitzend">sitzend</option><option value="stehend">stehend</option></select></label>
+      <label class="lv-lage">Lage
+        <select id="lv-lage" aria-label="Lage für Aufnahme und Sichern"><option value="liegend">liegend</option><option value="sitzend">sitzend</option><option value="stehend">stehend</option></select></label>
       <p class="small muted center"><span id="lv-q"></span><span id="lv-battery"></span></p>
+    </div>
+    <div class="modes" id="protocols">
+      <button data-mode="morgen"><svg class="pi" aria-hidden="true"><use href="icons.svg#sun-horizon"/></svg>Morgen</button>
+      <button data-mode="ruhe"><svg class="pi" aria-hidden="true"><use href="icons.svg#couch"/></svg>Ruhe</button>
+      <button data-mode="aktivitaet"><svg class="pi" aria-hidden="true"><use href="icons.svg#sneaker-move"/></svg>Aktivität</button>
+      <button data-mode="atemuebung"><svg class="pi" aria-hidden="true"><use href="icons.svg#wind"/></svg>Atemübung</button>
+      <button data-mode="ekg"><svg class="pi" aria-hidden="true"><use href="icons.svg#pulse"/></svg>EKG</button>
+    </div>
+    <div class="card" id="recent-card" hidden>
+      <h2>Letzte Messungen</h2>
+      <ul id="recent" class="list"></ul>
     </div>
   </section>
 
@@ -224,7 +225,6 @@
     <h1 class="page">Dein Verlauf</h1>
     <div class="tabs" id="hist-tabs" role="tablist">
       <button data-tab="ueberblick" role="tab">Überblick</button>
-      <button data-tab="tag" role="tab" class="native-only">Tag</button>
       <button data-tab="extraschlaege" role="tab">Extraschläge</button>
       <button data-tab="ekg" role="tab">EKG</button>
       <button data-tab="morgen" role="tab">Morgen</button>

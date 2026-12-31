@@ -24,18 +24,41 @@ export function rangeTile({ k, v, u = '', x, base, range, opt, less, note = '', 
     ${p ? `<svg class="rt-bar" aria-hidden="true"><rect class="rt-all" y="4" width="100%" height="8" rx="4"/><rect class="rt-ok" x="33.3%" y="4" width="33.4%" height="8" rx="4"/><circle cx="${(50 + Math.max(-2.8, Math.min(2.8, p.z)) * 50 / 3).toFixed(1)}%" cy="8" r="6.5"/></svg>
     <div class="rt-st"><svg viewBox="0 0 12 12" aria-hidden="true">${SIGN[p.side + 1]}</svg>${state}</div><div class="u">üblich ${base.prelim ? 'etwa ' : ''}${esc(range)}</div>` : `<div class="u">Dein Bereich entsteht noch: ${n} von ${BASE_MIN} normalen Tagen</div>`}</${el}>`;
 }
+/** Farbzonen einer Skala von -3 bis 3 SD in Prozent: üblich bis ± 1 SD, etwas bis ± 2 SD, sonst deutlich */
+const ZONES = [[0, 16.7, 2], [16.7, 33.3, 1], [33.3, 66.7, 0], [66.7, 83.3, 1], [83.3, 100, 2]];
+/**
+ * Tacho im Streifen der Startseite, Angaben wie rangeTile. Der Punkt zeigt die Lage zum üblichen Bereich, in Worten steht sie im aria-label
+ * und auf der Unterseite. go leer: kein Knopf (vergangene Tage).
+ */
+export function gaugeTile({ k, v, u = '', x, base, range, opt, less, go = '' }) {
+  const p = place(x, base, opt), calm = p?.side < 0 && less, lv = calm ? 0 : p?.level ?? 0;
+  const at = (q, r = 28) => { const a = ((200 - 2.2 * q) * Math.PI) / 180; return [36 + r * Math.cos(a), 33 - r * Math.sin(a)].map((n) => n.toFixed(2)); };
+  const arc = (a, b, cls) => `<path class="gz-z ${cls}" d="M${at(a)}A28 28 0 0 1 ${at(b)}"/>`;
+  const words = p ? `${p.side ? (calm ? less : `${p.level > 1 ? 'deutlich' : 'etwas'} ${p.side < 0 ? 'darunter' : 'darüber'}`) : 'im Bereich'}, üblich ${base.prelim ? 'etwa ' : ''}${range}` : `dein Bereich entsteht noch, ${base?.n ?? 0} von ${BASE_MIN} normalen Tagen`;
+  const el = go ? 'button' : 'div', dot = p && at(50 + Math.max(-3, Math.min(3, p.z)) * 50 / 3);
+  return `<${el}${go ? ` type="button" data-go="value/${go}"` : ' role="img"'} class="gz${p ? ` gz-${lv}` : ''}" aria-label="${esc(`${k} ${v}${u ? ` ${u}` : ''}, ${words}`)}"><span>${esc(k)}</span><svg viewBox="0 0 72 48" aria-hidden="true">
+    ${p ? ZONES.map(([a, b, z]) => arc(a + (a ? 1 : 0), b - (b < 100 ? 1 : 0), `z${less && b < 50 ? 0 : z}`)).join('') : arc(0, 100, 'z-')}${dot ? `<circle class="gz-p" cx="${dot[0]}" cy="${dot[1]}" r="6.5"/>` : ''}
+    <text class="gz-v" x="36" y="36" text-anchor="middle">${v}</text>${u ? `<text class="gz-u" x="36" y="46" text-anchor="middle">${esc(u)}</text>` : ''}</svg></${el}>`;
+}
 /** Woraus der übliche Bereich entsteht */
 export const RANGE_NOTE = 'Üblich: deine normalen Tage der letzten 90 Tage, ohne Einbruch, die 3 Tage danach, Dip und „tired &amp; wired“.';
 
-/** Karte auf der Startseite (base: Baseline und Korridor je Wert); leer, solange es für heute keine Nachtwerte gibt */
-export function nightHtml(d, base = {}) {
+/** Tachos der Nacht für die Startseite (base: Baseline und Korridor je Wert); leer, solange es für den Tag keine Nachtwerte gibt. link: Unterseiten öffnen */
+export function nightGauges(d, base = {}, link = true) {
   if (!d || (d.sleep_s == null && d.hrv == null)) return '';
-  const num = (k, key, u) => (d[key] == null ? '' : rangeTile({ k, v: fmt(d[key]), u, x: d[key], base: base[key], range: `${fmt(base[key]?.lo)}–${fmt(base[key]?.hi)}`, opt: { min: 2 }, go: key === 'hrv' ? 'night' : key }));
-  const sl = base.sleep_h, t = [
-    d.sleep_s != null ? rangeTile({ k: 'Schlaf', v: hm(d.sleep_s), u: 'h', x: d.sleep_s / 3600, base: sl, range: sl?.lo == null ? '' : `${hm(sl.lo * 3600)}–${hm(sl.hi * 3600)}`, opt: { step: 1 / 60, min: 0.25 }, go: 'sleep_h', note: d.sleep_start && d.sleep_end ? `${clock(d.sleep_start)} bis ${clock(d.sleep_end)}` : '' }) : '',
+  const go = (key) => (link ? key : '');
+  const num = (k, key, u) => (d[key] == null ? '' : gaugeTile({ k, v: fmt(d[key]), u, x: d[key], base: base[key], range: `${fmt(base[key]?.lo)}–${fmt(base[key]?.hi)}`, opt: { min: 2 }, go: go(key === 'hrv' ? 'night' : key) }));
+  const sl = base.sleep_h;
+  return [
+    d.sleep_s != null ? gaugeTile({ k: 'Schlaf', v: hm(d.sleep_s), u: 'h', x: d.sleep_s / 3600, base: sl, range: sl?.lo == null ? '' : `${hm(sl.lo * 3600)}–${hm(sl.hi * 3600)}`, opt: { step: 1 / 60, min: 0.25 }, go: go('sleep_h') }) : '',
     num('Nacht-HRV', 'hrv', 'ms'), num('Nachtpuls', 'sleep_hr', '/min'), num('Ruhepuls', 'rhr', '/min'), num('Body Battery', 'bb_max', ''), num('Schlafwert', 'sleep_score', ''),
-  ];
-  return `<h2 class="ih">${icon('moon-stars')}Letzte Nacht</h2><div class="tiles">${t.join('')}</div><p class="small muted">Von der Garmin-Uhr. ${RANGE_NOTE} <button type="button" class="link" data-garmin-tab>Verlauf ansehen</button></p>`;
+  ].join('');
+}
+/** Streifen auf der Startseite: night und screen sind Tachos oder leer; short: Zahl der normalen Tage, solange der Bereich noch entsteht */
+export function stripHtml(night, screen, { today = true, short = null } = {}) {
+  if (!night && !screen) return '';
+  const title = [night && (today ? 'Letzte Nacht' : 'Nacht davor'), screen && (night ? 'Bildschirm' : 'Bildschirm heute')].filter(Boolean).join(' und ');
+  return `<h2 class="ih">${icon(night ? 'moon-stars' : 'laptop')}${title}</h2><div class="gzs">${night}${screen}</div>${short === null ? '' : `<p class="small muted">Dein üblicher Bereich entsteht noch: ${short} von ${BASE_MIN} normalen Tagen.</p>`}`;
 }
 
 const TYPES = { walking: 'Gehen', running: 'Laufen', cycling: 'Radfahren', indoor_cycling: 'Radfahren drinnen', hiking: 'Wandern', strength_training: 'Krafttraining', yoga: 'Yoga', breathwork: 'Atemübung', lap_swimming: 'Schwimmen', open_water_swimming: 'Schwimmen', treadmill_running: 'Laufband', indoor_walking: 'Gehen drinnen', casual_walking: 'Gehen', speed_walking: 'Gehen', cardio_training: 'Cardio', pilates: 'Pilates', elliptical: 'Crosstrainer' };

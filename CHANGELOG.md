@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Startseite „Tag“, Messen und Live auf einer Seite (App 3.38.0)
+- Die App beginnt jetzt mit „Tag“: Tachos mit den Werten der letzten Nacht und der Bildschirmzeit, darunter der Puls über den Tag. Mit ‹ › geht es zu früheren Tagen. Der Reiter „Tag“ im Verlauf entfällt.
+- „Was hat Kraft gekostet?“ öffnet das Eintragen von unten, getrennt nach „Körper“ und „Kopf und Gefühle“. Neu zur Auswahl: Aufregung, Lärm und Reize. Einträge stehen als Zeichen unter der Kurve, ein „?“ markiert hohen Puls ohne Namen.
+- Die Tachos ersetzen die großen Kacheln: Grün ist üblich, Orange etwas, Rot deutlich anders. Zahlen zum Bereich und der Verlauf stehen auf der Unterseite.
+- „Messen“ und „Live“ sind eine Seite: oben „Live“ (verbindet den Gurt) mit vier kleinen Kurven, darunter alle Messungen und die letzten Ergebnisse. Antippen macht eine Kurve groß. Service-Worker-Cache v149.
+
 ### Mehr Garmin-Abfragen am Tag, gemerktes Limit (App 3.37.0)
 - Die App fragt Garmin jetzt bis zu 150-mal am Tag statt 40-mal, mit mindestens 1 Sekunde Abstand. Ältere Tage sind dadurch schneller da.
 - Sperrt Garmin, hört die App für den Tag auf, merkt sich die Zahl der Abfragen und bleibt künftig 2 % darunter. Das Limit steht unter „Mehr → Garmin“ und lässt sich dort vergessen.

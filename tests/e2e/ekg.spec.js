@@ -8,7 +8,7 @@ const analysis = (page) => page.evaluate(async () => (await window.__ekg.store.a
 async function begin(page, demo, min, speed = 15) {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto(`./?speed=${speed}&demo=${demo}`); await page.click('#welcome-empty');
-  await page.click('[data-mode="ekg"]'); await page.click(`[data-set="ekgMin"][data-val="${min}"]`); await noOverflow(page);
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ekg"]'); await page.click(`[data-set="ekgMin"][data-val="${min}"]`); await noOverflow(page);
   await page.screenshot({ path: 'test-results/ekg-auswahl.png' });
   await page.click('#start'); await expect(page.locator('#ekg-panel')).toBeVisible({ timeout: 15000 });
 }

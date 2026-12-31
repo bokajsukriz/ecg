@@ -36,7 +36,7 @@ function fakeStrap() {
 const strap = (page, fn) => page.evaluate(fn);
 const samples = (page) => page.evaluate(() => window.__ekg.rec?.meta.samples ?? 0);
 async function measureOnce(page) {
-  await page.click('[data-mode="ruhe"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]');
   await expect.poll(() => samples(page), { timeout: 15000 }).toBeGreaterThan(100);
   await page.evaluate(() => window.__ekg.stopRecording('stopped'));
   await page.evaluate(() => { location.hash = ''; });
@@ -59,9 +59,9 @@ test('Datenströme still abgeschaltet: Start verbindet neu und misst', async ({ 
 
 test('Gurt erst weg, Auswahldialog leer, dann wieder da: Start klappt ohne Neustart', async ({ page }) => {
   await strap(page, () => { const F = window.__strap; F.reachable = false; F.chooserFails = true; F.drop(); });
-  await page.click('[data-mode="ruhe"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]');
   await expect(page.locator('#status')).toContainText('Gurt nicht erreichbar');
-  await page.click('[data-mode="ruhe"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]');
   await expect(page.locator('#ble-help')).toContainText('Kein Gurt ausgewählt');
   await strap(page, () => { window.__strap.reachable = true; });
   await measureOnce(page);
@@ -70,7 +70,7 @@ test('Gurt erst weg, Auswahldialog leer, dann wieder da: Start klappt ohne Neust
 
 const beats = (page) => page.evaluate(() => window.__ekg.rec?.meta.rrCount ?? 0);
 test('Laufende Messung: nur der Puls verstummt (Elite HRV beendet), App schaltet ihn wieder ein, EKG bleibt lückenlos', async ({ page }) => {
-  await page.click('[data-mode="ruhe"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]');
   await expect.poll(() => beats(page), { timeout: 15000 }).toBeGreaterThan(1);
   await strap(page, () => { window.__strap.hr = false; });
   await expect(page.locator('#alert')).toContainText('Kein Puls vom Gurt', { timeout: 9000 });

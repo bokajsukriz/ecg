@@ -25,7 +25,7 @@ const MOVED = 2; // Kennzeichen eines Punktes: 1 = Störungen, 2 = Bewegung
 
 /**
  * Welche Werte und Verläufe die Live-Anzeige je Messart zeigt (protocol wie in app.js: ruhe, frei, stehtest, uebung, gehen,
- * aktivitaet; live = Reiter „Live“). tiles: Kacheln, time: Zeitkachel steht zwischen ihnen, hrLine: Pulsgrenze als Linie im Pulsverlauf,
+ * aktivitaet; live = „Messen“). tiles: Kacheln, time: Zeitkachel steht zwischen ihnen, hrLine: Pulsgrenze als Linie im Pulsverlauf,
  * all: alle Kacheln zeigen ihre Kurve gleichzeitig. Stressindex nur in Ruhe: Baevsky gilt für ruhende Kurzzeitmessungen in gleichbleibender Lage; beim Gehen, in der
  * Erholung, beim Wechsel Liegen→Stehen und bei getaktetem Atmen ist das 5-min-Fenster nicht vergleichbar.
  * RMSSD beim Gehen weggelassen: Bewegung stört ihn, und er wird dort nicht gedeutet.

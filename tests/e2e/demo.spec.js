@@ -60,14 +60,14 @@ const wheel = async (page, id, v) => {
 /** warten, bis im Demo-Gurt so viele Minuten gegangen sind */
 const walked = (page, min) => expect.poll(async () => Number((await page.locator('#countdown').textContent()).split(':')[0]), { timeout: 90000 }).toBeGreaterThanOrEqual(min);
 /** Aktivität starten: 'spaziergang' oder 'offen' */
-const startActivity = async (page, kind = 'spaziergang') => { await page.click('[data-mode="aktivitaet"]'); await opt(page, 'actKind', kind); await page.click('#start'); };
+const startActivity = async (page, kind = 'spaziergang') => { await page.click('nav [data-go="live"]'); await page.click('[data-mode="aktivitaet"]'); await opt(page, 'actKind', kind); await page.click('#start'); };
 const opt = (page, key, val) => page.click(`[data-set="${key}"][data-val="${val}"]`);
 /** Stehtest starten: die Sicherheitsregeln stehen immer davor */
 const startStand = async (page) => { await page.click('#start'); await expect(page.locator('#stand-dialog')).toContainText('Sofort abbrechen und hinlegen'); await page.click('#stand-go'); };
 
 test('Ruhemessung mit Demo-Gurt (PAC/PVC): Ergebniskarte, Einordnung, Abtastrate', async ({ page }) => {
   await emptyStart(page, '?speed=40&demo=pac,pvc');
-  await page.click('[data-mode="ruhe"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]');
   await expect(page.locator('#phase')).toContainText('Einschwingen');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   await expect(page.locator('#result')).toContainText('Extraschl');
@@ -100,7 +100,7 @@ test('Ruhemessung mit Demo-Gurt (PAC/PVC): Ergebniskarte, Einordnung, Abtastrate
 
 test('Morgen mit Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40');
-  await page.click('[data-mode="morgen"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
   await startStand(page);
   // Liste aller Empfehlungen ist von Anfang an da, die aktuelle hervorgehoben
@@ -168,7 +168,7 @@ test('Morgen mit Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ 
 
 test('Einschwingen überspringen und Hintergrund-Ereignis', async ({ page }) => {
   await emptyStart(page, '?demo&speed=20');
-  await page.click('[data-mode="ruhe"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]');
   await expect(page.locator('#skip-settle')).toBeVisible();
   await page.waitForTimeout(500);
   await page.click('#skip-settle');
@@ -190,7 +190,7 @@ test('Einschwingen überspringen und Hintergrund-Ereignis', async ({ page }) => 
 
 test('Atemübung zyklisches Seufzen: 1 min Ausgangswert ohne Takt, dann Taktgeber, Puls-Hub, eigener Verlauf', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40');
-  await page.click('[data-mode="atemuebung"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="atemuebung"]');
   await expect(page.locator('#opts [data-set]')).toHaveText(['Langsam atmen', 'Zyklisch seufzen', '5 min', '10 min', '15 min', '20 min', 'Mit Gurt', 'Ohne Gurt']);
   await expect(page.locator('#strap')).toBeHidden(); // „Starten“ verbindet von selbst
   await opt(page, 'breathPace', 'seufzen'); await opt(page, 'breathDur', '5');
@@ -239,7 +239,7 @@ test('Atemübung zyklisches Seufzen: 1 min Ausgangswert ohne Takt, dann Taktgebe
 
 test('Atemübung mit Gurt: Pulskurve als drittes Atembild, bleibt gemerkt', async ({ page }) => {
   await emptyStart(page, '?demo&speed=4');
-  await page.click('[data-mode="atemuebung"]'); await opt(page, 'breathDur', '5'); await page.click('#start');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="atemuebung"]'); await opt(page, 'breathDur', '5'); await page.click('#start');
   await expect(page.locator('#pacer .art-dots i')).toHaveCount(3);
   await page.click('#pacer'); await expect(page.locator('#pacer-dot .trunk')).toBeAttached();
   await page.click('#pacer'); await expect(page.locator('#pacer-dot .pu')).toBeVisible();
@@ -355,12 +355,12 @@ test('Tageshinweis nach Ruhemessung mit Startwert aus den Einstellungen', async 
   await page.evaluate(() => window.__ekg.store.setSetting('prefs', { format: 'hrv-settings', format_version: 1, synthetic: true,
     rest_reference: { posture: 'liegend', ln_rmssd_mean: 3.6, ln_rmssd_sd: 0.15, hr_bpm: 62, hr_sd: 2, n: 20, source: 'erfunden' } }));
   await page.reload();
-  await page.click('[data-mode="ruhe"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 90000 });
   await expect(page.locator('#result .day-hint')).toContainText('Tageshinweis');
-  await page.click('nav [data-go="home"]');
+  await page.click('nav [data-go="live"]'); 
   await expect(page.locator('#recent-card')).toBeVisible();
-  await expect(page.locator('[data-view="home"]')).not.toContainText('Tageshinweis');
+  await expect(page.locator('[data-view="live"]')).not.toContainText('Tageshinweis');
 });
 
 test('Tagebuch: Symptome und Aktivitäten in Stufen, Tage nachtragen per Wischen', async ({ page }) => {
@@ -435,7 +435,7 @@ test('Migration: Aufnahme aus Datenbank-Version 1 bleibt erhalten und wird ausge
 
   await page.goto('./');
   // nicht leer → kein Willkommensbildschirm
-  await expect(page.locator('[data-view="home"]')).toBeVisible();
+  await expect(page.locator('[data-view="home"]')).toBeVisible(); await page.click('nav [data-go="live"]');
   await expect(page.locator('#recent li')).toHaveCount(1, { timeout: 30000 });
   const info = await page.evaluate(async (i) => {
     const d = await new Promise((res) => { const r = indexedDB.open('ekg-logger'); r.onsuccess = () => res(r.result); });
@@ -609,7 +609,7 @@ test('Spaziergang mit Pulsgrenze: Grenze sichtbar und gespeichert', async ({ pag
 test('Offene Messung: läuft bis „Fertig“, keine Erholung, eigene Gruppe im Verlauf', async ({ page }) => {
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await emptyStart(page, '?demo&speed=40');
-  await page.click('[data-mode="aktivitaet"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="aktivitaet"]');
   await expect(page.locator('[data-set="actKind"][data-val="spaziergang"]')).toHaveAttribute('aria-checked', 'true');
   await opt(page, 'actKind', 'offen');
   await page.screenshot({ path: 'test-results/aktivitaet-auswahl.png' });
@@ -641,7 +641,7 @@ test('Offene Messung: läuft bis „Fertig“, keine Erholung, eigene Gruppe im 
   // Die Wahl bleibt gespeichert
   await page.reload();
   await page.click('nav [data-go="home"]');
-  await page.click('[data-mode="aktivitaet"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="aktivitaet"]');
   await expect(page.locator('[data-set="actKind"][data-val="offen"]')).toHaveAttribute('aria-checked', 'true');
   expect(errors).toEqual([]);
 });
@@ -717,7 +717,7 @@ test('Zeitbasis: performance.now() steht 40 s still, Daten kommen gesammelt – 
     };
   });
   await emptyStart(page, '?demo=stall&speed=20');
-  await page.click('[data-mode="ruhe"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]');
   await page.waitForFunction(() => globalThis.__demoStalled === true, null, { timeout: 30000 });
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true });
@@ -793,7 +793,7 @@ test('Tagebuch: nur Aktivitäten vom Vortag übernehmen; eigener Verlaufsreiter'
   await expect(page.locator('#day-sub')).toContainText('gestern');
 });
 
-test('Ton-Schalter auf der Startseite: Töne am Ende an oder aus, bleibt gespeichert', async ({ page }) => {
+test('Ton-Schalter auf „Messen“: Töne am Ende an oder aus, bleibt gespeichert', async ({ page }) => {
   // AudioContext zählen statt abspielen
   await page.addInitScript(() => {
     window.__tones = [];
@@ -807,19 +807,19 @@ test('Ton-Schalter auf der Startseite: Töne am Ende an oder aus, bleibt gespeic
   });
   await emptyStart(page, '?demo&speed=40');
   await expect(page.locator('#sound-main')).toHaveAttribute('aria-checked', 'true');
-  await page.click('[data-mode="ruhe"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   expect(await page.evaluate(() => window.__tones)).toEqual([523.25, 659.25, 783.99]);
   // abgeschaltet: kein Ton
   await page.goto('./?demo&speed=40');
-  await page.click('#sound-main');
+  await page.click('nav [data-go="live"]'); await page.click('#sound-main');
   await expect(page.locator('#sound-main')).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('#sound-main use')).toHaveAttribute('href', 'icons.svg#speaker-slash');
   await page.evaluate(() => { window.__tones = []; });
-  await page.click('[data-mode="ruhe"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   expect(await page.evaluate(() => window.__tones)).toEqual([]);
-  await page.goto('./?demo');
+  await page.goto('./?demo'); await page.click('nav [data-go="live"]');
   await expect(page.locator('#sound-main')).toHaveAttribute('aria-checked', 'false');
 });
 
@@ -832,7 +832,7 @@ test('Speicher voll: deutliche Meldung, nichts verworfen, Messung endet trotzdem
     };
   });
   await emptyStart(page, '?demo&speed=40');
-  await page.click('[data-mode="ruhe"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]');
   await expect(page.locator('#countdown')).toBeVisible();
   await page.waitForTimeout(1500);
   await page.evaluate(() => { window.__full = true; });
@@ -866,11 +866,12 @@ test('Live-Dashboard: vier Kurven, Zeitraum wechseln, Alarm, Capture als Aufnahm
   // alle vier Kurven gleichzeitig, kein EKG
   await expect(page.locator('#lv-tiles .mt-k')).toHaveText(['Puls', 'RMSSD', 'α1', 'Stress']);
   await expect(page.locator('#lv-tiles .mt-c svg .lc-line')).toHaveCount(4, { timeout: 40000 }); // Stressindex erst nach 5 min
-  // beliebige Kachel antippen: nächster Zeitraum für alle, bleibt gespeichert
-  await expect(page.locator('#lv-tiles .m-hr .mt-r')).toHaveText('Kurve: 5 min');
-  await page.click('#lv-tiles .m-alpha'); await expect(page.locator('#lv-tiles .m-hr .mt-r')).toHaveText('Kurve: 15 min');
-  await page.click('#lv-tiles .m-hr'); await expect(page.locator('#lv-tiles .m-hr .mt-r')).toHaveText('Kurve: alles');
-  expect(await page.evaluate(() => window.__ekg.store.getSetting('liveRange'))).toBe(1800);
+  // Kachel antippen: groß, dann nächster Zeitraum (gilt für alle), nach dem letzten wieder klein
+  await expect(page.locator('#lv-tiles .mt.big')).toHaveCount(0); if (process.env.BILDER) await page.screenshot({ path: `${process.env.BILDER}/messen-gurt.png`, fullPage: true });
+  await page.click('#lv-tiles .m-alpha'); await expect(page.locator('#lv-tiles .m-alpha')).toHaveClass(/big/); await expect(page.locator('#lv-tiles .m-alpha .mt-r')).toHaveText('Kurve: 5 min'); if (process.env.BILDER) await page.screenshot({ path: `${process.env.BILDER}/messen-gross.png`, fullPage: true });
+  await page.click('#lv-tiles .m-alpha'); await expect(page.locator('#lv-tiles .m-alpha .mt-r')).toHaveText('Kurve: 15 min'); await expect.poll(() => page.evaluate(() => window.__ekg.store.getSetting('liveRange'))).toBe(900);
+  await page.click('#lv-tiles .m-alpha'); await page.click('#lv-tiles .m-alpha'); await expect(page.locator('#lv-tiles .mt.big')).toHaveCount(0);
+  await page.click('#lv-tiles .m-hr'); await expect(page.locator('#lv-tiles .m-hr .mt-r')).toHaveText('Kurve: 5 min');
   // Alarm bleibt erhalten
   await page.click('#lv-alarm'); await expect(page.locator('#lv-alarm')).toHaveAttribute('aria-checked', 'true');
   expect(await page.evaluate(() => window.__ekg.store.getSetting('liveAlarm'))).toBe(true);
@@ -905,7 +906,7 @@ test('Live: Bewegung blasst RMSSD und Stressindex ab, Puls und α1 nicht, danach
 
 test('Live-Bild in der Messung: Ruhe mit Stressindex, große Kachel und Zeitraum', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40');
-  await page.click('[data-mode="ruhe"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]');
   await expect(page.locator('[data-view="measure"]')).toBeVisible();
   // Blindmodus: zunächst nichts sichtbar
   await expect(page.locator('#ms-dash')).toBeHidden();
@@ -939,7 +940,7 @@ test('Ø und Plus/Minus aus allen früheren gleichartigen Messungen: live, im Er
     await put('m', 2, { ...rest, mode: 'morgen', posture: 'liegend', hr_bpm: 99 });
     for (const i of [1, 2, 3]) await put('w' + i, i, { protocol: 'gehen', mode: 'aktivitaet', posture: 'gehend', walk_hr_steady_bpm: 90 });
   });
-  await page.click('[data-mode="ruhe"]'); await page.click('#toggle-live');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]'); await page.click('#toggle-live');
   await expect(page.locator('#ms-tiles .m-hr .mt-n')).toHaveText(/^Ø 55 \(2×\) · ([+−]\d+|0)$/, { timeout: 20000 });
   await expect(page.locator('#ms-si')).toHaveText(/^\d+$/, { timeout: 40000 });
   await page.screenshot({ path: 'test-results/live-durchschnitt.png', fullPage: true });
@@ -974,7 +975,7 @@ test('Live-Bild beim Gehen: Puls mit Pulsgrenze und α1, kein Stressindex, kein 
 
 test('Stehtest: Start beim Aufstehen (Bewegungssensor), Liegezeit wird verlängert', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40&standAfter=430');
-  await page.click('[data-mode="morgen"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
   await startStand(page);
   // Blutdruck liegend: auslassen
@@ -1002,7 +1003,7 @@ test('Stehtest: Start beim Aufstehen (Bewegungssensor), Liegezeit wird verlänge
 
 test('Stehtest: Messung läuft für die letzte Blutdruck-Eingabe weiter und schneidet sie nicht ab', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40');
-  await page.click('[data-mode="morgen"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
   await startStand(page);
   await expect(page.locator('#bp-label')).toHaveText('nach 10 min Stehen', { timeout: 120000 });
@@ -1021,7 +1022,7 @@ test('Stehtest: Messung läuft für die letzte Blutdruck-Eingabe weiter und schn
 
 test('Stehtest: Einschwingen überspringen verschiebt die Blutdruckhinweise mit', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40');
-  await page.click('[data-mode="morgen"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
   await startStand(page);
   await expect(page.locator('#skip-settle')).toBeVisible();
@@ -1038,7 +1039,7 @@ test('Stehtest: Einschwingen überspringen verschiebt die Blutdruckhinweise mit'
 
 test('Stehtest: Knopf „Jetzt aufgestanden“, wenn der Gurt keine Bewegung meldet', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40&standAfter=99999');
-  await page.click('[data-mode="morgen"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="morgen"]');
   await opt(page, 'morningStand', 'true');
   await startStand(page);
   await expect(page.locator('#stand-wait')).toBeVisible({ timeout: 40000 });
@@ -1126,7 +1127,7 @@ test('Tagebuch: Farbampel statt Text, Art der Aktivität (Icon), eigene Aktivit�
 test('Menüleiste ohne Titel; Mehr zeigt Version und „Update prüfen“', async ({ page }) => {
   await emptyStart(page);
   await expect(page.locator('header h1')).toHaveCount(0);
-  await expect(page.locator('header nav button')).toHaveText(['Messen', 'Live', 'Tagebuch', 'Verlauf', 'Mehr']);
+  await expect(page.locator('header nav button')).toHaveText(['Tag', 'Messen', 'Tagebuch', 'Verlauf', 'Mehr']);
   await page.click('nav [data-go="more"]');
   await expect(page.locator('#ver-app')).toHaveText(/^\d+\.\d+\.\d+$/);
   await page.click('#update-check');
@@ -1177,7 +1178,7 @@ test('Tageswerte eintragen: Garmin-Stress für mehrere Tage, vorhandene Werte bl
 
 test('Atemübung ohne Gurt: nur Taktgeber, kein Bluetooth, nichts gespeichert', async ({ page }) => {
   await emptyStart(page);
-  await page.click('[data-mode="atemuebung"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="atemuebung"]');
   await opt(page, 'breathPace', 'seufzen'); await opt(page, 'breathStrap', 'false'); await page.click('#start');
   await expect(page.locator('[data-view="practice"]')).toBeVisible();
   await expect(page.locator('nav')).toBeHidden();
@@ -1199,7 +1200,7 @@ test('Atemübung ohne Gurt: nur Taktgeber, kein Bluetooth, nichts gespeichert', 
   expect(await page.evaluate(() => window.__ekg.store.allMeta())).toHaveLength(0);
   expect(await page.evaluate(() => window.__ekg.store.allEntries())).toHaveLength(0);
   await page.click('#pr-back');
-  await expect(page.locator('[data-view="home"]')).toBeVisible();
+  await expect(page.locator('[data-view="live"]')).toBeVisible();
   expect(await page.evaluate(() => window.__ekg.practice)).toBeNull();
 });
 
@@ -1207,13 +1208,13 @@ test('Atemübung: mit Ton keine Vibration, ohne Ton vibrieren Ein- und Ausatmen'
   await page.clock.install();
   await page.addInitScript(() => { window.__buzz = []; Object.defineProperty(navigator, 'vibrate', { value: (p) => { window.__buzz.push(p); return true; } }); });
   await emptyStart(page);
-  await page.click('[data-mode="atemuebung"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="atemuebung"]');
   await opt(page, 'breathPace', 'seufzen'); await opt(page, 'breathStrap', 'false'); await page.click('#start');
   await page.clock.runFor(9500);
   expect(await page.evaluate(() => window.__buzz)).toEqual([]);
   await page.click('#pr-stop'); await page.click('#pr-back');
-  await page.click('#sound-main');
-  await page.click('[data-mode="atemuebung"]');
+  await page.click('nav [data-go="live"]'); await page.click('#sound-main');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="atemuebung"]');
   await page.click('#start'); // „Ohne Gurt“ ist gemerkt
   await page.clock.runFor(8000);
   expect(await page.evaluate(() => window.__buzz)).toEqual([1100, 0, 1100, 0, 1100, 0, 1100, 0]); // ein, weiter ein, aus (zweimal); jeder Impuls wird nach seiner Dauer abgebrochen
@@ -1222,27 +1223,27 @@ test('Atemübung: mit Ton keine Vibration, ohne Ton vibrieren Ein- und Ausatmen'
 test('Atemübung ohne Gurt: endet nach der gewählten Dauer von selbst', async ({ page }) => {
   await page.clock.install();
   await emptyStart(page);
-  await page.click('[data-mode="atemuebung"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="atemuebung"]');
   await opt(page, 'breathPace', 'seufzen'); await opt(page, 'breathStrap', 'false'); await page.click('#start');
   await expect(page.locator('#pr-txt')).toHaveText('einatmen');
   await page.clock.runFor(604000); // Standard: 10 Minuten
   await expect(page.locator('#pr-end')).toBeVisible();
   await expect(page.locator('#pr-summary')).toHaveText('10:03 min geübt, 67 Atemzüge. Nichts gespeichert.');
   // 5 Minuten wählen
-  await page.click('#pr-back'); await page.click('[data-mode="atemuebung"]');
+  await page.click('#pr-back'); await page.click('nav [data-go="live"]'); await page.click('[data-mode="atemuebung"]');
   await opt(page, 'breathDur', '5'); await page.click('#start');
   await expect(page.locator('#pr-txt')).toHaveText('einatmen');
   await page.clock.runFor(307000);
   await expect(page.locator('#pr-summary')).toHaveText('5:06 min geübt, 34 Atemzüge. Nichts gespeichert.');
   // die Wahl übersteht einen Neustart der App
-  await page.goto('./'); await page.click('[data-mode="atemuebung"]');
+  await page.goto('./'); await page.click('nav [data-go="live"]'); await page.click('[data-mode="atemuebung"]');
   await expect(page.locator('#opts [data-set][aria-checked="true"]')).toHaveText(['Zyklisch seufzen', '5 min', 'Ohne Gurt']);
 });
 
 test('Atemübung langsam: Tempo einstellen, bleibt neben dem Seufzen gemerkt, Ton neben der Gurt-Auswahl', async ({ page }) => {
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    if (width === 390) { await emptyStart(page, '?demo&speed=40'); await page.click('[data-mode="atemuebung"]'); await expect(page.locator('.bpace-h')).toBeVisible(); }
+    if (width === 390) { await emptyStart(page, '?demo&speed=40'); await page.click('nav [data-go="live"]'); await page.click('[data-mode="atemuebung"]'); await expect(page.locator('.bpace-h')).toBeVisible(); }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     expect(await page.evaluate(() => { const h = document.querySelector('.bpace-h'); return h.scrollWidth - h.clientWidth; })).toBeLessThanOrEqual(0); // Knopf bleibt in der Karte
   }
@@ -1259,7 +1260,7 @@ test('Atemübung langsam: Tempo einstellen, bleibt neben dem Seufzen gemerkt, To
   await page.click('#setup-sound'); await expect(page.locator('#setup-sound')).toHaveAttribute('aria-checked', 'false');
   // Seufzen und das langsame Tempo überstehen einen Neustart
   await expect.poll(() => page.evaluate(() => window.__ekg.store.getSetting('sound', true))).toBe(false); // erst neu laden, wenn der Ton gespeichert ist
-  await page.goto('./?demo&speed=40'); await page.click('[data-mode="atemuebung"]');
+  await page.goto('./?demo&speed=40'); await page.click('nav [data-go="live"]'); await page.click('[data-mode="atemuebung"]');
   await expect(page.locator('#setup-sound')).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('#opts [data-set="breathPace"][aria-checked="true"]')).toHaveText('Zyklisch seufzen');
   await page.click('text=Langsam atmen'); await expect(page.locator('#bp-num')).toHaveText('4,5');
@@ -1270,7 +1271,7 @@ test('Atemübung langsam: Tempo einstellen, bleibt neben dem Seufzen gemerkt, To
 
 test('Beenden vor dem Ende: Speichern, Verwerfen (Papierkorb) oder weiter messen', async ({ page }) => {
   await emptyStart(page, '?demo&speed=10');
-  await page.click('[data-mode="ruhe"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]');
   await expect(page.locator('#phase')).toContainText('Einschwingen');
   // Weiter messen: Dialog zu, Messung läuft
   await page.click('#stop');
@@ -1283,7 +1284,7 @@ test('Beenden vor dem Ende: Speichern, Verwerfen (Papierkorb) oder weiter messen
   // Verwerfen: zurück zur Startseite, Aufnahme im Papierkorb, keine Auswertung
   await page.click('#stop');
   await page.click('#stop-discard');
-  await expect(page.locator('[data-view="home"]')).toBeVisible();
+  await expect(page.locator('[data-view="live"]')).toBeVisible();
   await expect(page.locator('#toast')).toContainText('Messung verworfen');
   await expect(page.locator('#toast')).toBeHidden({ timeout: 11000 }); // verschwindet von selbst
   const [m] = await metas(page);
@@ -1353,16 +1354,16 @@ test('Darstellung: immer hell oder dunkel gilt sofort, nach dem Neuladen und una
 
 test('Messen: Ruhe startet mit einem Tipp, Morgen fragt erst; Bluetooth-Knopf verbindet und trennt', async ({ page }) => {
   await emptyStart(page, '?demo&speed=10');
-  const strap = page.locator('#strap');
-  await expect(strap).toHaveText('Gurt verbinden');
-  await strap.click(); await expect(strap).toHaveText('Demo verbunden'); await expect(strap).toHaveClass(/\bon\b/);
-  await strap.click(); await expect(strap).toHaveText('Gurt verbinden');
+  const live = page.locator('#lv-connect'), strap = page.locator('#lv-strap');
+  await page.click('nav [data-go="live"]'); await expect(live).toHaveText('Live');
+  await live.click(); await expect(strap).toHaveText('Demo verbunden'); await expect(strap).toHaveClass(/\bon\b/); await expect(live).toBeHidden();
+  await strap.click(); await expect(live).toBeVisible();
   expect(await page.evaluate(() => window.__ekg.dev)).toBeNull();
-  await page.click('[data-mode="morgen"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="morgen"]');
   await expect(page.locator('[data-view="setup"]')).toBeVisible(); expect(await page.evaluate(() => window.__ekg.rec)).toBeNull();
   await expect(page.locator('#strap')).toBeVisible();
-  await page.goBack(); await expect(page.locator('[data-view="home"]')).toBeVisible(); await expect(page.locator('#strap')).toBeVisible();
-  await page.click('[data-mode="ruhe"]');
+  await page.goBack(); await expect(page.locator('[data-view="live"]')).toBeVisible(); await expect(live).toBeVisible();
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]');
   await expect(page.locator('[data-view="measure"]')).toBeVisible();
   await expect(page.locator('#strap')).toBeHidden(); // in der laufenden Messung lässt sich der Gurt nicht aus Versehen trennen
 });

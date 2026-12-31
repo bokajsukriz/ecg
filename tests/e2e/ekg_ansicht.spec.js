@@ -10,7 +10,7 @@ async function open(page, q) { await page.setViewportSize({ width: 360, height: 
 
 test('Aktivität: umschalten, Taschenmodus hält die Rechnung an', async ({ page }) => {
   const errors = watch(page); await open(page, 'speed=10&demo=bigem,run');
-  await page.click('[data-mode="aktivitaet"]'); await page.click('#start'); await expect(page.locator('#toggle-ekg')).toBeVisible({ timeout: 15000 });
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="aktivitaet"]'); await page.click('#start'); await expect(page.locator('#toggle-ekg')).toBeVisible({ timeout: 15000 });
   expect(await running(page)).toMatchObject({ worker: false, on: false }); await page.waitForTimeout(2500);
   await page.click('#toggle-ekg'); await expect(page.locator('#ekg-panel')).toBeVisible(); await expect(page.locator('#live')).toBeHidden();
   await expect(page.locator('#countdown')).toBeVisible(); await expect(page.locator('#walk-stop')).toBeVisible(); await expect(page.locator('#ek-felt')).toBeHidden();
@@ -25,7 +25,7 @@ test('Aktivität: umschalten, Taschenmodus hält die Rechnung an', async ({ page
 
 test('Atemübung: Atembild bleibt, Stellen werden markiert und nach dem Zurückschalten nicht doppelt gezählt', async ({ page }) => {
   const errors = watch(page); await open(page, 'speed=6&demo=bigem&moveAt=9999');
-  await page.click('[data-mode="atemuebung"]'); await page.click('#start'); await expect(page.locator('#toggle-ekg')).toBeVisible({ timeout: 15000 });
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="atemuebung"]'); await page.click('#start'); await expect(page.locator('#toggle-ekg')).toBeVisible({ timeout: 15000 });
   await page.waitForFunction(() => window.__ekg.rec.seq > 130 * 50, null, { timeout: 30000 });
   await page.click('#toggle-ekg'); await expect(page.locator('#ek-list button').first()).toBeVisible({ timeout: 5000 }); await expect(page.locator('#pacer')).toBeVisible(); await expect(page.locator('#live-vals')).toBeHidden();
   await drawn(page); await fits(page); await shot(page, 'atmen');
@@ -37,14 +37,14 @@ test('Atemübung: Atembild bleibt, Stellen werden markiert und nach dem Zurücks
 
 test('Ruhe: Knopf neben „Werte anzeigen“, Zeit bleibt sichtbar', async ({ page }) => {
   const errors = watch(page); await open(page, 'speed=10&demo=');
-  await page.click('[data-mode="ruhe"]'); await expect(page.locator('#toggle-ekg')).toBeVisible({ timeout: 15000 });
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]'); await expect(page.locator('#toggle-ekg')).toBeVisible({ timeout: 15000 });
   await page.click('#toggle-live'); await page.click('#toggle-ekg'); await expect(page.locator('#live')).toBeHidden(); await expect(page.locator('#toggle-live')).toBeHidden(); await expect(page.locator('#countdown')).toBeVisible(); await expect(page.locator('#ek-state')).toHaveText('Signal gut', { timeout: 15000 }); await drawn(page); await fits(page); await shot(page, 'ruhe');
   await page.click('#toggle-ekg'); await expect(page.locator('#live')).toBeVisible(); await shot(page, 'ruhe-werte'); expect(errors).toEqual([]);
 });
 
 test('Resonanztest: EKG ohne Pulszahl, der Ablauf läuft weiter', async ({ page }) => {
   const errors = watch(page); await open(page, 'speed=16&demo=');
-  await page.click('[data-mode="atemuebung"]'); await page.click('#res-open'); await page.click('#res-start'); await expect(page.locator('#phase')).toHaveText('Tempo 1 von 3', { timeout: 20000 });
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="atemuebung"]'); await page.click('#res-open'); await page.click('#res-start'); await expect(page.locator('#phase')).toHaveText('Tempo 1 von 3', { timeout: 20000 });
   await page.click('#toggle-ekg'); await drawn(page); await expect(page.locator('#ek-hr-box')).toBeHidden(); await expect(page.locator('#pacer')).toBeVisible(); await fits(page); await shot(page, 'resonanz');
   await expect(page.locator('#phase')).toHaveText('Tempo 2 von 3', { timeout: 30000 }); await expect(page.locator('#res-block')).toContainText('Block 1 zählt', { timeout: 60000 });
   expect(errors).toEqual([]);
@@ -52,7 +52,7 @@ test('Resonanztest: EKG ohne Pulszahl, der Ablauf läuft weiter', async ({ page 
 
 test('Stehtest: EKG bleibt über das Aufstehen an, Blutdruck und Abbruch bleiben sichtbar', async ({ page }) => {
   const errors = watch(page); await open(page, 'speed=40&standAfter=430&demo=');
-  await page.click('[data-mode="morgen"]'); await page.click('[data-set="morningStand"][data-val="true"]'); await page.click('#start'); await page.click('#stand-go');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="morgen"]'); await page.click('[data-set="morningStand"][data-val="true"]'); await page.click('#start'); await page.click('#stand-go');
   await expect(page.locator('#toggle-ekg')).toBeVisible({ timeout: 15000 }); await page.click('#toggle-ekg'); await drawn(page);
   await expect(page.locator('#stand-abort')).toBeVisible({ timeout: 40000 }); await expect(page.locator('#bp-panel')).toBeVisible(); await expect(page.locator('#ekg-panel')).toBeVisible(); await fits(page); await shot(page, 'stehtest');
   expect(errors).toEqual([]);
@@ -71,6 +71,6 @@ test('Live: EKG statt Kacheln, hält außerhalb des Reiters an, Aufnahme aus Liv
 
 test('Bewegung bei sauberem EKG: breitere Schläge werden markiert und als „in Bewegung“ gekennzeichnet', async ({ page }) => {
   const errors = watch(page); await open(page, 'speed=6&demo=bigem&moveAt=28');
-  await page.click('[data-mode="ruhe"]'); await page.click('#toggle-ekg'); await expect(page.locator('#ek-state')).toHaveText('In Bewegung, lesbar', { timeout: 20000 });
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]'); await page.click('#toggle-ekg'); await expect(page.locator('#ek-state')).toHaveText('In Bewegung, lesbar', { timeout: 20000 });
   await expect(page.locator('#ek-list button').first()).toContainText('breiter, in Bewegung', { timeout: 10000 }); await fits(page); await shot(page, 'bewegt'); expect(errors).toEqual([]);
 });

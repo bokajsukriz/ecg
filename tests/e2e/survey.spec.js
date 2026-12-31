@@ -96,7 +96,7 @@ test('Wochenfragebogen und „Woche für Woche“ mit 7 erfundenen Wochen', asyn
 
 test('Stehtest: Regeln vor dem Start, „Ich muss mich hinlegen“ beendet sofort und gilt als auffällig', async ({ page }) => {
   await start(page, '?demo&speed=40');
-  await page.click('[data-mode="morgen"]'); await page.click('[data-set="morningStand"][data-val="true"]');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="morgen"]'); await page.click('[data-set="morningStand"][data-val="true"]');
   await page.click('#start');
   const d = page.locator('#stand-dialog');
   await expect(d).toContainText('112'); await expect(d).toContainText('zweiten Person');
@@ -121,16 +121,16 @@ test('Stehtest: Regeln vor dem Start, „Ich muss mich hinlegen“ beendet sofor
   const row = await page.evaluate(async (id) => (await window.__ekg.store.getAnalysis(id)).row, m.id);
   expect(row).toMatchObject({ stehtest_abbruch: 'beschwerden', stehtest_beschwerden: 'Schwarzwerden', stehtest_beschwerden_vorher: 'Schwindel' });
   // danach wieder „nur liegend“
-  await page.click('nav [data-go="home"]'); await page.click('[data-mode="morgen"]'); await expect(page.locator('[data-set="morningStand"][data-val="false"]')).toHaveAttribute('aria-checked', 'true');
+  await page.click('nav [data-go="home"]'); await page.click('nav [data-go="live"]'); await page.click('[data-mode="morgen"]'); await expect(page.locator('[data-set="morningStand"][data-val="false"]')).toHaveAttribute('aria-checked', 'true');
 });
 
 test('Stehtest: „Nur liegend messen“ startet ohne Stehen; Aktivität nennt Abbruchzeichen', async ({ page }) => {
   await start(page, '?demo&speed=40');
-  await page.click('[data-mode="morgen"]'); await page.click('[data-set="morningStand"][data-val="true"]'); await page.click('#start'); await page.click('#stand-lie');
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="morgen"]'); await page.click('[data-set="morningStand"][data-val="true"]'); await page.click('#start'); await page.click('#stand-lie');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   const [m] = await page.evaluate(() => window.__ekg.store.allMeta());
   expect(m.protocol).toBe('ruhe');
-  await page.click('nav [data-go="home"]'); await page.click('[data-mode="aktivitaet"]'); await page.click('#start'); await expect(page.locator('#walk-panel')).toContainText('112');
+  await page.click('nav [data-go="home"]'); await page.click('nav [data-go="live"]'); await page.click('[data-mode="aktivitaet"]'); await page.click('#start'); await expect(page.locator('#walk-panel')).toContainText('112');
 });
 
 test('„Neuer Start ab“ in den Einstellungen wird gespeichert und wirkt im Verlauf', async ({ page }) => {

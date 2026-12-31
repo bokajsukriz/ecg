@@ -7,7 +7,7 @@ test('EKGs ohne persönliche Angaben speichern', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto('./?speed=15&demo=bigem'); await expect(page.locator('#welcome-empty')).toBeVisible(); await page.setInputFiles('#welcome-file', 'tests/fixtures/synthetic/synth_backup_beispiel.zip');
   await page.click('#import-go'); await expect(page.locator('#import-body')).toContainText('Zum Verlauf', { timeout: 60000 });
-  await page.click('nav [data-go="home"]'); await page.click('[data-mode="ekg"]'); await page.click('[data-set="ekgMin"][data-val="1"]');
+  await page.click('nav [data-go="home"]'); await page.click('nav [data-go="live"]'); await page.click('[data-mode="ekg"]'); await page.click('[data-set="ekgMin"][data-val="1"]');
   await page.click('#start'); await expect(page.locator('#ekg-panel')).toBeVisible({ timeout: 15000 });
   await page.waitForTimeout(1000); await page.click('#ek-felt');
   await expect(page.locator('.ekg-head')).toBeVisible({ timeout: 60000 });
