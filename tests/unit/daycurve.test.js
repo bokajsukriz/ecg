@@ -1,6 +1,6 @@
 // Tageskurve: Raster, üblicher Bereich, Abschnitte, benannte Aktivitäten. Alle Werte erfunden.
 import { describe, it, expect } from 'vitest';
-import { slotsOf, usualOf, sections, awakeOf, measure, openSections, rankNames, diaryLevels, timeAt, SLOT, REF_MIN } from '../../docs/daycurve.js';
+import { slotsOf, usualOf, sections, awakeOf, measure, openSections, rankNames, diaryLevels, timeAt, ownUsual, SLOT, REF_MIN } from '../../docs/daycurve.js';
 import { addDays, actsOf } from '../../docs/survey.js';
 import { mergeEntry } from '../../docs/merge.js';
 import { summariesCsv, actsCsv } from '../../docs/backup.js';
@@ -50,6 +50,19 @@ describe('Tageskurve', () => {
     const a = act(600, 30, 'Haushalt', 2), b = act(700, 30, 'Haushalt', 3);
     expect(diaryLevels({}, [], [a])).toEqual({ Haushalt: 2 }); expect(diaryLevels({ Haushalt: 2, Sport: 1 }, [a], [a, b])).toEqual({ Haushalt: 3, Sport: 1 });
     expect(diaryLevels({ Haushalt: 1 }, [], [b])).toEqual({ Haushalt: 1 }); expect(diaryLevels({ Haushalt: 3 }, [a, b], [a])).toEqual({ Haushalt: 2 }); expect(diaryLevels({ Haushalt: 2 }, [a], [])).toEqual({});
+  });
+});
+describe('Zu wenig Vergleichstage und ungleiche Schlafzeiten', () => {
+  it('vorläufig gegen die übrige Wachzeit desselben Tages, erst ab 4 Stunden', () => {
+    const v = slotsOf(series(DAY, (m) => (m < 480 ? 50 : base(m) + (m >= 640 && m < 680 ? 20 : 0))), DAY).v, awake = { from: 480, to: 1380 }, u = ownUsual(v, awake, 2), s = sections(v, u, awake);
+    expect(u).toMatchObject({ own: true, n: 2 }); expect(u.at[10]).toBeNull(); expect(s.map((x) => [x.from, x.to])).toEqual([[640, 680]]); expect(s[0].med).toBeCloseTo(72, 0);
+    expect(ownUsual(v, { from: 480, to: 700 }).at.some(Boolean)).toBe(false);
+  });
+  it('länger wach als sonst ist nicht auffällig: Schlaf der anderen Tage zählt nicht als üblich', () => {
+    const late = (m) => base(m), early = (m) => (m >= 1320 ? 52 : base(m)), d = new Map([[DAY, slotsOf(series(DAY, late), DAY)]]);
+    for (let i = 1; i <= 10; i++) { const k = addDays(DAY, -i); d.set(k, slotsOf(series(k, early), k)); }
+    const v = d.get(DAY).v; expect(sections(v, usualOf(d, DAY))).toHaveLength(1);
+    expect(sections(v, usualOf(d, DAY, () => false, () => ({ from: 420, to: 1320 })))).toEqual([]);
   });
 });
 describe('Benannte Aktivitäten speichern', () => {
