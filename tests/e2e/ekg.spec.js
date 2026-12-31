@@ -74,3 +74,17 @@ test('EKG: Bewegung und Datenlücken werden als Störung gezeigt, nicht als Rhyt
   const a = await analysis(page); expect(a.ekg.mask.some((m) => m.why === 'luecke')).toBe(true); expect(a.ekg.moved).toBeGreaterThan(10);
   expect(a.ekg.findings.filter((f) => ['pause', 'auslasser', 'serie-breit', 'serie-schmal', 'unregelmaessig'].includes(f.key))).toEqual([]);
 });
+
+test('EKG: Pakete nach dem Beenden, bis alles gespeichert ist, brechen nicht ab und behalten fortlaufende Nummern', async ({ page }) => {
+  const errors = watch(page);
+  await begin(page, '', 1, 1); await page.waitForTimeout(500);
+  const r = await page.evaluate(async () => { // laufendes Speichern nachstellen: stopRecording wartet darauf, der Gurt sendet weiter
+    const e = window.__ekg, rec = e.rec, n = () => rec.meta.samples; rec.flushing = true;
+    const end = e.stopRecording('stopped'), at = n(); await new Promise((res) => setTimeout(res, 1500));
+    const more = n() - at, seq = rec.frames.map((f) => [f.seq, f.s.length, f.miss]); rec.flushing = false; await end;
+    return { worker: rec.view.worker, more, seq };
+  });
+  expect(r.worker).toBeNull(); expect(r.more).toBeGreaterThan(0);
+  for (let i = 1; i < r.seq.length; i++) expect(r.seq[i][0]).toBe(r.seq[i - 1][0] + r.seq[i - 1][1] + r.seq[i][2]);
+  expect(errors).toEqual([]);
+});

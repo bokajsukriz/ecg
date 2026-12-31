@@ -340,6 +340,12 @@ test('Tageskurve: Abschnitt benennen, Fehlendes eintragen, Stufe im Tagebuch, l�
   await page.reload(); await page.evaluate(() => { location.hash = 'history'; }); await expect(h.locator('.dc-row')).toHaveCount(2); await expect(h.locator('#dc-asks')).toHaveCount(0);
   page.on('dialog', (d) => d.accept()); await h.locator('.dc-row').nth(0).click(); await h.locator('[data-dc="del"]').click();
   await expect(h.locator('.dc-row')).toHaveCount(1); expect(await diary()).toBe('Telefonat:3'); await expect(h.locator('.dc-q')).toHaveCount(1);
+  // Testdaten: Datei über „Speichern unter“ der Android-App, ohne Datum
+  await page.evaluate(() => { location.hash = 'more'; }); await page.click('#curve-save'); await expect(page.locator('#curve-status')).toContainText('13 Tage');
+  await expect.poll(() => A(page, () => Object.keys(window.__android.saved))).toContain('tageskurve-testdaten.json');
+  const out = await A(page, () => new TextDecoder().decode(window.__android.saved['tageskurve-testdaten.json'])); expect(out).not.toMatch(/20\d\d-/); expect(JSON.parse(out).tage[0].benannt.map((b) => b.name)).toEqual(['Telefonat', null]);
+  if (process.env.BILDER) await page.locator('#curve-export').screenshot({ path: `${process.env.BILDER}/testdaten.png` });
+  await page.evaluate(() => { location.hash = 'history'; });
   // Aktualisieren fragt nur den Puls ab; Vortag hat keine Auffälligkeit
   const asked = await A(page, () => window.__android.asked || 0); await A(page, () => { window.__android.key = true; }); await h.locator('[data-dc="prev"]').click(); await expect(h.locator('.day-title')).toContainText('19. März'); await expect(h).toContainText('Kein Abschnitt');
   await h.locator('[data-dc="next"]').click(); await h.locator('[data-dc="sync"]').click(); await expect.poll(() => A(page, () => window.__android.asked || 0)).toBeGreaterThan(asked);

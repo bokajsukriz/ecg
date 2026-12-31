@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Testdaten zur Tageskurve speichern (App 3.35.0)
+- Unter „Mehr“ gibt es „Testdaten zur Tageskurve“ (nur Android-App): Puls der letzten 30 Tage in einer Datei, um die Schwellen an echten Tagen zu prüfen.
+- Tage sind rückwärts gezählt. Datum, Name, Notizen und die Namen eigener Aktivitäten fehlen. Service-Worker-Cache v146.
+- Behoben: Kam beim Beenden einer EKG-Aufnahme noch ein Datenpaket, während gespeichert wurde, brach dessen Verarbeitung mit einem Fehler ab.
+
 ### Puls über den Tag: antippen, was anstrengend war (App 3.34.0)
 - Neuer Reiter „Tag“ im Verlauf (nur Android-App mit Garmin): Puls der Uhr über den Tag (Mittel je 10 Minuten) mit dem Band „sonst um diese Zeit“, den mittleren 60 % der Werte ± 30 min aus bis zu 28 anderen Tagen, ab 7 Tagen, ohne Einbruchs- und Infekttage.
 - Bis zu drei Abschnitte mit deutlich höherem Puls als sonst (in der Wachzeit, mindestens 20 min und im Mittel 10/min über dem mittleren Tag) werden nummeriert und gefragt: Aktivität und leicht, mittel oder schwer antippen, oder „Weiß ich nicht mehr“. Die Aktivität laut Uhr steht dabei.

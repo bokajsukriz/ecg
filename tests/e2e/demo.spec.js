@@ -1258,6 +1258,7 @@ test('Atemübung langsam: Tempo einstellen, bleibt neben dem Seufzen gemerkt, To
   await page.screenshot({ path: 'test-results/atem-seufzen.png' });
   await page.click('#setup-sound'); await expect(page.locator('#setup-sound')).toHaveAttribute('aria-checked', 'false');
   // Seufzen und das langsame Tempo überstehen einen Neustart
+  await expect.poll(() => page.evaluate(() => window.__ekg.store.getSetting('sound', true))).toBe(false); // erst neu laden, wenn der Ton gespeichert ist
   await page.goto('./?demo&speed=40'); await page.click('[data-mode="atemuebung"]');
   await expect(page.locator('#setup-sound')).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('#opts [data-set="breathPace"][aria-checked="true"]')).toHaveText('Zyklisch seufzen');
