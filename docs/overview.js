@@ -112,7 +112,7 @@ export function overviewCalc(days, { heavy = HEAVY_DEF } = {}) {
 }
 
 /** Normaler Tag: gefragt und verneint, also ohne Dip, Einbruch und „tired & wired“, und nicht in den 3 Tagen nach einem Einbruch. Unbekannt zählt nicht als normal */
-const isCalm = (days, i) => days[i].state === 'none' && ![1, 2, 3].some((k) => days[i - k]?.crash === 1);
+export const isCalm = (days, i) => days[i].state === 'none' && ![1, 2, 3].some((k) => days[i - k]?.crash === 1);
 /** Werte, die nach Art des Tages getrennt werden: Feld, Name, Einheit, Nachkommastellen, log (RMSSD). Nicht dabei: Schritte, Schlafdauer, Gewicht, VO₂max
  * (hängen am Verhalten oder ändern sich nicht von Tag zu Tag). Die letzten vier kommen von der Uhr (withWatch) */
 export const STATE_KEYS = [['night', 'Nacht-HRV', 'ms', 0, true], ['rmssd', 'HRV morgens', 'ms', 0, true], ['pulse', 'Puls morgens', '/min', 0, false], ['stress', 'Stress', '', 0, false],
@@ -120,7 +120,7 @@ export const STATE_KEYS = [['night', 'Nacht-HRV', 'ms', 0, true], ['rmssd', 'HRV
 /** Tage um Werte der Garmin-Uhr ergänzen; heute fehlt die Body Battery, denn ihr Höchstwert steht erst am Abend fest */
 export function withWatch(days, watch = []) {
   const by = new Map(watch.map((g) => [g.date, g])), last = days.length - 1;
-  return days.map((d, i) => { const g = by.get(d.date) || {}; return { ...d, sleep_hr: fin(g.sleep_hr), rhr: fin(g.rhr), resp: fin(g.sleep_resp ?? g.resp), bb_max: i === last ? null : fin(g.bb_max) }; });
+  return days.map((d, i) => { const g = by.get(d.date) || {}; return { ...d, sleep_hr: fin(g.sleep_hr), rhr: fin(g.rhr), resp: fin(g.sleep_resp ?? g.resp), sleep_h: Number.isFinite(g.sleep_s) ? g.sleep_s / 3600 : null, sleep_score: fin(g.sleep_score), bb_max: i === last ? null : fin(g.bb_max) }; });
 }
 /** Zahl der Werte für ein Mittel im Vergleich und für die Baseline, Zeitraum des Vergleichs und der Baseline (Tage) */
 export const STATE_MIN = 3, BASE_MIN = 7, STATE_SPAN = 365, BASE_SPAN = 90;
@@ -139,6 +139,19 @@ export function compareStates(days, key = 'night') {
   const last = at.filter((x) => x.calm && x.i >= prior.length - BASE_SPAN), week = days.slice(-7).filter((d) => ok(d[key])).map((d) => ({ v: d[key] }));
   return { calm: avg(year.filter((x) => x.calm)), dip: avg(of('dip')), wired: avg(of('wired')), crash: { ...avg(crash), ep: new Set(crash.map((x) => ep.findLast((e) => e <= x.i))).size },
     unknown: year.filter((x) => x.s === null).length, est: year.filter((x) => x.s !== null && prior[x.i].est?.has('einbruch')).length, week: avg(week, 4), base: { ...band(last.map((x) => x.v), log), ...avg(last, BASE_MIN) } };
+}
+
+/**
+ * Lage eines einzelnen Werts zum Korridor: z = -1 und 1 sind dessen Grenzen, also Mittel ± 1 SD; level 0 = darin, 1 = etwas, 2 = deutlich außerhalb (über 2 SD).
+ * Verglichen wird, was angezeigt wird (step: Rundung). min: kleinste halbe Breite für den Abstand, damit bei fast gleichen Werten nicht jede Kleinigkeit deutlich heißt.
+ * Etwa jeder dritte normale Tag liegt außerhalb von ± 1 SD, deshalb die Stufen. null ohne Wert oder Korridor.
+ */
+export function place(v, base, { step = 1, min = step } = {}) {
+  if (!Number.isFinite(v) || base?.lo == null) return null;
+  const q = (x) => Math.round(x / step), { lo, hi } = base, h = Math.max((hi - lo) / 2, min);
+  const side = q(v) < q(lo) ? -1 : q(v) > q(hi) ? 1 : 0;
+  const z = side ? side * (1 + Math.max(0, side < 0 ? lo - v : v - hi) / h) : hi > lo ? Math.max(-1, Math.min(1, (2 * v - lo - hi) / (hi - lo))) : 0;
+  return { z, side, level: side ? (Math.abs(z) > 2 ? 2 : 1) : 0 };
 }
 
 /** Mittel je Abstand zum ersten Tag eines Einbruchs; null bei weniger als EP_MIN bekannten Werten */

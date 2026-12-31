@@ -8,7 +8,7 @@
 - `Files`, `ShareProvider`: Backup-Ordner, „Speichern unter“, Teilen. Ein vorhandenes Backup wird erst ersetzt, wenn das neue vollständig geschrieben und zurückgelesen ist.
 - `KeepAlive`: Dauerhinweis, solange der Gurt verbunden ist.
 - `Garmin`, `Vault`: Abruf bei Garmin, verschlüsselter Schlüssel.
-- `Usage`: Bildschirmzeit aus den Nutzungsdaten von Android (`docs/screentime.js`, `docs/screenview.js`).
+- `Usage`: Bildschirmzeit aus den Nutzungsdaten von Android (`docs/screentime.js`, `docs/screenview.js`; Unterseiten zur Startseite: `docs/detail.js`, `docs/detailview.js`).
 - `docs/garmin.js` (Abrufplan, Ordnen, eigene Datenbank, Tagebuch), `docs/garminview.js` (Anzeige).
 
 ## Schutz

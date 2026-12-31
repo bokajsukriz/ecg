@@ -25,7 +25,8 @@ import { buildPrompt, parseNachtrag, planNachtrag, showFields, estimatedDays } f
 import * as garmin from './garmin.js';
 import { nightHtml, garminHistoryHtml, garminMoreHtml } from './garminview.js';
 import * as screentime from './screentime.js';
-import { screenHistoryHtml, screenMoreHtml } from './screenview.js';
+import { VALUES, valueHtml } from './detailview.js';
+import { screenHistoryHtml, screenHomeHtml, screenMoreHtml } from './screenview.js';
 import { buildReport, reportName } from './report.js';
 import { liveVals, rmssdVals, livePast, pastText } from './kpi.js';
 import { setChartWidth } from './charts.js';
@@ -69,12 +70,12 @@ const hrLimit = () => (Number(pv('walk.hr_limit_bpm')) > 0 ? Number(pv('walk.hr_
 const TRASH_DAYS = 30;
 
 // ---------- Navigation
-const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues', 'nachtrag', 'practice', 'setup', 'week', 'manual', 'resonance'];
+const VIEWS = ['welcome', 'home', 'live', 'measure', 'result', 'history', 'diary', 'import', 'more', 'trash', 'settings', 'dayvalues', 'nachtrag', 'practice', 'setup', 'week', 'manual', 'resonance', 'value'];
 let routeSeq = 0; // spätere Ansichtswechsel (auch der Import) gewinnen gegen noch laufende Aufbauten
 function show(view) { routeSeq++; showView(view); }
 function showView(view) {
   for (const v of VIEWS) document.querySelector(`[data-view="${v}"]`).hidden = v !== view;
-  for (const b of document.querySelectorAll('button.nav')) b.classList.toggle('active', b.dataset.go === (view === 'setup' ? 'home' : view));
+  for (const b of document.querySelectorAll('button.nav')) b.classList.toggle('active', b.dataset.go === (view === 'setup' || view === 'value' ? 'home' : view));
   document.querySelector('header.menu').hidden = document.querySelector('nav').hidden = view === 'measure' || view === 'welcome' || view === 'practice';
   document.body.dataset.page = view; // Lage der Sonne und Platz für das Menü (style.css)
   window.scrollTo(0, 0); sideRun();
@@ -113,6 +114,7 @@ async function routeInner(my) {
     case 'nachtrag': await flushDiary(); await renderNachtrag(); return show('nachtrag');
     case 'manual': await renderManual(arg ? decodeURIComponent(arg) : null); return show('manual');
     case 'setup': if (SETUP[arg]) { if (arg === 'atemuebung') await loadResonance(); renderSetup(arg); return show('setup'); } break;
+    case 'value': if (window.ekgNative && Object.hasOwn(VALUES, arg)) { await renderValue(arg); return show('value'); } break;
     case 'resonance': await loadResonance(); renderResonance(); return show('resonance');
     case 'practice': if (practice) return show('practice'); break;
     case 'diary': diaryEdit = false; await renderDiary(arg ? decodeURIComponent(arg) : today()); return show('diary');
@@ -2162,8 +2164,8 @@ function chartTip(ev) {
   const vb = svg.viewBox.baseVal; line.setAttribute('x1', best[0]); line.setAttribute('x2', best[0]); line.setAttribute('y1', 10); line.setAttribute('y2', vb.height - 24);
   tip.style.top = (r.top - fig.getBoundingClientRect().top + 4) + 'px'; tip.textContent = best[1]; tip.style.left = Math.min(Math.max(0, best[0] * r.width / vb.width - 60), r.width - 150) + 'px';
 }
-$('history').addEventListener('pointerdown', chartTip);
-$('history').addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'mouse') chartTip(e); });
+for (const id of ['history', 'value']) $(id).addEventListener('pointerdown', chartTip);
+for (const id of ['history', 'value']) $(id).addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'mouse') chartTip(e); });
 $('hist-filter').onchange = async (e) => {
   if (e.target.id === 'f-summaries') { S.histSummaries = e.target.checked; await store.setSetting('histSummaries', S.histSummaries); renderHistory(); }
 };
@@ -2417,15 +2419,32 @@ async function renderSettingsInfo() {
 /** Baseline und Korridor aus normalen Tagen für die Werte der Uhr, benannt wie in den Garmin-Daten */
 function watchBase(rows, watch) {
   const days = withWatch(overviewDays(rows, today()), watch), b = (k) => compareStates(days, k).base;
-  return { hrv: b('night'), sleep_hr: b('sleep_hr'), rhr: b('rhr'), bb_max: b('bb_max'), stress: b('stress'), resp: b('resp') };
+  return { hrv: b('night'), sleep_hr: b('sleep_hr'), rhr: b('rhr'), bb_max: b('bb_max'), stress: b('stress'), resp: b('resp'), sleep_h: b('sleep_h'), sleep_score: b('sleep_score') };
 }
 async function drawNight(rows) {
-  const watch = window.ekgNative ? await garmin.allDays() : [], d = watch.find((x) => x.date === today());
-  const html = d ? nightHtml(d, watchBase(rows || (await loadRows()).rows, watch)) : '';
+  let html = '';
+  if (window.ekgNative) {
+    const [watch, on] = await Promise.all([garmin.allDays(), store.getSetting('screenTime', false)]), d = watch.find((x) => x.date === today());
+    rows ||= (await loadRows()).rows;
+    if (d) html = nightHtml(d, watchBase(rows, watch));
+    if (on) html += screenHomeHtml(await screentime.load(), overviewDays(rows, today()), !!html);
+  }
   $('garmin-night').hidden = !html; $('garmin-night').innerHTML = html;
 }
-const goGarminTab = async () => { S.histTab = 'garmin'; await store.setSetting('histTab', S.histTab); await go('history'); };
-$('garmin-night').addEventListener('click', (e) => { if (e.target.closest('[data-garmin-tab]')) goGarminTab().catch(showError); });
+// Unterseite zu einem Wert: Zeitraum gilt für alle, bis die App neu startet
+let valueRange = '30', valueKey = null;
+async function renderValue(key) {
+  valueKey = key;
+  const [watch, screen, { rows }] = await Promise.all([garmin.allDays(), screentime.load(), loadRows()]);
+  $('value-title').textContent = VALUES[key].title;
+  $('value').innerHTML = valueHtml(key, { diary: overviewDays(rows, today()), watch, screen, range: valueRange, width: cardW(), today: today() });
+}
+$('value').addEventListener('click', async (e) => {
+  const r = e.target.closest('[data-vrange]')?.dataset.vrange; if (r === undefined) return;
+  try { valueRange = r; await renderValue(valueKey); $('value').querySelector(`[data-vrange="${r}"]`)?.focus({ preventScroll: true }); } catch (x) { showError(x); }
+});
+const goHistTab = async (tab) => { S.histTab = tab; await store.setSetting('histTab', S.histTab); await go('history'); };
+$('garmin-night').addEventListener('click', (e) => { const tab = e.target.closest('[data-garmin-tab]') ? 'garmin' : e.target.closest('[data-screen-tab]') ? 'bildschirm' : ''; if (tab) goHistTab(tab).catch(showError); });
 async function drawGarmin() {
   if (!window.ekgNative) return;
   const [st, info, days] = await Promise.all([garmin.status(), garmin.info(), garmin.allDays()]);
@@ -2522,6 +2541,8 @@ async function autoScreen() {
   try {
     if ((await screentime.status()).granted && await screentime.sync()) scheduleBackup();
     if (viewOpen('more')) await drawScreen();
+    if (viewOpen('home')) await drawNight();
+    if (viewOpen('value')) await renderValue(valueKey);
     if (viewOpen('history') && S.histTab === 'bildschirm') await renderHistory();
   } finally { screenBusy = false; }
 }

@@ -5,25 +5,36 @@ import { mean7 } from './history.js';
 import { HIST_RANGES } from './views.js';
 import { icon } from './icons.js';
 import { EST_PATTERN } from './overviewview.js';
+import { BASE_MIN, place } from './overview.js';
 
 export const hm = (s) => `${Math.floor(Math.round(s / 60) / 60)}:${String(Math.round(s / 60) % 60).padStart(2, '0')}`;
 const dmy = (k) => `${k.slice(8)}.${k.slice(5, 7)}.${k.slice(0, 4)}`, clock = (ms) => new Date(ms).toISOString().slice(11, 16); // Garmins „Local“ ist Ortszeit als UTC
 const tile = (k, v, u = '') => `<div class="tile"><div class="k">${esc(k)}</div><div class="v">${v}</div>${u ? `<div class="u">${esc(u)}</div>` : ''}</div>`;
-const withBase = (unit, b) => (b?.v == null ? unit : `${unit}, Baseline ${fmt(b.v)}`);
+const SIGN = ['<path d="M6 11L.5 1h11z"/>', '<circle cx="6" cy="6" r="5"/>', '<path d="M6 1l5.5 10H.5z"/>'];
+/**
+ * Kachel mit Balken: Wert, Lage zum üblichen Bereich (Korridor aus normalen Tagen) in Worten, Zeichen und Farbe. range: Bereich als Text, opt: für place().
+ * go: Schlüssel der Unterseite, less: Text, wenn weniger kein Hinweis sein soll (Bildschirmzeit); dann bleibt auch die Farbe ruhig
+ */
+export function rangeTile({ k, v, u = '', x, base, range, opt, less, note = '', go = '' }) {
+  const p = place(x, base, opt), n = base?.n ?? 0, calm = p?.side < 0 && less, lv = calm ? 0 : p?.level;
+  const state = p && (p.side ? (calm ? less : `${p.level > 1 ? 'deutlich' : 'etwas'} ${p.side < 0 ? 'darunter' : 'darüber'}`) : 'im Bereich');
+  const el = go ? 'button' : 'div'; // go: Unterseite zum Wert (detailview.js)
+  return `<${el}${go ? ` type="button" data-go="value/${go}"` : ''} class="tile rt${p ? ` rt-${lv}` : ' rt-none'}"><div class="k">${esc(k)}</div><div class="v">${v}${u ? ` <span class="rt-u">${esc(u)}</span>` : ''}</div>${note ? `<div class="u">${esc(note)}</div>` : ''}
+    ${p ? `<svg class="rt-bar" aria-hidden="true"><rect class="rt-all" y="4" width="100%" height="8" rx="4"/><rect class="rt-ok" x="33.3%" y="4" width="33.4%" height="8" rx="4"/><circle cx="${(50 + Math.max(-2.8, Math.min(2.8, p.z)) * 50 / 3).toFixed(1)}%" cy="8" r="6.5"/></svg>
+    <div class="rt-st"><svg viewBox="0 0 12 12" aria-hidden="true">${SIGN[p.side + 1]}</svg>${state}</div><div class="u">üblich ${base.prelim ? 'etwa ' : ''}${esc(range)}</div>` : `<div class="u">Dein Bereich entsteht noch: ${n} von ${BASE_MIN} normalen Tagen</div>`}</${el}>`;
+}
+/** Woraus der übliche Bereich entsteht */
+export const RANGE_NOTE = 'Üblich: deine normalen Tage der letzten 90 Tage, ohne Einbruch, die 3 Tage danach, Dip und „tired &amp; wired“.';
 
-/** Karte auf der Startseite (base: Baseline je Wert); leer, solange es für heute keine Nachtwerte gibt */
+/** Karte auf der Startseite (base: Baseline und Korridor je Wert); leer, solange es für heute keine Nachtwerte gibt */
 export function nightHtml(d, base = {}) {
   if (!d || (d.sleep_s == null && d.hrv == null)) return '';
-  const t = [
-    d.sleep_s != null ? tile('Schlaf', hm(d.sleep_s), d.sleep_start && d.sleep_end ? `${clock(d.sleep_start)} bis ${clock(d.sleep_end)}` : 'Stunden') : '',
-    d.hrv != null ? tile('Nacht-HRV', fmt(d.hrv), withBase('ms', base.hrv)) : '',
-    d.sleep_hr != null ? tile('Nachtpuls', fmt(d.sleep_hr), withBase('/min', base.sleep_hr)) : '',
-    d.rhr != null ? tile('Ruhepuls', fmt(d.rhr), withBase('/min', base.rhr)) : '',
-    d.bb_max != null ? tile('Body Battery', fmt(d.bb_max), 'Höchstwert heute') : '',
-    d.sleep_score != null ? tile('Schlafwert', fmt(d.sleep_score), 'von 100') : '',
-    d.resp != null || d.sleep_resp != null ? tile('Atmung', fmt(d.sleep_resp ?? d.resp), '/min') : '',
+  const num = (k, key, u) => (d[key] == null ? '' : rangeTile({ k, v: fmt(d[key]), u, x: d[key], base: base[key], range: `${fmt(base[key]?.lo)}–${fmt(base[key]?.hi)}`, opt: { min: 2 }, go: key === 'hrv' ? 'night' : key }));
+  const sl = base.sleep_h, t = [
+    d.sleep_s != null ? rangeTile({ k: 'Schlaf', v: hm(d.sleep_s), u: 'h', x: d.sleep_s / 3600, base: sl, range: sl?.lo == null ? '' : `${hm(sl.lo * 3600)}–${hm(sl.hi * 3600)}`, opt: { step: 1 / 60, min: 0.25 }, go: 'sleep_h', note: d.sleep_start && d.sleep_end ? `${clock(d.sleep_start)} bis ${clock(d.sleep_end)}` : '' }) : '',
+    num('Nacht-HRV', 'hrv', 'ms'), num('Nachtpuls', 'sleep_hr', '/min'), num('Ruhepuls', 'rhr', '/min'), num('Body Battery', 'bb_max', ''), num('Schlafwert', 'sleep_score', ''),
   ];
-  return `<h2 class="ih">${icon('moon-stars')}Letzte Nacht</h2><div class="tiles">${t.join('')}</div><p class="small muted">Von der Garmin-Uhr. <button type="button" class="link" data-garmin-tab>Verlauf ansehen</button></p>`;
+  return `<h2 class="ih">${icon('moon-stars')}Letzte Nacht</h2><div class="tiles">${t.join('')}</div><p class="small muted">Von der Garmin-Uhr. ${RANGE_NOTE} <button type="button" class="link" data-garmin-tab>Verlauf ansehen</button></p>`;
 }
 
 const TYPES = { walking: 'Gehen', running: 'Laufen', cycling: 'Radfahren', indoor_cycling: 'Radfahren drinnen', hiking: 'Wandern', strength_training: 'Krafttraining', yoga: 'Yoga', breathwork: 'Atemübung', lap_swimming: 'Schwimmen', open_water_swimming: 'Schwimmen', treadmill_running: 'Laufband', indoor_walking: 'Gehen drinnen', casual_walking: 'Gehen', speed_walking: 'Gehen', cardio_training: 'Cardio', pilates: 'Pilates', elliptical: 'Crosstrainer' };
