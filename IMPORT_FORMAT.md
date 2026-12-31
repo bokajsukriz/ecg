@@ -47,7 +47,7 @@ Versionen ohne diese Schlüssel bleiben gültig.
 
 Von Garmin geladene Daten: `days` (Werte je Tag, `date` als Datum), `raw` (Garmins Antworten ohne Konto- und Ortsangaben: `key` =
 Abfrage und erster Tag, `from`, `to`, `at` = Abrufzeit in ms, `json`), `state` (je Abfrage lückenlos vorhanden von `a` bis `b`, Ziel `goal`)
-und `info` (letzter Abruf). Unbekanntes wird beim Einspielen verworfen. Der Garmin-Schlüssel ist nie enthalten.
+und `info` (letzter Abruf; ab 3.37 `cap` = Abfragen bis zur Sperre durch Garmin mit Tag, `best` = meiste Abfragen an einem Tag ohne Sperre). Unbekanntes wird beim Einspielen verworfen. Der Garmin-Schlüssel ist nie enthalten.
 
 ## bildschirm.json (`bildschirmzeit`, Version 1, optional, ab 3.29)
 

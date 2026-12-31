@@ -4,6 +4,7 @@ import { trendChart, baseRef } from './charts.js';
 import { mean7 } from './history.js';
 import { HIST_RANGES } from './views.js';
 import { icon } from './icons.js';
+import { dayLimit } from './garmin.js';
 import { EST_PATTERN } from './overviewview.js';
 import { BASE_MIN, place } from './overview.js';
 
@@ -90,6 +91,7 @@ export function garminMoreHtml({ key, since }, info, days, busy) {
     <div class="btns"><button type="button" data-garmin="key">Mit Garmin verbinden</button>${days ? '<button type="button" class="secondary" data-garmin="wipe">Garmin-Daten löschen</button>' : ''}</div><p id="garmin-status" class="small" role="status"></p>`;
   const last = info.last && !info.last.ok ? `<p class="small warn">Letzter Versuch ${when(info.tried)}: ${esc(info.last.text)}</p>` : '';
   return `<p class="small">Verbunden${since ? ` seit ${new Date(since).toLocaleDateString('de-DE')}` : ''}. ${info.at ? `Zuletzt abgerufen: ${when(info.at)}.` : 'Noch nicht vollständig abgerufen.'} ${days} Tage gespeichert.${!busy && info.last?.later ? ' Ältere Tage folgen in den nächsten Tagen von selbst, weil Garmin nur eine begrenzte Zahl von Abfragen am Tag erlaubt.' : ''}</p>${busy ? '' : last}
+    ${info.cap ? `<p class="small">Garmin hat am ${new Date(info.cap.day + 'T12:00:00').toLocaleDateString('de-DE')} nach ${info.cap.n} Abfragen gesperrt. Die App hört jetzt bei ${dayLimit(info)} am Tag auf. <button type="button" class="link" data-garmin="unlimit">Vergessen</button></p>` : ''}
     <p id="garmin-status" class="small" role="status"></p>
     <div class="btns"><button type="button" data-garmin="sync">${busy ? 'Anhalten' : 'Jetzt abrufen'}</button><button type="button" class="secondary" data-garmin="key">Neuen Schlüssel eingeben</button></div>
     <div class="btns"><button type="button" class="secondary" data-garmin="forget">Verbindung trennen</button><button type="button" class="secondary" data-garmin="wipe">Garmin-Daten löschen</button></div>
