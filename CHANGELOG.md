@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Üblicher Bereich und Bildschirmzeit auf der Startseite (App 3.33.0)
+- Schlaf, Nacht-HRV, Nachtpuls, Ruhepuls, Body Battery und Schlafwert zeigen auf der Startseite einen Balken und in Worten, ob sie im üblichen Bereich liegen, etwas oder deutlich (über 2 SD) darüber oder darunter.
+- Üblich: Mittel ± 1 SD deiner normalen Tage der letzten 90 Tage, ohne Einbruch, die 3 Tage danach, Dip und „tired & wired“, ab 7 Tagen. Im Reiter „Garmin“ haben Schlaf und Schlafwert jetzt ebenfalls Baseline und Korridor.
+- Statt der Atmung steht dort die Bildschirmzeit von heute, gesamt und längste Zeit am Stück, verglichen mit normalen Tagen bis zur selben Uhrzeit (nur wenn Bildschirmzeit eingeschaltet ist). Weniger als üblich gilt nicht als auffällig. Die Atmung bleibt im Reiter „Garmin“. Service-Worker-Cache v144.
+
 ### Sehr frühe Extraschläge wiederfinden (App 3.32.0)
 - Ein Extraschlag kurz nach dem vorigen Herzschlag fiel seit 3.27 manchmal als „doppelte Zacke“ weg. Jetzt bleibt er, wenn danach ein pünktlicher Schlag fehlt und der Takt davor ruhig war.
 - Alte EKG-Aufnahmen werden einmal neu ausgewertet. Service-Worker-Cache v143.

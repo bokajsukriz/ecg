@@ -284,6 +284,12 @@ test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, lösc
   await expect(page.locator('#scr-states')).toContainText('Davor');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await page.locator('#history').screenshot({ path: `${process.env.BILDER}/bildschirm-${scheme}.png` }); }
+  // Startseite: heute gegen normale Tage bis zur selben Uhrzeit, Tippen führt zurück in den Reiter
+  await page.evaluate(() => { location.hash = 'home'; });
+  const home = page.locator('#garmin-night'); await expect(home).toContainText('Bildschirm heute bis'); await expect(home.locator('#home-screen .tile')).toHaveCount(2);
+  await expect(home.locator('.rt-bar')).toHaveCount(2); await expect(home).toContainText('üblich'); await expect(home).not.toContainText('Atmung');
+  if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await home.screenshot({ path: `${process.env.BILDER}/start-bildschirm-${scheme}.png` }); }
+  await home.locator('[data-screen-tab]').click(); await expect(page.locator('#scr-today')).toBeVisible();
   // App ausnehmen: wirkt auch auf alte Tage und bleibt gewählt
   const app = (n) => page.locator('#scr-apps label', { hasText: n }), old = () => page.evaluate(async () => { const S = await import('./screentime.js'), o = await S.load(); return S.perDay(o.days, (p) => S.isSkipped(p, o.skip))[0]; });
   await expect(app('Headspace')).toContainText('zählt nicht mit'); await expect(app('Headspace').locator('input')).not.toBeChecked(); await expect(app('Lesen <b>').locator('input')).toBeChecked();

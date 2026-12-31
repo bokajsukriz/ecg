@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { perDay as sums, toDays, byApp, isSkipped, totalDone, eveDone, withScreen, screenStates, eveningHrv, parseBackup, BACKUP_FORMAT } from '../../docs/screentime.js';
+import { perDay as sums, toDays, byApp, isSkipped, totalDone, eveDone, withScreen, screenStates, eveningHrv, screenNow, parseBackup, BACKUP_FORMAT } from '../../docs/screentime.js';
+import { place } from '../../docs/overview.js';
 import { addDays } from '../../docs/survey.js';
 // Alle Werte erfunden.
 const perDay = (r, out) => sums(toDays(r), out);
@@ -57,4 +58,40 @@ it('Backup: Unbekanntes entfällt', () => {
   const p = (o) => parseBackup(JSON.stringify({ format: BACKUP_FORMAT, format_version: 1, ...o }));
   expect(p({ days: [{ ...ok, app: 'x', seg: [...ok.seg, [-1, 2, 'a'], [1, 2, '<b>'], 7] }, { ...ok, date: '<b>' }, null], apps: { 'a.b': 'Lesen', '<b>': 'x', c: 1 }, skip: { 'a.b': true, d: 'ja' } })).toEqual({ days: [ok], apps: { 'a.b': 'Lesen' }, skip: { 'a.b': true } });
   expect(() => parseBackup('{}')).toThrow();
+});
+describe('Startseite: heute gegen normale Tage bis zur selben Uhrzeit', () => {
+  const at = (k, h) => new Date(`${k}T${String(h).padStart(2, '0')}:00`).getTime(), today = '2026-03-20';
+  const D = Array.from({ length: 10 }, (_, i) => addDays(today, i - 9)), diary = D.map((date) => ({ date, state: 'none', crash: 0 }));
+  // vormittags 20 bis 28 min, abends immer 2 h; heute um 12 Uhr abgerufen
+  const days = D.map((date, i) => (date === today ? { date, at: at(date, 12), seg: [[9 * 3600, 3600, 'a']] } : { date, at: at(addDays(date, 1), 6), seg: [[9 * 3600, (20 + i) * 60, 'a'], [20 * 3600, 7200, 'a']] }));
+  it('Abende zählen mittags nicht mit, ganze Tage stehen daneben', () => {
+    const s = screenNow(days, diary);
+    expect([s.total, s.long, s.base.total.n]).toEqual([60, 60, 9]);
+    expect(s.base.total.v).toBeCloseTo(24); expect(s.full.total.v).toBeCloseTo(144); expect(s.full.long.v).toBeCloseTo(120);
+    expect(place(s.total, s.base.total, { min: 5 })).toMatchObject({ side: 1, level: 2 });
+  });
+  it('Phase, die beim Abruf noch läuft, wird überall zur selben Uhrzeit abgeschnitten', () => {
+    const s = screenNow(days.map((d) => (d.date === today ? { ...d, at: at(today, 21) } : d)), diary);
+    expect(s.base.long.v).toBeCloseTo(60); expect(s.base.total.v).toBeCloseTo(84);
+  });
+  it('Einbruch und die 3 Tage danach zählen nicht; zu wenige Tage: kein Bereich; ohne heute: nichts', () => {
+    const s = screenNow(days, diary.map((d, i) => (i === 0 ? { ...d, state: 'crash', crash: 1 } : d)));
+    expect(s.base.total).toMatchObject({ n: 5, v: null }); expect(s.base.total.lo).toBeUndefined();
+    expect(screenNow(days.slice(0, -1), diary)).toBeNull(); expect(screenNow([], diary)).toBeNull(); expect(screenNow(days, [])).toBeNull();
+  });
+  it('Untergrenze nie unter 0, ausgenommene Apps bleiben draußen', () => {
+    const s = screenNow(days.map((d, i) => (d.date === today ? d : { ...d, seg: i % 4 ? [] : [[9 * 3600, 3600, 'a']] })), diary);
+    expect(s.base.total.lo).toBe(0); expect(screenNow(days, diary, () => true).total).toBe(0);
+  });
+});
+describe('Lage zum üblichen Bereich', () => {
+  const b = { lo: 43, hi: 50 };
+  it('Stufen und Grenzen nach der angezeigten Rundung', () => {
+    expect(place(46.5, b)).toEqual({ z: 0, side: 0, level: 0 }); expect(place(42.6, b)).toEqual({ z: -1, side: 0, level: 0 });
+    expect(place(41, b)).toMatchObject({ side: -1, level: 1 }); expect(place(39, b)).toMatchObject({ side: -1, level: 2 }); expect(place(54, b)).toMatchObject({ side: 1, level: 2 });
+  });
+  it('fast gleiche Werte: Kleinigkeiten sind nicht deutlich; ohne Bereich oder Wert null', () => {
+    expect(place(59, { lo: 58, hi: 58 })).toMatchObject({ side: 1, level: 1 }); expect(place(64, { lo: 60, hi: 60 }, { min: 5 }).level).toBe(1);
+    expect(place(5, { n: 3 })).toBeNull(); expect(place(null, b)).toBeNull(); expect(place(5, undefined)).toBeNull();
+  });
 });

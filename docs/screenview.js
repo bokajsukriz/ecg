@@ -3,9 +3,9 @@ import { fmt, esc } from './analysis/format.js';
 import { trendChart } from './charts.js';
 import { mean7 } from './history.js';
 import { HIST_RANGES } from './views.js';
-import { STATES, stateMarks, marksKey } from './garminview.js';
+import { STATES, stateMarks, marksKey, rangeTile, RANGE_NOTE } from './garminview.js';
 import { STATE_MIN } from './overview.js';
-import { perDay, byApp, isSkipped, withScreen, screenStates, eveningHrv, totalDone, eveDone, dayKey, EVE_MIN, EVE_FROM, EVE_TO } from './screentime.js';
+import { perDay, byApp, isSkipped, withScreen, screenStates, eveningHrv, screenNow, totalDone, eveDone, dayKey, EVE_MIN, EVE_FROM, EVE_TO } from './screentime.js';
 
 const dmy = (k) => `${k.slice(8)}.${k.slice(5, 7)}.${k.slice(0, 4)}`;
 /** Minuten als „2:05 h“ oder „35 min“ */
@@ -17,6 +17,18 @@ const CHARTS = [
   ['long_m', 'Längste Phase ohne Pause', 'Minuten', eveDone, (r) => `${dur(r.long / 60)}${r.longs ? `, ${r.longs} ${r.longs === 1 ? 'Phase' : 'Phasen'} ab 30 min` : ''}`, { minSpan: 30 }],
 ];
 
+/** Bereich als „20–45 min“, „0:40–1:50 h“ oder „bis 45 min“ */
+const span = ({ lo, hi }) => (Math.round(lo) < 1 ? `bis ${dur(hi)}` : Math.round(hi) < 60 ? `${Math.round(lo)}–${dur(hi)}` : `${hmm(lo)}–${hmm(hi)} h`);
+/** Startseite: Bildschirmzeit von heute neben dem Stand normaler Tage zur selben Uhrzeit; leer ohne Werte für heute. sub: steht unter „Letzte Nacht“ */
+export function screenHomeHtml(data, diary, sub = false) {
+  const s = screenNow(data.days, diary, (p) => isSkipped(p, data.skip));
+  if (!s) return '';
+  const clock = new Date(s.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }), { full } = s;
+  const tile = (k, x, base) => { const [v, u] = dur(x).split(' '); return rangeTile({ k, v, u, x, base, range: base.lo == null ? '' : span(base), opt: { min: 5 }, less: 'weniger als üblich' }); };
+  const whole = full.total.lo == null || full.long.lo == null ? '' : ` Am ganzen Tag sind es sonst ${span(full.total)}, am Stück ${span(full.long)}.`;
+  return `<${sub ? 'h3' : 'h2'}>Bildschirm heute bis ${clock} Uhr</${sub ? 'h3' : 'h2'}><div class="tiles" id="home-screen">${tile('Bisher', s.total, s.base.total)}${tile('Längste Zeit am Stück', s.long, s.base.long)}</div>
+    <p class="small muted">Verglichen mit normalen Tagen bis zur selben Uhrzeit.${whole}${sub ? '' : ` ${RANGE_NOTE}`} <button type="button" class="link" data-screen-tab>Verlauf ansehen</button></p>`;
+}
 function hrvHtml(days) {
   const e = eveningHrv(days), title = '<h2>Später Abend und Nacht-HRV</h2>';
   if (!e.ok) return `<div class="card" id="scr-hrv">${title}<p class="small">Der Vergleich erscheint, sobald ${2 * EVE_MIN} Abende mit Bildschirmzeit und der Nacht-HRV danach da sind und sich die Abende unterscheiden. Bisher: ${e.n}.</p></div>`;

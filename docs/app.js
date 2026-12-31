@@ -25,7 +25,7 @@ import { buildPrompt, parseNachtrag, planNachtrag, showFields, estimatedDays } f
 import * as garmin from './garmin.js';
 import { nightHtml, garminHistoryHtml, garminMoreHtml } from './garminview.js';
 import * as screentime from './screentime.js';
-import { screenHistoryHtml, screenMoreHtml } from './screenview.js';
+import { screenHistoryHtml, screenHomeHtml, screenMoreHtml } from './screenview.js';
 import { buildReport, reportName } from './report.js';
 import { liveVals, rmssdVals, livePast, pastText } from './kpi.js';
 import { setChartWidth } from './charts.js';
@@ -2417,15 +2417,20 @@ async function renderSettingsInfo() {
 /** Baseline und Korridor aus normalen Tagen für die Werte der Uhr, benannt wie in den Garmin-Daten */
 function watchBase(rows, watch) {
   const days = withWatch(overviewDays(rows, today()), watch), b = (k) => compareStates(days, k).base;
-  return { hrv: b('night'), sleep_hr: b('sleep_hr'), rhr: b('rhr'), bb_max: b('bb_max'), stress: b('stress'), resp: b('resp') };
+  return { hrv: b('night'), sleep_hr: b('sleep_hr'), rhr: b('rhr'), bb_max: b('bb_max'), stress: b('stress'), resp: b('resp'), sleep_h: b('sleep_h'), sleep_score: b('sleep_score') };
 }
 async function drawNight(rows) {
-  const watch = window.ekgNative ? await garmin.allDays() : [], d = watch.find((x) => x.date === today());
-  const html = d ? nightHtml(d, watchBase(rows || (await loadRows()).rows, watch)) : '';
+  let html = '';
+  if (window.ekgNative) {
+    const [watch, on] = await Promise.all([garmin.allDays(), store.getSetting('screenTime', false)]), d = watch.find((x) => x.date === today());
+    rows ||= (await loadRows()).rows;
+    if (d) html = nightHtml(d, watchBase(rows, watch));
+    if (on) html += screenHomeHtml(await screentime.load(), overviewDays(rows, today()), !!html);
+  }
   $('garmin-night').hidden = !html; $('garmin-night').innerHTML = html;
 }
-const goGarminTab = async () => { S.histTab = 'garmin'; await store.setSetting('histTab', S.histTab); await go('history'); };
-$('garmin-night').addEventListener('click', (e) => { if (e.target.closest('[data-garmin-tab]')) goGarminTab().catch(showError); });
+const goHistTab = async (tab) => { S.histTab = tab; await store.setSetting('histTab', S.histTab); await go('history'); };
+$('garmin-night').addEventListener('click', (e) => { const tab = e.target.closest('[data-garmin-tab]') ? 'garmin' : e.target.closest('[data-screen-tab]') ? 'bildschirm' : ''; if (tab) goHistTab(tab).catch(showError); });
 async function drawGarmin() {
   if (!window.ekgNative) return;
   const [st, info, days] = await Promise.all([garmin.status(), garmin.info(), garmin.allDays()]);
@@ -2522,6 +2527,7 @@ async function autoScreen() {
   try {
     if ((await screentime.status()).granted && await screentime.sync()) scheduleBackup();
     if (viewOpen('more')) await drawScreen();
+    if (viewOpen('home')) await drawNight();
     if (viewOpen('history') && S.histTab === 'bildschirm') await renderHistory();
   } finally { screenBusy = false; }
 }

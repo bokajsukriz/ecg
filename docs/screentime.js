@@ -75,6 +75,20 @@ export function withScreen(days, screen) {
   const by = new Map(screen.map((s) => [s.date, s]));
   return days.map((d) => { const s = by.get(d.date), e = s && eveDone(s); return { ...d, scr: s && totalDone(s) ? s.total / 60 : null, scr_eve: e ? s.eve / 60 : null, scr_long: e ? s.long / 60 : null }; });
 }
+/**
+ * Heute bis zum letzten Abruf gegen normale Tage bis zur selben Uhrzeit, in Minuten: So sagt der Vergleich schon mittags etwas, nicht erst am Abend.
+ * diary: Tage aus overviewDays, der letzte ist heute. Jeder Tag endet dabei zur Uhrzeit des Abrufs und beginnt um Mitternacht. full: Bereich ganzer Tage. null ohne Werte für heute
+ */
+export function screenNow(days, diary, out = () => false) {
+  const now = days.at(-1), today = diary.at(-1)?.date;
+  if (!now || now.date !== today) return null;
+  const sec = Math.max(0, Math.min(86400, Math.round((now.at - at(today)) / 1000)));
+  const cut = days.filter((d) => d === now || totalDone(d)).map((d) => ({ ...d, seg: d.seg.filter(([x]) => x < sec).map(([x, len, p]) => [x, Math.min(len, sec - x), p]) }));
+  const by = new Map(cut.map((d) => [d.date, perDay([d], out)[0]])); // jeder Tag für sich, sonst zählte eine Phase über Mitternacht zum Vortag
+  const part = diary.map((d) => { const r = by.get(d.date); return { ...d, scr: r ? r.total / 60 : null, scr_long: r ? r.long / 60 : null }; }), whole = withScreen(diary, perDay(days, out));
+  const base = (list, k) => { const b = compareStates(list, k).base; return b.lo == null ? b : { ...b, lo: Math.max(0, b.lo) }; };
+  return { at: now.at, total: part.at(-1).scr, long: part.at(-1).scr_long, base: { total: base(part, 'scr'), long: base(part, 'scr_long') }, full: { total: base(whole, 'scr'), long: base(whole, 'scr_long') } };
+}
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 export const SCREEN_KEYS = [['scr', 'Pro Tag'], ['scr_eve', 'Später Abend'], ['scr_long', 'Längste Phase']];
 /** Je Wert das Mittel an normalen Tagen, bei Einbruch, Dip, „tired & wired“ und an den 3 Tagen vor einem Einbruch */

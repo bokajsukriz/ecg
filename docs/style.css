@@ -603,3 +603,11 @@ html.native .web-only, html:not(.native) .native-only { display: none !important
 .scr-app { display: flex; align-items: center; gap: 10px; padding: 8px 0; } .scr-app .scr-n { flex: 1; min-width: 0; overflow-wrap: anywhere; } .scr-app small { color: var(--mut); margin-left: 6px; } .scr-app b { white-space: nowrap; }
 .scr-app progress { display: block; width: 100%; height: 5px; margin-top: 4px; } .scr-app.off b, .scr-app.off .scr-n { color: var(--mut); } .scr-app.off progress { opacity: .4; }
 #scr-states th[scope="col"] { font-size: .8125rem; }
+/* Startseite: Wert im oder außerhalb des üblichen Bereichs (3.33). Lage immer auch in Worten und als Zeichen, nie nur als Farbe */
+.rt { --rt: #2f8f5f; } .rt-1 { --rt: #d98200; } .rt-2 { --rt: var(--c-out); } .tile.rt-2 { box-shadow: inset 0 0 0 1px var(--rt); border-color: var(--rt); } .tile.rt-none { border-style: dashed; }
+@media (prefers-color-scheme: dark) { .rt { --rt: #8fdcb0; } .rt-1 { --rt: #ffc04d; } .rt-2 { --rt: var(--c-out); } }
+.tile.rt .k { font-size: .82rem; } .tile.rt .u { font-size: .78rem; } .rt-u { font-size: .85rem; font-weight: 600; color: var(--mut); }
+.rt-bar { display: block; width: 100%; height: 16px; margin: 4px 0 2px; overflow: visible; } .rt-all { fill: var(--c-grid); } .rt-ok { fill: #2f8f5f; fill-opacity: .45; } .rt-bar circle { fill: var(--rt); stroke: var(--card); stroke-width: 2.5; }
+@media (prefers-color-scheme: dark) { .rt-ok { fill: #8fdcb0; } }
+.rt-st { display: flex; align-items: center; gap: 5px; font-size: .84rem; font-weight: 800; line-height: 1.25; } .rt-st svg { width: 11px; height: 11px; flex: none; fill: var(--rt); }
+#garmin-night h3 { margin-top: 18px; }
