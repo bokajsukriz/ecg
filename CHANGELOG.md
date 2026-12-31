@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### „Puls aktualisieren“ geht auch am Abend (App 3.37.0)
+- Von den 40 Garmin-Abfragen am Tag bleiben 6 für „Puls aktualisieren“ frei. Vorher konnte der große Abruf alle verbrauchen. Das Tageslimit selbst bleibt gleich.
+- „Puls aktualisieren“ braucht meist nur noch eine Abfrage statt zwei.
+- Die Meldung sagt jetzt, ob das Tageslimit der App erreicht ist (weiter ab Mitternacht) oder Garmin selbst gesperrt hat. Service-Worker-Cache v148.
+
 ### Tageskurve ab dem ersten Tag (App 3.36.0)
 - Solange weniger als 7 Vergleichstage ohne Einbruch oder Infekt da sind, vergleicht die Tageskurve vorläufig mit der übrigen Wachzeit desselben Tages und fragt schon nach auffälligen Abschnitten.
 - Bei anderen Tagen zählt nur die Wachzeit. Vorher fiel ein Abend schon auf, wenn man länger wach war als sonst.

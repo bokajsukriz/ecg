@@ -2519,7 +2519,7 @@ async function curveClick(e) {
     dc.busy = true; redraw();
     const r = await garmin.sync(today(), () => {}, undefined, 'puls-tag');
     if (r.done) scheduleBackup();
-    if (!r.ok || r.rejected.length || r.later) toast(r.text || 'Garmin erlaubt heute keine weiteren Abfragen.');
+    if (!r.ok || r.rejected.length || r.later) toast(r.text || (r.limit === 'app' ? 'Tageslimit der App erreicht, damit Garmin nicht sperrt. Ab Mitternacht geht es weiter.' : r.limit ? 'Garmin hat Abfragen für heute gesperrt. Morgen geht es weiter.' : 'Garmin gibt den Puls gerade nicht heraus.'));
     dc.busy = false; if (viewOpen('history') && S.histTab === 'tag') await renderHistory();
   } else if (t.closest('#dc-svg')) { // freie Stelle der Kurve: dort eintragen; markierter Abschnitt: dessen Frage öffnen
     const svg = $('dc-svg'), r = svg.getBoundingClientRect(), m = curveGeom(cardW(), Number(svg.dataset.from)).min((e.clientX - r.left) * (svg.viewBox.baseVal.width / r.width));

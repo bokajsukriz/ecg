@@ -13,6 +13,9 @@ export const QUERIES = [
 ];
 /** Garmin sperrt laut Berichten nach etwa 47 Abfragen am Tag (HTTP 429). Älteres lädt deshalb über mehrere Tage nach und lässt Platz für Neues. */
 export const BUDGET = 40, BUDGET_OLD = 28;
+/** So viele Abfragen bleiben jeden Tag für „Puls aktualisieren“ frei; der große Abruf hört vorher auf */
+export const RESERVE = 6;
+const BLOCKED = 999; // so viele gelten als verbraucht, wenn Garmin selbst gesperrt hat
 const DAY = 86400000;
 export const addDay = (k, n) => new Date(Date.parse(k + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
 const min = (a, b) => (a < b ? a : b), max = (a, b) => (a > b ? a : b);
@@ -186,18 +189,19 @@ export const PAUSE_MS = 350, AUTO_MS = 5 * 3600000;
 let running = null, cancel = false;
 export const isRunning = () => !!running;
 export async function stop() { cancel = true; await running?.catch(() => {}); }
-/** Alles Fehlende abrufen. Ergebnis { ok, done, text }. Lehnt Garmin eine Gruppe ab, läuft es mit den übrigen weiter. only: nur das Neueste dieser Abfrage, der große Abruf bleibt fällig */
+/** Alles Fehlende abrufen. Ergebnis { ok, done, text }. Lehnt Garmin eine Gruppe ab, läuft es mit den übrigen weiter. only: nur das Neueste dieser Abfrage, der große Abruf bleibt fällig.
+ * Der Vortag kommt dabei nur mit, wenn heute noch nichts geladen wurde. limit: „app“ (eigenes Tageslimit) oder „garmin“ (gesperrt), wenn deshalb etwas liegen blieb */
 export function sync(today, progress = () => {}, pause = N().pause ?? PAUSE_MS, only = null) {
   if (running) return running;
   cancel = false;
   running = (async () => {
-    const jobs = plan((await tx(['meta'], 'readonly', (s) => rq(s('meta').get('state')))) || {}, today).filter((j) => !only || (j.name === only && !j.old)), bad = new Map();
-    const u = (await info()).used, used = u?.day === today ? u.n : 0;
+    const state = (await tx(['meta'], 'readonly', (s) => rq(s('meta').get('state')))) || {}, bad = new Map();
+    const u = (await info()).used, used = u?.day === today ? u.n : 0, jobs = plan(state, today).filter((j) => !only || (j.name === only && !j.old && (j.to === today || state[only]?.b !== today)));
     let done = 0, sent = 0, end = null, later = 0;
     for (const [i, job] of jobs.entries()) {
       if (cancel) { end = { code: 'abbruch', text: 'Abruf angehalten.' }; break; }
       if (bad.has(job.name)) continue;
-      if (used + sent >= (job.old ? BUDGET_OLD : BUDGET)) { later++; continue; }
+      if (used + sent >= (only ? BUDGET : job.old ? BUDGET_OLD : BUDGET - RESERVE)) { later++; continue; }
       progress(i, jobs.length);
       sent++;
       await setInfo({ used: { day: today, n: used + sent } });
@@ -206,13 +210,13 @@ export function sync(today, progress = () => {}, pause = N().pause ?? PAUSE_MS, 
         await save(job, t == null ? null : JSON.parse(t), today);
         done++;
       } catch (e) {
-        if (e.name === 'grenze') await setInfo({ used: { day: today, n: Infinity } });
+        if (e.name === 'grenze') await setInfo({ used: { day: today, n: BLOCKED } });
         if (e.name !== 'abgelehnt') { end = { code: e.name, text: e.message }; break; } // Schlüssel, Netz, Pause: weitere Abfragen sind zwecklos
         bad.set(job.name, e.message);
       }
       await new Promise((r) => setTimeout(r, pause));
     }
-    const res = { ok: !end, code: end?.code ?? null, done, text: end?.text ?? '', later, rejected: [...bad.keys()] };
+    const res = { ok: !end, code: end?.code ?? null, done, text: end?.text ?? '', later, limit: !later ? null : used >= BLOCKED ? 'garmin' : 'app', rejected: [...bad.keys()] };
     if (!only || res.code === 'schluessel') await setInfo({ tried: Date.now(), ...(end ? {} : { at: Date.now() }), last: res });
     return res;
   })().finally(() => { running = null; });

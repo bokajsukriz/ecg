@@ -363,3 +363,18 @@ test('Tageskurve mit wenigen Tagen: vorläufig gegen den Rest des Tages', async 
   await expect(h.locator('.dc-q')).toHaveCount(1); await expect(h.locator('.dc-q')).toContainText('10:40–11:30'); await expect(h.locator('.dc-q')).toContainText('sonst an dem Tag 7');
   if (process.env.BILDER) await page.screenshot({ path: `${process.env.BILDER}/wenig.png` });
 });
+
+test('Garmin-Tageslimit: der große Abruf lässt „Puls aktualisieren“ etwas übrig, die Sperre durch Garmin wird unterschieden', async ({ page }) => {
+  const r = await page.evaluate(async () => {
+    window.__android.key = true;
+    const { sync } = await import('./garmin.js'), t = '2026-03-20', n = () => window.__android.asked || 0, out = [];
+    for (let i = 0; i < 4; i++) await sync(t, () => {}, 0); out.push(n());
+    const one = await sync(t, () => {}, 0, 'puls-tag'); out.push(n()); for (let i = 0; i < 5; i++) await sync(t, () => {}, 0, 'puls-tag'); out.push(n());
+    const full = await sync(t, () => {}, 0, 'puls-tag'); out.push(n());
+    const next = await sync('2026-03-21', () => {}, 0, 'puls-tag'); out.push(n()); // neuer Tag: letzter Abruftag, dessen Vortag und heute
+    window.ekgNative.call = async () => { throw Object.assign(new Error('Sperre'), { name: 'grenze' }); };
+    const blocked = await sync('2026-03-21', () => {}, 0), after = await sync('2026-03-21', () => {}, 0, 'puls-tag');
+    return { out, one: one.limit, full: full.limit, next: next.done, blocked: blocked.text, after: after.limit };
+  });
+  expect(r).toEqual({ out: [34, 35, 40, 40, 43], one: null, full: 'app', next: 3, blocked: 'Sperre', after: 'garmin' });
+});
