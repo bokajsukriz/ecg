@@ -351,3 +351,15 @@ test('Tageskurve: Abschnitt benennen, Fehlendes eintragen, Stufe im Tagebuch, l�
   await h.locator('[data-dc="next"]').click(); await h.locator('[data-dc="sync"]').click(); await expect.poll(() => A(page, () => window.__android.asked || 0)).toBeGreaterThan(asked);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('Tageskurve mit wenigen Tagen: vorläufig gegen den Rest des Tages', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await page.clock.setFixedTime(new Date('2026-03-20T19:00:00'));
+  await page.evaluate(async () => { // erfundene Werte: zwei Tage mit Puls
+    const { timeAt } = await import('./daycurve.js'), { mergeBackup } = await import('./garmin.js'), raw = ['2026-03-19', '2026-03-20'].map((k) => ({ key: `puls-tag|${k}`, from: k, to: k, at: 1, json: { heartRateValues: Array.from({ length: k.endsWith('20') ? 560 : 720 }, (_, i) => [timeAt(k, i * 2), Math.round((i < 215 ? 55 : 72) + 4 * Math.sin(i / 9) + (k.endsWith('20') && i >= 320 && i < 345 ? 24 : 0))]) } }));
+    await mergeBackup({ days: [], raw, state: {}, info: {} }); location.hash = 'history';
+  });
+  await page.click('[data-tab="tag"]'); const h = page.locator('#history');
+  await expect(h).toContainText('Vorläufig mit dem Rest des Tages verglichen'); await expect(h).toContainText('bisher 1'); await expect(h.locator('.dc-band')).toHaveCount(0);
+  await expect(h.locator('.dc-q')).toHaveCount(1); await expect(h.locator('.dc-q')).toContainText('10:40–11:30'); await expect(h.locator('.dc-q')).toContainText('sonst an dem Tag 7');
+  if (process.env.BILDER) await page.screenshot({ path: `${process.env.BILDER}/wenig.png` });
+});

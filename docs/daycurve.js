@@ -25,11 +25,11 @@ export function slotsOf(values, day) {
 const quant = (a, q) => { const x = (a.length - 1) * q, i = Math.floor(x); return a[i] + (a[Math.min(i + 1, a.length - 1)] - a[i]) * (x - i); };
 /**
  * Üblich je Uhrzeit: { med, lo, hi } (Median, 20 % und 80 %) aus den nächstgelegenen anderen Tagen. days: Map Tag → slotsOf(…).
- * skip(Tag): zählt nicht mit (heute, Einbruch, Infekt)
+ * skip(Tag): zählt nicht mit (heute, Einbruch, Infekt). awake(Tag) → { from, to }: nur Wachzeit zählt, sonst fiele jeder Abend auf, an dem man länger wach ist als sonst
  */
-export function usualOf(days, day, skip = () => false) {
+export function usualOf(days, day, skip = () => false, awake = () => ({ from: 0, to: 1440 })) {
   const far = (k) => Math.abs(Date.parse(k) - Date.parse(day));
-  const ref = [...days].filter(([k, d]) => k !== day && d.last !== null && !skip(k)).sort((a, b) => far(a[0]) - far(b[0])).slice(0, REF_DAYS).map(([, d]) => d.v);
+  const ref = [...days].filter(([k, d]) => k !== day && d.last !== null && !skip(k)).sort((a, b) => far(a[0]) - far(b[0])).slice(0, REF_DAYS).map(([k, d]) => { const a = awake(k); return d.v.map((x, i) => (i * SLOT >= a.from && (i + 1) * SLOT <= a.to ? x : null)); });
   const at = Array.from({ length: N }, (_, i) => {
     let n = 0; const all = [];
     for (const v of ref) { const w = v.slice(Math.max(0, i - WIN), i + WIN + 1).filter((x) => x !== null); if (w.length) { n++; all.push(...w); } }
@@ -38,6 +38,13 @@ export function usualOf(days, day, skip = () => false) {
     return { med: quant(all, 0.5), lo: quant(all, 0.2), hi: quant(all, 0.8) };
   });
   return { n: ref.length, at };
+}
+/** Ersatz, solange Vergleichstage fehlen: die übrige Wachzeit desselben Tages (ab OWN_MIN Feldern) */
+export const OWN_MIN = 24;
+export function ownUsual(v, awake, n = 0) {
+  const inside = (i) => i * SLOT >= awake.from && (i + 1) * SLOT <= awake.to, w = v.filter((x, i) => x !== null && inside(i)).sort((a, b) => a - b);
+  const u = w.length >= OWN_MIN ? { med: quant(w, 0.5), lo: quant(w, 0.2), hi: quant(w, 0.8) } : null;
+  return { n, own: true, at: v.map((_, i) => (inside(i) ? u : null)) };
 }
 /** Wach von/bis in Minuten aus den Schlafzeiten der Uhr (Ortszeit, als wäre sie UTC); ohne Angabe ab 6 Uhr */
 export function awakeOf(day, night, next) {

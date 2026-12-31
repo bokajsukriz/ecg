@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Tageskurve ab dem ersten Tag (App 3.36.0)
+- Solange weniger als 7 Vergleichstage ohne Einbruch oder Infekt da sind, vergleicht die Tageskurve vorläufig mit der übrigen Wachzeit desselben Tages und fragt schon nach auffälligen Abschnitten.
+- Bei anderen Tagen zählt nur die Wachzeit. Vorher fiel ein Abend schon auf, wenn man länger wach war als sonst.
+- Ältere Pulsverläufe lädt die App vor den übrigen älteren Garmin-Werten nach. Service-Worker-Cache v147.
+
 ### Testdaten zur Tageskurve speichern (App 3.35.0)
 - Unter „Mehr“ gibt es „Testdaten zur Tageskurve“ (nur Android-App): Puls der letzten 30 Tage in einer Datei, um die Schwellen an echten Tagen zu prüfen.
 - Tage sind rückwärts gezählt. Datum, Name, Notizen und die Namen eigener Aktivitäten fehlen. Service-Worker-Cache v146.

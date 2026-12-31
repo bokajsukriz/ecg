@@ -2458,8 +2458,8 @@ async function loadCurve(rows, entries) {
   const day = dcDay && dcDay <= today() ? dcDay : today(), same = dc?.day === day;
   const [raw, watch] = await Promise.all([garmin.pulseDays(...daycurve.loadSpan(day)), garmin.allDays()]);
   const days = new Map([...raw].map(([k, v]) => [k, daycurve.slotsOf(v, k)])), bad = new Set(rows.filter((r) => r.kind === 'day' && (r.einbruch === 1 || r.infekt === 1)).map((r) => r.datum));
-  const own = days.get(day) || daycurve.slotsOf([], day), usual = daycurve.usualOf(days, day, (k) => k === today() || bad.has(k)), at = (k) => watch.find((w) => w.date === k);
-  const awake = daycurve.awakeOf(day, at(day), at(addDays(day, 1))), all = actsOf(entries), acts = all.filter((e) => dateKey(new Date(e.datetime)) === day), sections = daycurve.sections(own.v, usual, awake);
+  const own = days.get(day) || daycurve.slotsOf([], day), byDay = new Map(watch.map((w) => [w.date, w])), at = (k) => byDay.get(k), awakeAt = (k) => daycurve.awakeOf(k, at(k), at(addDays(k, 1)));
+  const awake = awakeAt(day), ref = daycurve.usualOf(days, day, (k) => k === today() || bad.has(k), awakeAt), usual = ref.n < daycurve.REF_MIN ? daycurve.ownUsual(own.v, awake, ref.n) : ref, all = actsOf(entries), acts = all.filter((e) => dateKey(new Date(e.datetime)) === day), sections = daycurve.sections(own.v, usual, awake);
   const gone = [...lst(S.diaryHidden, 'act'), ...lst(S.diaryRemoved, 'act')], base = [...new Set([...DIARY_ACTIVITIES, ...S.customActivities, ...Object.keys(CURVE_ACTS)])].filter((n) => !gone.includes(n) && actCat(n) !== 'n');
   dc = { day, today: today(), v: own.v, last: own.last, usual, awake, acts, sections, asks: daycurve.openSections(sections, acts), names: daycurve.rankNames(base, all, rows.filter((r) => r.kind === 'day')), days: raw.size,
     watch: (at(day)?.activities || []).filter((a) => /^\d\d:\d\d/.test(a.time)).map((a) => ({ from: Number(a.time.slice(0, 2)) * 60 + Number(a.time.slice(3)), min: (a.duration_s || 0) / 60, type: a.type })),

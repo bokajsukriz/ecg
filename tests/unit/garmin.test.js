@@ -22,6 +22,10 @@ describe('Abrufplan', () => {
     expect(run(state, T).got.schlaf).toEqual([addDay(T, -1), T]);
     expect(run(state, T).got.pulszonen).toBeUndefined();
   });
+  it('Älteres: Pulsverläufe zuerst, Neues bleibt davor', () => {
+    const p = plan({}, T), old = p.filter((j) => j.old); expect(old.slice(0, 29).every((j) => j.name === 'puls-tag')).toBe(true); expect(old[29].name).not.toBe('puls-tag');
+    expect(p.findIndex((j) => j.old)).toBe(p.length - old.length);
+  });
   it('abgebrochen und nach 40 Tagen fortgesetzt: keine Lücke', () => {
     const a = run({}, T, 30), later = addDay(T, 40), b = run(a.state, later);
     const all = new Set([...(a.got.schlaf || []), ...b.got.schlaf]);

@@ -29,8 +29,8 @@ export function plan(state, today) {
     else if (!daily || b !== today) for (let f = addDay(min(b, today), -1); f <= today; f = addDay(f, step)) fresh.push({ name, from: f, to: min(today, addDay(f, step - 1)) });
     if (depth > 1) for (let t = addDay(a, -1); t >= goal; t = addDay(t, -step)) old.push({ name, from: max(goal, addDay(t, 1 - step)), to: t });
   }
-  // Älteres reihum: so sind alle Werte gleich weit zurück da, wenn unterbrochen wird
-  const day = (x) => (Date.parse(today) - Date.parse(x.to)) / (QUERIES.find((q) => q.name === x.name).step === 1 ? DAY / 9 : DAY);
+  // Älteres: zuerst der Puls (die Tageskurve braucht Vergleichstage), dann reihum, damit alle Werte gleich weit zurück da sind, wenn unterbrochen wird
+  const day = (x) => (x.name === 'puls-tag' ? -1000 : 0) + (Date.parse(today) - Date.parse(x.to)) / (QUERIES.find((q) => q.name === x.name).step === 1 ? DAY / 9 : DAY);
   return [...fresh, ...old.sort((x, y) => day(x) - day(y)).map((j) => ({ ...j, old: true }))];
 }
 /** Stand nach einer gelungenen Abfrage */
