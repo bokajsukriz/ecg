@@ -1,5 +1,5 @@
 {
- "version": "3.37.0",
- "notes": "Die App holt jetzt bis zu 150 Garmin-Abfragen am Tag, fehlende Tage sind damit schneller da. Sperrt Garmin früher, merkt sie sich die Grenze und bleibt künftig darunter. „Puls aktualisieren“ geht auch am Abend.",
- "sha256": "b010b81d66909ef33845b370764a49868f23377c0b0cd72d9aa3b98289a5f51e"
+ "version": "3.38.0",
+ "notes": "Die App beginnt jetzt mit „Tag“: Tachos mit den Werten der letzten Nacht und der Bildschirmzeit, darunter der Puls über den Tag. „Was hat Kraft gekostet?“ öffnet das Eintragen, ein „?“ markiert hohen Puls ohne Namen. „Messen“ und „Live“ sind jetzt eine Seite.",
+ "sha256": "f599aa13e666da11aff64ad256ec64cd82f51ad54a4427a6a6d71283e6a102d7"
 }
