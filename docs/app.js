@@ -4,6 +4,7 @@ import { recordingZipBytes, recordingFileMap, exportName, APP_VERSION, effective
 import * as analyzer from './analyzer.js';
 import * as importer from './importer.js';
 import * as backup from './backup.js';
+import { curveExport, CURVE_NAME, CURVE_DAYS } from './curveexport.js';
 import { buildAnonExport, ANON_NAME } from './anonexport.js';
 import { icon } from './icons.js';
 import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, referenceFor, setReferenceSettings, isRestProtocol, setActCats, actCat, parseLevels, levelsString } from './history.js';
@@ -669,7 +670,7 @@ function recordEcg(f, arrival) {
   const x = rec.seq + n - 1, y = Number(f.ts - g.ts0) / 1e9;
   if (y >= 0) { g.n++; g.sx += x; g.sy += y; g.sxx += x * x; g.sxy += x * y; }
   rec.frames.push({ seq: rec.seq, ts: f.ts.toString(), miss, arr: +(arrival - rec.t0).toFixed(1), s: f.samples });
-  if (rec.ekg) { rec.view.screen.push(rec.seq, f.samples); rec.view.worker.postMessage({ seq: rec.seq, s: f.samples }); }
+  if (rec.ekg) { rec.view.screen.push(rec.seq, f.samples); rec.view.worker?.postMessage({ seq: rec.seq, s: f.samples }); }
   rec.seq += n; rec.meta.samples += n;
   rec.lastEcgWall = Date.now(); rec.hiddenSincePacket = false;
   if (g.n % 20 === 0) rec.fs = estimateFs(g) || rec.fs;
@@ -1391,7 +1392,7 @@ $('ek-felt').onclick = () => {
 function ekgMotion() {
   const s = Math.floor(strapS()), l = rec.meta.motion ??= [], last = l.at(-1);
   if (last && s <= last[1]) last[1] = s + 1; else l.push([s, s + 1]);
-  rec.view.worker.postMessage({ moving: true });
+  rec.view.worker?.postMessage({ moving: true });
 }
 
 // ---------- EKG-Ansicht in „Live“ und in den anderen Messungen: nur Anzeige, Aufnahme und Ablauf laufen unverändert weiter. Gerechnet und gezeichnet wird nur, solange sie zu sehen ist
@@ -2892,6 +2893,16 @@ async function anonExport(share) {
 }
 $('anon-share').onclick = () => anonExport(true);
 $('anon-save').onclick = () => anonExport(false);
+async function curveData(share) {
+  const st = $('curve-status'), [{ rows, entries }, pulse, watch] = await Promise.all([loadRows(), garmin.pulseDays(addDays(today(), 1 - CURVE_DAYS), today()), garmin.allDays()]);
+  const o = curveExport({ today: today(), version: APP_VERSION, pulse, watch, rows, acts: actsOf(entries), catOf: actCat }), n = o.tage.length;
+  if (!n) { st.textContent = 'Noch kein Pulsverlauf gespeichert.'; return; }
+  const blob = new Blob([JSON.stringify(o)], { type: 'application/json' });
+  st.textContent = `${n} ${n === 1 ? 'Tag' : 'Tage'}, ${fmt(blob.size / 1024)} KB.`;
+  if (share) await offerShare(blob, CURVE_NAME); else backup.download(blob, CURVE_NAME);
+}
+$('curve-share').onclick = () => curveData(true).catch(showError);
+$('curve-save').onclick = () => curveData(false).catch(showError);
 $('chat-pack').onclick = () => chatPack(true).catch((e) => log(e.message));
 $('chat-pack-dl').onclick = () => chatPack(false).catch((e) => log(e.message));
 $('copy-short').onclick = async () => {

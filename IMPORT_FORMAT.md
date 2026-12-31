@@ -169,6 +169,12 @@ Benannte Abschnitte der Tageskurve (ab 3.34) sind Zeilen mit `entry_kind` = `act
 6. Das Vollbackup der App erzeugt genau dieses Format; Export → Import muss verlustfrei sein.
 7. Einstellungen werden getrennt von Aufnahmen bestätigt; die Vorschau zeigt jede Änderung alt → neu.
 
+## Testdaten zur Tageskurve (`tageskurve-test`, Version 1)
+
+`tageskurve-testdaten.json` (`docs/curveexport.js`) ist kein Backup, die App spielt es nicht ein. `tage` enthält bis zu 30 Tage: `tag` (0 = Tag des Exports, −1 = Vortag),
+`puls` (720 Werte im Abstand von `schritt_min` = 2 Minuten ab Mitternacht, `null` = kein Wert), `aufgewacht_min` und `eingeschlafen_min` (Minuten ab Mitternacht), `einbruch`, `infekt`,
+`uhr` (Aktivitäten der Uhr) und `benannt` (Beginn, Dauer, Name, Stufe). Eigene Aktivitäten heißen nur „eigene“ mit der Art der Anstrengung.
+
 ## EKG-Export ohne persönliche Angaben (`ekg-anonym`, Version 1)
 
 `ekg-anonym.zip` (`docs/anonexport.js`) ist kein Backup, die App spielt es nicht ein. `manifest.json` nennt `format`, `format_version` und die
