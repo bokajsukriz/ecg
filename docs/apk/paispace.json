@@ -1,5 +1,5 @@
 {
- "version": "3.32.0",
- "notes": "Der Nachtpuls ist da, mit Kurve, Baseline und Korridor. Im Überblick siehst du, wie Nachtpuls und Ruhepuls an Einbruchstagen von normalen Tagen abweichen. Der Tageshinweis meldet einen niedrigen Morgenpuls jetzt genauso früh wie einen hohen. Das EKG erkennt sehr frühe Extraschläge wieder. Alte EKG-Aufnahmen werden einmal neu ausgewertet.",
- "sha256": "ce4e9e7706a187b9da43afb8820099b8ed6e34821ba92505cef137a2d237ef99"
+ "version": "3.33.0",
+ "notes": "Die Startseite zeigt bei jedem Wert, ob er in deinem üblichen Bereich liegt, berechnet aus Tagen ohne Einbruch. Statt der Atmung steht dort die Bildschirmzeit von heute, verglichen mit normalen Tagen bis zur selben Uhrzeit. Tippe auf einen Wert für den Verlauf über 7 Tage, einen Monat oder alles und den Vergleich mit Einbrüchen.",
+ "sha256": "6ba5f3f4a4a2919d23dde0ac59c94926a42895d682f66d83da7e15e8b327c0c4"
 }
