@@ -3,18 +3,18 @@ import { fmt, esc } from './analysis/format.js';
 import { trendChart, baseRef } from './charts.js';
 import { mean7 } from './history.js';
 import { icon } from './icons.js';
-import { compareStates, place, withWatch, STATE_MIN } from './overview.js';
-import { hm, rangeTile, stateMarks, marksKey, RANGE_NOTE } from './garminview.js';
+import { compareStates, isOut, place, withWatch, STATE_MIN } from './overview.js';
+import { hm, rangeTile, SLEEP_MORE, stateMarks, marksKey, RANGE_NOTE } from './garminview.js';
 import { perDay, isSkipped, withScreen, screenNow, dayCurve, phases, screenStates, eveningHrv, eveDone, totalDone } from './screentime.js';
 import { dur, hmm, span } from './screenview.js';
 import { periodStats, rank, kinds, around, recovery, streak, within, AROUND } from './detail.js';
 
 const whole = (u) => ({ text: (v) => `${fmt(v)}${u ? ` ${u}` : ''}`, unit: u, num: (v) => fmt(v), range: (b) => `${fmt(b.lo)}–${fmt(b.hi)}`, opt: { min: 2 } });
 const hours = { text: (v) => `${hm(v * 3600)} h`, unit: 'h', num: (v) => hm(v * 3600), range: (b) => `${hm(b.lo * 3600)}–${hm(b.hi * 3600)}`, opt: { step: 1 / 60, min: 0.25 }, chart: { decimals: 1, minSpan: 2 } };
-const mins = { text: dur, unit: 'min', num: (v) => dur(v).split(' ')[0], range: span, opt: { min: 5 }, screen: true };
-/** Je Wert: Titel, Name im Satz mit Artikel, Wörter für mehr und weniger, raw: Feld in den Garmin-Daten, Anzeige, Erklärung */
+const mins = { text: dur, unit: 'min', num: (v) => dur(v).split(' ')[0], range: span, opt: { min: 5 }, screen: true, calm: -1 };
+/** Je Wert: Titel, Name im Satz mit Artikel, Wörter für mehr und weniger, raw: Feld in den Garmin-Daten, calm: Seite, die nie auffällt, Anzeige, Erklärung */
 export const VALUES = {
-  sleep_h: { title: 'Schlaf', name: 'der Schlaf', more: 'länger', less: 'kürzer', now: 'letzte Nacht', raw: (g) => (Number.isFinite(g.sleep_s) ? g.sleep_s / 3600 : null), ...hours,
+  sleep_h: { title: 'Schlaf', name: 'der Schlaf', more: 'länger', less: 'kürzer', now: 'letzte Nacht', raw: (g) => (Number.isFinite(g.sleep_s) ? g.sleep_s / 3600 : null), ...hours, calm: 1,
     about: 'Schlafdauer, wie die Uhr sie aus Bewegung und Puls schätzt. Ruhiges Wachliegen zählt sie leicht als Schlaf mit. Länger heißt nicht automatisch erholter.' },
   night: { title: 'Nacht-HRV', name: 'die Nacht-HRV', more: 'höher', less: 'niedriger', now: 'letzte Nacht', raw: (g) => g.hrv, ...whole('ms'), chart: { minSpan: 10, log: true },
     about: 'Wie stark die Abstände zwischen den Herzschlägen im Schlaf schwanken, im Mittel der Nacht. Das steuert vor allem der Vagus. Infekte, Alkohol, Hitze und Belastung können den Wert senken. Er schwankt von Nacht zu Nacht, aussagekräftiger sind mehrere Nächte im Vergleich mit dir selbst.' },
@@ -37,7 +37,6 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1), f1 = (x) => x.toFixed(1), ca
 const FEW = 'Aus wenigen Einbrüchen, noch kein verlässliches Muster';
 const bar = (w, cls) => `<svg aria-hidden="true"><rect width="${f1(Math.max(2, w))}%" height="12" rx="6" class="${cls}"/></svg>`;
 const at = (k) => new Date(k + 'T12:00:00').getTime();
-const level = (V, p) => (p ? (V.screen && p.side < 0 ? 0 : p.level) : null);
 
 /** Verlauf mit Zeitraum und Kennzahlen */
 function historyCard(key, V, { series, base, range, width, today, diary }) {
@@ -47,9 +46,9 @@ function historyCard(key, V, { series, base, range, width, today, diary }) {
   const marks = stateMarks(diary, t0), k = key === 'scr' ? 1 / 60 : 1, log = !!V.chart?.log; // Achse der Bildschirmzeit in Stunden
   const rows = series.filter((d) => Number.isFinite(d.v)).map((d) => ({ datum: d.date, time: at(d.date), v: d.v * k })), b = base?.v == null ? base : { ...base, v: base.v * k, lo: base.lo == null ? null : base.lo * k, hi: base.lo == null ? null : base.hi * k };
   const o = key === 'scr' ? { decimals: 1, minSpan: 2 } : key === 'scr_long' ? { minSpan: 30 } : V.chart;
-  const chart = trendChart({ title: V.title, unit: key === 'scr' ? 'Stunden' : V.unit === 'h' ? 'Stunden' : V.unit, points: list.map((d) => ({ time: at(d.date), v: d.v * k, lv: level(V, place(d.v, base, V.opt)), title: `${dmy(d.date)}: ${V.text(d.v)}` })), mean7: mean7(rows, 'v', { log }), t0, t1, w: width, h: 190, marks, ...baseRef(b, o.decimals), ...o });
-  const s = periodStats(series, { key, range, today, base, opt: V.opt, calmLow: !!V.screen }), same = V.text(Math.abs(s.diff ?? 0)) === V.text(0), before = range === '7' ? 'in den 7 Tagen davor' : 'in den 30 Tagen davor';
-  const stats = `<div class="vd-stats"><div>${s.inside === null ? `<b>${days(s.n)}</b>mit Werten` : `<b>${s.inside} von ${s.n}</b>Tagen im Bereich${V.screen ? ' oder darunter' : ''}`}</div>
+  const chart = trendChart({ title: V.title, unit: key === 'scr' ? 'Stunden' : V.unit === 'h' ? 'Stunden' : V.unit, points: list.map((d) => ({ time: at(d.date), v: d.v * k, out: isOut(place(d.v, base, V.opt), V.calm), title: `${dmy(d.date)}: ${V.text(d.v)}` })), mean7: mean7(rows, 'v', { log }), t0, t1, w: width, h: 190, marks, ...baseRef(b, o.decimals), ...o });
+  const s = periodStats(series, { key, range, today, base, opt: V.opt, calm: V.calm }), same = V.text(Math.abs(s.diff ?? 0)) === V.text(0), before = range === '7' ? 'in den 7 Tagen davor' : 'in den 30 Tagen davor';
+  const stats = `<div class="vd-stats"><div>${s.inside === null ? `<b>${days(s.n)}</b>mit Werten` : `<b>${s.inside} von ${s.n}</b>Tagen im Bereich${V.calm ? ` oder ${V.calm < 0 ? 'darunter' : 'darüber'}` : ''}`}</div>
     <div><b>${V.text(s.mean)}</b>im Mittel${s.diff === null ? '' : same ? `, wie ${before}` : `, ${V.text(Math.abs(s.diff))} ${s.diff > 0 ? 'mehr' : 'weniger'} als ${before}`}</div>
     <div><b>${V.text(s.max.v)}</b>höchster Wert, am ${range ? dm(s.max.date) : dmy(s.max.date)}</div><div><b>${V.text(s.min.v)}</b>niedrigster Wert, am ${range ? dm(s.min.date) : dmy(s.min.date)}</div></div>`;
   return `<div class="card" id="value-hist">${seg}${chart}<div class="tc-legend" aria-hidden="true"><span><i class="k-mean"></i>7-Tage-Mittel</span></div>${marksKey(marks)}${stats}${V.screen ? '<p class="small muted">Ohne heute, denn der Tag läuft noch.</p>' : ''}</div>`;
@@ -62,11 +61,11 @@ function insights(key, V, { list, base, value, part, screenDays }) {
     const up = r.higher >= r.lower, n = up ? r.higher : r.lower;
     add(up ? 'trend-down' : 'chart-line-up', `An ${n} von ${r.n} normalen Tagen war ${V.name} ${up ? V.more : V.less} als heute${part ? ' um diese Uhrzeit' : ''}.`);
   }
-  const s = V.screen ? null : streak(list, key, base, V.opt);
+  const s = V.screen ? null : streak(list, key, base, V.opt, V.calm);
   if (s) add('calendar-dots', `${cap(V.name)} liegt seit ${s.n} Tagen in Folge ${s.side < 0 ? 'unter' : 'über'} deinem üblichen Bereich.`);
   const c = kinds(list, key);
   if (c?.crash.v != null && c.calm.v != null) add('battery-low', `Bei Einbrüchen lag ${V.name} im Mittel bei ${V.text(c.crash.v)}, an normalen Tagen bei ${V.text(c.calm.v)}.`, c.few ? FEW : '');
-  const back = V.screen ? null : recovery(list, key, base, V.opt);
+  const back = V.screen ? null : recovery(list, key, base, V.opt, V.calm);
   if (back) add('plant', back.days ? `Nach dem letzten Einbruchstag (${dm(back.date)}) hat es ${days(back.days)} gedauert, bis ${V.name} wieder im Bereich war.` : `Seit dem letzten Einbruchstag (${dm(back.date)}) war ${V.name} noch nicht wieder im Bereich.`);
   if (V.screen) {
     const p = screenStates(screenDays).find((x) => x.key === key), e = key === 'scr' ? eveningHrv(screenDays) : null;
@@ -131,7 +130,7 @@ export function valueHtml(key, { diary, watch = [], screen = { days: [], apps: {
   const list = withWatch(diary, watch).map((d) => (d.date === today ? { ...d, [key]: value } : d)), base = compareStates(list, key).base, all = new Map(by);
   for (const d of list) if (Number.isFinite(d[key])) all.set(d.date, d[key]);
   const series = [...all].map(([date, v]) => ({ date, v: Number.isFinite(v) ? v : null })).filter((d) => d.date <= today).sort((a, b) => (a.date < b.date ? -1 : 1));
-  const now = `<div class="card">${value === null ? '<p class="muted">Für heute noch kein Wert.</p>' : rangeTile({ k: V.now, v: V.num(value), u: V.unit, x: value, base, range: base.lo == null ? '' : V.range(base), opt: V.opt })}</div>`;
+  const now = `<div class="card">${value === null ? '<p class="muted">Für heute noch kein Wert.</p>' : rangeTile({ k: V.now, v: V.num(value), u: V.unit, x: value, base, range: base.lo == null ? '' : V.range(base), opt: V.opt, more: V.calm > 0 ? SLEEP_MORE : '' })}</div>`;
   return now + historyCard(key, V, { ...ctx, series, base }) + insights(key, V, { list, base, value }) + kindsCard(key, V, list) + aroundCard(key, V, list, base, width) + aboutCard(V);
 }
 const aboutCard = (V, extra = '') => `<details class="card"><summary>Was sagt der Wert?</summary><p class="small">${V.about}</p><p class="small muted">${extra}${RANGE_NOTE}</p></details>`;

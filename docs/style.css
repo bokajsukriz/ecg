@@ -600,8 +600,8 @@ html.native .web-only, html:not(.native) .native-only { display: none !important
 .scr-app progress { display: block; width: 100%; height: 5px; margin-top: 4px; } .scr-app.off b, .scr-app.off .scr-n { color: var(--mut); } .scr-app.off progress { opacity: .4; }
 #scr-states th[scope="col"] { font-size: .8125rem; }
 /* Startseite: Wert im oder außerhalb des üblichen Bereichs (3.33). Lage immer auch in Worten und als Zeichen, nie nur als Farbe */
-.rt { --rt: #2f8f5f; } .rt-1 { --rt: #d98200; } .rt-2 { --rt: var(--c-out); } .tile.rt-2 { box-shadow: inset 0 0 0 1px var(--rt); border-color: var(--rt); } .tile.rt-none { border-style: dashed; }
-@media (prefers-color-scheme: dark) { .rt { --rt: #8fdcb0; } .rt-1 { --rt: #ffc04d; } .rt-2 { --rt: var(--c-out); } }
+.rt { --rt: #2f8f5f; } .rt-out { --rt: var(--c-out); } .tile.rt-out { box-shadow: inset 0 0 0 1px var(--rt); border-color: var(--rt); } .tile.rt-none { border-style: dashed; }
+@media (prefers-color-scheme: dark) { .rt { --rt: #8fdcb0; } .rt-out { --rt: var(--c-out); } }
 .tile.rt .k { font-size: .82rem; } .tile.rt .u { font-size: .78rem; } .rt-u { font-size: .85rem; font-weight: 600; color: var(--mut); }
 .rt-bar { display: block; width: 100%; height: 16px; margin: 4px 0 2px; overflow: visible; } .rt-all { fill: var(--c-grid); } .rt-ok { fill: #2f8f5f; fill-opacity: .45; } .rt-bar circle { fill: var(--rt); stroke: var(--card); stroke-width: 2.5; }
 @media (prefers-color-scheme: dark) { .rt-ok { fill: #8fdcb0; } }
@@ -612,8 +612,8 @@ button.tile { display: flex; flex-direction: column; justify-content: flex-start
 [data-view="value"] .mhead { margin: 16px 0 14px; } #value .tile.rt { border: 0; box-shadow: none; padding: 0; }
 #value .tile.rt .v { font-size: 3rem; font-weight: 900; line-height: 1.05; } #value .tile.rt .rt-u { font-size: 1.1rem; }
 #value .tc-normal, .vd-band { fill: #2f8f5f; fill-opacity: .2; } #value .tc-normal.prelim { fill-opacity: .1; stroke: #2f8f5f; stroke-opacity: .5; }
-.tc-lv0, .vd-0 { fill: #2f8f5f; } .tc-lv1, .vd-1 { fill: #d98200; } .tc-lv2, .vd-2 { fill: var(--c-out); } .vd-open { fill-opacity: .35; }
-@media (prefers-color-scheme: dark) { #value .tc-normal, .vd-band { fill: #8fdcb0; } .tc-lv0, .vd-0 { fill: #8fdcb0; } .tc-lv1, .vd-1 { fill: #ffc04d; } }
+.tc-in, .vd-0 { fill: #2f8f5f; } .vd-1 { fill: #d98200; } .tc-out, .vd-2 { fill: var(--c-out); } .vd-open { fill-opacity: .35; }
+@media (prefers-color-scheme: dark) { #value .tc-normal, .vd-band { fill: #8fdcb0; } .tc-in, .vd-0 { fill: #8fdcb0; } .vd-1 { fill: #ffc04d; } }
 #value .vd-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; } .vd-stats div { border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; font-size: .82rem; color: var(--mut); } .vd-stats b { display: block; font-size: 1.25rem; font-weight: 800; color: var(--fg); line-height: 1.25; }
 .vd-ins { list-style: none; margin: 0; padding: 0; } .vd-ins li { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); line-height: 1.35; } .vd-ins li:last-child { border: 0; padding-bottom: 0; } .vd-ins .pi { width: 26px; height: 26px; flex: none; } .vd-ins small { display: block; color: var(--mut); font-size: .82rem; }
 .vd-row { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; font-size: .92rem; } .vd-row b { min-width: 58px; text-align: right; white-space: nowrap; } .vd-row svg { display: block; width: 100%; height: 12px; } .vd-row span { overflow-wrap: anywhere; } .vd-app { fill: var(--btn); }
@@ -635,9 +635,9 @@ button.big.dc-add { display: flex; align-items: center; justify-content: center;
 /* Tachos: Lage zum üblichen Bereich */
 #garmin-night { padding: 14px 12px; } #garmin-night > p { margin: 8px 4px 0; } .gzs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .gz { display: block; padding: 6px 3px 3px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--fg); text-align: center; font-weight: 500; min-width: 0; } .gz > span { display: block; font-size: .72rem; line-height: 1.35; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.02em; }
-.gz svg { display: block; width: 100%; max-width: 110px; margin: 2px auto 0; } .gz-2 { border-color: var(--c-out); box-shadow: inset 0 0 0 1px var(--c-out); } .gz-v { font-size: 17px; font-weight: 900; fill: var(--fg); } .gz-u { font-size: 9px; font-weight: 600; fill: var(--mut); }
-.gz-z { fill: none; stroke-width: 5; stroke: var(--c-grid); } .z0 { stroke: #2f8f5f; stroke-opacity: .55; } .z1 { stroke: #d98200; stroke-opacity: .35; } .z2 { stroke: var(--c-out); stroke-opacity: .4; } .gz-p { stroke: var(--card); stroke-width: 2; fill: #2f8f5f; } .gz-1 .gz-p { fill: #d98200; } .gz-2 .gz-p { fill: var(--c-out); }
-@media (prefers-color-scheme: dark) { .z0 { stroke: #8fdcb0; } .z1 { stroke: #ffc04d; } .gz-p { fill: #8fdcb0; } .gz-1 .gz-p { fill: #ffc04d; } }
+.gz svg { display: block; width: 100%; max-width: 110px; margin: 2px auto 0; } .gz-out { border-color: var(--c-out); box-shadow: inset 0 0 0 1px var(--c-out); } .gz-v { font-size: 17px; font-weight: 900; fill: var(--fg); } .gz-u { font-size: 9px; font-weight: 600; fill: var(--mut); }
+.gz-z { fill: none; stroke-width: 5; stroke: var(--c-grid); } .z-ok { stroke: #2f8f5f; stroke-opacity: .55; } .z-out { stroke: var(--c-out); stroke-opacity: .4; } .gz-p { stroke: var(--card); stroke-width: 2; fill: #2f8f5f; } .gz-out .gz-p { fill: var(--c-out); }
+@media (prefers-color-scheme: dark) { .z-ok { stroke: #8fdcb0; } .gz-p { fill: #8fdcb0; } .gz-out .gz-p { fill: var(--c-out); } }
 /* Eintragen: von unten über die Seite */
 body:has(.dc-sheet) { overflow: hidden; } .dc-dim { position: fixed; inset: 0; z-index: 40; background: rgb(30 18 38 / .6); }
 .dc-sheet { position: fixed; z-index: 41; left: 0; right: 0; bottom: 0; max-width: 760px; margin: 0 auto; max-height: calc(100dvh - 24px - env(safe-area-inset-top)); overflow-y: auto; overscroll-behavior: contain; background: var(--card); border-radius: 28px 28px 0 0; padding: 14px 16px calc(12px + env(safe-area-inset-bottom)); }

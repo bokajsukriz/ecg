@@ -29,7 +29,7 @@ export const FIELDS = [
   { path: 'overview.load_threshold', def: 7, type: 'int', min: 1, max: 30, label: 'Belastender Tag ab … Punkten', help: 'Punkte = Summe der Stufen aller Aktivitäten eines Tages (leicht 1, mittel 2, schwer 3). Vorläufiger Wert zum Vergleichen der Tage, keine Empfehlung.' },
   { path: 'compare.start_date', def: null, type: 'date', label: 'Neuer Start ab (Vergleich mit deinem Start)', help: 'Leer = die ersten 4 Wochen mit genug Einträgen. Setze ein Datum, wenn sich etwas Grundlegendes geändert hat, z. B. ein neues Medikament oder eine neue Dosis. Frühere Daten bleiben erhalten, zählen aber nicht für den Start.' },
   { path: 'compare.start_reason', def: null, type: 'text', label: 'Grund für den neuen Start', help: 'z. B. „neues Medikament“. Erscheint beim Vergleich; in den Verlaufsgrafiken markiert eine Linie das Datum.' },
-  { path: 'display.live_rmssd_free', def: true, type: 'bool', label: 'Live-RMSSD bei Ruhe ohne feste Dauer', help: 'Aufnahme aus dem „Messen“. Bei Ruhe mit fester Dauer und bei Morgen bleibt der Blindmodus, damit Zuschauen die Messung nicht beeinflusst.' },
+  { path: 'display.live_rmssd_free', def: true, type: 'bool', label: 'Live-RMSSD bei Ruhe ohne feste Dauer', help: 'Aufnahme auf der Seite „Messen“. Bei Ruhe mit fester Dauer und bei Morgen bleibt der Blindmodus, damit Zuschauen die Messung nicht beeinflusst.' },
   { path: 'display.live_rmssd_exercise', def: true, type: 'bool', label: 'Live-RMSSD bei der Atemübung', help: '' },
   { path: 'display.live_alpha1_walk', def: true, type: 'bool', label: 'Live-α1 bei Aktivität', help: 'Gilt für den Spaziergang.' },
 ];
