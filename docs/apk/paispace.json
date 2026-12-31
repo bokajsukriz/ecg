@@ -1,5 +1,5 @@
 {
- "version": "3.38.0",
- "notes": "Die App beginnt jetzt mit „Tag“: Tachos mit den Werten der letzten Nacht und der Bildschirmzeit, darunter der Puls über den Tag. „Was hat Kraft gekostet?“ öffnet das Eintragen, ein „?“ markiert hohen Puls ohne Namen. „Messen“ und „Live“ sind jetzt eine Seite.",
- "sha256": "f599aa13e666da11aff64ad256ec64cd82f51ad54a4427a6a6d71283e6a102d7"
+ "version": "3.39.0",
+ "notes": "Die Tachos zeigen nur noch normal (grün) oder außerhalb (rot umrandet), viel Schlaf ist nie rot. Die Bildschirmzeit steht jetzt an allen Tagen, ausgegraut ohne Aufzeichnung. Einbruchstage sind oben markiert, und die Startseite hat weniger Überschriften.",
+ "sha256": "5afdb64f4502427f14935062b41c312a21b05df717518ac74704c28d39da4076"
 }
