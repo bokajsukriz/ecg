@@ -626,3 +626,10 @@ button.tile { display: flex; flex-direction: column; justify-content: flex-start
 .vd-start { stroke: var(--c-out); stroke-dasharray: 4 3; } .vd-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .85rem; color: var(--mut); } .vd-key span { display: inline-flex; align-items: center; gap: 6px; } .vd-key svg { width: 16px; height: 10px; }
 #value details.card > summary { color: var(--fg); font-weight: 700; }
 #value-title { font-size: min(2.1rem, 8.4vw); min-width: 0; } #value .tc-now { display: none; }
+/* Tageskurve */
+#dc-svg { cursor: pointer; } .dc-band { fill: var(--c-band); opacity: .8; } .dc-line { stroke-width: 2; } .dc-ask { fill: var(--btn); opacity: .22; } .dc-no { fill: var(--btn); } .dc-not { fill: var(--on-btn); font-size: 12px; font-weight: 800; }
+.dc-act { fill: var(--mut); } .dc-act.lv1 { fill: var(--lv1); } .dc-act.lv2 { fill: var(--lv2); } .dc-act.lv3 { fill: var(--lv3); }
+.dc-q + .dc-q { border-top: 1px solid var(--line); } .dc-qh, .dc-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: transparent; color: var(--fg); padding: 10px 0; min-height: 48px; font-weight: 400; border-radius: 0; }
+.dc-qh i { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--btn); color: var(--on-btn); font-style: normal; font-weight: 800; font-size: .85rem; display: grid; place-items: center; } .dc-qh small, .dc-row small { display: block; color: var(--mut); font-size: .85rem; } .dc-row span { flex: 1; min-width: 0; }
+.dc-row + .dc-row { border-top: 1px solid var(--line); } .dc-row em { flex: none; font-style: normal; font-weight: 700; font-size: .85rem; border-radius: 99px; padding: 4px 10px; color: #3a1b45; } .dc-row em.lv1 { background: var(--lv1); } .dc-row em.lv2 { background: var(--lv2); } .dc-row em.lv3 { background: var(--lv3); }
+.dc-names button { display: inline-flex; align-items: center; gap: 6px; } .dc-str { margin: 10px 0; } #history .add { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; } #history .add input { flex: 1 1 140px; min-width: 0; }

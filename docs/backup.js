@@ -9,7 +9,7 @@ import { buildRows, verlaufCsv, meanDays, modeLabel, restRows, walkRows, walkRou
 import { ANALYSIS_VERSION } from './analysis/auswertung.js';
 import { standLimit } from './analyzer.js';
 import { fmt } from './analysis/format.js';
-import { Q_ITEMS, W_ITEMS, EV_FIELDS, W_FIELDS, W_NOTE, W_QUESTION, EV_STRENGTH, EV_TYPES, dayOf, addDays, weekLabel, wText, eventsOf, weeksOf } from './survey.js';
+import { Q_ITEMS, W_ITEMS, EV_FIELDS, W_FIELDS, W_NOTE, W_QUESTION, EV_STRENGTH, EV_TYPES, dayOf, addDays, weekLabel, wText, eventsOf, weeksOf, actsOf, ACT_FIELDS } from './survey.js';
 import * as garmin from './garmin.js';
 import * as screentime from './screentime.js';
 import { compareFrom } from './start.js';
@@ -362,6 +362,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now(), entries = [], 
     '- Nicht ausgewertet: QT-Zeit, ST-Strecke, „Emotionen“.',
     '', '## Dateien', '', '- `verlauf.csv`: alle Messungen und Einträge; Spalten wie `HIST_COLS` in kardio_report.py, neue Felder hinten angehängt (`rohdaten` = 0 bei Einträgen ohne Rohdaten; steht in `qualitaet` „zählt mit“, gehen sie in Bezug und Mittel ein).',
     '- `belastungsereignisse.csv`, `wochenfragebogen.csv` (nur wenn ausgefüllt): Rohwerte; im Fragebogen Stufen ab 0 (wenig) aufwärts, `na` = diese Woche nicht vorgekommen.',
+    '- `aktivitaeten.csv` (nur wenn ausgefüllt): benannte Abschnitte aus der Tageskurve mit Beginn, Dauer in Minuten und eigener Einschätzung (1 leicht, 2 mittel, 3 schwer).',
     '- `rohdaten/*.zip`: die letzten Messungen im Einzelexport-Format (KardioAS-kompatibel).', '',
     '### Leicht verwechselbare Spalten in `verlauf.csv`', '',
     '- `puls` /min, `rmssd` ms, `ln_rmssd` natürlicher Logarithmus von RMSSD in ms, `atmung_min` Atemzüge/min, `dauer_s` s.',
@@ -374,6 +375,7 @@ export function summaryMarkdown(rows, analyses, now = Date.now(), entries = [], 
 
 const listCsv = (cols, list) => [cols.join(','), ...list.map((e) => cols.map((c) => csvCell(e[c])).join(','))].join('\n') + '\n';
 export const eventsCsv = (entries) => listCsv(['datetime', ...EV_FIELDS, 'note'], eventsOf(entries));
+export const actsCsv = (entries) => listCsv(['datetime', ...ACT_FIELDS], actsOf(entries).filter((e) => e.act_name));
 export const weeksCsv = (entries) => listCsv(['week_start', 'answered_at', ...W_FIELDS], weeksOf(entries));
 
 export async function buildChatPackage(n = 3) {
@@ -383,6 +385,7 @@ export async function buildChatPackage(n = 3) {
     { name: 'verlauf.csv', data: verlaufCsv(rows) },
     { name: 'zusammenfassung.md', data: summaryMarkdown(rows, analyses, Date.now(), entries, await garmin.allDays().catch(() => [])) },
     ...(eventsOf(entries).length ? [{ name: 'belastungsereignisse.csv', data: eventsCsv(entries) }] : []),
+    ...(actsOf(entries).some((e) => e.act_name) ? [{ name: 'aktivitaeten.csv', data: actsCsv(entries) }] : []),
     ...(weeksOf(entries).length ? [{ name: 'wochenfragebogen.csv', data: weeksCsv(entries) }] : []),
   ];
   const recent = metas.filter((m) => !m.deleted_at && m.status !== 'recording').sort((a, b) => String(b.started).localeCompare(String(a.started))).slice(0, n);

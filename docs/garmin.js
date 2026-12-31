@@ -113,6 +113,11 @@ async function tx(stores, mode, fn) {
 }
 /** Alle Tage, ältester zuerst */
 export const allDays = () => tx(['days'], 'readonly', (s) => rq(s('days').getAll()));
+/** Pulsverläufe von Tag a bis b: Map Tag → [[ms, Puls], …] */
+export const pulseDays = (a, b) => tx(['raw'], 'readonly', async (s) => {
+  const r = IDBKeyRange.bound(`puls-tag|${a}`, `puls-tag|${b}`), [keys, all] = await Promise.all([rq(s('raw').getAllKeys(r)), rq(s('raw').getAll(r))]);
+  return new Map(keys.map((k, i) => [k.split('|')[1], all[i].json?.heartRateValues]).filter(([, v]) => Array.isArray(v)));
+});
 export const info = () => tx(['meta'], 'readonly', async (s) => (await rq(s('meta').get('info'))) || {});
 const setInfo = (v) => tx(['meta'], 'readwrite', async (s) => { const m = s('meta'); m.put({ ...((await rq(m.get('info'))) || {}), ...v }, 'info'); });
 export async function wipe() { await stop(); await tx(['days', 'raw', 'meta'], 'readwrite', async (s) => { for (const n of ['days', 'raw', 'meta']) s(n).clear(); }); }
@@ -181,12 +186,12 @@ export const PAUSE_MS = 350, AUTO_MS = 5 * 3600000;
 let running = null, cancel = false;
 export const isRunning = () => !!running;
 export async function stop() { cancel = true; await running?.catch(() => {}); }
-/** Alles Fehlende abrufen. Ergebnis { ok, done, text }. Lehnt Garmin eine Gruppe ab, läuft es mit den übrigen weiter. */
-export function sync(today, progress = () => {}, pause = N().pause ?? PAUSE_MS) {
+/** Alles Fehlende abrufen. Ergebnis { ok, done, text }. Lehnt Garmin eine Gruppe ab, läuft es mit den übrigen weiter. only: nur das Neueste dieser Abfrage, der große Abruf bleibt fällig */
+export function sync(today, progress = () => {}, pause = N().pause ?? PAUSE_MS, only = null) {
   if (running) return running;
   cancel = false;
   running = (async () => {
-    const jobs = plan((await tx(['meta'], 'readonly', (s) => rq(s('meta').get('state')))) || {}, today), bad = new Map();
+    const jobs = plan((await tx(['meta'], 'readonly', (s) => rq(s('meta').get('state')))) || {}, today).filter((j) => !only || (j.name === only && !j.old)), bad = new Map();
     const u = (await info()).used, used = u?.day === today ? u.n : 0;
     let done = 0, sent = 0, end = null, later = 0;
     for (const [i, job] of jobs.entries()) {
@@ -208,7 +213,7 @@ export function sync(today, progress = () => {}, pause = N().pause ?? PAUSE_MS) 
       await new Promise((r) => setTimeout(r, pause));
     }
     const res = { ok: !end, code: end?.code ?? null, done, text: end?.text ?? '', later, rejected: [...bad.keys()] };
-    await setInfo({ tried: Date.now(), ...(end ? {} : { at: Date.now() }), last: res });
+    if (!only || res.code === 'schluessel') await setInfo({ tried: Date.now(), ...(end ? {} : { at: Date.now() }), last: res });
     return res;
   })().finally(() => { running = null; });
   return running;

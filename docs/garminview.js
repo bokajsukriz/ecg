@@ -38,7 +38,7 @@ export function nightHtml(d, base = {}) {
 }
 
 const TYPES = { walking: 'Gehen', running: 'Laufen', cycling: 'Radfahren', indoor_cycling: 'Radfahren drinnen', hiking: 'Wandern', strength_training: 'Krafttraining', yoga: 'Yoga', breathwork: 'Atemübung', lap_swimming: 'Schwimmen', open_water_swimming: 'Schwimmen', treadmill_running: 'Laufband', indoor_walking: 'Gehen drinnen', casual_walking: 'Gehen', speed_walking: 'Gehen', cardio_training: 'Cardio', pilates: 'Pilates', elliptical: 'Crosstrainer' };
-const typeName = (t) => TYPES[t] || (t ? t.replace(/_/g, ' ') : 'Aktivität');
+export const typeName = (t) => TYPES[t] || (t ? t.replace(/_/g, ' ') : 'Aktivität');
 const CHARTS = [
   ['sleep_h', 'Schlaf', 'Stunden', { decimals: 1, minSpan: 2 }], ['sleep_score', 'Schlafwert', '0–100', { minSpan: 20 }], ['hrv', 'Nacht-HRV', 'ms', { minSpan: 10, log: true }],
   ['sleep_hr', 'Nachtpuls', '/min im Schlaf', { minSpan: 8 }], ['rhr', 'Ruhepuls', '/min', { minSpan: 8 }], ['bb_max', 'Body Battery', 'Höchstwert des Tages', { minSpan: 20 }], ['stress', 'Stress', 'Tagesdurchschnitt 0–100', { minSpan: 10 }],

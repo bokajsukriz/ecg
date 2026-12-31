@@ -224,6 +224,7 @@
     <h1 class="page">Dein Verlauf</h1>
     <div class="tabs" id="hist-tabs" role="tablist">
       <button data-tab="ueberblick" role="tab">Überblick</button>
+      <button data-tab="tag" role="tab" class="native-only">Tag</button>
       <button data-tab="extraschlaege" role="tab">Extraschläge</button>
       <button data-tab="ekg" role="tab">EKG</button>
       <button data-tab="morgen" role="tab">Morgen</button>
@@ -246,6 +247,7 @@
         <div class="day-title"><b id="day-title"></b><span id="day-sub" class="small muted"></span></div>
         <button id="day-next" class="secondary small-btn" aria-label="Folgetag">›</button>
       </div>
+      <button type="button" id="day-curve" class="secondary small-btn native-only">Puls über den Tag</button>
       <div id="diary"></div>
     </div>
   </section>

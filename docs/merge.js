@@ -8,7 +8,7 @@ const SKIP = new Set(['entry_id', 'kind', 'source', 'quality', 'imported', 'dupl
 const LABELS = {
   note: 'Notiz', wellbeing_0_10: 'Befinden', garmin_night_hrv_ms: 'Nacht-HRV', steps: 'Schritte', garmin_stress: 'Stress', q_short: 'Schlechter Tag', q_load: 'Belastung',
   datetime: 'Beginn', ev_duration_min: 'Dauer (min)', ev_types: 'Art', ev_strength: 'Stärke', ev_worse: 'Verschlechterung', ev_worse_at: 'Schlechter ab', ev_recovered_at: 'Wieder wie vorher',
-  mode: 'Art der Messung', counts: 'Zählt mit', posture: 'Lage', context: 'Tageszeit', symptoms: 'Symptome', meal_last_2h: 'Mahlzeit', caffeine: 'Koffein', route: 'Strecke', protocol: 'Protokoll', hr_bpm: 'Puls', rmssd_ms: 'RMSSD', sdnn_ms: 'SDNN',
+  act_name: 'Aktivität', act_min: 'Dauer (min)', act_strength: 'Stufe', mode: 'Art der Messung', counts: 'Zählt mit', posture: 'Lage', context: 'Tageszeit', symptoms: 'Symptome', meal_last_2h: 'Mahlzeit', caffeine: 'Koffein', route: 'Strecke', protocol: 'Protokoll', hr_bpm: 'Puls', rmssd_ms: 'RMSSD', sdnn_ms: 'SDNN',
   stand_symptoms_before: 'Beschwerden vor dem Stehen', stand_symptoms_during: 'Beschwerden beim Stehen', stand_symptoms_after: 'Beschwerden danach',
   ...Object.fromEntries([...Q_ITEMS, ...Q_YESNO, ...Q_STATE, ...W_ITEMS].map((q) => [q.f, q.label.replace(/\?$/, '')])),
 };
@@ -27,7 +27,7 @@ export function showValue(k, v) {
   if (W_FIELDS.includes(k)) return wText(W_ITEMS.find((w) => w.f === k), v) || String(v);
   if (k === 'q_load') return LOADS[v] || String(v);
   if (k === 'ev_worse') return EV_WORSE[v] || String(v);
-  if (k === 'ev_strength') return EV_STRENGTH[v] || String(v);
+  if (k === 'ev_strength' || k === 'act_strength') return EV_STRENGTH[v] || String(v);
   if (k === 'ev_types') return evTypes({ ev_types: v }).map((t) => EV_TYPES[t]).join(', ') || String(v);
   return Array.isArray(v) ? v.join(', ') : String(v);
 }
@@ -42,7 +42,7 @@ export function mergeEntry(old, inc, { overwrite = true } = {}) {
   const cut = (a, b) => (a.kind || 'summary') === 'summary' && (b.kind || 'summary') !== 'summary' && a.entry_id === b.entry_id;
   if (cut(old, inc)) { entry.kind = inc.kind; overwrite = true; changes.push({ label: 'Eintrag', from: 'unvollständig', to: 'repariert' }); }
   for (const [k, v] of Object.entries(inc)) {
-    if (SKIP.has(k) || empty(v) || (k === 'datetime' && old.kind !== 'event')) continue;
+    if (SKIP.has(k) || empty(v) || (k === 'datetime' && !['event', 'act'].includes(old.kind))) continue;
     if (k === 'note' && cut(inc, old) && String(old.note || '').startsWith(v + '\n')) continue; // abgeschnittene Notiz ersetzt keine vollständige
     if (LEVEL_LISTS.includes(k) && entry.kind === 'day') {
       const have = parseLevels(old[k]), now = { ...have };
