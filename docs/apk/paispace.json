@@ -1,5 +1,5 @@
 {
- "version": "3.33.0",
- "notes": "Die Startseite zeigt bei jedem Wert, ob er in deinem üblichen Bereich liegt, berechnet aus Tagen ohne Einbruch. Statt der Atmung steht dort die Bildschirmzeit von heute, verglichen mit normalen Tagen bis zur selben Uhrzeit. Tippe auf einen Wert für den Verlauf über 7 Tage, einen Monat oder alles und den Vergleich mit Einbrüchen.",
- "sha256": "6ba5f3f4a4a2919d23dde0ac59c94926a42895d682f66d83da7e15e8b327c0c4"
+ "version": "3.35.0",
+ "notes": "Neuer Reiter „Tag“ im Verlauf: dein Puls über den Tag im Vergleich zu sonst um diese Zeit. Tippe an, was bei auffälligen Abschnitten war und wie anstrengend, oder trage Kopfarbeit und Gespräche selbst ein. Unter „Mehr → Testdaten zur Tageskurve“ speicherst du die letzten 30 Tage ohne Datum, Name und Notizen. Das Beenden einer EKG-Aufnahme ist zuverlässiger.",
+ "sha256": "a3a68aa3d695471395738b587b6529a2136b0d7cef270f06fd6d3baf11cc4916"
 }
