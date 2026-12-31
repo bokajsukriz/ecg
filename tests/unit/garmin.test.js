@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { plan, advance, readDays, planDiary, addDay, QUERIES, due, parseBackup, mergeState } from '../../docs/garmin.js';
+import { plan, advance, readDays, planDiary, addDay, QUERIES, due, parseBackup, mergeState, learnLimit, dayLimit, BUDGET } from '../../docs/garmin.js';
 import { garminHistoryHtml, withDiary } from '../../docs/garminview.js';
 // Alle Werte erfunden.
 const T = '2026-03-10';
@@ -103,5 +103,19 @@ describe('Reiter „Garmin“', () => {
     expect(['tc-crash', 'ov-crash', 'ov-wired', 'ov-dip', 'ov-est'].map(n)).toEqual([2, 2, 2, 2, 2]); // Nacht-HRV und Ruhepuls
     expect(body).toContain('05.03.2026: 50 (Tagebuch), Dip'); expect(body).toContain('Einbruch an 1 Tag.'); expect(body).toContain('nachgetragen, geschätzt');
     expect(garminHistoryHtml(watch, { today: T, diary: [D('2026-03-08', {})] }).body).not.toMatch(/tc-crash|ov-key/);
+  });
+});
+describe('Gemerktes Tageslimit', () => {
+  it('ohne Sperre 150, danach 2 % unter der gemerkten Zahl, nie darüber', () => {
+    expect(dayLimit({})).toBe(BUDGET); expect(dayLimit(learnLimit({}, 100, T))).toBe(98); expect(dayLimit(learnLimit({}, 47, T))).toBe(46); expect(dayLimit({ cap: { n: 400, day: T } })).toBe(BUDGET);
+    const i = learnLimit({ best: 90 }, 120, T); expect(i.cap).toEqual({ n: 120, day: T }); expect(dayLimit({ best: 90, ...learnLimit({ best: 90, ...i }, 110, addDay(T, 1)) })).toBe(107);
+  });
+  it('viel früher gesperrt als an einem guten Tag: erst beim zweiten Mal binnen 14 Tagen merken', () => {
+    const a = learnLimit({ best: 140 }, 60, T); expect(a).toEqual({ cap: null, odd: { n: 60, day: T } }); expect(dayLimit({ best: 140, ...a })).toBe(BUDGET);
+    expect(learnLimit({ best: 140, ...a }, 70, addDay(T, 3))).toEqual({ cap: { n: 70, day: addDay(T, 3) }, best: 70, odd: null });
+    expect(learnLimit({ best: 140, ...a }, 70, addDay(T, 20)).cap).toBeNull(); expect(learnLimit({ best: 140, ...a }, 65, T).cap).toBeNull();
+  });
+  it('gleich zu Beginn abgewiesen ist kein Tageslimit; ein schon gemerktes bleibt', () => {
+    expect(learnLimit({}, 0, T).cap).toBeNull(); expect(learnLimit({ cap: { n: 100, day: T } }, 3, addDay(T, 1)).cap.n).toBe(100);
   });
 });

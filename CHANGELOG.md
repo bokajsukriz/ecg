@@ -2,9 +2,11 @@
 
 ## Unveröffentlicht
 
-### „Puls aktualisieren“ geht auch am Abend (App 3.37.0)
-- Von den 40 Garmin-Abfragen am Tag bleiben 6 für „Puls aktualisieren“ frei. Vorher konnte der große Abruf alle verbrauchen. Das Tageslimit selbst bleibt gleich.
-- „Puls aktualisieren“ braucht meist nur noch eine Abfrage statt zwei.
+### Mehr Garmin-Abfragen am Tag, gemerktes Limit (App 3.37.0)
+- Die App fragt Garmin jetzt bis zu 150-mal am Tag statt 40-mal, mit mindestens 1 Sekunde Abstand. Ältere Tage sind dadurch schneller da.
+- Sperrt Garmin, hört die App für den Tag auf, merkt sich die Zahl der Abfragen und bleibt künftig 2 % darunter. Das Limit steht unter „Mehr → Garmin“ und lässt sich dort vergessen.
+- Kommt die Sperre viel früher als an einem Tag, der schon gutging, liegt es wohl nicht am Tageslimit. Das zählt erst, wenn es binnen 14 Tagen an einem anderen Tag wieder passiert.
+- 6 Abfragen am Tag bleiben für „Puls aktualisieren“ frei, meist braucht es dafür nur noch eine.
 - Die Meldung sagt jetzt, ob das Tageslimit der App erreicht ist (weiter ab Mitternacht) oder Garmin selbst gesperrt hat. Service-Worker-Cache v148.
 
 ### Tageskurve ab dem ersten Tag (App 3.36.0)

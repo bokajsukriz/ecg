@@ -581,6 +581,7 @@ function markPos(label) {
 function addMarker(label) { const m = markPos(label); rec.markers.push(m); rec.meta.markers++; return m; }
 
 async function startRecording() {
+  if (garmin.isRunning()) garmin.stop(); // Messung geht vor, der Abruf macht später weiter
   if (rec) return;
   const mode = S.mode, protocol = protocolOf(mode);
   const phases = plan(mode);
@@ -2517,6 +2518,7 @@ async function curveClick(e) {
   else if (act === 'del') { if (confirm('Diese Aktivität löschen?')) await putAct(f.id, null); }
   else if (act === 'sync') {
     dc.busy = true; redraw();
+    if (garmin.isRunning()) await garmin.stop(); // der große Abruf dauert Minuten und macht später von selbst weiter
     const r = await garmin.sync(today(), () => {}, undefined, 'puls-tag');
     if (r.done) scheduleBackup();
     if (!r.ok || r.rejected.length || r.later) toast(r.text || (r.limit === 'app' ? 'Tageslimit der App erreicht, damit Garmin nicht sperrt. Ab Mitternacht geht es weiter.' : r.limit ? 'Garmin hat Abfragen für heute gesperrt. Morgen geht es weiter.' : 'Garmin gibt den Puls gerade nicht heraus.'));
@@ -2575,6 +2577,7 @@ $('garmin-more').addEventListener('click', async (e) => {
       try { out.textContent = await garmin.probe(today()); await navigator.clipboard.writeText(out.textContent); toast('Bericht in die Zwischenablage kopiert.'); } catch (x) { out.textContent = x.message; }
       return;
     }
+    if (act === 'unlimit') { if (!confirm('Gemerktes Limit vergessen? Die App fragt dann wieder bis zu 150-mal am Tag, bis Garmin sperrt.')) return; await garmin.forgetLimit(); }
     if (act === 'forget') { if (!confirm('Verbindung zu Garmin trennen? Der Schlüssel wird von diesem Handy gelöscht. Geladene Daten bleiben.\n\nWiderrufen kannst du ihn zusätzlich in Garmin Connect.')) return; await garmin.stop(); await garmin.forget(); }
     if (act === 'wipe') { if (!confirm('Alle geladenen Garmin-Daten von diesem Handy löschen? Was schon im Tagebuch steht, bleibt.')) return; await garmin.wipe(); }
     await drawGarmin();

@@ -11,10 +11,28 @@ export const QUERIES = [
   ...['trinken', 'wellness'].map((name) => ({ name, step: 28, depth: 28, daily: true })), // daily: einmal am Tag genügt
   ...['fitnessalter', 'pulszonen', 'spo2-tag', 'ernaehrung'].map((name) => ({ name, step: 1, depth: 1 })), { name: 'gewichtsziel', step: 28, depth: 1 },
 ];
-/** Garmin sperrt laut Berichten nach etwa 47 Abfragen am Tag (HTTP 429). Älteres lädt deshalb über mehrere Tage nach und lässt Platz für Neues. */
-export const BUDGET = 40, BUDGET_OLD = 28;
+/**
+ * Abfragen am Tag. Garmin nennt keine Grenze; Berichte reichen von etwa 47 bis über 200 ohne Sperre. Sperrt Garmin (HTTP 429), hört die App für den Tag auf,
+ * merkt sich die Zahl und bleibt künftig 2 % darunter (dayLimit). Älteres nimmt höchstens 70 %, damit Neues Platz hat.
+ */
+export const BUDGET = 150, OLD_SHARE = 0.7;
 /** So viele Abfragen bleiben jeden Tag für „Puls aktualisieren“ frei; der große Abruf hört vorher auf */
 export const RESERVE = 6;
+const LEARN_MIN = 20;
+/** Tageslimit nach dem, was sich die App gemerkt hat (cap.n: gelungene Abfragen bis zur Sperre) */
+export const dayLimit = (i) => (i?.cap ? Math.max(1, min(BUDGET, Math.floor(i.cap.n * 0.98))) : BUDGET);
+/**
+ * Garmin hat an diesem Tag nach n Abfragen gesperrt: was sich merken? best: meiste Abfragen, die an einem früheren Tag gutgingen.
+ * Liegt n weit darunter (unter 90 %), kann es nicht am Tageslimit liegen (zu schnell, Störung): nur vormerken. Kommt das binnen 14 Tagen an einem anderen Tag wieder, gilt es doch.
+ */
+export function learnLimit({ cap = null, best = 0, odd = null }, n, day) {
+  if (n < LEARN_MIN) return { cap, odd }; // gleich zu Beginn abgewiesen: Sperre vom Vortag oder Störung, kein Tageslimit
+  if (n >= best * 0.9) return { cap: { n, day }, odd: null };
+  if (odd && odd.day !== day && Date.parse(day) - Date.parse(odd.day) <= 14 * DAY) { const m = Math.max(n, odd.n); return { cap: { n: m, day }, best: m, odd: null }; }
+  return { cap, odd: { n, day } };
+}
+/** Gemerktes Limit vergessen (Knopf unter „Mehr → Garmin“) */
+export const forgetLimit = () => setInfo({ cap: null, best: 0, odd: null });
 const BLOCKED = 999; // so viele gelten als verbraucht, wenn Garmin selbst gesperrt hat
 const DAY = 86400000;
 export const addDay = (k, n) => new Date(Date.parse(k + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
@@ -138,7 +156,7 @@ export const BACKUP_FORMAT = 'garmin-daten';
 export async function exportBackup() {
   const o = await tx(['days', 'raw', 'meta'], 'readonly', async (s) => {
     const [days, keys, raw, state, i] = await Promise.all([rq(s('days').getAll()), rq(s('raw').getAllKeys()), rq(s('raw').getAll()), rq(s('meta').get('state')), rq(s('meta').get('info'))]);
-    return { days, raw: keys.map((k, n) => ({ key: k, ...raw[n] })), state: state || {}, info: { at: i?.at || 0, tried: i?.tried || 0, used: i?.used ? { day: i.used.day, n: Math.min(i.used.n, 999) } : null } };
+    return { days, raw: keys.map((k, n) => ({ key: k, ...raw[n] })), state: state || {}, info: { at: i?.at || 0, tried: i?.tried || 0, used: i?.used ? { day: i.used.day, n: Math.min(i.used.n, 999) } : null, ...(i?.cap ? { cap: i.cap } : {}), ...(i?.best ? { best: i.best } : {}) } };
   });
   return o.days.length || o.raw.length ? { format: BACKUP_FORMAT, format_version: 1, ...o } : null;
 }
@@ -148,13 +166,14 @@ const pick = (o, ok) => Object.fromEntries(Object.entries(o).filter(([k, v]) => 
 export function parseBackup(json) {
   const o = JSON.parse(json);
   if (o?.format !== BACKUP_FORMAT || o.format_version !== 1 || !Array.isArray(o.days) || !Array.isArray(o.raw)) throw new Error('unbekanntes Format');
-  const ms = (v) => (Number.isFinite(v) && v > 0 && v <= Date.now() ? v : 0), names = new Set(QUERIES.map((q) => q.name)), u = o.info?.used;
+  const ms = (v) => (Number.isFinite(v) && v > 0 && v <= Date.now() ? v : 0), names = new Set(QUERIES.map((q) => q.name)), u = o.info?.used, c = o.info?.cap;
   return {
     days: o.days.filter((d) => obj(d) && day10(d.date)).map((d) => ({ ...pick(d, (v) => Number.isFinite(v)), date: d.date,
       ...(Array.isArray(d.activities) ? { activities: d.activities.filter((a) => obj(a) && text(a.time, 5) && text(a.type, 80)).map((a) => pick(a, (v, key) => v === null || Number.isFinite(v) || key === 'time' || key === 'type')) } : {}) })),
     raw: o.raw.filter((r) => obj(r) && text(r.key, 60) && day10(r.from) && day10(r.to) && names.has(r.key.split('|')[0]) && r.key.endsWith(`|${r.from}`)).map((r) => ({ key: r.key, from: r.from, to: r.to, at: ms(r.at), json: r.json })),
     state: Object.fromEntries(Object.entries(obj(o.state) ? o.state : {}).filter(([n, s]) => names.has(n) && [s?.a, s?.b, s?.goal].every(day10) && s.a <= s.b).map(([n, { a, b, goal }]) => [n, { a, b, goal }])),
-    info: { at: ms(o.info?.at), tried: ms(o.info?.tried), used: day10(u?.day) && Number.isFinite(u.n) ? { day: u.day, n: u.n } : null },
+    info: { at: ms(o.info?.at), tried: ms(o.info?.tried), used: day10(u?.day) && Number.isFinite(u.n) ? { day: u.day, n: u.n } : null,
+      ...(day10(c?.day) && Number.isFinite(c.n) && c.n > 0 ? { cap: { n: c.n, day: c.day } } : {}), ...(Number.isFinite(o.info?.best) && o.info.best > 0 && o.info.best < BLOCKED ? { best: o.info.best } : {}) },
   };
 }
 /** Abrufstand zusammenführen: Überlappen sich beide, gilt die ganze Spanne; sonst die neuere, damit keine Lücke als vorhanden gilt */
@@ -176,7 +195,8 @@ export async function mergeBackup(b) {
     for (const { key, ...r } of b.raw) if (!at.has(key) || r.at > at.get(key)) s('raw').put(r, key);
     m.put(mergeState(state || {}, b.state), 'state');
     const u = i.used, v = b.info.used; // Garmin zählt je Konto: heute schon verbrauchte Abfragen gelten weiter
-    m.put({ ...i, at: Math.max(i.at || 0, b.info.at), tried: Math.max(i.tried || 0, b.info.tried), used: !u || v?.day > u.day ? v : v?.day === u.day ? { day: u.day, n: Math.max(u.n, v.n) } : u }, 'info');
+    const cap = b.info.cap && (!i.cap || b.info.cap.day > i.cap.day) ? b.info.cap : i.cap;
+    m.put({ ...i, ...(cap ? { cap } : {}), ...(i.best || b.info.best ? { best: Math.max(i.best || 0, b.info.best || 0) } : {}), at: Math.max(i.at || 0, b.info.at), tried: Math.max(i.tried || 0, b.info.tried), used: !u || v?.day > u.day ? v : v?.day === u.day ? { day: u.day, n: Math.max(u.n, v.n) } : u }, 'info');
   });
 }
 
@@ -185,7 +205,7 @@ const N = () => globalThis.ekgNative;
 export const status = () => N().call('garmin.status');
 export const enterKey = () => N().call('garmin.key');
 export const forget = () => N().call('garmin.forget');
-export const PAUSE_MS = 350, AUTO_MS = 5 * 3600000;
+export const PAUSE_MS = 1000, AUTO_MS = 5 * 3600000;
 let running = null, cancel = false;
 export const isRunning = () => !!running;
 export async function stop() { cancel = true; await running?.catch(() => {}); }
@@ -196,12 +216,13 @@ export function sync(today, progress = () => {}, pause = N().pause ?? PAUSE_MS, 
   cancel = false;
   running = (async () => {
     const state = (await tx(['meta'], 'readonly', (s) => rq(s('meta').get('state')))) || {}, bad = new Map();
-    const u = (await info()).used, used = u?.day === today ? u.n : 0, jobs = plan(state, today).filter((j) => !only || (j.name === only && !j.old && (j.to === today || state[only]?.b !== today)));
+    const before = await info(), u = before.used, used = u?.day === today ? u.n : 0, most = dayLimit(before), keep = min(RESERVE, Math.floor(most / 4)), jobs = plan(state, today).filter((j) => !only || (j.name === only && !j.old && (j.to === today || state[only]?.b !== today)));
+    if (u && u.day !== today && u.n < BLOCKED && u.n > (before.best || 0)) await setInfo({ best: before.best = u.n }); // gestern ohne Sperre so weit gekommen
     let done = 0, sent = 0, end = null, later = 0;
     for (const [i, job] of jobs.entries()) {
       if (cancel) { end = { code: 'abbruch', text: 'Abruf angehalten.' }; break; }
       if (bad.has(job.name)) continue;
-      if (used + sent >= (only ? BUDGET : job.old ? BUDGET_OLD : BUDGET - RESERVE)) { later++; continue; }
+      if (used + sent >= (only ? most : job.old ? Math.floor(most * OLD_SHARE) : most - keep)) { later++; continue; }
       progress(i, jobs.length);
       sent++;
       await setInfo({ used: { day: today, n: used + sent } });
@@ -210,7 +231,7 @@ export function sync(today, progress = () => {}, pause = N().pause ?? PAUSE_MS, 
         await save(job, t == null ? null : JSON.parse(t), today);
         done++;
       } catch (e) {
-        if (e.name === 'grenze') await setInfo({ used: { day: today, n: BLOCKED } });
+        if (e.name === 'grenze') await setInfo({ used: { day: today, n: BLOCKED }, ...learnLimit(before, used + sent - 1, today) });
         if (e.name !== 'abgelehnt') { end = { code: e.name, text: e.message }; break; } // Schlüssel, Netz, Pause: weitere Abfragen sind zwecklos
         bad.set(job.name, e.message);
       }

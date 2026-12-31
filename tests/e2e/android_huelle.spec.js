@@ -144,7 +144,7 @@ test('Garmin: verbinden, laden, anzeigen, ins Tagebuch; Handeingaben bleiben, ab
   await expect(page.locator('#garmin-status')).toContainText('Lade von Garmin');
   await expect(page.locator('#garmin-more')).toContainText('Zuletzt abgerufen', { timeout: 60000 });
   await expect(page.locator('#garmin-more')).toContainText('Ältere Tage folgen');
-  expect(await A(page, () => window.__android.asked)).toBeLessThanOrEqual(40);
+  expect(await A(page, () => window.__android.asked)).toBeLessThanOrEqual(150);
   expect((await entry(y)).steps).toBe(777);
   expect((await entry(y)).garmin_stress).toBeGreaterThan(0);
   expect(await entry(await key(0))).toMatchObject({ steps: null });
@@ -195,7 +195,7 @@ test('Garmin-Daten ziehen mit dem Vollbackup um, auch über die Web-App; der Sch
   await neu.click('[data-garmin="key"]');
   await expect(neu.locator('#garmin-more')).toContainText('Verbunden');
   await expect.poll(() => neu.evaluate(async () => (await import('./garmin.js')).isRunning())).toBe(false);
-  expect(await neu.evaluate(() => window.__android.asked || 0)).toBeLessThanOrEqual(40 - (await page.evaluate(() => window.__android.asked))); // die Tagesgrenze zählt weiter
+  expect(await neu.evaluate(() => window.__android.asked || 0)).toBeLessThanOrEqual(150 - (await page.evaluate(() => window.__android.asked))); // die Tagesgrenze zählt weiter
   await load(neu, '#import-file', zip2); // zweimal einspielen schadet nicht
   expect(JSON.parse(await read(neu)).days.length).toBe(JSON.parse(before).days.length);
   await ctx.close(); await ctx2.close();
@@ -368,7 +368,7 @@ test('Garmin-Tageslimit: der große Abruf lässt „Puls aktualisieren“ etwas 
   const r = await page.evaluate(async () => {
     window.__android.key = true;
     const { sync } = await import('./garmin.js'), t = '2026-03-20', n = () => window.__android.asked || 0, out = [];
-    for (let i = 0; i < 4; i++) await sync(t, () => {}, 0); out.push(n());
+    for (let i = 0; i < 6; i++) await sync(t, () => {}, 0); out.push(n());
     const one = await sync(t, () => {}, 0, 'puls-tag'); out.push(n()); for (let i = 0; i < 5; i++) await sync(t, () => {}, 0, 'puls-tag'); out.push(n());
     const full = await sync(t, () => {}, 0, 'puls-tag'); out.push(n());
     const next = await sync('2026-03-21', () => {}, 0, 'puls-tag'); out.push(n()); // neuer Tag: letzter Abruftag, dessen Vortag und heute
@@ -376,5 +376,18 @@ test('Garmin-Tageslimit: der große Abruf lässt „Puls aktualisieren“ etwas 
     const blocked = await sync('2026-03-21', () => {}, 0), after = await sync('2026-03-21', () => {}, 0, 'puls-tag');
     return { out, one: one.limit, full: full.limit, next: next.done, blocked: blocked.text, after: after.limit };
   });
-  expect(r).toEqual({ out: [34, 35, 40, 40, 43], one: null, full: 'app', next: 3, blocked: 'Sperre', after: 'garmin' });
+  expect(r).toEqual({ out: [144, 145, 150, 150, 153], one: null, full: 'app', next: 3, blocked: 'Sperre', after: 'garmin' });
+});
+
+test('Garmin sperrt nach 60 Abfragen: Zahl merken, künftig darunter bleiben, unter „Mehr“ zeigen und vergessen', async ({ page }) => {
+  const r = await page.evaluate(async () => {
+    window.__android.key = true; const real = window.ekgNative.call, { sync, exportBackup } = await import('./garmin.js'); let n = 0;
+    window.ekgNative.call = (m, a) => { if (m !== 'garmin.get') return real(m, a); if (n >= 60) return Promise.reject(Object.assign(new Error('Sperre'), { name: 'grenze' })); n++; return real(m, a); };
+    const first = await sync('2026-03-20', () => {}, 0), stop = n; await sync('2026-03-20', () => {}, 0); const same = n;
+    n = 0; const codes = []; for (let i = 0; i < 8; i++) codes.push((await sync('2026-03-21', () => {}, 0)).code); for (let i = 0; i < 8; i++) codes.push((await sync('2026-03-21', () => {}, 0, 'puls-tag')).code);
+    return { first: first.code, stop, same, next: n, codes: [...new Set(codes)], cap: (await exportBackup()).info.cap };
+  });
+  expect(r).toEqual({ first: 'grenze', stop: 60, same: 60, next: 58, codes: [null], cap: { n: 60, day: '2026-03-20' } });
+  await page.evaluate(() => { location.hash = 'more'; }); await expect(page.locator('#garmin-more')).toContainText('am 20.3.2026 nach 60 Abfragen gesperrt. Die App hört jetzt bei 58 am Tag auf.');
+  page.on('dialog', (d) => d.accept()); await page.click('[data-garmin="unlimit"]'); await expect(page.locator('#garmin-more')).not.toContainText('gesperrt');
 });
