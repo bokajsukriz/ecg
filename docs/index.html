@@ -184,7 +184,7 @@
         <div id="lv-hub-box" class="mt m-hub"><span class="mt-k">Puls-Hub</span><span class="mt-v"><b id="lv-hub">–</b> <span>/min</span></span><span class="mt-n" id="lv-hub-base"></span></div>
       </div>
       <div id="live" hidden><div id="ms-dash"></div></div>
-      <div id="view-btns" class="lv-rec"><button id="toggle-live" class="secondary">Werte anzeigen</button><button id="toggle-ekg" class="secondary" aria-pressed="false">EKG zeigen</button></div>
+      <div id="view-btns" class="lv-rec"><button id="toggle-live" class="secondary">Werte anzeigen</button><button id="toggle-ekg" class="secondary" aria-pressed="false">EKG zeigen</button><button id="dim-on" class="secondary" hidden><svg class="pi" aria-hidden="true"><use href="icons.svg#moon-stars"/></svg> Abdunkeln</button></div>
       <p id="breath-hint" class="small muted" hidden>Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.</p>
       <div id="walk-panel" hidden>
         <p id="walk-strap" class="warn" hidden>Gurt prüfen (anfeuchten, Sitz)</p>
@@ -206,7 +206,7 @@
         <div class="mt m-time"><span id="pr-title" class="mt-k"></span><b id="pr-time" class="mt-v">–</b><progress id="pr-progress" max="1" value="0"></progress></div>
         <button type="button" id="pr-pacer" class="pacer" aria-label="Atembild wechseln"><span class="pacer-dot" id="pr-dot"></span><span id="pr-txt" class="pacer-txt">gleich geht es los</span><span class="art-dots" aria-hidden="true"></span></button>
         <p class="small muted">Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen. Ohne Gurt wird nichts gespeichert.</p>
-        <div class="lv-rec"><button id="pr-stop" class="secondary">Beenden</button></div>
+        <div class="lv-rec"><button id="pr-dim" class="secondary"><svg class="pi" aria-hidden="true"><use href="icons.svg#moon-stars"/></svg> Abdunkeln</button><button id="pr-stop" class="secondary">Beenden</button></div>
       </div>
       <div id="pr-end" hidden>
         <h2>Fertig</h2>
@@ -461,6 +461,12 @@
   </section>
 </main>
 <button id="job" class="job" hidden><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9"/><circle id="job-ring" cx="18" cy="18" r="15.9" pathLength="100"/></svg><b id="job-pct"></b><span id="job-text"></span></button>
+<!-- Abgedunkelte Atemübung (dimview.js) -->
+<div id="dim" class="dim" role="dialog" aria-modal="true" aria-label="Atemübung, abgedunkelt" hidden>
+  <div id="dim-curve" class="dim-curve"></div>
+  <p id="dim-note" class="dim-note" role="status"></p>
+  <button type="button" id="dim-off" class="dim-off" aria-label="Abdunkeln beenden">×</button>
+</div>
 <div id="pocket" class="pocket" hidden>
   <div class="pocket-zone" id="pocket-unlock"><span>Entsperren: 2 s halten</span><i></i></div>
   <div class="pocket-main">

@@ -321,6 +321,14 @@ public class AppTest {
         assertEquals("content://call_log/calls [date, duration] type IN (1,2) AND duration >= 300", CallList.asked); // weder Nummer noch Name
     }
 
+    @Test public void abdunkelnBlendetLeistenAusUndWiederEin() throws Exception {
+        android.view.View v = a.getWindow().getDecorView(); int m = android.view.View.SYSTEM_UI_FLAG_FULLSCREEN | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+        call("bar", "color", "#ffd569"); int before = v.getSystemUiVisibility();
+        assertTrue(call("full", "on", true).getBoolean(0)); assertEquals(before | m, v.getSystemUiVisibility());
+        call("full", "on", false); assertEquals(before, v.getSystemUiVisibility());
+        call("full", "on", true); call("hello"); assertEquals(before, v.getSystemUiVisibility()); // Seite neu geladen
+    }
+
     @Test public void gurtWaehlenVerbindenLesenAbbruch() throws Exception {
         a.dispatch("t" + ++n, "bt.choose", "{\"prefix\":\"Polar\"}"); idle();
         String[] asked = shadowOf(a).getLastRequestedPermission().requestedPermissions;

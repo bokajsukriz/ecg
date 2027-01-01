@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+### Atemübung abdunkeln (App 3.44.0)
+- Während der Atemübung gibt es den Knopf „Abdunkeln“: schwarzer Bildschirm, darauf nur der Pulsverlauf in gedämpftem Grün und ein X. Ohne Gurt steht dort die Atemkurve.
+- Der Punkt am Ende der Linie wird beim Einatmen größer und beim Ausatmen kleiner. Ton oder Vibration laufen wie eingestellt weiter.
+- X oder „Zurück“ beenden nur das Abdunkeln, die Übung läuft weiter. Warnungen stehen gedämpft unter der Kurve. Nach dem Ende bleibt es dunkel mit „Fertig“, bis man das X antippt.
+- In der Android-App verschwinden dabei auch Status- und Navigationsleiste.
+- Im Resonanztest gibt es den Knopf nicht, weil der Puls das Atmen beeinflussen würde. Service-Worker-Cache v155.
+
 ### Handyzeit-Warnung über den ganzen Bildschirm (App 3.43.0)
 - Die Warnung überlagert jetzt den ganzen Bildschirm und bleibt, bis man „Verstanden“ antippt. „Zurück“ und „Start“ schließen sie nicht. Der Knopf reagiert erst nach 1,5 Sekunden, damit man sie nicht aus Versehen wegtippt.
 - Dafür braucht es einmal die Freigabe „Über anderen Apps einblenden“, erklärt unter „Mehr → Bildschirmzeit“. Ohne sie kommt weiter der kleine Hinweis.

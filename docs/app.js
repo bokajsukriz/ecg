@@ -16,7 +16,7 @@ import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay, 
 import { extraBeats, extraBeatsHtml } from './extrabeats.js';
 import { followHtml, readState, eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
 import { crashFollow, dayState, eveningDone, Q_FIELDS, qAnswered, eventsOf, weeksOf, actsOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel, estAfterEdit, withoutEst } from './survey.js';
-import { breathSetupHtml, paceHtml, paceNumber, clampPace, dotAt, waveLoop, SIGH, SLOW } from './breathview.js';
+import { fillAt, breathSetupHtml, paceHtml, paceNumber, clampPace, dotAt, waveLoop, SIGH, SLOW } from './breathview.js';
 import { BREATH, BREATH_WORD, RESONANCE, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS, wholeCycles } from './breath.js';
 import { RES, resonancePlan, testState } from './resonance.js';
 import { resonanceHtml } from './resonanceview.js';
@@ -47,6 +47,7 @@ const BP_GRACE_S = 180; // so lange darf der Stehtest nach den 10 min für die l
 import { lineChartSvg, rmssdLines, dashHtml, thinPts, RANGES } from './liveview.js';
 import { buzz, BUZZ } from './buzz.js';
 import { BREATH_ART } from './pacerart.js';
+import { dimSvg, waveRuns, DIM } from './dimview.js';
 import { EkgScreen } from './ekglive.js';
 import { EKG, SYMPTOM, spotLabel, ekgSignal } from './analysis/ekg.js';
 import { parseRecordingFiles } from './analysis/parse.js';
@@ -136,13 +137,14 @@ async function routeInner(my) {
 }
 window.addEventListener('popstate', () => {
   if (skipPop) { skipPop = false; return; }
+  if (!$('dim').hidden) { dim(false); skipPop = true; history.forward(); return; } // Zurück beendet nur das Abdunkeln, die Übung läuft weiter
   if (sheetStep) { sheetStep = false; if (dc?.form) { dc.form = null; drawSheet(); return; } } // Zurück schließt nur das Eintragen
   route();
 });
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (!b) return; if (b.classList.contains('nav')) dcDay = null; go(b.dataset.go); }); // der Reiter „Tag“ beginnt bei heute
 
 /** Fehler und Hinweise, auf die man reagieren muss: Einblendung bleibt bis zum Schließen */
-function banner(msg) { $('banner').hidden = !msg; $('banner-text').textContent = msg || ''; if (msg) hideToast(); }
+function banner(msg) { $('banner').hidden = !msg; $('banner-text').textContent = msg || ''; if (msg) hideToast(); dimNote(); }
 $('banner-close').onclick = () => banner('');
 /** Rückmeldung als Einblendung, verschwindet von selbst (Tippen blendet sofort aus); stay = bleibt bis zur nächsten Meldung */
 let toastTimer = null;
@@ -156,7 +158,7 @@ $('toast').onclick = hideToast;
 function log(msg) { banner(msg); console.warn(msg); }
 
 // ---------- Geräte-Ereignisse
-function alertMsg(msg) { const a = $('alert'); a.hidden = !msg; a.textContent = msg || ''; }
+function alertMsg(msg) { const a = $('alert'); a.hidden = !msg; a.textContent = msg || ''; dimNote(); }
 let stalled = null; // { hr, ecg }: Gurt verbunden, aber diese Datenströme schweigen
 let noContact = false; // Gurt meldet fehlenden Hautkontakt (Anzeige neben dem Bluetooth-Symbol)
 const handlers = {
@@ -653,7 +655,7 @@ async function startRecording() {
   $('ms-title').textContent = sitRun ? 'Handy-Vergleich' : { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: activity ? 'Offene Messung' : 'Spaziergang', atemuebung: resRun ? 'Resonanztest' : 'Atemübung', ekg: 'EKG' }[mode] || 'Messung';
   msTick();
   $('pacer').hidden = !rec.breath; showArt(); $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = phases[0].key === 'baseline' ? 'normal atmen' : 'gleich geht es los';
-  $('breath-hint').hidden = !rec.breath;
+  $('breath-hint').hidden = !rec.breath; $('dim-on').hidden = !rec.pulse;
   startLive({ protocol, mode });
   startEkg(); $('mark').hidden = rec.ekg; // eigene Taste „Ich spüre was“
   $('sound-toggle').hidden = live; showSound();
@@ -1177,7 +1179,7 @@ async function flipArt(dir = 1) {
 for (const id of ['pacer', 'pr-pacer']) { $(id).onclick = () => flipArt(); onSwipe($(id), (dir) => flipArt(-dir)); }
 /** Pulskurve zeichnen, etwa 15 Bilder pro Sekunde; hört auf, sobald ein anderes Bild gewählt oder die Messung zu Ende ist */
 function drawPulse(at = performance.now()) {
-  const p = rec?.pulse; if (!p || artNow() !== 'puls') return;
+  const p = rec?.pulse; if (!p || artNow() !== 'puls' || !$('dim').hidden) return;
   p.raf = requestAnimationFrame(drawPulse);
   if (at - p.drawn < 60) return;
   p.drawn = at;
@@ -1187,6 +1189,36 @@ function drawPulse(at = performance.now()) {
   $('pacer-dot').innerHTML = pulseCurveSvg({ runs, range: p.range, now, silent: now - p.last > 5 * (rec.speed || 1),
     breath: from != null ? { key: b.key, from, to: from + rec.meta.planned - b.el0 } : null });
 }
+/**
+ * Abgedunkelt: schwarzer Bildschirm mit Pulsverlauf (ohne Gurt: Atemkurve) und einem X. Übung, Ton und Vibration laufen unverändert weiter.
+ * Warnungen stehen gedämpft unter der Kurve. Am Ende bleibt es dunkel, bis man das X antippt. Im Resonanztest fehlt der Knopf wie die Pulskurve.
+ */
+let dimRaf = 0, dimDrawn = 0, dimRange = null;
+const dimRuns = () => !!rec || !!(practice && !practice.done);
+function dim(on) {
+  $('dim').hidden = !on; cancelAnimationFrame(dimRaf); dimRange = null; dimDrawn = 0;
+  window.ekgNative?.call('full', { on }).catch(() => {});
+  if (on) { dimNote(); drawDim(); $('dim-off').focus({ preventScroll: true }); } else { $('dim-curve').innerHTML = ''; if (rec?.pulse) showArt(); }
+}
+function dimNote() { if (!$('dim').hidden) $('dim-note').textContent = dimRuns() ? $('alert').textContent || $('banner-text').textContent : 'Fertig'; } // Meldungen nach dem Ende warten unter dem Schwarz
+function drawDim(at = performance.now()) {
+  if ($('dim').hidden) return;
+  if (!dimRuns()) { $('dim-curve').innerHTML = ''; return dimNote(); }
+  dimRaf = requestAnimationFrame(drawDim);
+  if (dimDrawn && at - dimDrawn < 60) return;
+  dimDrawn = at;
+  const box = $('dim-curve'), size = { w: box.clientWidth, h: box.clientHeight };
+  if (!rec) { // ohne Gurt
+    const t = Math.max(0, (performance.now() - practice.t0) / 1000);
+    box.innerHTML = dimSvg({ runs: waveRuns(practice.key, t), range: { lo: 0, hi: 1 }, now: t, fill: fillAt(practice.key, t), past: DIM.wave, ...size });
+    return;
+  }
+  const b = rec.breath, now = wallS(Date.now() - rec.wall0), runs = rec.pulse.trace.runs(now - PC.past), t = b.t0 != null ? now - wallS(b.t0 - rec.wall0) : -1;
+  dimRange = pulseRange(runs, dimRange, 0.08);
+  box.innerHTML = dimSvg({ runs, range: dimRange, now, fill: t >= 0 && t < rec.meta.planned - b.el0 ? fillAt(b.key, t) : null, ...size });
+}
+$('dim-on').onclick = $('pr-dim').onclick = () => dim(true);
+$('dim-off').onclick = () => dim(false);
 /** Dauer und Richtung der Bewegung an das Atembild geben */
 function movePacer(dot, kind, s) { dot.style.transitionDuration = dot.style.animationDuration = `${s}s`; dot.className = `pacer-dot ${kind}`; }
 /** Atem-Taktgeber: Das Atembild wächst beim Einatmen und wird beim Ausatmen kleiner; Klangschale bei jedem Wechsel */

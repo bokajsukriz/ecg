@@ -157,7 +157,7 @@ public class MainActivity extends Activity {
             case "update.install": run(upd, r, new Job() { public void run() throws Exception { updater.permitted(); updater.download(); updater.install(r, false); } }); return;
             case "hello": // Seite neu geladen: nichts Altes weiterlaufen lassen
                 signal.cancel();
-                strap.disconnect(); screen(false); files(r, new Job() { public void run() { files.reset(); r.ok(null); } }); return;
+                strap.disconnect(); screen(false); full(false); files(r, new Job() { public void run() { files.reset(); r.ok(null); } }); return;
             case "bt.devices": r.ok(strap.devices()); return;
             case "bt.choose": bluetooth(r, new Runnable() { public void run() { strap.choose(a.optString("prefix"), r); } }); return;
             case "bt.connect": { final String id = a.getString("id"); bluetooth(r, new Runnable() { public void run() { strap.connect(id, r); } }); return; }
@@ -192,6 +192,7 @@ public class MainActivity extends Activity {
                 r.ok(Calls.get(MainActivity.this, a.getLong("min")));
             } }); return;
             case "screen": screen(a.getBoolean("on")); r.ok(null); return;
+            case "full": full(a.getBoolean("on")); r.ok(null); return;
             case "bar": bar(a.getString("color")); r.ok(null); return;
             case "copy": ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("PAISPace", a.getString("text"))); r.ok(null); return;
             case "dir.pick": files.pick(a.isNull("start") ? null : a.getString("start"), r); return;
@@ -253,6 +254,12 @@ public class MainActivity extends Activity {
 
     // ---- Bildschirm
     private void screen(boolean on) { if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }
+    /** Status- und Navigationsleiste ausblenden (abgedunkelte Atemübung); Wischen vom Rand zeigt sie kurz */
+    private void full(boolean on) {
+        int m = View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+        View v = getWindow().getDecorView(); int f = v.getSystemUiVisibility();
+        v.setSystemUiVisibility(on ? f | m : f & ~m);
+    }
     private void bar(String color) {
         int c;
         try { c = Color.parseColor(color); } catch (RuntimeException e) { return; }

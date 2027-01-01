@@ -19,7 +19,7 @@ function fakeAndroid() {
     'bt.read': () => b64(new Uint8Array([255])),
     'bt.write': ({ s, c, v }) => { const b = un(v); setTimeout(() => emit(s, c, new Uint8Array([0xf0, b[0], b[1], 0])), 5); return null; },
     'bt.notify': ({ c, on }) => { A.on[c] = on; return null; },
-    screen: ({ on }) => { A.screen = on; return null; }, bar: ({ color }) => { A.bar = color; return null; }, copy: ({ text }) => { A.copied = text; return null; },
+    screen: ({ on }) => { A.screen = on; return null; }, bar: ({ color }) => { A.bar = color; return null; }, full: ({ on }) => { A.full = on; return null; }, copy: ({ text }) => { A.copied = text; return null; },
     'dir.pick': () => ({ uri: 'content://baum', name: 'Sicherung' }),
     'file.open': (t) => { outs[++h] = { t, parts: [] }; return h; },
     'file.write': ({ h: x, v }) => { outs[x].parts.push(un(v)); return null; },
@@ -66,6 +66,12 @@ function fakeAndroid() {
 }
 const A = (page, fn) => page.evaluate(fn);
 test.beforeEach(async ({ page }) => { await page.addInitScript(fakeAndroid); await page.goto('./'); await page.click('#welcome-empty'); await expect(page.locator('[data-view="home"]')).toBeVisible(); });
+
+test('Abdunkeln blendet die Leisten von Android aus und danach wieder ein', async ({ page }) => {
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="atemuebung"]'); await page.click('[data-set="breathStrap"][data-val="false"]'); await page.click('#start');
+  await page.click('#pr-dim'); await expect.poll(() => A(page, () => window.__android.full)).toBe(true);
+  await page.click('#dim-off'); await expect.poll(() => A(page, () => window.__android.full)).toBe(false);
+});
 
 test('Messen über die Android-Brücke, Verbindung bricht ab und kommt wieder', async ({ page }) => {
   await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]');
