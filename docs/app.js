@@ -26,12 +26,14 @@ import { buildPrompt, parseNachtrag, planNachtrag, showFields, estimatedDays } f
 import * as garmin from './garmin.js';
 import { nightGauges, stripHtml, garminHistoryHtml, garminMoreHtml } from './garminview.js';
 import * as daycurve from './daycurve.js';
+import { dayLoad } from './dayload.js';
 import { dayHtml as curveHtml, headHtml, sheetHtml, geom as curveGeom } from './dayview.js';
 import * as screentime from './screentime.js';
+import * as phonepulse from './phonepulse.js';
 import * as calls from './calls.js';
 import * as recacts from './recacts.js';
 import { VALUES, valueHtml } from './detailview.js';
-import { screenHistoryHtml, screenGauges, screenMoreHtml } from './screenview.js';
+import { screenHistoryHtml, screenGauges, screenMoreHtml, pulseHtml, sitHtml } from './screenview.js';
 import { buildReport, reportName } from './report.js';
 import { liveVals, rmssdVals, livePast, pastText } from './kpi.js';
 import { setChartWidth } from './charts.js';
@@ -531,6 +533,7 @@ function protocolOf(mode) {
   if (mode === 'aktivitaet') return S.actKind === 'offen' ? 'aktivitaet' : 'gehen';
   if (mode === 'atemuebung') return 'uebung';
   if (mode === 'ekg') return 'ekg';
+  if (sitRun) return 'handyvergleich';
   return Number(S.restMin) ? 'ruhe' : 'frei'; // Ruhe ohne feste Dauer = früheres „Frei“: nicht im Ruhe-Verlauf
 }
 function plan(mode) {
@@ -553,7 +556,8 @@ function plan(mode) {
         { key: 'measure', dur: wholeCycles(S.breath, S.breathDur * 60), label: BREATH[S.breath].title, pacer: true }];
     }
     case 'ekg': return [{ key: 'measure', dur: (Number(S.ekgMin) || 0) * 60, label: `EKG läuft – ruhig ${VERB[S.ekgPosture] || 'liegen'}` }]; // ohne Einschwingen: Beschwerden sollen sofort aufgezeichnet werden
-    default: return [...settleP, { key: 'measure', dur: (Number(S.restMin) || 0) * 60, label: `Messung – ruhig ${VERB[posture] || 'liegen'}` }];
+    default: if (sitRun) return [{ key: 'baseline', dur: phonepulse.SIT.lead, label: 'Ankommen: ruhig sitzen' }, ...sitRun.map((k) => ({ key: 'measure', dur: phonepulse.SIT.step, label: phonepulse.SIT_TEXT[k], sit: k }))];
+      return [...settleP, { key: 'measure', dur: (Number(S.restMin) || 0) * 60, label: `Messung – ruhig ${VERB[posture] || 'liegen'}` }];
   }
 }
 
@@ -604,6 +608,7 @@ async function startRecording() {
   const ctx = {};
   const walk = protocol === 'gehen', activity = protocol === 'aktivitaet';
   if (mode === 'morgen') { ctx.posture = 'liegend'; ctx.context ||= 'morgens'; }
+  else if (protocol === 'handyvergleich') ctx.posture = 'sitzend';
   else if (mode === 'ruhe' || mode === 'atemuebung') ctx.posture = S.restPosture;
   else if (mode === 'ekg') ctx.posture = S.ekgPosture;
   ctx.context ||= autoContext(now.getHours()); // Tageszeit immer speichern
@@ -622,6 +627,7 @@ async function startRecording() {
       disconnects: 0, reconnects: 0, markers: 0, duration: 0, battery: $('lv-battery').textContent.replace(/^ · /, ''), warnings: [],
       protocol, mode, settle: ['settle', 'baseline'].includes(phases[0]?.key) ? phases[0].dur : 0, standAt: null, background: [], patch: ctx, demo: !!dev.isDemo,
       ...(mode === 'aktivitaet' ? { activity: activity ? 'offen' : 'spaziergang', hrLimit: hrLimit() } : {}),
+      ...(sitRun ? { compare: { steps: [] } } : {}),
       ...(resRun ? { breathing: RESONANCE, resonance: { test: resRun.test, block: resRun.block, steps: [] } } : mode === 'atemuebung' ? { breathing: S.breath, pacerInhale: inhaleExhale(S.breath).inhale, pacerExhale: inhaleExhale(S.breath).exhale, pacerStart: null } : {}),
       ...((walk || activity) && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
       ...(walk ? { walkEnd: null, recoveryPosture: null, plannedWalk: phases[0].dur || null } : {}),
@@ -642,9 +648,9 @@ async function startRecording() {
   const live = !!rec.walk;
   msSetup(protocol);
   loadPast('ms-', { id: rec.meta.id, modus: mode, protocol, lage: ctx.posture, atemuebung: rec.meta.breathing, time: Infinity });
-  $('live').hidden = live ? false : S.blind || !msCfg.tiles.length; showLiveBtn();
-  $('toggle-live').hidden = live || !msCfg.tiles.length;
-  $('ms-title').textContent = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: activity ? 'Offene Messung' : 'Spaziergang', atemuebung: resRun ? 'Resonanztest' : 'Atemübung', ekg: 'EKG' }[mode] || 'Messung';
+  $('live').hidden = live ? false : S.blind || !!sitRun || !msCfg.tiles.length; showLiveBtn();
+  $('toggle-live').hidden = live || !!sitRun || !msCfg.tiles.length; $('fg-hint').textContent = sitRun ? 'Andere Apps sind erlaubt' : 'App offen lassen';
+  $('ms-title').textContent = sitRun ? 'Handy-Vergleich' : { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: activity ? 'Offene Messung' : 'Spaziergang', atemuebung: resRun ? 'Resonanztest' : 'Atemübung', ekg: 'EKG' }[mode] || 'Messung';
   msTick();
   $('pacer').hidden = !rec.breath; showArt(); $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = phases[0].key === 'baseline' ? 'normal atmen' : 'gleich geht es los';
   $('breath-hint').hidden = !rec.breath;
@@ -661,7 +667,8 @@ async function startRecording() {
   alertMsg(''); $('stand-safe').hidden = true; $('stand-signal').hidden = true; $('stand-wait').hidden = true; $('bp-panel').hidden = !rec.bp; $('bp-entry').hidden = true; $('bp-list').innerHTML = ''; $('bp-open').hidden = !rec.bp;
   await go('measure');
   if (rec.ekg) rec.view.screen.start();
-  resRun = null;
+  if (sitRun) sitSignals();
+  resRun = sitRun = null;
   rec.timer = setInterval(tickRecording, TICK_MS);
 }
 
@@ -860,6 +867,7 @@ async function tickRecording() {
     if (ph.p.stand) { $('stand-safe').hidden = false; standSignal(); }
     if (ph.i > 0) buzz(120);
     if (rec.meta.resonance) resStep(ph.p);
+    if (ph.p.sit) sitStep(ph.p, el - ph.start);
   }
   $('countdown').textContent = ph.left != null ? fmtDur(Math.ceil(ph.left)) : fmtDur(el);
   $('progress').value = rec.meta.planned ? Math.min(1, el / rec.meta.planned) : 0; $('progress').hidden = !rec.meta.planned;
@@ -1290,6 +1298,7 @@ async function stopRecording(reason, { discard = false } = {}) {
   if (!rec) return;
   closeStop();
   const r = rec; clearInterval(r.timer); clearTimeout(r.breath?.timer);
+  if (r.meta.compare) { window.ekgNative?.call('signal.set', { list: [] }).catch(() => {}); warnQuiet = 0; syncWarn().catch((e) => console.warn(e)); }
   r.live?.terminate(); r.live = null; r.view.screen?.stop(); r.view.worker?.terminate(); r.view.on = false; r.view.worker = null;
   if (r.walk && !r.walk.activity && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // „Beenden“ oder Abbruch: Gehen endet hier, ohne Stehen danach
   pocket(false);
@@ -1515,7 +1524,7 @@ $('toggle-live').onclick = () => { const l = $('live'); l.hidden = !l.hidden; sh
 function noteVisible() {
   const dur = wallS(Date.now() - rec.hiddenAt);
   rec.meta.background.push({ at_s: Math.round(rec.hiddenEl * 10) / 10, duration_s: Math.round(dur * 10) / 10 });
-  rec.meta.warnings.push(`App ${dur.toFixed(0)} s im Hintergrund (ab ${rec.hiddenEl.toFixed(0)} s)`);
+  if (!rec.meta.compare) rec.meta.warnings.push(`App ${dur.toFixed(0)} s im Hintergrund (ab ${rec.hiddenEl.toFixed(0)} s)`);
   rec.hiddenAt = null;
   return dur;
 }
@@ -1525,7 +1534,7 @@ document.addEventListener('visibilitychange', () => {
   if (!rec) return;
   if (document.visibilityState === 'hidden') { rec.hiddenAt = Date.now(); rec.hiddenEl = strapS(); rec.hiddenSincePacket = true; }
   else {
-    if (rec.hiddenAt) { const d = noteVisible(); alertMsg(`Die App war ${d.toFixed(0)} s im Hintergrund. Android drosselt dann Bluetooth – bitte im Vordergrund lassen.`); }
+    if (rec.hiddenAt) { const d = noteVisible(); if (!rec.meta.compare) alertMsg(`Die App war ${d.toFixed(0)} s im Hintergrund. Android drosselt dann Bluetooth – bitte im Vordergrund lassen.`); }
     if (!wakeLock) requestWakeLock();
   }
 });
@@ -1638,6 +1647,39 @@ async function savePace() {
 }
 $('opts').addEventListener('input', (e) => { if (e.target.id === 'bp-range') movePace(Number(e.target.value)); });
 $('opts').addEventListener('change', (e) => { if (e.target.id === 'bp-range') savePace(); });
+// ---------- Handy-Vergleich im Sitzen: ein Teil mit, ein Teil ohne Handy in einer Aufnahme (Rechnung in phonepulse.js)
+let sitRun = null; // Reihenfolge der Teile, nur zwischen Start und Beginn der Aufnahme
+/** Alle Vergleiche mit Urteil, ob sie zählen; ob das Handy wie gedacht benutzt wurde, sagt die Bildschirmzeit */
+function sitList(metas, analyses, screen) {
+  const by = new Map(analyses.map((a) => [a.id, a])), days = new Map(screen.days.map((d) => [d.date, d])), out = (p) => screentime.isSkipped(p, screen.skip);
+  return metas.filter((m) => !m.deleted_at && !m.demo && by.get(m.id)?.vergleich).sort((a, b) => Date.parse(a.started) - Date.parse(b.started)).map((m) => {
+    const r = by.get(m.id).vergleich, t0 = Date.parse(m.started), d = days.get(dateKey(new Date(t0))), known = r.valid && d && d.at >= t0 + 1000 * Math.max(...r.steps.map((s) => s.end_s));
+    const why = r.why || (known ? phonepulse.sitUse(r.steps, t0, phonepulse.splitDay(d, out).on.map(([x, y]) => [x, y].map((s) => daycurve.timeAt(d.date, 0) + s * 1000))) : null);
+    return { id: m.id, time: t0, first: r.first, r, ok: !why, why };
+  });
+}
+async function startSit() {
+  if (starting || rec) return;
+  const [metas, analyses, screen] = await Promise.all([store.allMeta(), store.allAnalyses(), screentime.load()]), order = phonepulse.sitOrder(sitList(metas, analyses, screen));
+  await window.ekgNative?.call('pause.ask').catch(() => {}); // Benachrichtigungen: so kommt das Zeichen zum Wechsel auch an, wenn eine andere App offen ist
+  S.mode = 'ruhe'; sitRun = order;
+  try { await begin(); } finally { sitRun = null; }
+}
+/** Beginn eines Teils auf der RR-Achse. late: so viele Sekunden nach dem geplanten Wechsel bemerkt (im Hintergrund laufen Zeitgeber seltener) */
+function sitStep(p, late) {
+  const steps = rec.meta.compare.steps, t = rrAxisNow() - late, prev = steps.at(-1);
+  addMarker(`vergleich_${p.sit}`);
+  if (prev) prev.end_s = t;
+  steps.push({ key: p.sit, start_s: t, end_s: t + p.dur });
+}
+/** Zeichen zum Wechsel und zum Ende stellt Android: Es kommt auch bei ausgeschaltetem Bildschirm pünktlich */
+function sitSignals() {
+  let at = 0; const list = [];
+  for (const p of rec.phases) { if (p.sit) list.push({ ms: at * 1000, text: p.label }); at += p.dur; }
+  list.push({ ms: at * 1000, text: 'Fertig. Der Vergleich ist gespeichert, sobald du PAISPace öffnest.' });
+  window.ekgNative?.call('signal.set', { list }).catch((e) => log('Zeichen zum Wechsel fehlt: ' + e.message));
+  warnQuiet = Date.now() + at * 1000 + 60000; syncWarn().catch((e) => console.warn(e)); // sonst käme mitten im Teil mit Handy die Warnung
+}
 // ---------- Resonanztest: der Stand ergibt sich aus den Aufnahmen und übersteht damit Backup und Wiederherstellen
 let resState = null, resRun = null; // resRun: { test, block, paces } nur zwischen Start und Beginn der Aufnahme
 async function loadResonance() {
@@ -1752,7 +1794,7 @@ function openFromList(e) {
   go(li.dataset.kind === 'rec' ? 'result' : 'entry', li.dataset.id);
 }
 $('recent').onclick = openFromList;
-$('history').onclick = openFromList;
+$('history').onclick = (e) => (e.target.closest('#sit-start') ? startSit().catch(showError) : openFromList(e));
 
 // ---------- Ergebnis / Einzelansicht
 async function loadRows() {
@@ -2105,11 +2147,15 @@ addEventListener('pagehide', runPendingBackup);
 // ---------- Verlauf
 async function renderHistory() {
   if (S.histTab === 'tag') S.histTab = 'ueberblick'; // bis 3.37 gab es hier den Reiter „Tag“, jetzt die Startseite
-  const { rows, entries, analyses } = await loadRows();
+  const { rows, entries, analyses, metas } = await loadRows();
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === S.histTab));
   const width = cardW();
   if (S.histTab === 'garmin' && window.ekgNative) { const watch = await garmin.allDays(), o = garminHistoryHtml(watch, { range: S.histRange ?? '91', width, today: today(), base: watchBase(rows, watch), diary: overviewDays(rows, today()) }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return; }
-  if (S.histTab === 'bildschirm' && window.ekgNative) { const o = screenHistoryHtml(await screentime.load(), { range: S.histRange ?? '91', width, today: today(), diary: overviewDays(rows, today()) }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return; }
+  if (S.histTab === 'bildschirm' && window.ekgNative) {
+    const screen = await screentime.load(), range = S.histRange ?? '91', from = range ? addDays(today(), 1 - Number(range)) : '', sit = sitList(metas, analyses, screen);
+    const extra = screen.days.length ? pulseHtml(phonepulse.phonePulse((await phoneDays(screen, entries)).filter((d) => d.date >= from)), { width }) + sitHtml(sit, phonepulse.sitSummary(sit)) : '';
+    const o = screenHistoryHtml(screen, { range, width, today: today(), diary: overviewDays(rows, today()), extra }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return;
+  }
   if (S.histTab === 'ueberblick') { renderOverview(rows, entries, width, await garmin.allDays().catch(() => [])); return; }
   const range = S.histRange ?? '91';
   const out = S.histTab === 'extraschlaege' ? extraBeatsHtml(extraBeats(rows, analyses, { range, today: today() }), { range, width }) : historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range, width, weeks: weeksOf(entries), events: eventsOf(entries) });
@@ -2472,10 +2518,32 @@ async function loadCurve(rows, entries) {
   const own = days.get(day) || daycurve.slotsOf([], day), byDay = new Map(watch.map((w) => [w.date, w])), at = (k) => byDay.get(k), awakeAt = (k) => daycurve.awakeOf(k, at(k), at(addDays(k, 1)));
   const awake = awakeAt(day), ref = daycurve.usualOf(days, day, (k) => k === today() || bad.has(k), awakeAt), usual = ref.n < daycurve.REF_MIN ? daycurve.ownUsual(own.v, awake, ref.n) : ref, all = actsOf(entries), acts = all.filter((e) => dateKey(new Date(e.datetime)) === day), sections = daycurve.sections(own.v, usual, awake);
   const gone = [...lst(S.diaryHidden, 'act'), ...lst(S.diaryRemoved, 'act')], base = [...new Set([...DIARY_ACTIVITIES, ...S.customActivities, ...Object.keys(CURVE_ACTS)])].filter((n) => !gone.includes(n) && actCat(n) !== 'n');
+  const actsOn = new Map(); for (const e of all) { const k = dateKey(new Date(e.datetime)); actsOn.set(k, [...(actsOn.get(k) || []), e]); }
   dc = { day, today: today(), v: own.v, last: own.last, usual, awake, acts, sections, asks: daycurve.openSections(sections, acts), names: daycurve.rankNames(base, all.filter((e) => e.act_strength), rows.filter((r) => r.kind === 'day')), body: curveBody, days: raw.size,
     watch: (at(day)?.activities || []).filter((a) => /^\d\d:\d\d/.test(a.time)).map((a) => ({ from: Number(a.time.slice(0, 2)) * 60 + Number(a.time.slice(3)), min: (a.duration_s || 0) / 60, type: a.type })),
+    phone: await phoneStrip(day),
+    load: dayLoad(new Map([...days].map(([k, s]) => [k, { ...s, awake: awakeAt(k), acts: actsOn.get(k) || [] }])), day, { normal: (k) => k !== today() && !bad.has(k), end: day === today() && own.last !== null ? Math.floor(daycurve.minuteOf(own.last) / daycurve.SLOT) + 1 : undefined }),
     measure: (from, min) => daycurve.measure(own.v, usual, from, min), canSync: !!window.ekgNative && !!(await garmin.status()).key, form: same ? dc.form : null };
   if (dc.form?.ask !== undefined && !dc.asks.some((s) => s.from === dc.form.ask)) dc.form = null;
+}
+/** Handyzeit eines Tages für den Streifen unter der Kurve, in Minuten; null, wenn die Bildschirmzeit aus ist oder fehlt */
+async function phoneStrip(day) {
+  if (!window.ekgNative || !(await store.getSetting('screenTime', false))) return null;
+  const s = await screentime.load(), d = s.days.find((x) => x.date === day); if (!d) return null;
+  const { on, calm } = phonepulse.splitDay(d, (p) => screentime.isSkipped(p, s.skip)), m = (l) => l.map(([a, b]) => [a / 60, b / 60]);
+  return { on: m(on), calm: m(calm.filter(([a, b]) => b - a >= phonepulse.CALM_LONG / 1000)) };
+}
+/** Je Tag der Puls am Handy und ohne. Ausgenommen werden körperliche Aktivitäten, Telefonate und Aufgezeichnetes, nicht Aufregung oder Kopfarbeit: Die kann gerade vom Handy kommen */
+async function phoneDays(screen, entries) {
+  const list = screen.days; if (!list.length) return [];
+  const watch = new Map((await garmin.allDays()).map((w) => [w.date, w])), pulse = await garmin.pulseDays(list[0].date, list.at(-1).date), out = (p) => screentime.isSkipped(p, screen.skip);
+  const acts = actsOf(entries).filter((e) => e.act_name && (curveBody(e.act_name) || e.act_name === calls.CALL_NAME || recacts.isRecAct(e))).map((e) => [Date.parse(e.datetime), Date.parse(e.datetime) + e.act_min * 60000]);
+  return list.map((d) => {
+    const w = watch.get(d.date), t0 = daycurve.timeAt(d.date, 0), ms = (l) => l.map(([a, b]) => [t0 + a * 1000, t0 + b * 1000]), { on, calm } = phonepulse.splitDay(d, out), awake = daycurve.awakeOf(d.date, w, watch.get(addDays(d.date, 1)));
+    const own = (w?.activities || []).filter((a) => /^\d\d:\d\d/.test(a.time) && a.duration_s > 0 && recacts.watchName(a.type)).map((a) => { const t = daycurve.timeAt(d.date, Number(a.time.slice(0, 2)) * 60 + Number(a.time.slice(3, 5))); return [t, t + a.duration_s * 1000]; });
+    const r = phonepulse.dayDiff({ pulse: pulse.get(d.date) || [], on: ms(on), calm: ms(calm), acts: [...acts, ...own], from: daycurve.timeAt(d.date, awake.from), to: Math.min(d.at, daycurve.timeAt(d.date, awake.to)) });
+    return r && { date: d.date, ...r };
+  }).filter(Boolean);
 }
 function drawCurve() {
   dc.width = cardW(); $('home-today').hidden = dc.day !== dc.today;
@@ -2660,14 +2728,15 @@ $('app-update-go').onclick = async () => {
 // ---------- Bildschirmzeit (nur in der Android-App, nur wenn eingeschaltet)
 async function drawScreen() {
   if (!window.ekgNative) return;
-  const [on, st, days, warn, min, ok] = await Promise.all([store.getSetting('screenTime', false), screentime.status(), screentime.load(), store.getSetting('warn', false), store.getSetting('warnMin', screentime.WARN_MIN), screentime.warnAllowed()]);
-  $('screen-more').innerHTML = screenMoreHtml(on, st, days.days, { on: warn, min, ok });
+  const [on, st, days, warn, min, may] = await Promise.all([store.getSetting('screenTime', false), screentime.status(), screentime.load(), store.getSetting('warn', false), store.getSetting('warnMin', screentime.WARN_MIN), screentime.warnAllowed()]);
+  $('screen-more').innerHTML = screenMoreHtml(on, st, days.days, { on: warn, min, ...may });
 }
 /** Warnung nach langer Handyzeit: Android den gewünschten Stand sagen. Auch beim Öffnen und Zurückkehren, falls Android sie beendet hat */
+let warnQuiet = 0; // während des Handy-Vergleichs: bis wann sie schweigt (ms)
 async function syncWarn() {
   if (!window.ekgNative) return;
   const [screen, warn, min] = await Promise.all([store.getSetting('screenTime', false), store.getSetting('warn', false), store.getSetting('warnMin', screentime.WARN_MIN)]);
-  await screentime.warnSet(screen && warn, min);
+  await screentime.warnSet(screen && warn, min, warnQuiet);
 }
 /** Neue Zeiten holen: beim Öffnen und Zurückkehren, nie während einer Messung */
 let screenBusy = false;
@@ -2690,6 +2759,7 @@ $('screen-more').addEventListener('click', async (e) => {
     if (act === 'off') await store.setSetting('screenTime', false);
     if (act === 'access' || act === 'info') { await screentime.openAccess(act === 'info'); return; }
     if (act === 'warn-open') { await screentime.warnSettings(); return; }
+    if (act === 'warn-over') { await screentime.warnOver(); return; }
     if (act === 'warn-on') { await store.setSetting('warn', true); await screentime.warnAsk(); }
     if (act === 'warn-off') await store.setSetting('warn', false);
     if (act === 'show') { S.histTab = 'bildschirm'; await store.setSetting('histTab', S.histTab); await go('history'); return; }

@@ -8,7 +8,7 @@ import { Q_COLS, qRow, SURVEY_KINDS, addDays, estFields, EST_ROW } from './surve
 export const EXPORT_COLS = [...HIST_COLS, ...EXTRA_COLS, 'anstieg_stehtest', 'aktivitaeten', 'schritte', 'garmin_stress',
   // ab App 2.6: Stehtest (Beschwerden, Abbruch, Blutdruck) und Abendabfrage
   'stehtest_beschwerden_vorher', 'stehtest_beschwerden', 'stehtest_beschwerden_danach', 'stehtest_abbruch', 'blutdruck', ...Q_COLS, 'rhythmus_unregelmaessig', 'pausen', 'laengste_pause_s', 'schnelle_serien'];
-export const PROTOCOLS = { ruhe: 'Ruhe', stehtest: 'Stehtest', frei: 'Frei', uebung: 'Atemübung', gehen: 'Gehen', aktivitaet: 'Aktivität', ekg: 'EKG' };
+export const PROTOCOLS = { ruhe: 'Ruhe', stehtest: 'Stehtest', frei: 'Frei', uebung: 'Atemübung', gehen: 'Gehen', aktivitaet: 'Aktivität', ekg: 'EKG', handyvergleich: 'Handy-Vergleich' };
 export const MODES = { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: 'Aktivität', atemuebung: 'Atemübung', ekg: 'EKG' };
 export const ACTIVITIES = { spaziergang: 'Spaziergang', offen: 'Offene Messung', arztbesuch: 'Arztbesuch', haushalt: 'Haushalt', sonstiges: 'Sonstiges' };
 /** Messmodus einer Verlaufszeile; ältere Aufnahmen und Einträge ohne Rohdaten nach Protokoll */
@@ -22,6 +22,7 @@ export function modeLabel(r) {
   const m = rowMode(r);
   if (m === 'tag') return 'Tagebuch';
   if (m === 'morgen') return r.protocol === 'stehtest' ? 'Morgen + Stehtest' : 'Morgen';
+  if (r.protocol === 'handyvergleich') return PROTOCOLS.handyvergleich;
   if (m === 'ruhe' && r.protocol === 'frei') return 'Ruhe (offen)';
   if (m === 'aktivitaet') return ACTIVITIES[r.aktivitaet] || (r.protocol === 'gehen' ? 'Spaziergang' : 'Aktivität');
   if (m === 'atemuebung' && r.atemuebung === RESONANCE) return BREATH[RESONANCE].label;

@@ -184,12 +184,13 @@ const N = () => globalThis.ekgNative;
 export const status = () => N().call('usage.status');
 /** Warnung nach langer Handyzeit (Pause.java), läuft in Android weiter, auch wenn PAISPace zu ist. Zur Wahl stehen diese Minuten am Stück */
 export const WARN_MINS = [5, 10, 15, 20, 30], WARN_MIN = 10;
-/** Darf die Warnung erscheinen? ask fragt Android, nach zweimal „Nicht zulassen“ kommt keine Frage mehr */
+/** { notes: Hinweis erlaubt, over: darf den ganzen Bildschirm überlagern }. ask fragt Android, nach zweimal „Nicht zulassen“ kommt keine Frage mehr */
 export const warnAllowed = () => N().call('pause.status');
 export const warnAsk = () => N().call('pause.ask');
 export const warnSettings = () => N().call('pause.open');
-/** Ein- und ausschalten; dieselbe Auswahl der Apps wie bei der Bildschirmzeit geht mit */
-export const warnSet = async (on, min) => N().call('pause.set', { on, min, skip: { ...Object.fromEntries([...SKIP].map((p) => [p, true])), ...(await load()).skip } });
+export const warnOver = () => N().call('pause.over');
+/** Ein- und ausschalten; quiet: bis dahin (ms) Ruhe; dieselbe Auswahl der Apps wie bei der Bildschirmzeit geht mit */
+export const warnSet = async (on, min, quiet = 0) => N().call('pause.set', { on, min, quiet, skip: { ...Object.fromEntries([...SKIP].map((p) => [p, true])), ...(await load()).skip } });
 export const openAccess = (info = false) => N().call('usage.open', { info });
 /** Neues holen. Zwei Tage vor dem jüngsten gespeicherten beginnen: Der erste Tag der Abfrage liefert nur den Anschluss, der Vorabend kann noch offen gewesen sein */
 export async function sync(now = Date.now()) {

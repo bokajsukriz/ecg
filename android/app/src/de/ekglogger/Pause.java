@@ -4,7 +4,7 @@ import android.app.*;
 import android.content.*;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
-import android.media.AudioManager;
+import android.media.*;
 import android.os.*;
 import android.telecom.TelecomManager;
 import java.io.*;
@@ -14,6 +14,7 @@ import org.json.*;
 /**
  * Warnung nach langer Handyzeit am Stück. Läuft als eigener kleiner Prozess ohne WebView neben der App, damit sie dafür nicht im Speicher bleiben muss.
  * Gezählt wird wie bei „Am Stück“ (docs/screentime.js): ab 5 min ohne Bildschirm oder nur in ausgenommenen Apps beginnt die Zählung neu.
+ * Mit „Über anderen Apps einblenden“ überlagert die Warnung den ganzen Bildschirm, bis man sie wegtippt (PauseView.java), sonst kommt sie als Hinweis.
  * Nachgesehen wird nur bei eingeschaltetem Bildschirm und erst, wenn die Grenze frühestens erreicht sein kann. Gespeichert wird nur die Einstellung.
  */
 public class Pause extends Service {
@@ -23,7 +24,7 @@ public class Pause extends Service {
 
     // ---- Einstellung: Datei statt SharedPreferences, weil zwei Prozesse sie lesen
     private static android.util.AtomicFile file(Context c) { return new android.util.AtomicFile(new File(c.getFilesDir(), "pause.json")); }
-    /** { on, min, skip: { Paket: zählt nicht mit } } */
+    /** { on, min, skip: { Paket: zählt nicht mit }, quiet: bis dahin (ms) nicht warnen } */
     static JSONObject config(Context c) { try { return new JSONObject(new String(file(c).readFully(), "UTF-8")); } catch (IOException | JSONException e) { return new JSONObject(); } }
     static void set(Context c, JSONObject o) throws IOException {
         android.util.AtomicFile f = file(c); FileOutputStream s = f.startWrite();
@@ -38,8 +39,9 @@ public class Pause extends Service {
     public static class Again extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) { if (Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) start(c); }
     }
-    /** Darf die Warnung erscheinen? */
-    static boolean allowed(Context c) {
+    /** { notes: Hinweis erlaubt, over: darf den ganzen Bildschirm überlagern } */
+    static JSONObject status(Context c) throws JSONException { return new JSONObject().put("notes", notesAllowed(c)).put("over", PauseView.allowed(c)); }
+    private static boolean notesAllowed(Context c) {
         NotificationManager m = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE); NotificationChannel k = m.getNotificationChannel(WARN);
         return m.areNotificationsEnabled() && (k == null || k.getImportance() != NotificationManager.IMPORTANCE_NONE);
     }
@@ -72,17 +74,19 @@ public class Pause extends Service {
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable check = new Runnable() { public void run() { check(); } };
-    private final BroadcastReceiver screen = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { h.removeCallbacks(check); if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) check(); } };
+    private final BroadcastReceiver screen = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { h.removeCallbacks(check); if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) hide(); else check(); } };
     private JSONObject config = new JSONObject();
     private final List<long[]> talks = new ArrayList<>(); private long talkFrom, phase, level;
+    private long open; private PauseView view; // Minuten der noch nicht weggetippten Warnung, 0 = keine; ihr Fenster, solange es zu sehen ist
     private Object modes; // AudioManager.OnModeChangedListener, ab Android 12
     private NotificationManager notes;
 
     long now() { return System.currentTimeMillis(); } // Tests stellen die Uhr
     private long limit() { return Math.max(1000, Math.round(config.optDouble("min", 10) * 60000)); }
+    private int mode() { return ((AudioManager) getSystemService(AUDIO_SERVICE)).getMode(); }
     /** Gespräche, auch über WhatsApp und Ähnliches, erkennt man am Tonmodus; dafür braucht es keine Erlaubnis */
     private boolean talking() {
-        int m = ((AudioManager) getSystemService(AUDIO_SERVICE)).getMode(); boolean on = m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION; long now = now();
+        int m = mode(); boolean on = m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION; long now = now();
         if (on && talkFrom == 0) talkFrom = now;
         if (!on && talkFrom != 0) { talks.add(new long[] {talkFrom, now}); talkFrom = 0; if (talks.size() > 50) talks.remove(0); }
         return on;
@@ -90,22 +94,39 @@ public class Pause extends Service {
     void check() {
         h.removeCallbacks(check);
         boolean talk = talking();
-        if (!((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) return; // der nächste Blick folgt mit dem Einschalten
+        if (talk || mode() != AudioManager.MODE_NORMAL) hide(); // auch wenn es gerade klingelt
+        if (!((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) { hide(); return; } // der nächste Blick folgt mit dem Einschalten
         long wait = 60000, now = now(), limit = limit();
+        long quiet = config.optLong("quiet") - now;
+        if (quiet > 0) { hide(); h.postDelayed(check, quiet); return; } // im Handy-Vergleich gehört die Zeit am Handy zur Messung
         if (!talk) try {
             Usage u = new Usage(this); JSONArray on = new JSONArray();
             if (u.granted()) u.spans(now - BACK, now, on, null);
             long[] p = phase(on, talks, now, skip());
             if (p[0] != phase) { phase = p[0]; level = 0; }
-            if (p[1] == 0) notes.cancel(3);
+            if (p[1] == 0) { notes.cancel(3); open = 0; } // Pause gemacht: erledigt
             long l = p[1] / limit;
             if (l > level && p[2] == 1) { level = l; warn(l * limit / 60000); }
-            wait = l > level ? 30000 : Math.max(1000, (l + 1) * limit - p[1]); // erreicht, aber gerade in einer ausgenommenen App: gleich noch einmal
+            if (open != 0 && p[2] == 1 && mode() == AudioManager.MODE_NORMAL) show(); else hide(); // in Telefon, Karten, PAISPace und gesperrt nie im Weg
+            wait = open != 0 ? 1000 : l > level ? 30000 : Math.max(1000, (l + 1) * limit - p[1]); // erreicht, aber gerade in einer ausgenommenen App: gleich noch einmal
         } catch (JSONException | RuntimeException e) { /* beim nächsten Mal wieder */ }
         h.postDelayed(check, wait);
     }
     private PendingIntent open() { return PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE); }
     private void warn(long min) {
+        if (PauseView.allowed(this)) {
+            open = min; if (view != null) view.minutes(min);
+            ((Vibrator) getSystemService(VIBRATOR_SERVICE)).vibrate(VibrationEffect.createOneShot(250, VibrationEffect.DEFAULT_AMPLITUDE), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
+        } else note(min);
+    }
+    private void show() {
+        if (view != null) return;
+        PauseView v = new PauseView(new android.view.ContextThemeWrapper(this, getApplicationInfo().theme), new Runnable() { public void run() { open = 0; hide(); check(); } });
+        v.minutes(open);
+        try { v.show(); view = v; } catch (RuntimeException e) { long min = open; open = 0; note(min); } // Freigabe gerade entzogen
+    }
+    private void hide() { if (view != null) { view.hide(); view = null; } }
+    private void note(long min) {
         notes.notify(3, new Notification.Builder(this, WARN).setSmallIcon(getApplicationInfo().icon).setContentTitle(min + " Minuten am Handy")
             .setContentText("Leg es am besten kurz weg. Nach 5 Minuten Pause zählt es neu.").setCategory(Notification.CATEGORY_REMINDER).setContentIntent(open()).setAutoCancel(true).build());
     }
@@ -116,8 +137,8 @@ public class Pause extends Service {
         NotificationChannel w = new NotificationChannel(WARN, "Warnung bei langer Handyzeit", NotificationManager.IMPORTANCE_HIGH); // blendet sich oben ein
         w.setSound(null, null); w.enableVibration(true); w.setVibrationPattern(new long[] {0, 250}); // kein Ton, nur einmal kurz vibrieren
         notes.createNotificationChannel(w);
-        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON); f.addAction(Intent.ACTION_SCREEN_OFF);
-        registerReceiver(screen, f); // beides sendet nur Android selbst
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON); f.addAction(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_USER_PRESENT);
+        registerReceiver(screen, f); // das sendet nur Android selbst
         if (Build.VERSION.SDK_INT >= 31) {
             AudioManager.OnModeChangedListener l = new AudioManager.OnModeChangedListener() { public void onModeChanged(int m) { check(); } };
             ((AudioManager) getSystemService(AUDIO_SERVICE)).addOnModeChangedListener(getMainExecutor(), l); modes = l;
@@ -134,7 +155,7 @@ public class Pause extends Service {
         return START_STICKY; // beendet Android den Dienst, startet es ihn wieder
     }
     @Override public void onDestroy() {
-        h.removeCallbacks(check); unregisterReceiver(screen); notes.cancel(3);
+        h.removeCallbacks(check); hide(); unregisterReceiver(screen); notes.cancel(3);
         if (modes != null) ((AudioManager) getSystemService(AUDIO_SERVICE)).removeOnModeChangedListener((AudioManager.OnModeChangedListener) modes);
     }
     @Override public IBinder onBind(Intent i) { return null; }

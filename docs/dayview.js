@@ -4,6 +4,7 @@ import { icon, actIcon } from './icons.js';
 import { LEVELS } from './history.js';
 import { typeName } from './garminview.js';
 import { isNameless } from './recacts.js';
+import { FEW, ENOUGH, RATED } from './dayload.js';
 import { SLOT, REF_MIN, clock, actFrom } from './daycurve.js';
 
 const f1 = (x) => x.toFixed(1), L = 34, H = 236, TOP = 12, BASE = H - 74, LANE = BASE + 22;
@@ -12,7 +13,7 @@ export const DURATIONS = [15, 30, 60, 120], CHIPS = 8;
 export const geom = (width, from) => ({ x: (m) => L + ((m - from * 60) * (width - L - 8)) / (1440 - from * 60), min: (x) => from * 60 + ((x - L) * (1440 - from * 60)) / (width - L - 8) });
 export const firstHour = (awake, acts) => Math.max(0, Math.min(8, Math.floor(Math.min(awake.from, ...acts.map(actFrom)) / 60)));
 
-function curve({ v, usual, asks, acts, awake, width }) {
+function curve({ v, usual, asks, acts, awake, phone, width }) {
   const from = firstHour(awake, acts), { x } = geom(width, from), i0 = (from * 60) / SLOT, shown = v.slice(i0), u = usual.own ? [] : usual.at.slice(i0);
   const all = [...shown.filter((y) => y !== null), ...u.filter(Boolean).flatMap((b) => [b.lo, b.hi])], lo = Math.floor((Math.min(...all) - 4) / 10) * 10, hi = Math.ceil((Math.max(...all) + 6) / 10) * 10;
   const y = (p) => TOP + ((hi - p) * (BASE - TOP)) / (hi - lo), mid = (i) => x((i0 + i + 0.5) * SLOT), step = hi - lo > 70 ? 40 : 20;
@@ -28,10 +29,12 @@ function curve({ v, usual, asks, acts, awake, width }) {
   for (let i = marks.length - 1, max = width - 21; i >= 0; i--, max = marks[i + 1].x - gap) marks[i].x = Math.min(marks[i].x, max);
   const sign = (k) => (k.e ? `<g data-dc-edit="${esc(k.e.entry_id)}"><circle class="dc-sign lv${k.e.act_strength || 0}" cx="${f1(k.x)}" cy="${LANE}" r="13"/><svg class="dc-ic" x="${f1(k.x - 10)}" y="${LANE - 10}" width="20" height="20"><use href="icons.svg#${actIcon(k.e.act_name)}"/></svg></g>`
     : `<g data-dc-ask="${k.s.from}"><circle class="dc-no" cx="${f1(k.x)}" cy="${LANE}" r="12"/><text class="dc-not" x="${f1(k.x)}" y="${LANE + 5.5}" text-anchor="middle">?</text></g>`);
+  // Handyzeit als Streifen zwischen Zeichen und Uhrzeiten
+  const strip = (l, cls) => (l || []).filter(([, b]) => b > from * 60).map(([a, b]) => { const p = x(Math.max(from * 60, a)); return `<rect class="${cls}" x="${f1(p)}" width="${f1(Math.max(1.5, x(Math.min(1440, b)) - p))}" y="${BASE + 41}" height="9" rx="2"/>`; }).join('');
   const label = `Puls über den Tag${asks.length ? `, höher als sonst: ${asks.map((s) => `${clock(s.from)} bis ${clock(s.to)} im Mittel ${fmt(s.v)}`).join('; ')}` : ''}`;
   return `<svg class="vd-svg" id="dc-svg" data-from="${from}" viewBox="0 0 ${width} ${H}" role="img" aria-label="${esc(label)}">
     ${asks.map((s) => zone(s.from, s.to, 'dc-ask')).join('')}${named.map((e) => zone(actFrom(e), end(e), `dc-act lv${e.act_strength || 0}`)).join('')}${ticks.map((p) => `<line class="tc-grid" x1="${L}" x2="${width - 8}" y1="${f1(y(p))}" y2="${f1(y(p))}"/><text class="tc-tick" x="${L - 6}" y="${f1(y(p) + 4)}" text-anchor="end">${p}</text>`).join('')}
-    ${band}<path class="vd-now dc-line" d="${line}"/>${marks.map(sign).join('')}
+    ${band}<path class="vd-now dc-line" d="${line}"/>${marks.map(sign).join('')}${strip(phone?.calm, 'dc-calm')}${strip(phone?.on, 'dc-phone')}
     ${[0, 6, 9, 12, 15, 18, 21, 24].filter((h) => h >= from).map((h) => `<text class="tc-tick" x="${f1(x(h * 60))}" y="${H - 5}" text-anchor="${h === 24 ? 'end' : h === from ? 'start' : 'middle'}">${h}</text>`).join('')}</svg>`;
 }
 const compare = (m, own) => (m.v === null ? '' : `Puls ${fmt(m.v)}${m.med === null ? '' : `, sonst ${own ? 'an dem Tag ' : ''}${fmt(m.med)}`}`);
@@ -69,6 +72,19 @@ export function sheetHtml(d, form) {
 }
 const watchNote = (s, watch) => { const own = watch.find((a) => a.from < s.to && a.from + a.min > s.from); return own ? ` · Uhr: ${esc(typeName(own.type))}` : ''; };
 const askHtml = (s, d) => `<button type="button" class="dc-row" data-dc-ask="${s.from}"><i aria-hidden="true">?</i><span><b>Was war da?</b><small>${clock(s.from)}–${clock(s.to)} · Puls ${fmt(s.v)}${watchNote(s, d.watch)}</small></span><u>Eintragen</u></button>`;
+/** Anstrengung des Tages (dayload.js): Zahl, Worte, Balken mit dem Üblichen */
+function loadHtml(l, { isToday, last, later }) {
+  if (!l) return '';
+  const at = isToday ? new Date(last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '', title = isToday ? 'Anstrengung bisher' : 'Anstrengung des Tages';
+  if (l.score === null) return `<div class="dl" id="day-load"><p class="dl-k">${title}</p><p class="small muted">Die Zahl kommt ab ${FEW} Tagen mit Puls ohne Einbruch oder Infekt, bisher ${l.n}.</p></div>`;
+  const W = 330, x = (v) => f1((v * W) / 100), key = (cls, t) => `<span><svg aria-hidden="true"><rect width="12" height="10" rx="3" class="${cls}"/></svg>${t}</span>`;
+  const notes = [l.gaps && 'Die Uhr hat nicht durchgehend gemessen, die Zahl ist eher zu niedrig.', l.prelim && `Vorläufig. Der Vergleich kommt ab ${ENOUGH} Tagen ohne Einbruch oder Infekt, bisher ${l.n}.`,
+    !l.prelim && l.unrated && `Der Vergleich kommt, wenn an ${RATED} anderen Tagen etwas bewertet ist.`, later && 'Spätere Einträge zählen, sobald der Puls dazu da ist.'].filter(Boolean);
+  const range = l.lo === null ? '' : `<rect class="dl-u" x="${x(l.lo)}" width="${f1(Math.max(6, ((l.hi - l.lo) * W) / 100))}" y="1" height="24" rx="6"/><text class="tc-tick" x="${f1(Math.max(36, Math.min(W - 36, ((l.lo + l.hi) / 2 / 100) * W)))}" y="40" text-anchor="middle">${isToday ? 'sonst bis jetzt' : 'sonst'}</text>`;
+  return `<div class="dl" id="day-load"><p class="dl-k">${title}</p><p class="dl-n"><b>${l.score}</b><small>von 100</small>${l.word ? `<span>${l.word}</span>` : ''}</p>
+    <svg class="dl-bar" viewBox="0 0 ${W} ${range ? 44 : 26}" role="img" aria-label="${title}: ${l.score} von 100${l.word ? `, ${l.word}` : ''}${at ? `, Stand ${at} Uhr` : ''}"><rect class="dl-t" width="${W}" height="18" y="4" rx="9"/><clipPath id="dl-clip"><rect width="${x(l.score)}" height="18" y="4" rx="${Math.min(9, l.score)}"/></clipPath><g clip-path="url(#dl-clip)"><rect class="dl-p" width="${x(l.pulse)}" height="18" y="4"/><rect class="dl-f" x="${x(l.pulse)}" width="${x(l.felt)}" height="18" y="4"/></g>${range}</svg>
+    <div class="vd-key">${key('dl-p', 'Puls')}${key('dl-f', 'deine Angaben')}<span>50 = üblicher Tag</span></div>${l.top.length ? `<p class="small">Am meisten gezählt: ${l.top.map(esc).join(', ')}</p>` : ''}${notes.map((n) => `<p class="small muted">${n}</p>`).join('')}</div>`;
+}
 /** Kopf der Startseite: Tag mit Blättern */
 export function headHtml(d) {
   const date = new Date(d.day + 'T12:00:00'), ago = Math.round((new Date(d.today + 'T12:00:00') - date) / 86400000), long = (o) => date.toLocaleDateString('de-DE', o), word = ['Heute', 'Gestern'][ago];
@@ -83,7 +99,7 @@ export function dayHtml(d, { width = 360, busy = false, canSync = false, native 
   const isToday = d.day === d.today, own = d.last !== null, few = d.usual.own, ready = d.usual.at.some(Boolean);
   const refresh = isToday && canSync ? `<button type="button" class="link" data-dc="sync"${busy ? ' disabled' : ''}>${busy ? 'Lädt …' : 'Puls aktualisieren'}</button>` : '';
   const at = own && isToday ? `<span>Stand ${new Date(d.last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</span>` : '';
-  const chart = own ? `${curve({ ...d, width })}<div class="vd-key"><span><svg aria-hidden="true"><line x1="0" x2="16" y1="5" y2="5" class="vd-now"/></svg>Puls</span>${few ? '' : '<span><svg aria-hidden="true"><rect width="16" height="10" rx="3" class="dc-band"/></svg>sonst um diese Zeit</span>'}${at}${refresh}</div>
+  const chart = own ? `${curve({ ...d, width })}<div class="vd-key"><span><svg aria-hidden="true"><line x1="0" x2="16" y1="5" y2="5" class="vd-now"/></svg>Puls</span>${few ? '' : '<span><svg aria-hidden="true"><rect width="16" height="10" rx="3" class="dc-band"/></svg>sonst um diese Zeit</span>'}${d.phone?.on.length ? '<span><svg aria-hidden="true"><rect width="16" height="10" rx="3" class="dc-phone"/></svg>am Handy</span>' : ''}${d.phone?.calm.length ? '<span><svg aria-hidden="true"><rect x="1" y="1" width="14" height="8" rx="2" class="dc-calm"/></svg>zählt nicht mit</span>' : ''}${at}${refresh}</div>
       ${few ? `<p class="small muted">${ready ? 'Vorläufig mit dem Rest des Tages verglichen. ' : ''}Der Vergleich mit anderen Tagen kommt ab ${REF_MIN} Tagen ohne Einbruch, bisher ${d.usual.n}.</p>` : ''}`
     : native ? `<p class="muted">${d.days ? 'Für diesen Tag ist kein Pulsverlauf gespeichert.' : 'Noch kein Pulsverlauf. Unter „Mehr → Garmin“ verbinden und abrufen.'}</p>${refresh}` : '';
   const calm = own && ready && !d.sections.length ? '<p class="small muted">Kein Abschnitt mit deutlich höherem Puls als sonst.</p>' : '';
@@ -92,5 +108,6 @@ export function dayHtml(d, { width = 360, busy = false, canSync = false, native 
   const list = d.acts.filter((e) => e.act_name).sort((a, b) => actFrom(a) - actFrom(b)).map((e) => ({ e, m: d.measure(actFrom(e), e.act_min) }));
   const sum = [1, 2, 3, null].map((n) => [list.filter(({ e }) => (e.act_strength || null) === n).length, n ? LEVELS[n] : 'offen']).filter(([n]) => n).map(([n, l]) => `${n} ${l}`).join(' · ');
   const done = list.length ? `<div class="card" id="dc-list"><div class="dc-h"><h2>Kraft gekostet</h2><span class="small muted">${sum}</span></div>${list.map(({ e, m }) => `<button type="button" class="dc-row" data-dc-edit="${esc(e.entry_id)}">${icon(actIcon(e.act_name))}<span><b>${esc(e.act_name)}</b><small>${clock(actFrom(e))}, ${fmt(e.act_min)} min${m.v === null ? '' : ` · ${compare(m, d.usual.own)}`}</small></span>${e.act_strength ? `<em class="lv${e.act_strength}">${LEVELS[e.act_strength]}</em>` : `<u>${isNameless(e) ? 'Benennen' : 'Bewerten'}</u>`}</button>`).join('')}</div>` : '';
-  return `<div class="card" id="dc-card">${chart}${calm}${add}</div>${asks}${done}`;
+  const load = loadHtml(d.load, { isToday, last: d.last, later: isToday && own && d.acts.some((e) => e.act_strength && Date.parse(e.datetime) + e.act_min * 60000 > d.last + 600000) });
+  return `<div class="card" id="dc-card">${load}${chart}${calm}${add}</div>${asks}${done}`;
 }

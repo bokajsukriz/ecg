@@ -246,11 +246,51 @@ public class AppTest {
         assertEquals(Pause.class.getName(), shadowOf(app).getNextStoppedService().getComponent().getClassName());
         new Pause.Again().onReceive(app, new android.content.Intent("android.intent.action.BOOT_COMPLETED")); assertNull(shadowOf(app).getNextStartedService());
     }
+    private static PauseView full() { for (android.view.View v : ((org.robolectric.shadows.ShadowWindowManagerImpl) org.robolectric.shadow.api.Shadow.extract(RuntimeEnvironment.getApplication().getSystemService("window"))).getViews()) if (v instanceof PauseView) return (PauseView) v; return null; }
+    @Test public void warnungUeberDenGanzenBildschirm() throws Exception {
+        android.app.Application app = RuntimeEnvironment.getApplication(); android.media.AudioManager audio = (android.media.AudioManager) app.getSystemService("audio"); String video = "org.example.video";
+        shadowOf((android.app.AppOpsManager) app.getSystemService("appops")).setMode("android:get_usage_stats", android.os.Process.myUid(), app.getPackageName(), android.app.AppOpsManager.MODE_ALLOWED);
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
+        call("pause.set", "on", true, "min", 10);
+        event(clock(), 15, "android"); event(clock(), 1, video);
+        android.app.Service s = Robolectric.buildService(Clocked.class).create().startCommand(0, 1).get();
+        idle(9 * 60000); assertNull(full());
+        idle(62000); PauseView v = full(); assertNotNull(v); assertNull(warning()); // kein zweiter Hinweis daneben
+        assertEquals("10 Minuten am Handy", v.title.getText().toString()); assertEquals(2038, ((WindowManager.LayoutParams) v.getLayoutParams()).type);
+        assertTrue(v.dispatchKeyEvent(new android.view.KeyEvent(0, 4))); idle(1000); assertNotNull(full()); // „Zurück“
+        audio.setMode(android.media.AudioManager.MODE_RINGTONE); idle(1500); assertNull(full()); // es klingelt
+        audio.setMode(android.media.AudioManager.MODE_NORMAL); idle(61000); assertNotNull(full());
+        event(clock(), 1, "com.android.dialer"); idle(1500); assertNull(full()); // Notruf
+        event(clock(), 1, video); idle(1500); v = full(); assertNotNull(v);
+        event(clock(), 17, "android"); idle(1500); assertNull(full()); event(clock(), 18, "android"); idle(1500); v = full(); // gesperrt
+        idle(2000); v.ok.performClick(); assertNull(full()); idle(5 * 60000); assertNull(full());
+        idle(5 * 60000); assertEquals("20 Minuten am Handy", full().title.getText().toString());
+        event(clock(), 1, app.getPackageName()); idle(1500); assertNull(full()); idle(5 * 60000); event(clock(), 1, video); idle(3000); assertNull(full()); // Pause gemacht: erledigt
+        idle(10 * 60000); assertNotNull(full());
+        call("pause.set", "on", true, "min", 10, "quiet", clock() + 20 * 60000); s.onStartCommand(null, 0, 2); assertNull(full()); // Handy-Vergleich
+        idle(19 * 60000); assertNull(full()); idle(70000); assertNotNull(full());
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+    }
+    @Test public void zeichenZumWechsel() throws Exception {
+        android.app.NotificationManager nm = (android.app.NotificationManager) a.getSystemService("notification");
+        JSONArray list = new JSONArray().put(new JSONObject().put("ms", 60000).put("text", "Handy weglegen")).put(new JSONObject().put("ms", 660000).put("text", "Handy benutzen"));
+        assertTrue(call("signal.set", "list", list).getBoolean(0));
+        idle(50000); assertNull(shadowOf(nm).getNotification(Signal.ID));
+        idle(11000); assertEquals("Handy weglegen", String.valueOf(shadowOf(nm).getNotification(Signal.ID).extras.get("android.text")));
+        assertTrue(nm.getNotificationChannel(Signal.CHANNEL).shouldVibrate());
+        idle(600000); assertEquals("Handy benutzen", String.valueOf(shadowOf(nm).getNotification(Signal.ID).extras.get("android.text")));
+        // beendet: nichts mehr; ohne Benachrichtigungen nur Vibration
+        nm.cancelAll(); call("signal.set", "list", list); call("signal.set", "list", new JSONArray()); idle(700000); assertNull(shadowOf(nm).getNotification(Signal.ID));
+        shadowOf(nm).setNotificationsEnabled(false); call("signal.set", "list", list); idle(60500); assertNull(shadowOf(nm).getNotification(Signal.ID));
+        assertTrue(shadowOf((android.os.Vibrator) a.getSystemService("vibrator")).isVibrating());
+    }
     @Test public void warnungFragtNachBenachrichtigungen() throws Exception {
         a.dispatch("t" + ++n, "pause.ask", "{}"); idle();
         assertArrayEquals(new String[] {Manifest.permission.POST_NOTIFICATIONS}, shadowOf(a).getLastRequestedPermission().requestedPermissions);
-        a.onRequestPermissionsResult(shadowOf(a).getLastRequestedPermission().requestCode, new String[0], new int[0]); assertTrue(await(n).getBoolean(0));
-        shadowOf((android.app.NotificationManager) a.getSystemService("notification")).setNotificationsEnabled(false); assertFalse(call("pause.status").getBoolean(1));
+        a.onRequestPermissionsResult(shadowOf(a).getLastRequestedPermission().requestCode, new String[0], new int[0]); assertTrue(await(n).getJSONObject(1).getBoolean("notes"));
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false); shadowOf((android.app.NotificationManager) a.getSystemService("notification")).setNotificationsEnabled(false); assertEquals("{\"notes\":false,\"over\":false}", call("pause.status").getJSONObject(1).toString());
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true); assertTrue(call("pause.status").getJSONObject(1).getBoolean("over"));
+        call("pause.over"); android.content.Intent o = shadowOf(a).getNextStartedActivity(); assertEquals("android.settings.action.MANAGE_OVERLAY_PERMISSION package:" + a.getPackageName(), o.getAction() + " " + o.getData());
         call("pause.open"); assertEquals("android.settings.APP_NOTIFICATION_SETTINGS", shadowOf(a).getNextStartedActivity().getAction());
     }
 

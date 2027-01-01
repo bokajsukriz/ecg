@@ -7,6 +7,7 @@ import { standChart, hrChart, spectrumChart, poincareChart, medianChart, ecgStri
 import { unsureRow, counted, normalRange, pastValues, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, withStandRef, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL, stepsShade, stepsMax } from './history.js';
 import { BREATH } from './breath.js';
 import { blockCard } from './resonanceview.js';
+import { sitCard } from './screenview.js';
 import { HUB_NOTE, POTS_HINT, repeatsTile } from './analysis/auswertung.js';
 import { WALK_SAFE_PCT, REC_STANDING_MSG } from './analysis/walk.js';
 import { RHYTHM_MSG } from './analysis/rhythm.js';
@@ -67,7 +68,7 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
   const offen = !breathing && !isRestProtocol(cur);
   const nr = breathing || offen ? null : normalRange(rows, cur);
   const wk = pastLine(rows, a, meta);
-  if (!breathing) return restResultHtml({ a, meta, rows, head, backupInfo, cur, offen, nr });
+  if (!breathing) return restResultHtml({ a, meta, rows, head: head + (a.vergleich ? sitCard(a.vergleich) : ''), backupInfo, cur, offen, nr });
   const tiles = [tile('Puls', fmt(td.puls), 'Schläge/min', wk('puls', td.puls)), tile('RMSSD', fmt(td.rmssd), 'ms, bereinigt', wk('rmssd', td.rmssd, { log: true })),
     tile('Atmung', fmt(r.atmung_min, 1), `Züge/min${BREATH[r.atemuebung]?.phases ? ', Vorgabe ' + (60 / BREATH[r.atemuebung].phases.reduce((x, p) => x + p.s, 0)).toFixed(1).replace('.', ',') : ''}`, wk('atmung_min', r.atmung_min, { dec: 1 })),
     ...(a.hub ? [tile('Puls-Hub im Takt', fmt(a.hub.during, 1), '/min je Atemzug, Median', wk('puls_hub_takt', a.hub.during, { dec: 1 })), tile('Puls-Hub vorher', fmt(a.hub.before, 1), '/min, ohne Takt', wk('puls_hub_vorher', a.hub.before, { dec: 1 }))]

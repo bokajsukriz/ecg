@@ -12,7 +12,7 @@ const NUMBERS = ['actual_duration_seconds', 'ecg_sampling_rate_hz', 'ble_ecg_seq
   'settle_seconds', 'stand_at_seconds', 'walk_end_seconds'];
 const WORDS = {
   mode: ['morgen', 'ruhe', 'aktivitaet', 'atemuebung', 'ekg'],
-  protocol: ['ruhe', 'stehtest', 'frei', 'uebung', 'gehen', 'aktivitaet', 'ekg'],
+  protocol: ['ruhe', 'stehtest', 'frei', 'uebung', 'gehen', 'aktivitaet', 'ekg', 'handyvergleich'],
   posture: ['liegend', 'sitzend', 'stehend', 'gehend', 'aktiv'],
 };
 /** „Ich spüre was“ (Messart EKG) und „Markieren“ (übrige Messarten) */
