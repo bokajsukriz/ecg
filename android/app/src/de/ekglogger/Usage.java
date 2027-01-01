@@ -59,12 +59,13 @@ class Usage {
                 case 15: // SCREEN_INTERACTIVE; war er schon an, ist das Handy dazwischen abgestürzt: letztes Lebenszeichen gilt
                     if (since != 0) { add(on, apps, since, last, was); since = 0; }
                     lit = true; woke = t; break;
-                case 16: case 26: lit = false; break; // SCREEN_NON_INTERACTIVE, DEVICE_SHUTDOWN
+                case 16: lit = false; break; // SCREEN_NON_INTERACTIVE
                 case 17: locked = true; break; // KEYGUARD_SHOWN
                 case 18: locked = false; break; // KEYGUARD_HIDDEN
                 case 1: app = e.getPackageName() == null ? "" : e.getPackageName(); break; // ACTIVITY_RESUMED: gilt, bis die nächste App vorn ist
-                case 27: // DEVICE_STARTUP: kommt beim Hochfahren oft erst kurz nach „Bildschirm an“, dann bleibt er an; sonst gilt das letzte Lebenszeichen
-                    if (woke == 0 || t - woke > BOOT) { lit = false; end = last; } break;
+                case 26: case 27: // DEVICE_SHUTDOWN, DEVICE_STARTUP. Beim Hochfahren trägt Android beide oft erst kurz nach „Bildschirm an“ ein, in wechselnder Folge: Dann bleibt er an
+                    if (woke != 0 && t - woke <= BOOT) break;
+                    lit = false; if (e.getEventType() == 27) end = last; break; // ohne Herunterfahren davor gilt das letzte Lebenszeichen
                 default:
             }
             boolean use = lit && !locked;
