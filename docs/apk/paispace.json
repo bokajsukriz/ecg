@@ -1,5 +1,5 @@
 {
- "version": "3.41.0",
- "notes": "Was du mit dem Gurt misst (Spaziergang, offene Messung) oder auf der Garmin-Uhr startest, steht jetzt von selbst im Tagesverlauf, auch Früheres. Gleiches erscheint nur einmal. Wie viel Kraft es gekostet hat, tippst du über „Bewerten“ an.",
- "sha256": "7e955f880d41c4f6144e0fe806f4292f95ccfd61466ca2866e486bda4b8ae2c8"
+ "version": "3.43.0",
+ "notes": "Die Warnung nach langer Handyzeit überlagert jetzt den ganzen Bildschirm, bis du sie wegtippst. Dafür einmal unter „Mehr → Bildschirmzeit“ „Einblenden erlauben“ antippen. Neu auf der Startseite: Anstrengung des Tages von 0 bis 100 und die Handyzeit unter der Pulskurve. Im Verlauf unter „Bildschirm“: dein Puls am Handy und ein Vergleich im Sitzen.",
+ "sha256": "26880da4b284cfa89423a2db831ebce585b8fba847e621ae6b425bc0f5220276"
 }
