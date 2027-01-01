@@ -2566,8 +2566,7 @@ async function loadCurve(rows, entries) {
 async function phoneStrip(day) {
   if (!window.ekgNative || !(await store.getSetting('screenTime', false))) return null;
   const s = await screentime.load(), d = s.days.find((x) => x.date === day); if (!d) return null;
-  const { on, calm } = phonepulse.splitDay(d, (p) => screentime.isSkipped(p, s.skip)), m = (l) => l.map(([a, b]) => [a / 60, b / 60]);
-  return { on: m(on), calm: m(calm.filter(([a, b]) => b - a >= phonepulse.CALM_LONG / 1000)) };
+  return { on: phonepulse.splitDay(d, (p) => screentime.isSkipped(p, s.skip)).on.map(([a, b]) => [a / 60, b / 60]) }; // nur, was mitzählt
 }
 /** Je Tag der Puls am Handy und ohne. Ausgenommen werden körperliche Aktivitäten, Telefonate und Aufgezeichnetes, nicht Aufregung oder Kopfarbeit: Die kann gerade vom Handy kommen */
 async function phoneDays(screen, entries) {

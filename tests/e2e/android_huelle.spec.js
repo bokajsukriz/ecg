@@ -482,7 +482,7 @@ test('Handyzeit und Puls: Streifen unter der Kurve, Puls am Handy, Vergleich im 
   });
   // Startseite: Streifen am Vortag
   await page.click('nav [data-go="live"]'); await page.click('nav [data-go="home"]'); await page.click('[data-dc="prev"]');
-  await expect(page.locator('#dc-svg .dc-phone')).toHaveCount(3); await expect(page.locator('#dc-svg .dc-calm')).toHaveCount(1); await expect(page.locator('#dc-card .vd-key').last()).toContainText('am Handy');
+  await expect(page.locator('#dc-svg .dc-phone')).toHaveCount(3); await expect(page.locator('#dc-card .vd-key').last()).toContainText('am Handy'); await expect(page.locator('#dc-card')).not.toContainText('zählt nicht mit'); // Headspace fehlt
   await pics(page.locator('#dc-card'), 'handy-streifen');
   // Verlauf
   await page.click('nav [data-go="history"]'); await page.click('[data-tab="bildschirm"]');

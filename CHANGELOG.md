@@ -9,6 +9,9 @@
 - In der Android-App verschwinden dabei auch Status- und Navigationsleiste.
 - Im Resonanztest gibt es den Knopf nicht, weil der Puls das Atmen beeinflussen würde. Service-Worker-Cache v155.
 
+### Tagesverlauf: nur Handyzeit, die mitzählt (App 3.44.0)
+- Der Streifen unter der Pulskurve zeigt nur noch Handyzeit, die mitzählt. Ausgenommene Apps (etwa Headspace) und ihr Eintrag in der Legende entfallen. An der Rechnung ändert sich nichts.
+
 ### „Mehr“ übersichtlicher (App 3.44.0)
 - Alle Abschnitte sind zugeklappt und öffnen sich per Antippen. Oben bleiben nur der Knopf „Nach Updates suchen“ und die Versionsnummer.
 - Ist in einem Abschnitt etwas zu tun, steht das rechts auf der zugeklappten Zeile: etwa „Freigabe fehlt“, „Neuer Schlüssel nötig“ oder „Nicht gesichert“.
