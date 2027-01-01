@@ -2660,8 +2660,8 @@ $('app-update-go').onclick = async () => {
 // ---------- Bildschirmzeit (nur in der Android-App, nur wenn eingeschaltet)
 async function drawScreen() {
   if (!window.ekgNative) return;
-  const [on, st, days, warn, min, ok] = await Promise.all([store.getSetting('screenTime', false), screentime.status(), screentime.load(), store.getSetting('warn', false), store.getSetting('warnMin', screentime.WARN_MIN), screentime.warnAllowed()]);
-  $('screen-more').innerHTML = screenMoreHtml(on, st, days.days, { on: warn, min, ok });
+  const [on, st, days, warn, min, may] = await Promise.all([store.getSetting('screenTime', false), screentime.status(), screentime.load(), store.getSetting('warn', false), store.getSetting('warnMin', screentime.WARN_MIN), screentime.warnAllowed()]);
+  $('screen-more').innerHTML = screenMoreHtml(on, st, days.days, { on: warn, min, ...may });
 }
 /** Warnung nach langer Handyzeit: Android den gewünschten Stand sagen. Auch beim Öffnen und Zurückkehren, falls Android sie beendet hat */
 async function syncWarn() {
@@ -2690,6 +2690,7 @@ $('screen-more').addEventListener('click', async (e) => {
     if (act === 'off') await store.setSetting('screenTime', false);
     if (act === 'access' || act === 'info') { await screentime.openAccess(act === 'info'); return; }
     if (act === 'warn-open') { await screentime.warnSettings(); return; }
+    if (act === 'warn-over') { await screentime.warnOver(); return; }
     if (act === 'warn-on') { await store.setSetting('warn', true); await screentime.warnAsk(); }
     if (act === 'warn-off') await store.setSetting('warn', false);
     if (act === 'show') { S.histTab = 'bildschirm'; await store.setSetting('histTab', S.histTab); await go('history'); return; }

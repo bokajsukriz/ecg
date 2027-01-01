@@ -48,7 +48,7 @@ function fakeAndroid() {
     },
     'file.share': (a) => { A.share = a; return null; },
     'usage.status': () => ({ supported: true, granted: !!A.usage }), 'usage.open': ({ info }) => { A.opened = info ? 'info' : 'access'; return null; },
-    'pause.status': () => !!A.notes, 'pause.ask': () => !!(A.notes ||= A.allowNotes), 'pause.open': () => { A.opened = 'notes'; return null; }, 'pause.set': (o) => { A.pause = o; return null; },
+    'pause.status': () => ({ notes: !!A.notes, over: !!A.over }), 'pause.ask': () => { A.notes ||= A.allowNotes; return { notes: !!A.notes, over: !!A.over }; }, 'pause.over': () => { A.opened = 'over'; return null; }, 'pause.open': () => { A.opened = 'notes'; return null; }, 'pause.set': (o) => { A.pause = o; return null; },
     'calls.status': () => !!A.calls, 'calls.ask': () => { if (A.allow) A.calls = A.allow; return !!A.calls; }, 'calls.get': ({ min }) => A.calls.filter(([, s]) => s >= min),
     'usage.get': ({ from }) => { A.usageFrom = from; return A.usage(from); },
   };
@@ -285,6 +285,9 @@ test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, lösc
   await card.locator('[data-screen="warn-open"]').click(); await expect.poll(() => A(page, () => window.__android.opened)).toBe('notes');
   await A(page, () => { window.__android.allowNotes = true; }); await card.getByText('Erlauben', { exact: true }).click(); await expect(card.locator('#warn-min')).toHaveValue('10'); await pic('warnung-an');
   expect(await pause()).toEqual({ on: true, min: 10, skip: { 'com.getsomeheadspace.android': true, 'de.sevenmind.android': true } });
+  // Ganzer Bildschirm: erst mit der Freigabe, davor mit Anleitung
+  await expect(card).toContainText('nur ein kleiner Hinweis oben'); await card.locator('[data-screen="warn-over"]').click(); await expect.poll(() => A(page, () => window.__android.opened)).toBe('over');
+  await A(page, () => { window.__android.over = true; document.dispatchEvent(new Event('visibilitychange')); }); await expect(card).not.toContainText('nur ein kleiner Hinweis'); await pic('warnung-voll');
   await card.locator('#warn-min').selectOption('15'); await expect.poll(async () => (await pause()).min).toBe(15);
   await card.getByText('Verlauf ansehen').click();
   await expect(page.locator('#history figure')).toHaveCount(4);

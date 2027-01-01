@@ -49,7 +49,7 @@ const hints = () => adb('shell', 'dumpsys notification --noredact | grep -E "and
 const events = () => adb('shell', 'dumpsys usagestats | grep -oE "time=.*type=(SCREEN|KEYGUARD|DEVICE|ACTIVITY_RESUMED)[A-Z_]*.*" | cut -c1-150 | tail -30; dumpsys window | grep -iE "mDreamingLockscreen|isKeyguardShowing|showing=" | head -4; true').replace(/\s+/g, ' ');
 const wait = async (what, fn, s = 40) => { for (let i = 0; i < s; i++) { if (fn()) return; await sleep(1000); } throw new Error(`${what}: ${hints()} pid ${pausePid()}; ${events()}`); };
 await check('Warnung bei langer Handyzeit: Erlaubnis, eigener Prozess, nur in anderen Apps', async () => {
-  await js('void (window.__ask = ekgNative.call("pause.ask"))'); await tap(/^(allow|zulassen)$/i); eq(await js('window.__ask'), true);
+  await js('void (window.__ask = ekgNative.call("pause.ask"))'); await tap(/^(allow|zulassen)$/i); eq((await js('window.__ask')).notes, true);
   await js('ekgNative.call("pause.set", { on: true, min: 0.15, skip: {} })'); await wait('Dienst läuft', () => pausePid() && /wird gez/.test(hints()));
   await sleep(12000); if (/Minuten am Handy/.test(hints())) throw new Error('warnt in PAISPace selbst');
   adb('shell', 'am', 'start', '-W', '-a', 'android.settings.SETTINGS'); await wait('Warnung', () => /Minuten am Handy/.test(hints()));
@@ -58,6 +58,19 @@ await check('Warnung bei langer Handyzeit: Erlaubnis, eigener Prozess, nur in an
 await check('Warnung: Android beendet den Prozess, er kommt wieder', async () => {
   const old = pausePid(); adb('shell', 'su', '0', 'kill', '-9', old); await wait('neuer Prozess', () => pausePid() && pausePid() !== old && /wird gez/.test(hints()), 90);
   await wait('Warnung', () => /Minuten am Handy/.test(hints()));
+});
+const shows = (re) => { try { adb('shell', 'uiautomator', 'dump', '/sdcard/u.xml'); return re.test(adb('shell', 'cat', '/sdcard/u.xml')); } catch { return false; } };
+const over = () => /PAISPace Warnung/.test(adb('shell', 'dumpsys window windows | grep -E "Window #"; true')), SET = ['shell', 'am', 'start', '-W', '-a', 'android.settings.SETTINGS'];
+await check('Warnung über den ganzen Bildschirm: bleibt bei Zurück und Start, weicht PAISPace und Anrufen, geht mit dem Knopf', async () => {
+  adb('shell', 'appops', 'set', 'de.ekglogger', 'SYSTEM_ALERT_WINDOW', 'allow'); adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity');
+  await js('ekgNative.call("pause.set", { on: true, min: 1, skip: {} })'); adb(...SET); await wait('Vollbild', over, 90); await sleep(1000);
+  const png = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }); console.log(`BILD ${png.toString('base64')}`);
+  if (!shows(/Verstanden/)) throw new Error('Text nicht zu sehen');
+  adb('shell', 'input', 'keyevent', 'BACK'); adb('shell', 'input', 'keyevent', 'HOME'); await sleep(2500); if (!over()) throw new Error('ging ohne Knopf weg');
+  adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity'); await wait('weicht PAISPace', () => !over(), 10);
+  adb(...SET); await wait('wieder da', over, 15);
+  adb('emu', 'gsm', 'call', '5550100'); await wait('weicht dem Anruf', () => !over(), 15); adb('emu', 'gsm', 'cancel', '5550100'); await wait('nach dem Anruf wieder da', over, 75);
+  await sleep(1800); await tap(/^Verstanden$/); await wait('weggetippt', () => !over(), 5);
 });
 await check('Warnung: ausgeschaltet ist sie weg', async () => {
   adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity'); await js('ekgNative.call("pause.set", { on: false, min: 10 })'); await wait('weg', () => !hints().trim());

@@ -18,6 +18,8 @@
   <!-- Warnung bei langer Handyzeit (Pause.java), auch nach einem Neustart -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+  <!-- Dieselbe Warnung über den ganzen Bildschirm (PauseView.java): gibt der Nutzer selbst in den Android-Einstellungen frei -->
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
   <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
   <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
   <!-- Bis Android 11 verlangt die Bluetooth-Suche die alten Rechte samt Standort -->

@@ -73,17 +73,21 @@ export function screenHistoryHtml(data, { range = '91', width = 360, today = day
 }
 
 /** Warnung nach langer Handyzeit, unter der Bildschirmzeit */
-function warnHtml({ on, min, ok }, btn) {
+function warnHtml({ on, min, notes, over }, btn) {
   const head = '<h3>Warnung bei langer Handyzeit</h3>';
-  if (!on) return `${head}<p class="small">Blendet nach ${min} Minuten am Stück einen Hinweis ein und empfiehlt, das Handy wegzulegen. Das läuft auch, wenn PAISPace zu ist.</p><div class="btns">${btn('warn-on', 'Warnung einschalten')}</div>`;
-  if (!ok) return `${head}<p class="small"><b>PAISPace darf noch keine Benachrichtigungen zeigen.</b> Kommt beim Tippen auf „Erlauben“ keine Frage von Android: „Einstellungen öffnen“ und dort einschalten.</p>
-    <div class="btns">${btn('warn-on', 'Erlauben')}${btn('warn-open', 'Einstellungen öffnen', 'secondary')}</div><div class="btns">${btn('warn-off', 'Warnung ausschalten', 'secondary')}</div>`;
-  return `${head}<label>Warnen nach <select id="warn-min">${WARN_MINS.map((m) => `<option value="${m}"${m === min ? ' selected' : ''}>${m} Minuten</option>`).join('')}</select></label>
-    <p class="small">Liegt das Handy 5 Minuten weg, zählt es neu. Machst du weiter, kommt die Warnung alle ${min} Minuten wieder, ohne Ton und mit kurzem Vibrieren.</p>
-    <p class="small muted">Telefonieren, Karten und Navigation, PAISPace und die Apps, die du bei „Zeit pro App“ ausgenommen hast, zählen nicht. Android zeigt dafür dauerhaft „Handyzeit wird gezählt“. Diesen Hinweis kannst du lange drücken und ausschalten, die Warnung kommt trotzdem. Bleibt sie aus: in der App-Info unter „Akku“ „Nicht eingeschränkt“ wählen.</p>
-    <div class="btns">${btn('warn-off', 'Warnung ausschalten', 'secondary')}${btn('info', 'App-Info öffnen', 'secondary')}</div>`;
+  if (!on) return `${head}<p class="small">Nach ${min} Minuten am Stück empfiehlt PAISPace über den ganzen Bildschirm, das Handy wegzulegen, bis du es wegtippst. Das läuft auch, wenn PAISPace zu ist.</p><div class="btns">${btn('warn-on', 'Warnung einschalten')}</div>`;
+  const full = over ? '' : `<p class="small"><b>Noch ist die Warnung nur ein kleiner Hinweis oben.</b> So überlagert sie den ganzen Bildschirm, bis du sie wegtippst:</p>
+    <ol class="small"><li>„Einblenden erlauben“ antippen, wenn nötig PAISPace auswählen, und den Schalter einschalten.</li>
+      <li>Meldet Android eine „eingeschränkte Einstellung“ oder ist der Schalter grau: „App-Info öffnen“, oben rechts auf die drei Punkte und „Eingeschränkte Einstellungen zulassen“. Danach Schritt 1 wiederholen.</li></ol>
+    <div class="btns">${btn('warn-over', 'Einblenden erlauben')}${btn('info', 'App-Info öffnen', 'secondary')}</div>`;
+  if (!over && !notes) return `${head}<p class="small"><b>PAISPace darf noch keine Benachrichtigungen zeigen.</b> Kommt beim Tippen auf „Erlauben“ keine Frage von Android: „Einstellungen öffnen“ und dort einschalten.</p>
+    <div class="btns">${btn('warn-on', 'Erlauben')}${btn('warn-open', 'Einstellungen öffnen', 'secondary')}</div>${full}<div class="btns">${btn('warn-off', 'Warnung ausschalten', 'secondary')}</div>`;
+  return `${head}${full}<label>Warnen nach <select id="warn-min">${WARN_MINS.map((m) => `<option value="${m}"${m === min ? ' selected' : ''}>${m} Minuten</option>`).join('')}</select></label>
+    <p class="small">Liegt das Handy 5 Minuten weg, zählt es neu. Der Knopf zum Wegtippen reagiert erst nach gut einer Sekunde, damit es nicht aus Versehen passiert. Machst du weiter, kommt die Warnung alle ${min} Minuten wieder, ohne Ton und mit kurzem Vibrieren.</p>
+    <p class="small muted">Telefonieren, Karten und Navigation, PAISPace und die Apps, die du bei „Zeit pro App“ ausgenommen hast, zählen nicht. Dort und bei Anrufen ist die Warnung auch nie im Weg. Android zeigt dafür dauerhaft „Handyzeit wird gezählt“. Diesen Hinweis kannst du lange drücken und ausschalten, die Warnung kommt trotzdem. Bleibt sie aus: in der App-Info unter „Akku“ „Nicht eingeschränkt“ wählen.</p>
+    <div class="btns">${btn('warn-off', 'Warnung ausschalten', 'secondary')}${over ? btn('info', 'App-Info öffnen', 'secondary') : ''}</div>`;
 }
-/** Abschnitt unter „Mehr“. warn: { on, min, ok (darf Android sie zeigen) } */
+/** Abschnitt unter „Mehr“. warn: { on, min, notes, over (Freigaben, siehe warnAllowed) } */
 export function screenMoreHtml(on, st, days, warn) {
   const n = days.length, btn = (act, text, cls = '') => `<button type="button"${cls ? ` class="${cls}"` : ''} data-screen="${act}">${text}</button>`, wipe = n ? btn('wipe', 'Bildschirmzeit löschen', 'secondary') : '';
   const kept = n ? ` ${n} ${n === 1 ? 'Tag bleibt' : 'Tage bleiben'} gespeichert.` : '';
