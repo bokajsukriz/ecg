@@ -143,6 +143,7 @@ Darunter der Puls der Garmin-Uhr über den Tag mit dem Band „sonst um diese Ze
 ein „?“ markiert Abschnitte mit deutlich höherem Puls als sonst, die noch keinen Namen haben. Auch Tippen auf die Kurve trägt ein. Die höchste Stufe je Aktivität kommt ins Tagebuch.
 Unter „Mehr → Bildschirmzeit“ lässt sich in der Android-App eine Warnung einschalten, die nach 10 Minuten am Stück (wählbar 5 bis 30) empfiehlt, das Handy wegzulegen.
 Unter „Mehr → Telefonate“ lässt sich in der Android-App einschalten, dass Gespräche ab 5 Minuten von selbst eingetragen werden (nur Beginn und Dauer). Sie zählen erst als Belastung, wenn man ihre Stufe angetippt hat.
+Mit dem Gurt gemessene Spaziergänge und offene Messungen ab 5 Minuten stehen von selbst dort, auch frühere, und zählen ebenso erst nach dem Antippen. Bei einer offenen Messung fragt die App, was es war. Von Hand Eingetragenes zur selben Zeit wird nicht verdoppelt.
 Ein Graph zeigt die letzten 4 Wochen: Gesamtbefinden (Mittel aus Befinden und 10 minus Erschöpfung) und Belastung
 (Punkte wie im Überblick), Einbrüche beerenrot markiert, „tired & wired“ blass, Dips grau. Antippen zeigt die Werte des Tages.
 Wischen nach links oder rechts zeigt stattdessen RMSSD am Morgen und bei der Atemübung (gestrichelt).

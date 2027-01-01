@@ -29,6 +29,7 @@ import * as daycurve from './daycurve.js';
 import { dayHtml as curveHtml, headHtml, sheetHtml, geom as curveGeom } from './dayview.js';
 import * as screentime from './screentime.js';
 import * as calls from './calls.js';
+import * as recacts from './recacts.js';
 import { VALUES, valueHtml } from './detailview.js';
 import { screenHistoryHtml, screenGauges, screenMoreHtml } from './screenview.js';
 import { buildReport, reportName } from './report.js';
@@ -1669,7 +1670,7 @@ async function startResonance() {
   try { await begin(); } finally { resRun = null; }
 }
 async function renderHome() {
-  const { metas, entries, rows: all } = await loadRows();
+  const { metas, entries, rows: all } = await syncRecActs(await loadRows());
   htData = { days: overviewDays(all, today()), rows: all }; drawHomeTrend();
   await loadCurve(all, entries); drawCurve();
   // abends an die Abendabfrage, von Sonntag bis Dienstag an den Wochenfragebogen erinnern (nur auf der Startseite, ohne Benachrichtigung)
@@ -2491,13 +2492,23 @@ function drawSheet() {
   if (!dc.form) return;
   $('dc-form').scrollTop = top; if (!was) $('dc-title').focus({ preventScroll: true });
 }
+/** Gemessene Spaziergänge und offene Messungen in die Tageskurve übernehmen, unbewertete gelöschter Messungen entfernen → Daten mit den neuen Einträgen */
+async function syncRecActs(d) {
+  const walk = new Map(d.analyses.map((a) => [a.id, a.row?.gehen_dauer_s])), { add, drop } = recacts.planRecActs(d.metas, d.entries, await store.getSetting('recActsGone', []), (id) => walk.get(id));
+  if (!add.length && !drop.length) return d;
+  for (const e of add) await store.putEntry(e);
+  for (const id of drop) await store.deleteEntryForever(id);
+  scheduleBackup();
+  return loadRows();
+}
 /** Startseite zum gewählten Tag neu aufbauen; ein offenes Formular bleibt, wie es ist */
-async function renderDay() { const { rows, entries } = await loadRows(); htData = { days: overviewDays(rows, today()), rows }; drawHomeTrend(); await loadCurve(rows, entries); drawCurve(); await drawNight(rows); }
+async function renderDay() { const { rows, entries } = await syncRecActs(await loadRows()); htData = { days: overviewDays(rows, today()), rows }; drawHomeTrend(); await loadCurve(rows, entries); drawCurve(); await drawNight(rows); }
 /** Aktivität speichern (e) oder löschen (null) und die Stufe im Tagebuch nachführen */
 async function putAct(id, e) {
   dc.form = null; // sofort, damit ein zweiter Tipp nicht doppelt speichert
   const day = dc.day, before = dc.acts, after = [...before.filter((x) => x.entry_id !== id), ...(e ? [e] : [])], prev = await dayEntry(day);
   if (!e && calls.isCall({ entry_id: id })) await store.setSetting('callsGone', [...await store.getSetting('callsGone', []), id]); // sonst käme es beim nächsten Abruf wieder
+  if (!e && recacts.isRecAct({ entry_id: id })) await store.setSetting('recActsGone', [...await store.getSetting('recActsGone', []), id]);
   if (e) await store.putEntry(e); else await store.deleteEntryForever(id);
   const name = e?.act_name;
   if (name && !DIARY_ACTIVITIES.includes(name) && !S.customActivities.includes(name)) {
@@ -2529,7 +2540,7 @@ async function curveClick(e) {
   else if (on('str')) { f.strength = Number(on('str').dataset.dcStr); if (f.quick) await saveForm(); else if (!(f.ask !== undefined && await answer())) redraw(`[data-dc-str="${f.strength}"]`); }
   else if (on('min')) { f.min = Number(on('min').dataset.dcMin); redraw(`[data-dc-min="${f.min}"]`); }
   else if (on('ask')) { const a = Number(on('ask').dataset.dcAsk); dc.form = { ask: a }; redraw(); }
-  else if (on('edit')) { const x = dc.acts.find((y) => y.entry_id === on('edit').dataset.dcEdit); dc.form = { id: x.entry_id, start: daycurve.clock(daycurve.actFrom(x)), min: x.act_min, name: x.act_name, strength: x.act_strength, quick: calls.isOpen(x) }; redraw(); }
+  else if (on('edit')) { const x = dc.acts.find((y) => y.entry_id === on('edit').dataset.dcEdit); const nameless = recacts.isNameless(x); dc.form = { id: x.entry_id, start: daycurve.clock(daycurve.actFrom(x)), min: x.act_min, name: nameless ? null : x.act_name, strength: x.act_strength, nameless, quick: !nameless && (calls.isOpen(x) || recacts.isOpen(x)) }; redraw(); }
   else if (act === 'full') { f.quick = false; redraw('#dc-title'); }
   else if (act === 'prev' || act === 'next') { dcDay = addDays(dc.day, act === 'prev' ? -1 : 1); await renderDay(); $('day-head').querySelector(`[data-dc="${act}"]`)?.focus({ preventScroll: true }); }
   else if (act === 'all') { f.all = true; redraw('#dc-new'); }

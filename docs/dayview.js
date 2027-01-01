@@ -3,6 +3,7 @@ import { fmt, esc } from './analysis/format.js';
 import { icon, actIcon } from './icons.js';
 import { LEVELS } from './history.js';
 import { typeName } from './garminview.js';
+import { isNameless } from './recacts.js';
 import { SLOT, REF_MIN, clock, actFrom } from './daycurve.js';
 
 const f1 = (x) => x.toFixed(1), L = 34, H = 236, TOP = 12, BASE = H - 74, LANE = BASE + 22;
@@ -43,7 +44,7 @@ function names({ names: list, body }, form) {
     ${form.all ? '<div class="add"><input id="dc-new" maxlength="30" placeholder="neue Aktivität" aria-label="neue Aktivität"><select id="dc-new-cat" aria-label="Art der Anstrengung"><option value="">Art …</option><option value="k">kognitiv</option><option value="p">körperlich</option><option value="b">beides</option></select><button type="button" class="small-btn" data-dc="new">Hinzufügen</button></div>' : ''}`;
 }
 const strength = (form) => `<h3>Wie viel Kraft?</h3><div class="dc-str" role="radiogroup" aria-label="Wie viel Kraft?">${[1, 2, 3].map((n) => `<button type="button" role="radio" class="lv${n}" data-dc-str="${n}" aria-checked="${form.strength === n}">${LEVELS[n]}</button>`).join('')}</div>`;
-/** Automatisch eingetragenes Telefonat: nur die Stufe fehlt, ein Tipp genügt */
+/** Automatisch eingetragen (Telefonat, gemessener Spaziergang): nur die Stufe fehlt, ein Tipp genügt */
 function quickHtml(d, form) {
   const e = d.acts.find((x) => x.entry_id === form.id), m = compare(d.measure(actFrom(e), e.act_min), d.usual.own);
   return `<div class="dc-dim"></div><div class="dc-sheet" id="dc-form" role="dialog" aria-modal="true" aria-labelledby="dc-title">
@@ -61,7 +62,7 @@ export function sheetHtml(d, form) {
   const time = s ? '' : `<h3>Wann?</h3><div class="ctx"><label>Beginn<input id="dc-start" type="time" value="${esc(form.start)}"></label><label>Dauer (min)<input id="dc-min" type="number" inputmode="numeric" min="5" max="1440" value="${esc(form.min)}"></label></div>
     <div class="chips">${DURATIONS.map((n) => `<button type="button" data-dc-min="${n}" aria-pressed="${Number(form.min) === n}">${n < 60 ? `${n} min` : `${n / 60} h`}</button>`).join('')}</div>`;
   return `<div class="dc-dim"></div><div class="dc-sheet" id="dc-form" role="dialog" aria-modal="true" aria-labelledby="dc-title">
-    <div class="dc-sh"><h2 id="dc-title" tabindex="-1">${s ? 'Was war da?' : form.id ? 'Eintrag ändern' : 'Was hat Kraft gekostet?'}</h2><button type="button" class="sound" data-dc="cancel" aria-label="Schließen">${icon('x')}</button></div>
+    <div class="dc-sh"><h2 id="dc-title" tabindex="-1">${s ? 'Was war da?' : form.nameless ? 'Was hast du gemacht?' : form.id ? 'Eintrag ändern' : 'Was hat Kraft gekostet?'}</h2><button type="button" class="sound" data-dc="cancel" aria-label="Schließen">${icon('x')}</button></div>
     ${s ? `<p class="small muted">${clock(s.from)}–${clock(s.to)} · ${compare(s, d.usual.own)}${watchNote(s, d.watch)}</p>` : ''}${names(d, form)}${time}${strength(form)}
     <p class="warn small" id="dc-err" role="alert" hidden></p>
     ${s ? '<button type="button" class="link dc-un" data-dc="unknown">Weiß ich nicht mehr</button>' : `<div class="dc-end"><button type="button" class="big" data-dc="save">Speichern</button>${form.id ? '<button type="button" class="big secondary" data-dc="del">Löschen</button>' : ''}</div>`}</div>`;
@@ -90,6 +91,6 @@ export function dayHtml(d, { width = 360, busy = false, canSync = false, native 
   const asks = d.asks.length ? `<div class="card" id="dc-asks">${d.asks.map((s) => askHtml(s, d)).join('')}</div>` : '';
   const list = d.acts.filter((e) => e.act_name).sort((a, b) => actFrom(a) - actFrom(b)).map((e) => ({ e, m: d.measure(actFrom(e), e.act_min) }));
   const sum = [1, 2, 3, null].map((n) => [list.filter(({ e }) => (e.act_strength || null) === n).length, n ? LEVELS[n] : 'offen']).filter(([n]) => n).map(([n, l]) => `${n} ${l}`).join(' · ');
-  const done = list.length ? `<div class="card" id="dc-list"><div class="dc-h"><h2>Kraft gekostet</h2><span class="small muted">${sum}</span></div>${list.map(({ e, m }) => `<button type="button" class="dc-row" data-dc-edit="${esc(e.entry_id)}">${icon(actIcon(e.act_name))}<span><b>${esc(e.act_name)}</b><small>${clock(actFrom(e))}, ${fmt(e.act_min)} min${m.v === null ? '' : ` · ${compare(m, d.usual.own)}`}</small></span>${e.act_strength ? `<em class="lv${e.act_strength}">${LEVELS[e.act_strength]}</em>` : '<u>Bewerten</u>'}</button>`).join('')}</div>` : '';
+  const done = list.length ? `<div class="card" id="dc-list"><div class="dc-h"><h2>Kraft gekostet</h2><span class="small muted">${sum}</span></div>${list.map(({ e, m }) => `<button type="button" class="dc-row" data-dc-edit="${esc(e.entry_id)}">${icon(actIcon(e.act_name))}<span><b>${esc(e.act_name)}</b><small>${clock(actFrom(e))}, ${fmt(e.act_min)} min${m.v === null ? '' : ` · ${compare(m, d.usual.own)}`}</small></span>${e.act_strength ? `<em class="lv${e.act_strength}">${LEVELS[e.act_strength]}</em>` : `<u>${isNameless(e) ? 'Benennen' : 'Bewerten'}</u>`}</button>`).join('')}</div>` : '';
   return `<div class="card" id="dc-card">${chart}${calm}${add}</div>${asks}${done}`;
 }
