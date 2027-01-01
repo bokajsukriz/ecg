@@ -1,5 +1,5 @@
 {
- "version": "3.43.0",
- "notes": "Die Warnung nach langer Handyzeit überlagert jetzt den ganzen Bildschirm, bis du sie wegtippst. Dafür einmal unter „Mehr → Bildschirmzeit“ „Einblenden erlauben“ antippen. Neu auf der Startseite: Anstrengung des Tages von 0 bis 100 und die Handyzeit unter der Pulskurve. Im Verlauf unter „Bildschirm“: dein Puls am Handy und ein Vergleich im Sitzen.",
- "sha256": "26880da4b284cfa89423a2db831ebce585b8fba847e621ae6b425bc0f5220276"
+ "version": "3.44.0",
+ "notes": "Neu in der Atemübung: „Abdunkeln“ macht den Bildschirm schwarz, zu sehen sind nur die Pulskurve in sanftem Rot und ein X. Die Seite „Mehr“ ist aufgeräumt: Alle Abschnitte sind zugeklappt und öffnen sich per Antippen. Unter der Pulskurve auf der Startseite stehen nur noch Handyzeiten, die mitzählen.",
+ "sha256": "ce21a24294a8c842dd7f491a4441abc57f3fa0f0e99026d7117dd15321b4fe83"
 }
