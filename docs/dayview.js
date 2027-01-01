@@ -4,6 +4,7 @@ import { icon, actIcon } from './icons.js';
 import { LEVELS } from './history.js';
 import { typeName } from './garminview.js';
 import { isNameless } from './recacts.js';
+import { FEW, ENOUGH, RATED } from './dayload.js';
 import { SLOT, REF_MIN, clock, actFrom } from './daycurve.js';
 
 const f1 = (x) => x.toFixed(1), L = 34, H = 236, TOP = 12, BASE = H - 74, LANE = BASE + 22;
@@ -71,6 +72,19 @@ export function sheetHtml(d, form) {
 }
 const watchNote = (s, watch) => { const own = watch.find((a) => a.from < s.to && a.from + a.min > s.from); return own ? ` · Uhr: ${esc(typeName(own.type))}` : ''; };
 const askHtml = (s, d) => `<button type="button" class="dc-row" data-dc-ask="${s.from}"><i aria-hidden="true">?</i><span><b>Was war da?</b><small>${clock(s.from)}–${clock(s.to)} · Puls ${fmt(s.v)}${watchNote(s, d.watch)}</small></span><u>Eintragen</u></button>`;
+/** Anstrengung des Tages (dayload.js): Zahl, Worte, Balken mit dem Üblichen */
+function loadHtml(l, { isToday, last, later }) {
+  if (!l) return '';
+  const at = isToday ? new Date(last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '', title = isToday ? 'Anstrengung bisher' : 'Anstrengung des Tages';
+  if (l.score === null) return `<div class="dl" id="day-load"><p class="dl-k">${title}</p><p class="small muted">Die Zahl kommt ab ${FEW} Tagen mit Puls ohne Einbruch oder Infekt, bisher ${l.n}.</p></div>`;
+  const W = 330, x = (v) => f1((v * W) / 100), key = (cls, t) => `<span><svg aria-hidden="true"><rect width="12" height="10" rx="3" class="${cls}"/></svg>${t}</span>`;
+  const notes = [l.gaps && 'Die Uhr hat nicht durchgehend gemessen, die Zahl ist eher zu niedrig.', l.prelim && `Vorläufig. Der Vergleich kommt ab ${ENOUGH} Tagen ohne Einbruch oder Infekt, bisher ${l.n}.`,
+    !l.prelim && l.unrated && `Der Vergleich kommt, wenn an ${RATED} anderen Tagen etwas bewertet ist.`, later && 'Spätere Einträge zählen, sobald der Puls dazu da ist.'].filter(Boolean);
+  const range = l.lo === null ? '' : `<rect class="dl-u" x="${x(l.lo)}" width="${f1(Math.max(6, ((l.hi - l.lo) * W) / 100))}" y="1" height="24" rx="6"/><text class="tc-tick" x="${f1(Math.max(36, Math.min(W - 36, ((l.lo + l.hi) / 2 / 100) * W)))}" y="40" text-anchor="middle">${isToday ? 'sonst bis jetzt' : 'sonst'}</text>`;
+  return `<div class="dl" id="day-load"><p class="dl-k">${title}</p><p class="dl-n"><b>${l.score}</b><small>von 100</small>${l.word ? `<span>${l.word}</span>` : ''}</p>
+    <svg class="dl-bar" viewBox="0 0 ${W} ${range ? 44 : 26}" role="img" aria-label="${title}: ${l.score} von 100${l.word ? `, ${l.word}` : ''}${at ? `, Stand ${at} Uhr` : ''}"><rect class="dl-t" width="${W}" height="18" y="4" rx="9"/><clipPath id="dl-clip"><rect width="${x(l.score)}" height="18" y="4" rx="${Math.min(9, l.score)}"/></clipPath><g clip-path="url(#dl-clip)"><rect class="dl-p" width="${x(l.pulse)}" height="18" y="4"/><rect class="dl-f" x="${x(l.pulse)}" width="${x(l.felt)}" height="18" y="4"/></g>${range}</svg>
+    <div class="vd-key">${key('dl-p', 'Puls')}${key('dl-f', 'deine Angaben')}<span>50 = üblicher Tag</span></div>${l.top.length ? `<p class="small">Am meisten gezählt: ${l.top.map(esc).join(', ')}</p>` : ''}${notes.map((n) => `<p class="small muted">${n}</p>`).join('')}</div>`;
+}
 /** Kopf der Startseite: Tag mit Blättern */
 export function headHtml(d) {
   const date = new Date(d.day + 'T12:00:00'), ago = Math.round((new Date(d.today + 'T12:00:00') - date) / 86400000), long = (o) => date.toLocaleDateString('de-DE', o), word = ['Heute', 'Gestern'][ago];
@@ -94,5 +108,6 @@ export function dayHtml(d, { width = 360, busy = false, canSync = false, native 
   const list = d.acts.filter((e) => e.act_name).sort((a, b) => actFrom(a) - actFrom(b)).map((e) => ({ e, m: d.measure(actFrom(e), e.act_min) }));
   const sum = [1, 2, 3, null].map((n) => [list.filter(({ e }) => (e.act_strength || null) === n).length, n ? LEVELS[n] : 'offen']).filter(([n]) => n).map(([n, l]) => `${n} ${l}`).join(' · ');
   const done = list.length ? `<div class="card" id="dc-list"><div class="dc-h"><h2>Kraft gekostet</h2><span class="small muted">${sum}</span></div>${list.map(({ e, m }) => `<button type="button" class="dc-row" data-dc-edit="${esc(e.entry_id)}">${icon(actIcon(e.act_name))}<span><b>${esc(e.act_name)}</b><small>${clock(actFrom(e))}, ${fmt(e.act_min)} min${m.v === null ? '' : ` · ${compare(m, d.usual.own)}`}</small></span>${e.act_strength ? `<em class="lv${e.act_strength}">${LEVELS[e.act_strength]}</em>` : `<u>${isNameless(e) ? 'Benennen' : 'Bewerten'}</u>`}</button>`).join('')}</div>` : '';
-  return `<div class="card" id="dc-card">${chart}${calm}${add}</div>${asks}${done}`;
+  const load = loadHtml(d.load, { isToday, last: d.last, later: isToday && own && d.acts.some((e) => e.act_strength && Date.parse(e.datetime) + e.act_min * 60000 > d.last + 600000) });
+  return `<div class="card" id="dc-card">${load}${chart}${calm}${add}</div>${asks}${done}`;
 }
