@@ -45,7 +45,9 @@ await check('Telefonate: Frage von Android, Anrufliste', async () => {
 });
 const pausePid = () => { try { return adb('shell', 'pidof', 'de.ekglogger:pause').trim(); } catch { return ''; } };
 const hints = () => adb('shell', 'dumpsys notification --noredact | grep -E "android.title=.*(Minuten am Handy|Handyzeit wird)"; true');
-const wait = async (what, fn, s = 40) => { for (let i = 0; i < s; i++) { if (fn()) return; await sleep(1000); } throw new Error(`${what}: ${hints()} pid ${pausePid()}`); };
+/** Letzte Ereignisse der Nutzungsdaten, falls etwas nicht stimmt */
+const events = () => adb('shell', 'dumpsys usagestats | grep -oE "time=.*type=(SCREEN|KEYGUARD|DEVICE|ACTIVITY_RESUMED)[A-Z_]*.*" | cut -c1-150 | tail -30; dumpsys window | grep -iE "mDreamingLockscreen|isKeyguardShowing|showing=" | head -4; true').replace(/\s+/g, ' ');
+const wait = async (what, fn, s = 40) => { for (let i = 0; i < s; i++) { if (fn()) return; await sleep(1000); } throw new Error(`${what}: ${hints()} pid ${pausePid()}; ${events()}`); };
 await check('Warnung bei langer Handyzeit: Erlaubnis, eigener Prozess, nur in anderen Apps', async () => {
   await js('void (window.__ask = ekgNative.call("pause.ask"))'); await tap(/^(allow|zulassen)$/i); eq(await js('window.__ask'), true);
   await js('ekgNative.call("pause.set", { on: true, min: 0.15, skip: {} })'); await wait('Dienst läuft', () => pausePid() && /wird gez/.test(hints()));
