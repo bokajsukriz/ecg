@@ -48,6 +48,8 @@ function fakeAndroid() {
     },
     'file.share': (a) => { A.share = a; return null; },
     'usage.status': () => ({ supported: true, granted: !!A.usage }), 'usage.open': ({ info }) => { A.opened = info ? 'info' : 'access'; return null; },
+    'pause.status': () => !!A.notes, 'pause.ask': () => !!(A.notes ||= A.allowNotes), 'pause.open': () => { A.opened = 'notes'; return null; }, 'pause.set': (o) => { A.pause = o; return null; },
+    'calls.status': () => !!A.calls, 'calls.ask': () => { if (A.allow) A.calls = A.allow; return !!A.calls; }, 'calls.get': ({ min }) => A.calls.filter(([, s]) => s >= min),
     'usage.get': ({ from }) => { A.usageFrom = from; return A.usage(from); },
   };
   window.EkgNative = { call(id, method, args) {
@@ -276,6 +278,14 @@ test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, lösc
   });
   await expect(card).toContainText('Eingeschaltet. 10 Tage gespeichert');
   await page.evaluate(async () => (await import('./screentime.js')).merge({ days: window.__old }));
+  // Warnung nach langer Handyzeit: einschalten, Erlaubnis, Minuten; Android bekommt dieselbe Auswahl der Apps
+  const pause = () => A(page, () => window.__android.pause), pic = async (n) => { if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await card.screenshot({ path: `${process.env.BILDER}/${n}-${scheme}.png` }); } };
+  expect((await pause()).on).toBe(false); await pic('warnung-aus');
+  await card.getByText('Warnung einschalten').click(); await expect(card).toContainText('noch keine Benachrichtigungen'); await pic('warnung-erlaubnis');
+  await card.locator('[data-screen="warn-open"]').click(); await expect.poll(() => A(page, () => window.__android.opened)).toBe('notes');
+  await A(page, () => { window.__android.allowNotes = true; }); await card.getByText('Erlauben', { exact: true }).click(); await expect(card.locator('#warn-min')).toHaveValue('10'); await pic('warnung-an');
+  expect(await pause()).toEqual({ on: true, min: 10, skip: { 'com.getsomeheadspace.android': true, 'de.sevenmind.android': true } });
+  await card.locator('#warn-min').selectOption('15'); await expect.poll(async () => (await pause()).min).toBe(15);
   await card.getByText('Verlauf ansehen').click();
   await expect(page.locator('#history figure')).toHaveCount(4);
   await expect(page.locator('#history figure').first().locator('svg')).toHaveAttribute('aria-label', /: 40 Werte .*Einbruch an 3 Tagen/); // heute fehlt
@@ -294,7 +304,7 @@ test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, lösc
   const app = (n) => page.locator('#scr-apps label', { hasText: n }), old = () => page.evaluate(async () => { const S = await import('./screentime.js'), o = await S.load(); return S.perDay(o.days, (p) => S.isSkipped(p, o.skip))[0]; });
   await expect(app('Headspace')).toContainText('zählt nicht mit'); await expect(app('Headspace').locator('input')).not.toBeChecked(); await expect(app('Lesen <b>').locator('input')).toBeChecked();
   const was = await old(); await app('Karten').locator('input').uncheck();
-  await expect(app('Karten')).toContainText('zählt nicht mit');
+  await expect(app('Karten')).toContainText('zählt nicht mit'); expect((await pause()).skip['org.example.karte']).toBe(true);
   expect((await old()).total).toBe(was.total - was.apps['org.example.karte']);
   // Vollbackup und zurück; Chat-Paket ohne Bildschirmzeit
   const back = await page.evaluate(async () => {
@@ -307,7 +317,7 @@ test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, lösc
   page.on('dialog', (d) => d.accept());
   await page.evaluate(() => { location.hash = 'more'; });
   await card.getByText('Bildschirmzeit löschen').click();
-  await expect(card).toContainText('Einschalten');
+  await expect(card).toContainText('Einschalten'); await expect.poll(async () => (await pause()).on).toBe(false);
   expect(await page.evaluate(async () => (await (await import('./screentime.js')).load()).days.length)).toBe(0);
 });
 
@@ -351,6 +361,29 @@ test('Tageskurve: Abschnitt benennen, Fehlendes eintragen, Stufe im Tagebuch, l�
   const asked = await A(page, () => window.__android.asked || 0); await A(page, () => { window.__android.key = true; }); await h.locator('[data-dc="prev"]').click(); await expect(h.locator('.day-title')).toContainText('19. März'); await expect(h).toContainText('Kein Abschnitt');
   await h.locator('[data-dc="next"]').click(); await h.locator('[data-dc="sync"]').click(); await expect.poll(() => A(page, () => window.__android.asked || 0)).toBeGreaterThan(asked);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('Telefonate: einschalten, erlauben, eintragen, Stufe antippen, gelöschte bleiben weg', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await page.clock.setFixedTime(new Date('2026-03-20T19:00:00'));
+  await page.evaluate(async () => { // erfundene Werte: ein Tag mit Puls, drei Gespräche heute (eins zu kurz), eins gestern
+    const { timeAt } = await import('./daycurve.js'), { mergeBackup } = await import('./garmin.js'), T = '2026-03-20';
+    await mergeBackup({ days: [], raw: [{ key: `puls-tag|${T}`, from: T, to: T, at: 1, json: { heartRateValues: Array.from({ length: 560 }, (_, i) => [timeAt(T, i * 2), Math.round((i < 215 ? 55 : 72) + 4 * Math.sin(i / 9))]) } }], state: {}, info: {} });
+    window.__later = [[timeAt('2026-03-19', 600), 900], [timeAt(T, 605), 1930], [timeAt(T, 700), 200], [timeAt(T, 900) + 20000, 420]]; location.hash = 'more';
+  });
+  const card = page.locator('#calls-more'), h = page.locator('[data-view="home"]'), rows = h.locator('#dc-list .dc-row'), pic = async (n, l = page) => { if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await l.screenshot({ path: `${process.env.BILDER}/${n}-${scheme}.png` }); } };
+  const acts = () => page.evaluate(async () => (await window.__ekg.store.allEntries()).filter((e) => e.kind === 'act').map((e) => [e.act_name, e.act_min, e.act_strength])), diary = () => page.evaluate(async () => (await window.__ekg.store.getEntry('day-2026-03-20'))?.activities ?? null), back = () => A(page, () => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(card).toContainText('keine Namen oder Nummern'); await pic('anrufe-aus', card); expect(await A(page, () => window.__android.log.includes('calls.get'))).toBe(false);
+  await card.getByText('Einschalten').click(); await expect(card).toContainText('Es fehlt noch die Erlaubnis'); await pic('anrufe-erlaubnis', card); // abgelehnt
+  await A(page, () => { window.__android.allow = window.__later; }); await card.getByText('Erlauben', { exact: true }).click();
+  await expect(card).toContainText('3 Telefonate sind eingetragen, noch ohne Stufe'); await pic('anrufe-an', card); expect(await acts()).toEqual([['Telefonat', 15, null], ['Telefonat', 32, null], ['Telefonat', 7, null]]);
+  await page.click('nav [data-go="home"]'); await expect(rows).toHaveCount(2); await expect(rows.nth(0)).toContainText('10:05, 32 min'); await expect(h.locator('#dc-svg [data-dc-edit]')).toHaveCount(2); expect(await diary()).toBe(null); await pic('anrufe-tag');
+  await rows.nth(0).click(); await expect(page.locator('#dc-form')).toContainText('10:05, 32 min'); if (process.env.BILDER) { await page.waitForTimeout(600); await pic('anrufe-stufe'); } await h.locator('[data-dc-str="2"]').click();
+  await expect(page.locator('#dc-form')).toHaveCount(0); await expect(rows.nth(0)).toContainText('mittel'); expect(await diary()).toBe('Telefonat:2'); await expect(h.locator('#dc-list')).toContainText('1 mittel · 1 offen');
+  page.on('dialog', (d) => d.accept()); await rows.nth(1).click(); await h.locator('[data-dc="full"]').click(); await expect(page.locator('#dc-start')).toHaveValue('15:00'); await h.locator('[data-dc="del"]').click(); await expect(rows).toHaveCount(1);
+  // Zurück in der App: das gelöschte bleibt weg, ein neues kommt dazu
+  await A(page, () => window.__android.calls.push([window.__later[3][0] + 3600000, 600])); await back(); await expect(rows).toHaveCount(2); await expect(rows.nth(1)).toContainText('16:00, 10 min');
+  await page.evaluate(() => { location.hash = 'more'; }); await card.getByText('Unbewertete löschen').click(); await expect(card).toContainText('Einschalten'); await expect.poll(acts).toEqual([['Telefonat', 32, 2]]);
+  await back(); await page.waitForTimeout(300); expect(await acts()).toHaveLength(1);
 });
 
 test('Tageskurve mit wenigen Tagen: vorläufig gegen den Rest des Tages', async ({ page }) => {

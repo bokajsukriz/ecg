@@ -5,7 +5,7 @@ import { mean7 } from './history.js';
 import { HIST_RANGES } from './views.js';
 import { STATES, stateMarks, marksKey, gaugeTile } from './garminview.js';
 import { STATE_MIN } from './overview.js';
-import { perDay, byApp, isSkipped, withScreen, screenStates, eveningHrv, screenNow, screenOn, totalDone, eveDone, dayKey, EVE_MIN, EVE_FROM, EVE_TO } from './screentime.js';
+import { perDay, byApp, isSkipped, withScreen, screenStates, eveningHrv, WARN_MINS, screenNow, screenOn, totalDone, eveDone, dayKey, EVE_MIN, EVE_FROM, EVE_TO } from './screentime.js';
 
 const dmy = (k) => `${k.slice(8)}.${k.slice(5, 7)}.${k.slice(0, 4)}`;
 /** Minuten als „2:05 h“ oder „35 min“ */
@@ -72,8 +72,19 @@ export function screenHistoryHtml(data, { range = '91', width = 360, today = day
     <p class="small muted">Gezählt wird, solange der Bildschirm an und entsperrt ist, auch bei Videos oder Navigation. PAISPace, Headspace und 7Mind zählen von Anfang an nicht mit, das änderst du unten. Eine Pause sind mindestens 5 Minuten ohne Bildschirm. Der späte Abend gehört zum Tag, an dem er beginnt.</p></div>${appsHtml(rows.filter((r) => r.time >= t0 && totalDone(r)), data.apps, out)}${hrvHtml(days)}${statesHtml(days)}` };
 }
 
-/** Abschnitt unter „Mehr“ */
-export function screenMoreHtml(on, st, days) {
+/** Warnung nach langer Handyzeit, unter der Bildschirmzeit */
+function warnHtml({ on, min, ok }, btn) {
+  const head = '<h3>Warnung bei langer Handyzeit</h3>';
+  if (!on) return `${head}<p class="small">Blendet nach ${min} Minuten am Stück einen Hinweis ein und empfiehlt, das Handy wegzulegen. Das läuft auch, wenn PAISPace zu ist.</p><div class="btns">${btn('warn-on', 'Warnung einschalten')}</div>`;
+  if (!ok) return `${head}<p class="small"><b>PAISPace darf noch keine Benachrichtigungen zeigen.</b> Kommt beim Tippen auf „Erlauben“ keine Frage von Android: „Einstellungen öffnen“ und dort einschalten.</p>
+    <div class="btns">${btn('warn-on', 'Erlauben')}${btn('warn-open', 'Einstellungen öffnen', 'secondary')}</div><div class="btns">${btn('warn-off', 'Warnung ausschalten', 'secondary')}</div>`;
+  return `${head}<label>Warnen nach <select id="warn-min">${WARN_MINS.map((m) => `<option value="${m}"${m === min ? ' selected' : ''}>${m} Minuten</option>`).join('')}</select></label>
+    <p class="small">Liegt das Handy 5 Minuten weg, zählt es neu. Machst du weiter, kommt die Warnung alle ${min} Minuten wieder, ohne Ton und mit kurzem Vibrieren.</p>
+    <p class="small muted">Telefonieren, Karten und Navigation, PAISPace und die Apps, die du bei „Zeit pro App“ ausgenommen hast, zählen nicht. Android zeigt dafür dauerhaft „Handyzeit wird gezählt“. Diesen Hinweis kannst du lange drücken und ausschalten, die Warnung kommt trotzdem. Bleibt sie aus: in der App-Info unter „Akku“ „Nicht eingeschränkt“ wählen.</p>
+    <div class="btns">${btn('warn-off', 'Warnung ausschalten', 'secondary')}${btn('info', 'App-Info öffnen', 'secondary')}</div>`;
+}
+/** Abschnitt unter „Mehr“. warn: { on, min, ok (darf Android sie zeigen) } */
+export function screenMoreHtml(on, st, days, warn) {
   const n = days.length, btn = (act, text, cls = '') => `<button type="button"${cls ? ` class="${cls}"` : ''} data-screen="${act}">${text}</button>`, wipe = n ? btn('wipe', 'Bildschirmzeit löschen', 'secondary') : '';
   const kept = n ? ` ${n} ${n === 1 ? 'Tag bleibt' : 'Tage bleiben'} gespeichert.` : '';
   if (!st.supported) return `<p class="small">Dafür braucht es Android 9 oder neuer.${kept}</p>${n ? `<div class="btns">${wipe}</div>` : ''}`;
@@ -86,5 +97,5 @@ export function screenMoreHtml(on, st, days) {
     <div class="btns">${btn('access', 'Zugriff erlauben')}${btn('info', 'App-Info öffnen', 'secondary')}</div><div class="btns">${btn('off', 'Ausschalten', 'secondary')}${wipe}</div>`;
   return `<p class="small">Eingeschaltet. ${n ? `${n} ${n === 1 ? 'Tag' : 'Tage'} gespeichert, seit ${dmy(days[0].date)}.` : 'Noch kein Tag gespeichert, der erste vollständige folgt morgen.'}</p>
     <div class="btns">${btn('show', 'Verlauf ansehen')}${btn('off', 'Ausschalten', 'secondary')}${wipe}</div>
-    <p class="small muted">Beim Öffnen holt die App neue Zeiten von selbst. Android hebt sie nur rund 10 Tage auf: Öffnest du PAISPace länger nicht, fehlen die Tage dazwischen. Zeiten und App-Namen sind im Vollbackup, damit sie ein neues Handy überstehen, aber weder im Chat-Paket noch im EKG-Export. Welche Apps mitzählen, wählst du im Verlauf unter „Zeit pro App“. Den Zugriff entziehst du in den Android-Einstellungen.</p>`;
+    <p class="small muted">Beim Öffnen holt die App neue Zeiten von selbst. Android hebt sie nur rund 10 Tage auf: Öffnest du PAISPace länger nicht, fehlen die Tage dazwischen. Zeiten und App-Namen sind im Vollbackup, damit sie ein neues Handy überstehen, aber weder im Chat-Paket noch im EKG-Export. Welche Apps mitzählen, wählst du im Verlauf unter „Zeit pro App“. Den Zugriff entziehst du in den Android-Einstellungen.</p>${warnHtml(warn, btn)}`;
 }

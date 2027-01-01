@@ -9,6 +9,8 @@
 - `KeepAlive`: Dauerhinweis, solange der Gurt verbunden ist.
 - `Garmin`, `Vault`: Abruf bei Garmin, verschlüsselter Schlüssel.
 - `Usage`: Bildschirmzeit aus den Nutzungsdaten von Android (`docs/screentime.js`, `docs/screenview.js`; Unterseiten zur Startseite: `docs/detail.js`, `docs/detailview.js`).
+- `Pause`: Warnung nach langer Handyzeit am Stück. Vordergrunddienst (`specialUse`) in eigenem Prozess ohne WebView, startet nach Neustart und Update von selbst wieder. Sieht nur bei eingeschaltetem Bildschirm nach und erst, wenn die Grenze frühestens erreicht sein kann; kein Wakelock.
+- `Calls`: Beginn und Dauer geführter Gespräche aus der Anrufliste (`docs/calls.js` macht daraus Aktivitäten der Tageskurve).
 - `docs/garmin.js` (Abrufplan, Ordnen, eigene Datenbank, Tagebuch), `docs/garminview.js` (Anzeige).
 
 ## Schutz
@@ -16,6 +18,8 @@
 - Der Garmin-Schlüssel wird in einem Android-Dialog eingegeben (keine Bildschirmfotos), mit AES-256-GCM verschlüsselt abgelegt; der Schlüssel dafür liegt im Android-Schlüsselspeicher. Der Web-Teil bekommt ihn nie zu sehen.
 - Konto- und Ortsangaben entfernt `Garmin.java`, bevor eine Antwort weitergeht. Keine Protokolle.
 - `Usage.java` liest nur nach dem Einschalten und mit „Nutzungsdatenzugriff“. An den Web-Teil gehen Zeiträume mit entsperrtem Bildschirm und die App, die dabei vorn war (nötig, um Apps auszunehmen); `<queries>` im Manifest dient nur ihren Namen. Beides bleibt auf dem Gerät und im Vollbackup. Android 14 löscht die Ereignisse nach 10 Tagen (`UsageStatsDatabase.prune`). Seit Android 15 ist dieser Zugriff für Apps außerhalb eines Stores eine „eingeschränkte Einstellung“.
+- `Pause.java` liest dieselben Ereignisse nur im Speicher. Abgelegt wird nur die Einstellung (`pause.json`: an/aus, Minuten, ausgenommene Apps). Gespräche erkennt es am Tonmodus, ohne Erlaubnis und ohne zu wissen, mit wem.
+- `Calls.java` braucht `READ_CALL_LOG`, erfragt erst nach dem Einschalten. Abgefragt werden nur die Spalten Beginn und Dauer; beides bleibt auf dem Gerät und im Vollbackup. Laut AOSP-Quelltext (`EnhancedConfirmationService`, Stand Android 15/16) ist diese Erlaubnis anders als der Nutzungsdatenzugriff keine „eingeschränkte Einstellung“; Hersteller können abweichen.
 - Android-Backup und Geräteumzug sind ausgeschaltet. Garmin-Daten liegen in einer eigenen Datenbank und kommen ins Vollbackup (`garmin.json`), nicht ins Chat-Paket. Der Garmin-Schlüssel kommt in keine Datei.
 - `Updater.java` installiert nur Dateien mit demselben Paketnamen, derselben Signatur und höherer Versionsnummer. Das GitHub-Konto allein genügt nicht, um der App etwas unterzuschieben.
 - Nach einer abgelehnten Anmeldung wartet die App 15 Minuten, nach einem abgelehnten Schlüssel bis zu einem neuen.

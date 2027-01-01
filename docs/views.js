@@ -3,7 +3,7 @@
 import { isEstimated, estUnclear, EST_PART } from './survey.js';
 import { icon, rowIcon, actIcon } from './icons.js';
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
-import { standChart, hrChart, spectrumChart, poincareChart, medianChart, ecgStrip, trendChart, baseRef, walkCharts, walkTrendCharts, WALK_TREND_NOTE, recPosture } from './charts.js';
+import { standChart, hrChart, spectrumChart, poincareChart, medianChart, ecgStrip, trendChart, baseRef, walkCharts, hasRecovery, walkTrendCharts, WALK_TREND_NOTE, recPosture } from './charts.js';
 import { unsureRow, counted, normalRange, pastValues, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, withStandRef, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL, stepsShade, stepsMax } from './history.js';
 import { BREATH } from './breath.js';
 import { blockCard } from './resonanceview.js';
@@ -138,7 +138,8 @@ const TERMS = `<details class="terms"><summary>Was bedeuten die Werte?</summary>
   <dt>DFA α1</dt><dd>Wie stark kurze Folgen von 4–16 Schlägen einander ähneln. In Ruhe meist um 1–1,5; unter 0,75 eher zufällig.</dd>
   <dt>Bremsfähigkeit (DC)</dt><dd>Wie stark das Herz von Schlag zu Schlag abbremst (Bauer et al. 2006). Referenzwerte stammen aus 24-h-EKGs; hier nur für den eigenen Verlauf.</dd>
 </dl><p class="small">${MORE_NOTE}</p><p class="small muted">Ausführlicher im Bericht („Bericht teilen“).</p></details>`;
-export const ROGERS_NOTE = 'α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung, als Gruppenbefund (die Streuung zwischen Personen ist groß, keine persönliche Schwellenbestimmung) und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.';
+export const ROGERS_NOTE = 'α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung, als Gruppenbefund (die Streuung zwischen Personen ist groß, keine persönliche Schwellenbestimmung) und ist nach Virusinfekten nicht geprüft.';
+export const RECOVERY_NOTE = 'Erholungswerte nur mit eigenen Werten vergleichen.';
 
 /** Ende der Erholung neben dem Mittel der letzten 3 Ruhemessungen in derselben Haltung */
 export function recoveryVsRest(W, r, rows, time) {
@@ -160,7 +161,7 @@ function walkResultHtml({ a, meta, rows, head, backupInfo }) {
     tile('Spitze', fmt(W.hr_peak10), W.hr_peak10_unsure ? '/min, 10-s-Mittel, unsicher' : '/min, 10-s-Mittel', wk('gehen_puls_spitze', W.hr_peak10)),
     tile('Über der Grenze', lim ? fmtDur(W.time_above_s || 0) : '–', lim ? `über ${fmt(lim)} /min (min:s)` : 'keine Grenze gesetzt'),
     tile('DFA α1 Median', fmt(W.alpha_median, 2), nOk ? `${nOk} Fenster à 2 min` : 'zu kurz für 2-min-Fenster', wk('gehen_dfa_a1_median', W.alpha_median, { dec: 2 })),
-    tile('Erholung 1 min', W.hrr60 != null ? fmt(W.hrr60) : '–', W.hrr60 != null ? `/min Pulsabfall nach dem Stehenbleiben${r.erholung_haltung ? ' (' + esc(r.erholung_haltung) + ')' : ''}` : 'Aufnahme zu kurz', wk('erholung_60s', W.hrr60)),
+    ...(W.hrr60 != null ? [tile('Erholung 1 min', fmt(W.hrr60), `/min Pulsabfall nach dem Stehenbleiben${r.erholung_haltung ? ' (' + esc(r.erholung_haltung) + ')' : ''}`, wk('erholung_60s', W.hrr60))] : []),
   ];
   const mins = (W.minutes || []).map((m) => `<td class=n>${fmt(m.hr)}</td>`).join('');
   const route = r.strecke || '';
@@ -170,14 +171,14 @@ function walkResultHtml({ a, meta, rows, head, backupInfo }) {
     <ul class="msgs">${[...withStandRef(a.msgs, rows, Date.parse(meta.started), REC_STANDING_MSG), ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
     ${ectoNote(a.row.extraschlaege)}
     ${recoveryVsRest(W, r, rows, Date.parse(meta.started))}
-    <p class="small">${esc(ROGERS_NOTE)}</p>
+    <p class="small">${esc(ROGERS_NOTE)}${W.hrr60 != null ? ' ' + RECOVERY_NOTE : ''}</p>
     <p class="small muted">${W.hr_at_thr != null ? `Puls bei α1 = 0,75 (Regression): ${fmt(W.hr_at_thr)}/min · ` : ''}${W.alpha_min != null ? `α1 Minimum ${fmt(W.alpha_min, 2)} · ` : ''}Gehen ist keine Ruhemessung und erscheint nicht in den Ruhe-Trends. Auswertung ${esc(a.analysis_version)}</p>
     ${backupLine(backupInfo)}
     ${actions(meta, true)}</div>
     ${ctxCard(meta)}
     ${stripsCard(a)}
     <div class="card"><h2>Verlauf der Messung</h2>${walkCharts(W, undefined, { alarms: a.alarms })}
-      <p class="small muted">Grau hinterlegt: Erholung nach dem Stehenbleiben${W.pauses?.length ? '; dunkler: Pause unterwegs (nicht im Hauptabschnitt und in α1)' : ''}.${a.alarms?.length ? ' Dreieck: Hinweis „α1 unter der Schwelle“, Raute: Hinweis Pulsgrenze.' : ''} Hohle Punkte: Fenster mit mehr als ${WALK_SAFE_PCT} % korrigierten Schlägen (unsicher).</p>
+      <p class="small muted">${[hasRecovery(W) && 'Grau hinterlegt: Erholung nach dem Stehenbleiben.', W.pauses?.length && 'Dunkel hinterlegt: Pause unterwegs (nicht im Hauptabschnitt und in α1).'].filter(Boolean).join(' ')}${a.alarms?.length ? ' Dreieck: Hinweis „α1 unter der Schwelle“, Raute: Hinweis Pulsgrenze.' : ''} Hohle Punkte: Fenster mit mehr als ${WALK_SAFE_PCT} % korrigierten Schlägen (unsicher).</p>
       ${mins ? `<h3>Puls je Minute</h3><div class="scroll"><table><tr>${W.minutes.map((m) => `<th class=n>${m.minute}</th>`).join('')}</tr><tr>${mins}</tr></table></div>` : ''}
     </div>
     ${same.length > 1 ? `<div class="card"><h2>Verlauf auf „${esc(route || 'ohne Strecke')}“</h2><p class="small muted">${WALK_TREND_NOTE}</p>${walkTrendCharts(same, { highlight: a.id })}</div>` : ''}`;

@@ -1,5 +1,5 @@
 {
- "version": "3.39.0",
- "notes": "Die Tachos zeigen nur noch normal (grün) oder außerhalb (rot umrandet), viel Schlaf ist nie rot. Die Bildschirmzeit steht jetzt an allen Tagen, ausgegraut ohne Aufzeichnung. Einbruchstage sind oben markiert, und die Startseite hat weniger Überschriften.",
- "sha256": "5afdb64f4502427f14935062b41c312a21b05df717518ac74704c28d39da4076"
+ "version": "3.40.0",
+ "notes": "Am Ende des Spaziergangs wählst du „Beenden“ oder „2 min stehen“. Neu unter „Mehr“: Warnung nach langer Handyzeit am Stück und Telefonate automatisch eintragen. Beides schaltest du dort selbst ein. Nach einem Neustart des Handys zählt die Bildschirmzeit sofort.",
+ "sha256": "6c15fd6f68a4bda16d6823cd53f118d831081adea68d1be71f855505f4675c77"
 }

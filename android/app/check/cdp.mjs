@@ -37,6 +37,31 @@ await check('Bildschirmzeit: Zugriff, Zeiten je App', async () => {
   eq([Object.keys(r).sort().join(), r.first > 0], ['apps,first,now,on', true]);
   return `${r.on.length} Zeiträume, ${JSON.stringify(r.apps)}; Einstellungen: ${seen.slice(-90)}`;
 });
+await check('Telefonate: Frage von Android, Anrufliste', async () => {
+  for (const [t, d, k] of [[1767225600000, 600, 1], [1767229200000, 301, 2], [1767232800000, 120, 1], [1767236400000, 900, 3]]) adb('shell', `content insert --uri content://call_log/calls --bind number:s:0000 --bind date:l:${t} --bind duration:i:${d} --bind type:i:${k} --bind new:i:0`);
+  await js('void (window.__ask = ekgNative.call("calls.ask"))'); await tap(/^(allow|zulassen)$/i);
+  eq(await js('window.__ask'), true);
+  return eq(await js('ekgNative.call("calls.get", { min: 300 })'), [[1767225600000, 600], [1767229200000, 301]]);
+});
+const pausePid = () => { try { return adb('shell', 'pidof', 'de.ekglogger:pause').trim(); } catch { return ''; } };
+const hints = () => adb('shell', 'dumpsys notification --noredact | grep -E "android.title=.*(Minuten am Handy|Handyzeit wird)"; true');
+/** Letzte Ereignisse der Nutzungsdaten, falls etwas nicht stimmt */
+const events = () => adb('shell', 'dumpsys usagestats | grep -oE "time=.*type=(SCREEN|KEYGUARD|DEVICE|ACTIVITY_RESUMED)[A-Z_]*.*" | cut -c1-150 | tail -30; dumpsys window | grep -iE "mDreamingLockscreen|isKeyguardShowing|showing=" | head -4; true').replace(/\s+/g, ' ');
+const wait = async (what, fn, s = 40) => { for (let i = 0; i < s; i++) { if (fn()) return; await sleep(1000); } throw new Error(`${what}: ${hints()} pid ${pausePid()}; ${events()}`); };
+await check('Warnung bei langer Handyzeit: Erlaubnis, eigener Prozess, nur in anderen Apps', async () => {
+  await js('void (window.__ask = ekgNative.call("pause.ask"))'); await tap(/^(allow|zulassen)$/i); eq(await js('window.__ask'), true);
+  await js('ekgNative.call("pause.set", { on: true, min: 0.15, skip: {} })'); await wait('Dienst läuft', () => pausePid() && /wird gez/.test(hints()));
+  await sleep(12000); if (/Minuten am Handy/.test(hints())) throw new Error('warnt in PAISPace selbst');
+  adb('shell', 'am', 'start', '-W', '-a', 'android.settings.SETTINGS'); await wait('Warnung', () => /Minuten am Handy/.test(hints()));
+  return adb('shell', 'dumpsys activity services de.ekglogger/.Pause | grep -m2 -E "isForeground|startForegroundCount"; dumpsys meminfo de.ekglogger:pause | grep -m1 "TOTAL PSS"').trim().replace(/\s+/g, ' ');
+});
+await check('Warnung: Android beendet den Prozess, er kommt wieder', async () => {
+  const old = pausePid(); adb('shell', 'su', '0', 'kill', '-9', old); await wait('neuer Prozess', () => pausePid() && pausePid() !== old && /wird gez/.test(hints()), 90);
+  await wait('Warnung', () => /Minuten am Handy/.test(hints()));
+});
+await check('Warnung: ausgeschaltet ist sie weg', async () => {
+  adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity'); await js('ekgNative.call("pause.set", { on: false, min: 10 })'); await wait('weg', () => !hints().trim());
+});
 await check('Rückfrage und Neustart: Daten sind noch da', async () => {
   adb('shell', 'am', 'force-stop', 'de.ekglogger'); adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity'); await sleep(5000); await attach();
   await until('Start', 'window.__ekgReady'); return eq(await js('Promise.all([__ekg.store.allMeta().then((m) => m.length), __ekg.backup.dirState()])'), [1, 'granted']);

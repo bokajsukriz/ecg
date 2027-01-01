@@ -26,7 +26,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 |---|---|
 | Morgen | liegend, Einschwingen (Standard 60 s) + 5 min; optional mit Stehtest zur Abklärung (nicht regelmäßig): vor dem Start Sicherheitsregeln und Beschwerden, danach Signal „Jetzt aufstehen“ (Vibration, Ton, Vollbild), 10 min stehen. „Ich muss mich hinlegen“ beendet sofort; ein Abbruch wegen Beschwerden gilt immer als auffällig |
 | Ruhe | liegend, Einschwingen + 5 min |
-| Aktivität · Spaziergang | Strecke „TT“, nach „Starten“ sofort losgehen, Dauer offen. Großer Knopf „Stehen bleiben“, danach 2 min Erholung im Stehen, automatisches Ende 125 s nach dem Marker |
+| Aktivität · Spaziergang | Strecke „TT“, nach „Starten“ sofort losgehen, Dauer offen. Am Ende „Beenden“ (sofort auswerten) oder „2 min stehen“ (Erholung im Stehen, automatisches Ende 125 s nach dem Marker) |
 | Aktivität · Offene Messung | läuft ohne Zeitlimit bis „Fertig“, ohne Erholungsphase. Live-Puls, α1, Pulsgrenze, Pause und Taschenmodus wie beim Spaziergang; ausgewertet werden Pulsverlauf, Mittel, Spitze (10-s-Mittel) und Zeit über der Grenze |
 | EKG | 1 min, 5 min oder offen (höchstens 30 min), ohne Einschwingen. Laufendes EKG, vorläufige Markierungen, Taste „Ich spüre was“; danach Muster mit Ausschnitten, Zeitleiste, ganzes EKG und Ausdruck für den Arzt. Keine HRV-Werte, zählt nicht zu Ruhe-Trends (`doku/RHYTHMUS.md`) |
 | Atemübung | erst 1 min Ausgangswert ohne Takt, dann 5, 10 (Standard), 15 oder 20 min im Liegen: langsam atmen mit 4 bis 7 Atemzügen pro Minute (Standard 6, Ein- zu Ausatmen 40:60) oder zyklisches Seufzen (2 s ein, 1 s weiter ein, 6 s aus). „Starten“ verbindet den Gurt. Mit Ton Klangschale, ohne Ton Vibration beim Ein-, Weiter-Ein- und Ausatmen. Live: RMSSD und Puls-Hub je Atemzug (Mittel der letzten 3) neben dem Ausgangswert |
@@ -124,7 +124,7 @@ Extraschlägen, Spektrum mit Atemfrequenz, Poincaré-Diagramm, Medianschlag) und
 Atemübung: Puls, RMSSD, Atmung gegen Vorgabe, Puls-Hub im Takt und vorher (Median je Atemzyklus) und Kopplung Herz–Atmung; nicht mit Ruhewerten vergleichen, weil langsames Atmen die Schwankung ins LF-Band verschiebt und RMSSD erhöht.
 
 Beim **Spaziergang** eine eigene Karte (Gehdauer, Puls im Hauptabschnitt, Spitze, Zeit über der Grenze, DFA-α1-Median,
-Erholung 1 min), Pulsverlauf mit Grenzlinie und markierter Erholung, darunter α1 je 2-min-Fenster mit Linie bei
+nach „2 min stehen“ auch Erholung 1 min), Pulsverlauf mit Grenzlinie und markierter Erholung, darunter α1 je 2-min-Fenster mit Linie bei
 0,75, und ein eigener Geh-Bericht. α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et
 al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten
 vergleichen.
@@ -141,6 +141,8 @@ neuen Medikament o. Ä. lässt sich unter „Mehr → Einstellungen“ ein neuer
 Der Punkt zeigt, ob ein Wert im üblichen Bereich liegt (grün) oder außerhalb (rot, mit rotem Rahmen). Mehr Schlaf und weniger Bildschirmzeit als üblich gelten immer als normal. Antippen öffnet eine Unterseite mit Verlauf und Vergleich mit Einbrüchen.
 Darunter der Puls der Garmin-Uhr über den Tag mit dem Band „sonst um diese Zeit“. „Was hat Kraft gekostet?“ öffnet das Eintragen: Aktivität (Körper, Kopf und Gefühle), Beginn, Dauer und leicht, mittel oder schwer. Einträge stehen als Zeichen unter der Kurve und als Liste;
 ein „?“ markiert Abschnitte mit deutlich höherem Puls als sonst, die noch keinen Namen haben. Auch Tippen auf die Kurve trägt ein. Die höchste Stufe je Aktivität kommt ins Tagebuch.
+Unter „Mehr → Bildschirmzeit“ lässt sich in der Android-App eine Warnung einschalten, die nach 10 Minuten am Stück (wählbar 5 bis 30) empfiehlt, das Handy wegzulegen.
+Unter „Mehr → Telefonate“ lässt sich in der Android-App einschalten, dass Gespräche ab 5 Minuten von selbst eingetragen werden (nur Beginn und Dauer). Sie zählen erst als Belastung, wenn man ihre Stufe angetippt hat.
 Ein Graph zeigt die letzten 4 Wochen: Gesamtbefinden (Mittel aus Befinden und 10 minus Erschöpfung) und Belastung
 (Punkte wie im Überblick), Einbrüche beerenrot markiert, „tired & wired“ blass, Dips grau. Antippen zeigt die Werte des Tages.
 Wischen nach links oder rechts zeigt stattdessen RMSSD am Morgen und bei der Atemübung (gestrichelt).

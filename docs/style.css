@@ -88,6 +88,7 @@ footer { max-width: 760px; margin: 24px auto 0; border-top: 1px solid var(--line
 .pocket-zone i { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: #444; }
 .pocket-zone.hold i { width: 100%; transition: width 2s linear; }
 .pocket-zone.small-zone { flex-basis: 12%; }
+.pocket-ends { flex: 0 0 17%; display: flex; } .pocket-ends[hidden] { display: none; } .pocket-ends .pocket-zone { flex: 1 1 0; padding: 0 12px; text-align: center; } .pocket-ends .pocket-zone[hidden] { display: none; } .pocket-ends .pocket-zone + .pocket-zone { border-left: 1px solid #333; }
 /* Puls und Verlauf: helle Schrift auf Schwarz, unabhängig vom hellen oder dunklen Design */
 .pocket { --fg: #f2f2f2; --ms: #ff9a6b; color: var(--fg); }
 .pocket-main { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: 0 14px; text-align: center; }
@@ -623,7 +624,7 @@ button.tile { display: flex; flex-direction: column; justify-content: flex-start
 #value-title { font-size: min(2.1rem, 8.4vw); min-width: 0; } #value .tc-now { display: none; }
 /* Tageskurve */
 #dc-svg { cursor: pointer; } #dc-svg [data-dc-edit], #dc-svg [data-dc-ask] { cursor: pointer; } .dc-band { fill: var(--c-band); opacity: .8; } .dc-line { stroke-width: 2; }
-.dc-ask { fill: var(--btn); opacity: .22; } .dc-no { fill: var(--card); stroke: var(--btn); stroke-width: 2.5; stroke-dasharray: 4 3; } .dc-not { fill: var(--fg); font-size: 16px; font-weight: 900; } .dc-ic { fill: #3a1b45; color: #3a1b45; }
+.dc-ask { fill: var(--btn); opacity: .22; } .dc-no { fill: var(--card); stroke: var(--btn); stroke-width: 2.5; stroke-dasharray: 4 3; } .dc-not { fill: var(--fg); font-size: 16px; font-weight: 900; } .dc-ic { fill: #3a1b45; color: #3a1b45; } .dc-sign.lv0 + .dc-ic { color: var(--fg); fill: var(--fg); }
 .dc-act { fill: var(--mut); opacity: .35; } .dc-sign { fill: var(--c-grid); } :is(.dc-act, .dc-sign).lv1 { fill: var(--lv1); } :is(.dc-act, .dc-sign).lv2 { fill: var(--lv2); } :is(.dc-act, .dc-sign).lv3 { fill: var(--lv3); }
 .dc-h, .dc-sh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; } .dc-h h2, .dc-sh h2 { margin: 0; }
 button.big.dc-add { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 12px 0 0; padding: 14px 10px; font-size: 1.1rem; font-weight: 800; }

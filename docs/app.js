@@ -28,6 +28,7 @@ import { nightGauges, stripHtml, garminHistoryHtml, garminMoreHtml } from './gar
 import * as daycurve from './daycurve.js';
 import { dayHtml as curveHtml, headHtml, sheetHtml, geom as curveGeom } from './dayview.js';
 import * as screentime from './screentime.js';
+import * as calls from './calls.js';
 import { VALUES, valueHtml } from './detailview.js';
 import { screenHistoryHtml, screenGauges, screenMoreHtml } from './screenview.js';
 import { buildReport, reportName } from './report.js';
@@ -63,7 +64,7 @@ const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx:
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
 const APP_TITLE = document.title; // „EKG-Logger“, in der Android-App „PAISPace“ (native.js)
-const RECOVERY_S = 125; // Erholung nach dem Stehenbleiben, danach automatisches Ende
+const RECOVERY_S = 125; // auf Wunsch „2 min stehen“ nach dem Gehen, danach automatisches Ende
 /** Seit 3.0 fest statt wählbar. Nicht in DEFAULTS: früher gespeicherte Werte gelten damit nicht mehr */
 const FIXED = { restPosture: 'liegend', restMin: 5, route: 'TT', recoveryPosture: 'stehend', breath: 'seufzen' };
 const S = { ...DEFAULTS, ...FIXED };
@@ -622,7 +623,7 @@ async function startRecording() {
       ...(mode === 'aktivitaet' ? { activity: activity ? 'offen' : 'spaziergang', hrLimit: hrLimit() } : {}),
       ...(resRun ? { breathing: RESONANCE, resonance: { test: resRun.test, block: resRun.block, steps: [] } } : mode === 'atemuebung' ? { breathing: S.breath, pacerInhale: inhaleExhale(S.breath).inhale, pacerExhale: inhaleExhale(S.breath).exhale, pacerStart: null } : {}),
       ...((walk || activity) && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
-      ...(walk ? { walkEnd: null, recoveryPosture: S.recoveryPosture, plannedWalk: phases[0].dur || null } : {}),
+      ...(walk ? { walkEnd: null, recoveryPosture: null, plannedWalk: phases[0].dur || null } : {}),
     },
     walk: walk || activity ? { activity, endEl: null, lim: { since: null, last: -Infinity }, limOpts: { delayS: Number(pv('walk.hr_limit_delay_s')) || 0, gapS: 60 * (Number(pv('walk.hr_limit_gap_min')) || 1) }, recent: [], hrPts: [] } : null,
     breath: mode === 'atemuebung' ? { key: S.breath, last: null, t0: null, el0: 0, timer: null } : null,
@@ -650,10 +651,10 @@ async function startRecording() {
   startEkg(); $('mark').hidden = rec.ekg; // eigene Taste „Ich spüre was“
   $('sound-toggle').hidden = live; showSound();
   $('skip-settle').hidden = phases[0]?.key !== 'settle';
-  $('walk-panel').hidden = !live; $('walk-stop').hidden = false; $('walk-pause').hidden = !live; $('pocket-pause').hidden = !live;
+  $('walk-panel').hidden = !live; $('walk-stop').hidden = false; $('walk-stand').hidden = $('pocket-stand').hidden = !walk; $('stop').textContent = walk ? 'Abbrechen' : 'Beenden'; $('walk-pause').hidden = !live; $('pocket-pause').hidden = !live; $('pocket-ends').hidden = false;
   if (rec.walk) { rec.walk.paused = false; pauseUi(); }
-  $('walk-stop').textContent = activity ? 'Fertig' : 'Stehen bleiben';
-  $('pocket-stop-txt').textContent = `${activity ? 'Fertig' : 'Stehen bleiben'}: 2 s halten`;
+  $('walk-stop').textContent = activity ? 'Fertig' : 'Beenden';
+  $('pocket-stop-txt').textContent = `${activity ? 'Fertig' : 'Beenden'}: 2 s halten`;
   $('walk-limit').textContent = live ? (rec.meta.hrLimit ? `Pulsgrenze ${rec.meta.hrLimit}/min` : 'Keine Pulsgrenze eingestellt') + (ctx.route ? ` · ${ctx.route}` : '') : '';
   if (rec.walk) dev.notify?.('walk-start');
   alertMsg(''); $('stand-safe').hidden = true; $('stand-signal').hidden = true; $('stand-wait').hidden = true; $('bp-panel').hidden = !rec.bp; $('bp-entry').hidden = true; $('bp-list').innerHTML = ''; $('bp-open').hidden = !rec.bp;
@@ -804,17 +805,18 @@ function pauseUi() {
   $('walk-pause').classList.toggle('active', p);
   $('pocket-pause-txt').textContent = `${p ? 'Weiter' : 'Pause'}: 2 s halten`;
 }
-function walkStop() {
+/** Ende des Gehens: sofort auswerten oder (stand) vorher noch RECOVERY_S ruhig stehen */
+function walkStop(stand = false) {
   if (!rec?.walk || rec.walk.endEl != null || rec.stopping) return;
   walkPause(false); // eine laufende Pause endet mit dem Stehenbleiben bzw. „Fertig“
-  if (rec.walk.activity) { rec.stopping = true; buzz(150); stopRecording('completed').catch(showError); return; }
+  if (rec.walk.activity || !stand) { rec.stopping = true; buzz(150); stopRecording('completed').catch(showError); return; }
   rec.walk.endEl = strapNow();
-  rec.meta.walkEnd = rrAxisNow();
+  rec.meta.walkEnd = rrAxisNow(); rec.meta.recoveryPosture = S.recoveryPosture;
   addMarker('Stehen bleiben');
   rec.live?.postMessage({ type: 'set', opts: { walkEnd: rec.meta.walkEnd } });
   dev?.notify?.('walk-stop');
   buzz(150);
-  $('walk-stop').hidden = true; $('walk-pause').hidden = true; $('pocket-pause').hidden = true;
+  $('walk-stop').hidden = $('walk-stand').hidden = $('pocket-ends').hidden = true; $('stop').textContent = 'Beenden'; $('walk-pause').hidden = true; $('pocket-pause').hidden = true;
 }
 
 const showRecInfo = () => { $('recinfo').textContent = ` · ${rec.meta.rrCount} Herzschläge · ${gapText(rec.meta.gaps)}`; };
@@ -1288,7 +1290,7 @@ async function stopRecording(reason, { discard = false } = {}) {
   closeStop();
   const r = rec; clearInterval(r.timer); clearTimeout(r.breath?.timer);
   r.live?.terminate(); r.live = null; r.view.screen?.stop(); r.view.worker?.terminate(); r.view.on = false; r.view.worker = null;
-  if (r.walk && !r.walk.activity && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // vorzeitig beendet: Gehen endet hier, keine Erholung
+  if (r.walk && !r.walk.activity && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // „Beenden“ oder Abbruch: Gehen endet hier, ohne Stehen danach
   pocket(false);
   while (r.flushing) await new Promise((res) => setTimeout(res, 50));
   r.meta.fsEst = estimateFs(r.reg); r.fs = r.meta.fsEst || r.fs;
@@ -1473,7 +1475,8 @@ $('mark').onclick = () => {
   addMarker('Markierung');
   buzz(60);
 };
-$('walk-stop').onclick = walkStop;
+$('walk-stop').onclick = () => walkStop();
+$('walk-stand').onclick = () => walkStop(true);
 $('walk-pause').onclick = () => walkPause();
 
 // Taschenmodus: schwarzer Vollbild-Overlay, Bedienung nur per 2-s-Druck
@@ -1499,7 +1502,8 @@ function holdZone(el, action) {
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, cancel);
 }
 holdZone($('pocket-unlock'), () => pocket(false));
-holdZone($('pocket-stop'), walkStop);
+holdZone($('pocket-stop'), () => walkStop());
+holdZone($('pocket-stand'), () => walkStop(true));
 holdZone($('pocket-pause'), () => walkPause());
 $('pocket').addEventListener('contextmenu', (e) => e.preventDefault());
 $('pocket').addEventListener('click', (e) => e.preventDefault());
@@ -2340,6 +2344,7 @@ $('welcome-empty').onclick = async () => { await store.setSetting('welcomed', tr
 async function renderMore() {
   drawGarmin().catch(showError);
   drawScreen().catch(showError);
+  drawCalls().catch(showError);
   showTheme();
   $('set-settle').value = S.settle; $('set-blind').checked = !!S.blind; $('set-autobackup').checked = !!S.autoBackup;
   const ds = await backup.dirState();
@@ -2465,7 +2470,7 @@ async function loadCurve(rows, entries) {
   const own = days.get(day) || daycurve.slotsOf([], day), byDay = new Map(watch.map((w) => [w.date, w])), at = (k) => byDay.get(k), awakeAt = (k) => daycurve.awakeOf(k, at(k), at(addDays(k, 1)));
   const awake = awakeAt(day), ref = daycurve.usualOf(days, day, (k) => k === today() || bad.has(k), awakeAt), usual = ref.n < daycurve.REF_MIN ? daycurve.ownUsual(own.v, awake, ref.n) : ref, all = actsOf(entries), acts = all.filter((e) => dateKey(new Date(e.datetime)) === day), sections = daycurve.sections(own.v, usual, awake);
   const gone = [...lst(S.diaryHidden, 'act'), ...lst(S.diaryRemoved, 'act')], base = [...new Set([...DIARY_ACTIVITIES, ...S.customActivities, ...Object.keys(CURVE_ACTS)])].filter((n) => !gone.includes(n) && actCat(n) !== 'n');
-  dc = { day, today: today(), v: own.v, last: own.last, usual, awake, acts, sections, asks: daycurve.openSections(sections, acts), names: daycurve.rankNames(base, all, rows.filter((r) => r.kind === 'day')), body: (n) => ['p', 'b'].includes(actCat(n) ?? CURVE_ACTS[n]), days: raw.size,
+  dc = { day, today: today(), v: own.v, last: own.last, usual, awake, acts, sections, asks: daycurve.openSections(sections, acts), names: daycurve.rankNames(base, all.filter((e) => e.act_strength), rows.filter((r) => r.kind === 'day')), body: (n) => ['p', 'b'].includes(actCat(n) ?? CURVE_ACTS[n]), days: raw.size,
     watch: (at(day)?.activities || []).filter((a) => /^\d\d:\d\d/.test(a.time)).map((a) => ({ from: Number(a.time.slice(0, 2)) * 60 + Number(a.time.slice(3)), min: (a.duration_s || 0) / 60, type: a.type })),
     measure: (from, min) => daycurve.measure(own.v, usual, from, min), canSync: !!window.ekgNative && !!(await garmin.status()).key, form: same ? dc.form : null };
   if (dc.form?.ask !== undefined && !dc.asks.some((s) => s.from === dc.form.ask)) dc.form = null;
@@ -2492,6 +2497,7 @@ async function renderDay() { const { rows, entries } = await loadRows(); htData 
 async function putAct(id, e) {
   dc.form = null; // sofort, damit ein zweiter Tipp nicht doppelt speichert
   const day = dc.day, before = dc.acts, after = [...before.filter((x) => x.entry_id !== id), ...(e ? [e] : [])], prev = await dayEntry(day);
+  if (!e && calls.isCall({ entry_id: id })) await store.setSetting('callsGone', [...await store.getSetting('callsGone', []), id]); // sonst käme es beim nächsten Abruf wieder
   if (e) await store.putEntry(e); else await store.deleteEntryForever(id);
   const name = e?.act_name;
   if (name && !DIARY_ACTIVITIES.includes(name) && !S.customActivities.includes(name)) {
@@ -2518,12 +2524,13 @@ async function curveClick(e) {
   /** Frage zu einem Abschnitt: Name und Stufe genügen */
   const answer = async () => { const s = dc.asks.find((x) => x.from === f.ask); if (s && f.name && f.strength) { await putAct(null, newAct(s.from, s.to - s.from, f.name, f.strength)); return true; } return false; };
   keepTimes();
-  if (!f && (on('name') || on('str') || on('min') || ['all', 'new', 'unknown', 'save', 'del'].includes(act))) return;
+  if (!f && (on('name') || on('str') || on('min') || ['all', 'new', 'unknown', 'save', 'del', 'full'].includes(act))) return;
   if (on('name')) { const n = on('name').dataset.dcName; f.name = n; if (!(f.ask !== undefined && await answer())) redraw(`[data-dc-name="${CSS.escape(n)}"]`); }
-  else if (on('str')) { f.strength = Number(on('str').dataset.dcStr); if (!(f.ask !== undefined && await answer())) redraw(`[data-dc-str="${f.strength}"]`); }
+  else if (on('str')) { f.strength = Number(on('str').dataset.dcStr); if (f.quick) await saveForm(); else if (!(f.ask !== undefined && await answer())) redraw(`[data-dc-str="${f.strength}"]`); }
   else if (on('min')) { f.min = Number(on('min').dataset.dcMin); redraw(`[data-dc-min="${f.min}"]`); }
   else if (on('ask')) { const a = Number(on('ask').dataset.dcAsk); dc.form = { ask: a }; redraw(); }
-  else if (on('edit')) { const x = dc.acts.find((y) => y.entry_id === on('edit').dataset.dcEdit); dc.form = { id: x.entry_id, start: daycurve.clock(daycurve.actFrom(x)), min: x.act_min, name: x.act_name, strength: x.act_strength }; redraw(); }
+  else if (on('edit')) { const x = dc.acts.find((y) => y.entry_id === on('edit').dataset.dcEdit); dc.form = { id: x.entry_id, start: daycurve.clock(daycurve.actFrom(x)), min: x.act_min, name: x.act_name, strength: x.act_strength, quick: calls.isOpen(x) }; redraw(); }
+  else if (act === 'full') { f.quick = false; redraw('#dc-title'); }
   else if (act === 'prev' || act === 'next') { dcDay = addDays(dc.day, act === 'prev' ? -1 : 1); await renderDay(); $('day-head').querySelector(`[data-dc="${act}"]`)?.focus({ preventScroll: true }); }
   else if (act === 'all') { f.all = true; redraw('#dc-new'); }
   else if (act === 'new') {
@@ -2640,8 +2647,14 @@ $('app-update-go').onclick = async () => {
 // ---------- Bildschirmzeit (nur in der Android-App, nur wenn eingeschaltet)
 async function drawScreen() {
   if (!window.ekgNative) return;
-  const [on, st, days] = await Promise.all([store.getSetting('screenTime', false), screentime.status(), screentime.load()]);
-  $('screen-more').innerHTML = screenMoreHtml(on, st, days.days);
+  const [on, st, days, warn, min, ok] = await Promise.all([store.getSetting('screenTime', false), screentime.status(), screentime.load(), store.getSetting('warn', false), store.getSetting('warnMin', screentime.WARN_MIN), screentime.warnAllowed()]);
+  $('screen-more').innerHTML = screenMoreHtml(on, st, days.days, { on: warn, min, ok });
+}
+/** Warnung nach langer Handyzeit: Android den gewünschten Stand sagen. Auch beim Öffnen und Zurückkehren, falls Android sie beendet hat */
+async function syncWarn() {
+  if (!window.ekgNative) return;
+  const [screen, warn, min] = await Promise.all([store.getSetting('screenTime', false), store.getSetting('warn', false), store.getSetting('warnMin', screentime.WARN_MIN)]);
+  await screentime.warnSet(screen && warn, min);
 }
 /** Neue Zeiten holen: beim Öffnen und Zurückkehren, nie während einer Messung */
 let screenBusy = false;
@@ -2656,26 +2669,73 @@ async function autoScreen() {
     if (viewOpen('history') && S.histTab === 'bildschirm') await renderHistory();
   } finally { screenBusy = false; }
 }
-if (window.ekgNative) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoScreen().catch((e) => console.warn(e)); });
+if (window.ekgNative) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { autoScreen().catch((e) => console.warn(e)); syncWarn().catch((e) => console.warn(e)); } });
 $('screen-more').addEventListener('click', async (e) => {
   const act = e.target.closest('[data-screen]')?.dataset.screen; if (!act) return;
   try {
     if (act === 'on') { await store.setSetting('screenTime', true); if ((await screentime.status()).granted) await autoScreen(); }
     if (act === 'off') await store.setSetting('screenTime', false);
     if (act === 'access' || act === 'info') { await screentime.openAccess(act === 'info'); return; }
+    if (act === 'warn-open') { await screentime.warnSettings(); return; }
+    if (act === 'warn-on') { await store.setSetting('warn', true); await screentime.warnAsk(); }
+    if (act === 'warn-off') await store.setSetting('warn', false);
     if (act === 'show') { S.histTab = 'bildschirm'; await store.setSetting('histTab', S.histTab); await go('history'); return; }
     if (act === 'wipe') {
       if (!confirm('Gespeicherte Bildschirmzeit samt App-Namen und Auswahl löschen und ausschalten?\n\nWas Android selbst aufzeichnet, bleibt davon unberührt.')) return;
       await store.setSetting('screenTime', false); await screentime.wipe(); scheduleBackup();
     }
-    await drawScreen();
+    await syncWarn(); await drawScreen();
+  } catch (x) { showError(x); }
+});
+$('screen-more').addEventListener('change', async (e) => {
+  if (e.target.id !== 'warn-min') return;
+  try { await store.setSetting('warnMin', Number(e.target.value)); await syncWarn(); await drawScreen(); $('warn-min').focus({ preventScroll: true }); } catch (x) { showError(x); }
+});
+
+// ---------- Telefonate aus der Anrufliste (nur in der Android-App, nur wenn eingeschaltet)
+async function drawCalls() {
+  if (!window.ekgNative) return;
+  const [on, ok, all] = await Promise.all([store.getSetting('calls', false), calls.granted(), store.allEntries()]), own = actsOf(all).filter(calls.isCall);
+  $('calls-more').innerHTML = calls.callsMoreHtml(on, ok, own.length, own.filter(calls.isOpen).length);
+}
+/** Neue Telefonate eintragen: beim Öffnen und Zurückkehren, nie während einer Messung → Zahl der neuen */
+let callsBusy = false;
+async function autoCalls() {
+  if (callsBusy || rec || practice || !(await store.getSetting('calls', false))) return 0;
+  callsBusy = true;
+  try {
+    let n = 0;
+    if (await calls.granted()) {
+      const list = await calls.fetchCalls(), add = calls.planCalls(list, await store.allEntries(), await store.getSetting('callsGone', []));
+      for (const e of add) await store.putEntry(e);
+      n = add.length;
+    }
+    if (n) { scheduleBackup(); if (viewOpen('home') && !dc?.form) await renderDay(); } // Eingaben im offenen Formular nicht verlieren
+    if (viewOpen('more')) await drawCalls();
+    return n;
+  } finally { callsBusy = false; }
+}
+if (window.ekgNative) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoCalls().catch((e) => console.warn(e)); });
+$('calls-more').addEventListener('click', async (e) => {
+  const act = e.target.closest('[data-calls]')?.dataset.calls; if (!act) return;
+  try {
+    if (act === 'on') { await store.setSetting('calls', true); if (await calls.ask()) { const n = await autoCalls(); if (n) toast(`${n} ${n === 1 ? 'Telefonat' : 'Telefonate'} eingetragen.`); } }
+    if (act === 'off') await store.setSetting('calls', false);
+    if (act === 'info') { await screentime.openAccess(true); return; }
+    if (act === 'wipe') {
+      if (!confirm('Automatisch eingetragene Telefonate ohne Stufe löschen und ausschalten?\n\nBewertete Telefonate bleiben, ebenso die Anrufliste von Android.')) return;
+      await store.setSetting('calls', false);
+      for (const x of actsOf(await store.allEntries()).filter(calls.isOpen)) await store.deleteEntryForever(x.entry_id);
+      scheduleBackup();
+    }
+    await drawCalls();
   } catch (x) { showError(x); }
 });
 
 // Apps an- und abwählen: wirkt sofort und auf alle gespeicherten Tage
 $('history').addEventListener('change', async (e) => {
   const pkg = e.target.dataset?.screenApp; if (pkg === undefined) return;
-  try { await screentime.setSkip(pkg, !e.target.checked); scheduleBackup(); await renderHistory(); [...document.querySelectorAll('[data-screen-app]')].find((x) => x.dataset.screenApp === pkg)?.focus({ preventScroll: true }); } catch (x) { showError(x); }
+  try { await screentime.setSkip(pkg, !e.target.checked); await syncWarn(); scheduleBackup(); await renderHistory(); [...document.querySelectorAll('[data-screen-app]')].find((x) => x.dataset.screenApp === pkg)?.focus({ preventScroll: true }); } catch (x) { showError(x); }
 });
 
 // ---------- Tageswerte (z. B. Garmin-Stress) für viele Tage auf einmal ins Tagebuch
@@ -2952,7 +3012,7 @@ $('wipe').onclick = async () => {
     `Letztes Backup im Backup-Ordner: ${last ? new Date(last).toLocaleString('de-DE') : 'keines bekannt'}. Backup-Dateien bleiben erhalten.`)) return;
   if (!confirm('Wirklich endgültig löschen? Ohne Backup sind die Messungen verloren.')) return;
   cancelBackup(); analyzer.cancel();
-  try { await store.wipeAll(); await garmin.wipe(); await screentime.wipe(); if (window.ekgNative) await garmin.forget(); } catch (e) { banner('Nicht gelöscht: ' + backup.errText(e)); return; }
+  try { await store.wipeAll(); await garmin.wipe(); await screentime.wipe(); if (window.ekgNative) { await garmin.forget(); await syncWarn(); } } catch (e) { banner('Nicht gelöscht: ' + backup.errText(e)); return; }
   location.replace(location.pathname + location.search); // frisch starten, nichts Altes bleibt im Speicher der Seite
 };
 
@@ -3015,7 +3075,7 @@ if (canSw) setupSw().then((ok) => { if (!ok) console.warn('Service Worker', swEr
   else await route();
   analyseMissing().catch((e) => console.warn(e));
   planBackup().catch((e) => console.warn(e));
-  if (window.ekgNative) { autoUpdate().catch((e) => console.warn(e)); await autoScreen().catch((e) => console.warn(e)); await garminToDiary(); await autoGarmin(); }
+  if (window.ekgNative) { autoUpdate().catch((e) => console.warn(e)); await autoScreen().catch((e) => console.warn(e)); await syncWarn().catch((e) => console.warn(e)); await autoCalls().catch((e) => console.warn(e)); await garminToDiary(); await autoGarmin(); }
 })().catch(showError);
 
 window.__ekg = { get rec() { return rec; }, get practice() { return practice; }, get dev() { return dev; }, stopRecording, store, recordingZipBytes, analyzer, backup, importer, estimateFs, fmt };

@@ -191,6 +191,96 @@ public class AppTest {
         assertEquals("PAISPace", r.getJSONObject("apps").getString(me)); assertEquals(other, r.getJSONObject("apps").getString(other)); // nicht installiert: Kennung
     }
 
+    @Test public void bildschirmzeitNachNeustart() throws Exception {
+        shadowOf((android.app.AppOpsManager) a.getSystemService("appops")).setMode("android:get_usage_stats", android.os.Process.myUid(), a.getPackageName(), android.app.AppOpsManager.MODE_ALLOWED);
+        long t = System.currentTimeMillis() - 3600000; String x = "org.example.lesen", y = "org.example.video";
+        event(t, 15, "android"); event(t + 1, 1, x); event(t + 50000, 1, x); // stürzt ab; Android meldet „an“ vor „hochgefahren“
+        event(t + 300000, 15, "android"); event(t + 301000, 1, y); event(t + 302000, 27, "android"); event(t + 400000, 26, "android");
+        event(t + 500000, 15, "android"); event(t + 501000, 27, "android"); event(t + 600000, 16, "android"); // geordnet neu gestartet
+        event(t + 700000, 27, "android"); event(t + 700010, 15, "android"); event(t + 700020, 1, x); event(t + 700030, 26, "android"); event(t + 720000, 1, y); // andere Folge
+        event(t + 730000, 26, "android"); event(t + 900000, 27, "android"); // kurz nach dem Einschalten heruntergefahren
+        JSONArray on = call("usage.get", "from", t - 1000).getJSONObject(1).getJSONArray("on"); StringBuilder s = new StringBuilder();
+        for (int i = 0; i < on.length(); i++) s.append(on.getJSONArray(i).getLong(0) - t).append('-').append(on.getJSONArray(i).getLong(1) - t).append(on.getJSONArray(i).getString(2).equals(y) ? "y " : " ");
+        assertEquals("0-1 1-50000 300000-301000 301000-400000y 500000-600000y 700010-700020y 700020-720000 720000-730000y ", s.toString());
+    }
+    private static long[] phase(String on, long now, long[]... talks) throws Exception { return Pause.phase(new JSONArray(on), Arrays.asList(talks), now, new Pause.Skip() { public boolean is(String p) { return p.equals("aus"); } }); }
+    @Test public void phaseWieInDerBildschirmzeit() throws Exception {
+        long m = 60000;
+        assertArrayEquals(new long[] {1, 9 * m, 1}, phase("[[1," + (4 * m + 1) + ",\"a\"],[" + (8 * m) + "," + 13 * m + ",\"b\"]]", 13 * m)); // kurze Unterbrechung zählt nicht mit, beendet aber nichts
+        assertArrayEquals(new long[] {9 * m, 2 * m, 1}, phase("[[0," + 4 * m + ",\"a\"],[" + 9 * m + "," + 11 * m + ",\"a\"]]", 11 * m)); // 5 min Pause
+        assertArrayEquals(new long[] {1, 4 * m, 0}, phase("[[1," + (4 * m + 1) + ",\"a\"],[" + (4 * m + 1) + "," + 8 * m + ",\"aus\"]]", 8 * m)); // jetzt in einer ausgenommenen App
+        assertArrayEquals(new long[3], phase("[[1," + 4 * m + ",\"a\"],[" + 4 * m + "," + 9 * m + ",\"aus\"]]", 9 * m));
+        assertArrayEquals(new long[] {9 * m, 3 * m, 1}, phase("[[1," + 12 * m + ",\"a\"]]", 12 * m, new long[] {2 * m, 9 * m})); // Gespräch wirkt wie eine Pause
+        assertArrayEquals(new long[] {1, 11 * m - 1, 1}, phase("[[1," + 12 * m + ",\"a\"]]", 12 * m, new long[] {2 * m, 3 * m}));
+    }
+    private static android.app.Notification warning() { return shadowOf((android.app.NotificationManager) RuntimeEnvironment.getApplication().getSystemService("notification")).getNotification(3); }
+    private static String title() { return warning() == null ? null : String.valueOf(warning().extras.get("android.title")); }
+    /** Uhr läuft mit dem nachgestellten Android */
+    static long clock() { return 1767225600000L + android.os.SystemClock.uptimeMillis(); }
+    public static class Clocked extends Pause { @Override long now() { return clock(); } }
+    @Test public void warnungNachLangerHandyzeit() throws Exception {
+        android.app.Application app = RuntimeEnvironment.getApplication(); android.media.AudioManager audio = (android.media.AudioManager) app.getSystemService("audio");
+        shadowOf((android.app.AppOpsManager) app.getSystemService("appops")).setMode("android:get_usage_stats", android.os.Process.myUid(), app.getPackageName(), android.app.AppOpsManager.MODE_ALLOWED);
+        assertTrue(call("pause.set", "on", true, "min", 10, "skip", new JSONObject().put("org.example.ruhe", true)).getBoolean(0));
+        assertEquals(Pause.class.getName(), shadowOf(app).getNextStartedService().getComponent().getClassName());
+        new Pause.Again().onReceive(app, new android.content.Intent("android.intent.action.BOOT_COMPLETED"));
+        assertEquals(Pause.class.getName(), shadowOf(app).getNextStartedService().getComponent().getClassName());
+        long t = clock();
+        event(t, 15, "android"); event(t, 18, "android"); event(t, 1, "org.example.video");
+        android.app.Service s = Robolectric.buildService(Clocked.class).create().startCommand(0, 1).get();
+        assertEquals("Warnt nach 10 Minuten am Stück.", String.valueOf(shadowOf(s).getLastForegroundNotification().extras.get("android.text")));
+        idle(9 * 60000); assertNull(warning());
+        idle(61000); assertEquals("10 Minuten am Handy", title());
+        idle(9 * 60000 + 30000); assertEquals("10 Minuten am Handy", title());
+        idle(30000); assertEquals("20 Minuten am Handy", title());
+        // ausgenommene App ab 5 min: neue Zählung, Hinweis verschwindet
+        event(clock(), 1, "org.example.ruhe"); idle(16 * 60000); assertNull(warning());
+        // Gespräch zählt nicht, danach geht es von vorn los
+        event(clock(), 1, "org.example.video"); audio.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION); idle(25 * 60000); assertNull(warning());
+        audio.setMode(android.media.AudioManager.MODE_NORMAL); idle(9 * 60000); assertNull(warning()); idle(2 * 60000); assertEquals("10 Minuten am Handy", title());
+        // Bildschirm aus: es wird nichts mehr nachgesehen
+        long off = clock(); event(off, 16, "android"); shadowOf((android.os.PowerManager) app.getSystemService("power")).setIsInteractive(false); app.sendBroadcast(new android.content.Intent("android.intent.action.SCREEN_OFF")); idle();
+        assertTrue(shadowOf(Looper.getMainLooper()).getNextScheduledTaskTime().isZero());
+        idle(6 * 60000); event(clock(), 15, "android"); shadowOf((android.os.PowerManager) app.getSystemService("power")).setIsInteractive(true); app.sendBroadcast(new android.content.Intent("android.intent.action.SCREEN_ON")); idle(1000); assertNull(warning());
+        assertTrue(call("pause.set", "on", false, "min", 10).getBoolean(0));
+        assertEquals(Pause.class.getName(), shadowOf(app).getNextStoppedService().getComponent().getClassName());
+        new Pause.Again().onReceive(app, new android.content.Intent("android.intent.action.BOOT_COMPLETED")); assertNull(shadowOf(app).getNextStartedService());
+    }
+    @Test public void warnungFragtNachBenachrichtigungen() throws Exception {
+        a.dispatch("t" + ++n, "pause.ask", "{}"); idle();
+        assertArrayEquals(new String[] {Manifest.permission.POST_NOTIFICATIONS}, shadowOf(a).getLastRequestedPermission().requestedPermissions);
+        a.onRequestPermissionsResult(shadowOf(a).getLastRequestedPermission().requestCode, new String[0], new int[0]); assertTrue(await(n).getBoolean(0));
+        shadowOf((android.app.NotificationManager) a.getSystemService("notification")).setNotificationsEnabled(false); assertFalse(call("pause.status").getBoolean(1));
+        call("pause.open"); assertEquals("android.settings.APP_NOTIFICATION_SETTINGS", shadowOf(a).getNextStartedActivity().getAction());
+    }
+
+    /** Nachgestellte Anrufliste: merkt sich, was abgefragt wurde */
+    public static class CallList extends android.content.ContentProvider {
+        static String asked;
+        @Override public boolean onCreate() { return true; }
+        @Override public android.database.Cursor query(Uri u, String[] p, String where, String[] args, String order) {
+            asked = u + " " + Arrays.toString(p) + " " + where;
+            android.database.MatrixCursor m = new android.database.MatrixCursor(p); m.addRow(new Object[] {1767225600000L, 600}); m.addRow(new Object[] {1767229200000L, 301}); return m;
+        }
+        @Override public String getType(Uri u) { return null; }
+        @Override public Uri insert(Uri u, android.content.ContentValues v) { return null; }
+        @Override public int delete(Uri u, String s, String[] x) { return 0; }
+        @Override public int update(Uri u, android.content.ContentValues v, String s, String[] x) { return 0; }
+    }
+    @Test public void telefonateNurBeginnUndDauer() throws Exception {
+        Robolectric.buildContentProvider(CallList.class).create("call_log"); CallList.asked = null;
+        assertFalse(call("calls.status").getBoolean(1));
+        assertEquals("NotAllowedError", call("calls.get", "min", 300).getJSONObject(1).getString("name")); assertNull(CallList.asked);
+        a.dispatch("t" + ++n, "calls.ask", "{}"); idle();
+        assertArrayEquals(new String[] {Manifest.permission.READ_CALL_LOG}, shadowOf(a).getLastRequestedPermission().requestedPermissions);
+        a.onRequestPermissionsResult(shadowOf(a).getLastRequestedPermission().requestCode, new String[0], new int[0]);
+        assertFalse(await(n).getBoolean(1));
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.READ_CALL_LOG);
+        assertTrue(call("calls.ask").getBoolean(1));
+        assertEquals("[[1767225600000,600],[1767229200000,301]]", call("calls.get", "min", 300).getJSONArray(1).toString());
+        assertEquals("content://call_log/calls [date, duration] type IN (1,2) AND duration >= 300", CallList.asked); // weder Nummer noch Name
+    }
+
     @Test public void gurtWaehlenVerbindenLesenAbbruch() throws Exception {
         a.dispatch("t" + ++n, "bt.choose", "{\"prefix\":\"Polar\"}"); idle();
         String[] asked = shadowOf(a).getLastRequestedPermission().requestedPermissions;

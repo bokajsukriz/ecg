@@ -1,0 +1,141 @@
+package de.ekglogger;
+
+import android.app.*;
+import android.content.*;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.media.AudioManager;
+import android.os.*;
+import android.telecom.TelecomManager;
+import java.io.*;
+import java.util.*;
+import org.json.*;
+
+/**
+ * Warnung nach langer Handyzeit am Stück. Läuft als eigener kleiner Prozess ohne WebView neben der App, damit sie dafür nicht im Speicher bleiben muss.
+ * Gezählt wird wie bei „Am Stück“ (docs/screentime.js): ab 5 min ohne Bildschirm oder nur in ausgenommenen Apps beginnt die Zählung neu.
+ * Nachgesehen wird nur bei eingeschaltetem Bildschirm und erst, wenn die Grenze frühestens erreicht sein kann. Gespeichert wird nur die Einstellung.
+ */
+public class Pause extends Service {
+    static final long GAP = 5 * 60000, BACK = 12 * 3600000; // Pause wie PAUSE_MS in screentime.js; so weit zurück wird gelesen
+    static final String RUNS = "pause-laeuft", WARN = "pause";
+    private static final Set<String> PHONE = new HashSet<>(Arrays.asList("com.android.dialer", "com.google.android.dialer", "com.samsung.android.dialer", "com.android.incallui", "com.samsung.android.incallui", "com.android.server.telecom", "com.android.phone"));
+
+    // ---- Einstellung: Datei statt SharedPreferences, weil zwei Prozesse sie lesen
+    private static android.util.AtomicFile file(Context c) { return new android.util.AtomicFile(new File(c.getFilesDir(), "pause.json")); }
+    /** { on, min, skip: { Paket: zählt nicht mit } } */
+    static JSONObject config(Context c) { try { return new JSONObject(new String(file(c).readFully(), "UTF-8")); } catch (IOException | JSONException e) { return new JSONObject(); } }
+    static void set(Context c, JSONObject o) throws IOException {
+        android.util.AtomicFile f = file(c); FileOutputStream s = f.startWrite();
+        try { s.write(o.toString().getBytes("UTF-8")); f.finishWrite(s); } catch (IOException e) { f.failWrite(s); throw e; }
+        if (o.optBoolean("on")) start(c); else c.stopService(new Intent(c, Pause.class));
+    }
+    static void start(Context c) {
+        if (!Usage.SUPPORTED || !config(c).optBoolean("on")) return;
+        try { c.startForegroundService(new Intent(c, Pause.class)); } catch (RuntimeException e) { /* gerade nicht erlaubt: beim nächsten Öffnen der App wieder */ }
+    }
+    /** Nach Neustart des Handys und nach einem Update weitermachen */
+    public static class Again extends BroadcastReceiver {
+        @Override public void onReceive(Context c, Intent i) { if (Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) start(c); }
+    }
+    /** Darf die Warnung erscheinen? */
+    static boolean allowed(Context c) {
+        NotificationManager m = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE); NotificationChannel k = m.getNotificationChannel(WARN);
+        return m.areNotificationsEnabled() && (k == null || k.getImportance() != NotificationManager.IMPORTANCE_NONE);
+    }
+
+    // ---- Zählen
+    interface Skip { boolean is(String pkg); }
+    /** Laufende Phase → { Beginn, aktive Zeit, 1 = gerade jetzt aktiv } in ms, { 0, 0, 0 } nach einer Pause. on: [[von, bis, Paket], …], talks: Gespräche [von, bis], beide zeitlich geordnet */
+    static long[] phase(JSONArray on, List<long[]> talks, long now, Skip skip) throws JSONException {
+        long start = 0, sum = 0, end = 0;
+        for (int i = 0; i < on.length(); i++) {
+            JSONArray s = on.getJSONArray(i); long a = s.getLong(0), b = s.getLong(1);
+            if (skip.is(s.getString(2))) continue;
+            List<long[]> parts = new ArrayList<>();
+            for (long[] t : talks) { if (t[1] <= a || t[0] >= b) continue; if (t[0] > a) parts.add(new long[] {a, t[0]}); a = t[1]; }
+            if (a < b) parts.add(new long[] {a, b});
+            for (long[] p : parts) { if (sum == 0 || p[0] - end >= GAP) { start = p[0]; sum = 0; } sum += p[1] - p[0]; end = p[1]; }
+        }
+        return sum == 0 || now - end >= GAP ? new long[3] : new long[] {start, sum, end >= now ? 1 : 0};
+    }
+    /** Eigene Auswahl zuerst; sonst zählen PAISPace, Telefon und Karten (Navigation) nicht mit */
+    Skip skip() {
+        final JSONObject own = config.optJSONObject("skip") == null ? new JSONObject() : config.optJSONObject("skip");
+        TelecomManager t = (TelecomManager) getSystemService(TELECOM_SERVICE); final String dialer = t == null ? null : t.getDefaultDialerPackage();
+        return new Skip() { public boolean is(String p) {
+            if (own.has(p)) return own.optBoolean(p);
+            if (p.equals(getPackageName()) || PHONE.contains(p) || p.equals(dialer)) return true;
+            try { return getPackageManager().getApplicationInfo(p, 0).category == ApplicationInfo.CATEGORY_MAPS; } catch (PackageManager.NameNotFoundException e) { return false; }
+        } };
+    }
+
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final Runnable check = new Runnable() { public void run() { check(); } };
+    private final BroadcastReceiver screen = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { h.removeCallbacks(check); if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) check(); } };
+    private JSONObject config = new JSONObject();
+    private final List<long[]> talks = new ArrayList<>(); private long talkFrom, phase, level;
+    private Object modes; // AudioManager.OnModeChangedListener, ab Android 12
+    private NotificationManager notes;
+
+    long now() { return System.currentTimeMillis(); } // Tests stellen die Uhr
+    private long limit() { return Math.max(1000, Math.round(config.optDouble("min", 10) * 60000)); }
+    /** Gespräche, auch über WhatsApp und Ähnliches, erkennt man am Tonmodus; dafür braucht es keine Erlaubnis */
+    private boolean talking() {
+        int m = ((AudioManager) getSystemService(AUDIO_SERVICE)).getMode(); boolean on = m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION; long now = now();
+        if (on && talkFrom == 0) talkFrom = now;
+        if (!on && talkFrom != 0) { talks.add(new long[] {talkFrom, now}); talkFrom = 0; if (talks.size() > 50) talks.remove(0); }
+        return on;
+    }
+    void check() {
+        h.removeCallbacks(check);
+        boolean talk = talking();
+        if (!((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) return; // der nächste Blick folgt mit dem Einschalten
+        long wait = 60000, now = now(), limit = limit();
+        if (!talk) try {
+            Usage u = new Usage(this); JSONArray on = new JSONArray();
+            if (u.granted()) u.spans(now - BACK, now, on, null);
+            long[] p = phase(on, talks, now, skip());
+            if (p[0] != phase) { phase = p[0]; level = 0; }
+            if (p[1] == 0) notes.cancel(3);
+            long l = p[1] / limit;
+            if (l > level && p[2] == 1) { level = l; warn(l * limit / 60000); }
+            wait = l > level ? 30000 : Math.max(1000, (l + 1) * limit - p[1]); // erreicht, aber gerade in einer ausgenommenen App: gleich noch einmal
+        } catch (JSONException | RuntimeException e) { /* beim nächsten Mal wieder */ }
+        h.postDelayed(check, wait);
+    }
+    private PendingIntent open() { return PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE); }
+    private void warn(long min) {
+        notes.notify(3, new Notification.Builder(this, WARN).setSmallIcon(getApplicationInfo().icon).setContentTitle(min + " Minuten am Handy")
+            .setContentText("Leg es am besten kurz weg. Nach 5 Minuten Pause zählt es neu.").setCategory(Notification.CATEGORY_REMINDER).setContentIntent(open()).setAutoCancel(true).build());
+    }
+
+    @Override public void onCreate() {
+        notes = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        notes.createNotificationChannel(new NotificationChannel(RUNS, "Handyzeit wird gezählt", NotificationManager.IMPORTANCE_MIN));
+        NotificationChannel w = new NotificationChannel(WARN, "Warnung bei langer Handyzeit", NotificationManager.IMPORTANCE_HIGH); // blendet sich oben ein
+        w.setSound(null, null); w.enableVibration(true); w.setVibrationPattern(new long[] {0, 250}); // kein Ton, nur einmal kurz vibrieren
+        notes.createNotificationChannel(w);
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON); f.addAction(Intent.ACTION_SCREEN_OFF);
+        registerReceiver(screen, f); // beides sendet nur Android selbst
+        if (Build.VERSION.SDK_INT >= 31) {
+            AudioManager.OnModeChangedListener l = new AudioManager.OnModeChangedListener() { public void onModeChanged(int m) { check(); } };
+            ((AudioManager) getSystemService(AUDIO_SERVICE)).addOnModeChangedListener(getMainExecutor(), l); modes = l;
+        }
+    }
+    @Override public int onStartCommand(Intent i, int flags, int id) {
+        long was = limit(); config = config(this); if (limit() != was) level = 0;
+        try {
+            startForeground(2, new Notification.Builder(this, RUNS).setSmallIcon(getApplicationInfo().icon).setContentTitle("Handyzeit wird gezählt")
+                .setContentText("Warnt nach " + Math.round(limit() / 60000.0) + " Minuten am Stück.").setContentIntent(open()).setOngoing(true).build());
+        } catch (RuntimeException e) { stopSelf(); return START_NOT_STICKY; }
+        if (!config.optBoolean("on")) { stopSelf(); return START_NOT_STICKY; }
+        check();
+        return START_STICKY; // beendet Android den Dienst, startet es ihn wieder
+    }
+    @Override public void onDestroy() {
+        h.removeCallbacks(check); unregisterReceiver(screen); notes.cancel(3);
+        if (modes != null) ((AudioManager) getSystemService(AUDIO_SERVICE)).removeOnModeChangedListener((AudioManager.OnModeChangedListener) modes);
+    }
+    @Override public IBinder onBind(Intent i) { return null; }
+}

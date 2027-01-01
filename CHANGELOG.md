@@ -2,6 +2,25 @@
 
 ## Unveröffentlicht
 
+### Spaziergang: beenden oder 2 min stehen (App 3.40.0)
+- Am Ende des Spaziergangs gibt es zwei Knöpfe, auch im Taschenmodus: „Beenden“ wertet sofort aus, „2 min stehen“ misst wie bisher noch die Erholung im Stehen. Mit dem Stehtest am Morgen hat das nichts zu tun.
+- Ohne das Stehen entfallen Kachel, Text und Markierung zur Erholung. Frühere Werte und ihr Verlauf bleiben.
+- Der kleine Knopf zum vorzeitigen Speichern oder Verwerfen heißt beim Gehen jetzt „Abbrechen“.
+
+### Warnung bei langer Handyzeit (App 3.40.0)
+- Neu unter „Mehr → Bildschirmzeit“ (nur Android-App): Nach 10 Minuten am Stück blendet sich ein Hinweis ein, das Handy wegzulegen, auch wenn PAISPace zu ist. Wählbar sind 5 bis 30 Minuten.
+- Macht man weiter, kommt er nach derselben Zeit wieder. Nach 5 Minuten Pause zählt es neu. Er vibriert kurz und hat keinen Ton.
+- Nicht mitgezählt werden Telefonate (auch über WhatsApp und Ähnliches), Karten und Navigation, PAISPace, Headspace, 7Mind und alle unter „Zeit pro App“ ausgenommenen Apps.
+- Behoben: Nach einem Neustart des Handys fehlte die Bildschirmzeit, bis der Bildschirm einmal aus war.
+- Läuft nach einem Neustart und nach Updates von selbst weiter. Android zeigt dafür den Dauerhinweis „Handyzeit wird gezählt“.
+
+### Telefonate automatisch eintragen (App 3.40.0)
+- Neu unter „Mehr → Telefonate“ (nur Android-App): einschalten, Android fragt einmal nach der Erlaubnis für die Anrufliste.
+- Gespräche ab 5 Minuten, auch frühere aus der Anrufliste, stehen mit einem Hörer-Zeichen unter der Pulskurve und in „Kraft gekostet“.
+- Die Stufe bleibt offen, bis man sie über „Bewerten“ antippt. Erst dann zählt das Telefonat im Tagebuch als Belastung.
+- Gelesen werden nur Beginn und Dauer, keine Namen oder Nummern.
+- Gelöschte Telefonate kommen nicht wieder, von Hand eingetragene zur selben Zeit werden nicht verdoppelt. Service-Worker-Cache v151.
+
 ### Tachos: normal oder rot (App 3.39.0)
 - Tachos, Unterseiten und Verlauf kennen nur noch zwei Zustände: Grün ist im üblichen Bereich, Rot mit rotem Rahmen ist außerhalb. Orange entfällt.
 - Schlaf ist nach oben offen: Mehr als üblich gilt immer als normal, auch in „Tage im Bereich“ und unter „Was auffällt“. Rot wird er nur, wenn er zu kurz ist.
