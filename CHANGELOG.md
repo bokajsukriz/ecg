@@ -2,10 +2,11 @@
 
 ## Unveröffentlicht
 
-### Gemessene Spaziergänge im Tagesverlauf (App 3.41.0)
+### Gemessene Spaziergänge und Garmin-Aktivitäten im Tagesverlauf (App 3.41.0)
 - Spaziergänge und offene Messungen ab 5 Minuten stehen von selbst unter der Pulskurve und in „Kraft gekostet“, auch frühere. Die 2 Minuten Stehen danach zählen nicht zur Dauer.
 - Die Stufe bleibt offen, bis man sie über „Bewerten“ antippt. Erst dann zählt die Aktivität im Tagebuch als Belastung. Bei einer offenen Messung heißt der Knopf „Benennen“ und fragt auch, was es war.
-- Von Hand Eingetragenes zur selben Zeit wird nicht verdoppelt, gelöschte Einträge kommen nicht wieder. Wird die Messung gelöscht, verschwindet auch ihr unbewerteter Eintrag. Service-Worker-Cache v152.
+- Auf der Garmin-Uhr gestartete Aktivitäten ab 5 Minuten stehen genauso da. „Puls aktualisieren“ holt auch sie. Atemübungen und Meditation laut Uhr bleiben draußen.
+- Jede Aktivität steht nur einmal da: Von Hand Eingetragenes geht vor, dann die Messung mit dem Gurt, dann die Uhr. Gelöschte Einträge kommen nicht wieder. Werden die Messung oder die Garmin-Daten gelöscht, verschwinden auch die unbewerteten Einträge dazu. Service-Worker-Cache v152.
 
 ### Spaziergang: beenden oder 2 min stehen (App 3.40.0)
 - Am Ende des Spaziergangs gibt es zwei Knöpfe, auch im Taschenmodus: „Beenden“ wertet sofort aus, „2 min stehen“ misst wie bisher noch die Erholung im Stehen. Mit dem Stehtest am Morgen hat das nichts zu tun.
