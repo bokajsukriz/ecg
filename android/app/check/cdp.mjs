@@ -62,7 +62,8 @@ await check('Warnung: Android beendet den Prozess, er kommt wieder', async () =>
 const shows = (re) => { try { adb('shell', 'uiautomator', 'dump', '/sdcard/u.xml'); return re.test(adb('shell', 'cat', '/sdcard/u.xml')); } catch { return false; } };
 const over = () => /PAISPace Warnung/.test(adb('shell', 'dumpsys window windows | grep -E "Window #"; true')), FILES = ['shell', 'am', 'start', '-W', '-n', 'com.android.documentsui/.files.FilesActivity']; // die Einstellungen von Android blenden fremde Fenster selbst aus
 await check('Warnung über den ganzen Bildschirm: bleibt bei Zurück und Start, weicht PAISPace und Anrufen, geht mit dem Knopf', async () => {
-  adb('shell', 'appops', 'set', 'de.ekglogger', 'SYSTEM_ALERT_WINDOW', 'allow'); adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity');
+  adb('shell', 'appops', 'set', 'de.ekglogger', 'SYSTEM_ALERT_WINDOW', 'allow'); adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity'); await sleep(1500);
+  await js('Promise.all([["screenTime", true], ["warn", true], ["warnMin", 1]].map(([k, v]) => __ekg.store.setSetting(k, v)))'); // die App sagt Android bei jeder Rückkehr, was eingestellt ist
   await js('ekgNative.call("pause.set", { on: true, min: 1, skip: {} })'); adb(...FILES); await wait('Vollbild', over, 90); await sleep(1000);
   const png = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }); console.log(`BILD ${png.toString('base64')}`);
   if (!shows(/Verstanden/)) throw new Error('Text nicht zu sehen');
@@ -73,7 +74,7 @@ await check('Warnung über den ganzen Bildschirm: bleibt bei Zurück und Start, 
   await sleep(1800); await tap(/^Verstanden$/); await wait('weggetippt', () => !over(), 5);
 });
 await check('Warnung: ausgeschaltet ist sie weg', async () => {
-  adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity'); await js('ekgNative.call("pause.set", { on: false, min: 10 })'); await wait('weg', () => !hints().trim());
+  adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity'); await sleep(1500); await js('__ekg.store.setSetting("warn", false)'); await js('ekgNative.call("pause.set", { on: false, min: 10 })'); await wait('weg', () => !hints().trim());
 });
 await check('Rückfrage und Neustart: Daten sind noch da', async () => {
   adb('shell', 'am', 'force-stop', 'de.ekglogger'); adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity'); await sleep(5000); await attach();
