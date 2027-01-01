@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Anstrengung des Tages von 0 bis 100 (App 3.43.0)
+- Über der Pulskurve steht eine Zahl, wie anstrengend der Tag war, heute als Zwischenstand. 50 ist ein für dich üblicher Tag.
+- Alle 10 Minuten der Wachzeit zählen 0 bis 3 Punkte: nach dem Puls über deinem ruhigen Wachpuls oder nach deiner Bewertung (leicht, mittel, schwer). Es zählt das Höhere, also nichts doppelt.
+- Ab 7 Tagen mit Puls ohne Einbruch oder Infekt steht dabei, ob es mehr oder weniger ist als sonst, heute bis zur selben Uhrzeit. Ab 3 Tagen ist die Zahl vorläufig da.
+- Der Testdaten-Export nennt jetzt auch Aufregung sowie Lärm und Reize beim Namen. Service-Worker-Cache v154.
+
 ### Gemessene Spaziergänge und Garmin-Aktivitäten im Tagesverlauf (App 3.41.0)
 - Spaziergänge und offene Messungen ab 5 Minuten stehen von selbst unter der Pulskurve und in „Kraft gekostet“, auch frühere. Die 2 Minuten Stehen danach zählen nicht zur Dauer.
 - Die Stufe bleibt offen, bis man sie über „Bewerten“ antippt. Erst dann zählt die Aktivität im Tagebuch als Belastung. Bei einer offenen Messung heißt der Knopf „Benennen“ und fragt auch, was es war.
