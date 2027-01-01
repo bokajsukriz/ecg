@@ -220,7 +220,7 @@ export async function autoBackup({ dir = null, force = false } = {}) {
       return { ok: false, state: 'prompt', text: `Nicht gesichert: Im Ordner liegt ein älteres ${AUTO_BACKUP_NAME}, das sich nicht aufheben ließ (${errText(e)}). Es wurde nicht überschrieben. Bitte einen anderen Ordner wählen.` };
     }
     const w = await writeToDir(blob, AUTO_BACKUP_NAME, dir, { check: !force });
-    if (!w.ok) return { ok: false, state: 'prompt', text: `Backup konnte nicht geschrieben werden (${w.error}): „Jetzt sichern“ tippen oder unter „Mehr“ ein Vollbackup herunterladen.` };
+    if (!w.ok) return { ok: false, state: 'prompt', text: `Backup konnte nicht geschrieben werden (${w.error}): „Jetzt sichern“ tippen oder unter „Mehr → Sichern“ ein Vollbackup teilen.` };
     const at = new Date().toISOString();
     await store.setSetting('lastAutoBackup', { at, from, name: AUTO_BACKUP_NAME, how: 'Backup-Ordner', count, entries, size: blob.size });
     await store.setSetting('lastFullBackup', at);

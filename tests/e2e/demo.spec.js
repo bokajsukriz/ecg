@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseRecordingZip } from '../../docs/analysis/parse.js';
+import { auf } from './mehr.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIX = path.join(here, '..', 'fixtures', 'synthetic');
@@ -256,7 +257,7 @@ test('Einstellungen: Voreinstellung, Ändern, Export, Import mit Vergleich, Back
   const { readZip } = await import('../../docs/zip.js');
   await emptyStart(page);
   await page.click('nav [data-go="more"]');
-  await page.click('#open-settings');
+  await auf(page, '#open-settings'); await page.click('#open-settings');
   await expect(page.locator('#settings-form')).toContainText('Voreinstellung: 0,75');
   await expect(page.locator('#ref-info')).toContainText('kein Vergleich');
   // erfundene Werte (keine persönlichen)
@@ -299,7 +300,7 @@ test('Einstellungen: Voreinstellung, Ändern, Export, Import mit Vergleich, Back
   // Vollbackup enthält settings.json (Manifest-Schlüssel settings)
   await page.click('nav [data-go="more"]');
   const bl = page.waitForEvent('download');
-  await page.click('#full-backup');
+  await auf(page, '#full-backup'); await page.click('#full-backup');
   const z = await readZip(new Uint8Array(fs.readFileSync(await (await bl).path())));
   const man = JSON.parse(new TextDecoder().decode(await z.get('manifest.json').read()));
   expect(man.settings).toBe('settings.json');
@@ -466,7 +467,7 @@ test('Vollbackup → leeres Profil → wiederherstellen: verlustfrei', async ({ 
   });
   await page.goto('./#more');
   const dl = page.waitForEvent('download');
-  await page.click('#full-backup');
+  await auf(page, '#full-backup'); await page.click('#full-backup');
   const file = await (await dl).path();
 
   const ctx2 = await browser.newContext();
@@ -496,7 +497,7 @@ test('Chat-Paket, Kurzfassung und Bericht', async ({ page, context }) => {
   await expect(page.locator('#import-body')).toContainText('Zum Verlauf', { timeout: 60000 });
   await page.goto('./#more');
   const dl = page.waitForEvent('download');
-  await page.click('#chat-pack-dl');
+  await auf(page, '#chat-pack-dl'); await page.click('#chat-pack-dl');
   const d = await dl;
   expect(d.suggestedFilename()).toMatch(/^hrv-chat_.*\.zip$/);
   const bytes = fs.readFileSync(await d.path());
@@ -511,7 +512,7 @@ test('Chat-Paket, Kurzfassung und Bericht', async ({ page, context }) => {
   const md = new TextDecoder().decode(await z.get('zusammenfassung.md').read());
   expect(md).toContain('Kein Medizinprodukt');
 
-  await page.click('#copy-short');
+  await auf(page, '#copy-short'); await page.click('#copy-short');
   await expect(page.locator('#chat-status')).toContainText('kopiert');
   const clip = await page.evaluate(() => navigator.clipboard.readText());
   expect(clip).toContain('| Datum |');
@@ -587,7 +588,7 @@ test('Gehen mit Demo-Gurt: Marker, Erholung, Geh-Auswertung, Taschenmodus', asyn
 test('Spaziergang mit Pulsgrenze: Grenze sichtbar und gespeichert', async ({ page }) => {
   await emptyStart(page, '?demo&speed=40');
   await page.click('nav [data-go="more"]');
-  await page.click('#open-settings');
+  await auf(page, '#open-settings'); await page.click('#open-settings');
   await page.fill('#pf-walk-hr_limit_bpm', '95');
   await page.locator('#pf-walk-hr_limit_bpm').dispatchEvent('change');
   await expect(page.locator('#pf-walk-hr_limit_bpm')).toHaveValue('95');
@@ -1150,7 +1151,7 @@ test('Tageswerte eintragen: Garmin-Stress für mehrere Tage, vorhandene Werte bl
   // gestern schon ein Tagebuch-Eintrag mit Stress 30
   await page.evaluate(async (key) => window.__ekg.store.putEntry({ entry_id: 'day-' + key, datetime: key + 'T12:00:00', kind: 'day', wellbeing_0_10: 6, garmin_stress: 30 }), k(1));
   await page.click('nav [data-go="more"]');
-  await page.click('#open-dayvalues');
+  await auf(page, '#open-dayvalues'); await page.click('#open-dayvalues');
   await expect(page.locator('[data-view="dayvalues"]')).toBeVisible();
   await page.selectOption('#dv-field', 'garmin_stress');
   await page.fill('#dv-text', `${dm(0)} 19\n${dm(1)} 28\n${dm(2)} 23\nunlesbar`);
@@ -1346,7 +1347,7 @@ test('Darstellung: immer hell oder dunkel gilt sofort, nach dem Neuladen und una
   const dark = await bg();
   await page.click('nav [data-go="more"]');
   await expect(page.locator('[data-theme-val="auto"]')).toHaveAttribute('aria-checked', 'true');
-  await page.click('[data-theme-val="hell"]');
+  await auf(page, '#theme'); await page.click('[data-theme-val="hell"]');
   const light = await bg();
   expect(light).not.toBe(dark);
   await page.reload();
@@ -1354,9 +1355,9 @@ test('Darstellung: immer hell oder dunkel gilt sofort, nach dem Neuladen und una
   expect(await bg()).toBe(light);
   expect(await page.evaluate(() => [...document.querySelectorAll('meta[name="theme-color"]')].filter((m) => matchMedia(m.media).matches).map((m) => m.content))).toEqual(['#ffd569']);
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.click('[data-theme-val="dunkel"]');
+  await auf(page, '#theme'); await page.click('[data-theme-val="dunkel"]');
   expect(await bg()).toBe(dark);
-  await page.click('[data-theme-val="auto"]');
+  await auf(page, '#theme'); await page.click('[data-theme-val="auto"]');
   expect(await bg()).toBe(light);
 });
 

@@ -1,5 +1,6 @@
 // Ende-zu-Ende: Auftrag kopieren, Antwort des Chats einfügen, prüfen, übernehmen, zurücknehmen (erfundene Werte)
 import { test, expect } from '@playwright/test';
+import { auf } from './mehr.js';
 
 test('Tagebuch aus Akte nachtragen', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -11,7 +12,7 @@ test('Tagebuch aus Akte nachtragen', async ({ page, context }) => {
   // gestern selbst ausgefüllt
   await page.click('nav [data-go="diary"]'); await page.click('#day-prev'); await page.click('[data-q="q_fatigue"][data-v="3"]');
   await expect(page.locator('#diary-saved')).toHaveText('gespeichert'); await expect(page.locator('#diary-est')).toHaveCount(0);
-  await page.click('nav [data-go="more"]'); await page.click('#open-nachtrag');
+  await page.click('nav [data-go="more"]'); await auf(page, '#open-nachtrag'); await page.click('#open-nachtrag');
   await page.click('#nt-copy'); await expect(page.locator('#nt-copied')).toContainText('Kopiert');
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
   expect(prompt).toContain(`{"datum":"${d1}","erschoepfung":3}`); expect(prompt).toContain(`bis ${d1}`);
@@ -42,7 +43,7 @@ test('Tagebuch aus Akte nachtragen', async ({ page, context }) => {
   await page.click('nav [data-go="diary"]'); for (let i = 0; i < 3; i++) await page.click('#day-prev');
   page.on('dialog', (d) => d.accept()); await page.click('#diary-est-del'); await expect(page.locator('#diary-est')).toHaveCount(0);
   expect(await get(3)).toMatchObject({ q_fatigue: 6, q_crash: null, wellbeing_0_10: null, note: null, quality: 'eigene Angabe' });
-  await page.click('nav [data-go="more"]'); await page.click('#open-nachtrag'); await expect(page.locator('[data-est]')).toHaveCount(1);
+  await page.click('nav [data-go="more"]'); await auf(page, '#open-nachtrag'); await page.click('#open-nachtrag'); await expect(page.locator('[data-est]')).toHaveCount(1);
   await page.click('#nt-est-all'); await page.click('#nt-est-del'); await expect(page.locator('#nt-est-status')).toContainText('Bei 1 Tag entfernt'); expect(await get(2)).toBeUndefined();
   await page.click('#nt-undo'); await expect(page.locator('[data-est]')).toHaveCount(1); expect(await get(2)).toMatchObject({ q_fatigue: 7 });
 });

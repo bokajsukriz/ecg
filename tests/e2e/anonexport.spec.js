@@ -1,6 +1,7 @@
 // EKG-Export ohne persönliche Angaben: eigene Aufnahme mit „Ich spüre was“ und importierte Aufnahmen, Notiz und Datum bleiben draußen.
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
+import { auf } from './mehr.js';
 
 test('EKGs ohne persönliche Angaben speichern', async ({ page }) => {
   const { readZip } = await import('../../docs/zip.js'), { parseRecordingZip } = await import('../../docs/analysis/parse.js');
@@ -18,7 +19,7 @@ test('EKGs ohne persönliche Angaben speichern', async ({ page }) => {
   });
 
   await page.click('nav [data-go="more"]');
-  const dl = page.waitForEvent('download'); await page.click('#anon-save');
+  const dl = page.waitForEvent('download'); await auf(page, '#anon-save'); await page.click('#anon-save');
   const d = await dl; expect(d.suggestedFilename()).toBe('ekg-anonym.zip');
   await expect(page.locator('#anon-status')).toContainText(`${own.n} EKGs`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);

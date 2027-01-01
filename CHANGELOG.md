@@ -9,6 +9,11 @@
 - In der Android-App verschwinden dabei auch Status- und Navigationsleiste.
 - Im Resonanztest gibt es den Knopf nicht, weil der Puls das Atmen beeinflussen würde. Service-Worker-Cache v155.
 
+### „Mehr“ übersichtlicher (App 3.44.0)
+- Alle Abschnitte sind zugeklappt und öffnen sich per Antippen. Oben bleiben nur der Knopf „Nach Updates suchen“ und die Versionsnummer.
+- Ist in einem Abschnitt etwas zu tun, steht das rechts auf der zugeklappten Zeile: etwa „Freigabe fehlt“, „Neuer Schlüssel nötig“ oder „Nicht gesichert“.
+- Stand, Auswertungsversion und der Hinweis zur Update-Suche stehen jetzt unter „Über“. Service-Worker-Cache v155.
+
 ### Handyzeit-Warnung über den ganzen Bildschirm (App 3.43.0)
 - Die Warnung überlagert jetzt den ganzen Bildschirm und bleibt, bis man „Verstanden“ antippt. „Zurück“ und „Start“ schließen sie nicht. Der Knopf reagiert erst nach 1,5 Sekunden, damit man sie nicht aus Versehen wegtippt.
 - Dafür braucht es einmal die Freigabe „Über anderen Apps einblenden“, erklärt unter „Mehr → Bildschirmzeit“. Ohne sie kommt weiter der kleine Hinweis.

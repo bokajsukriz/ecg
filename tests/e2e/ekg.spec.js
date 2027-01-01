@@ -1,6 +1,7 @@
 // Ende-zu-Ende: EKG-Aufnahme mit dem Demo-Gurt (Zeitraffer): laufende Kurve, Markierungen, „Ich spüre was“, Ergebnis, ganzes EKG, Bericht, Verlauf.
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
+import { auf } from './mehr.js';
 
 const noOverflow = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 const watch = (page) => { const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); return errors; };
@@ -60,7 +61,7 @@ test('EKG: ruhiger Rhythmus ohne Befund, Sicherung und Wiederherstellung', async
   const a = await analysis(page); expect(a.row.extraschlaege).toBe(0); expect(a.ekg.usable).toBeGreaterThan(95);
   // die Rohdaten-ZIP enthält Messart und Markierung; nach dem Löschen wieder eingespielt ergibt sie dieselbe Auswertung
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="zip"]')]), zip = test.info().outputPath('ekg.zip'); await dl.saveAs(zip);
-  page.on('dialog', (d) => d.accept()); await page.click('[data-act="delete"]'); await page.click('nav [data-go="more"]'); await page.click('#trash-open');
+  page.on('dialog', (d) => d.accept()); await page.click('[data-act="delete"]'); await page.click('nav [data-go="more"]'); await auf(page, '#trash-open'); await page.click('#trash-open');
   await expect(page.locator('#trash li')).toHaveCount(1);
   const other = await page.context().browser().newContext(), p2 = await other.newPage(); await p2.goto(new URL('./', page.url()).href.split('?')[0]);
   await expect(p2.locator('[data-view="welcome"]')).toBeVisible(); await p2.setInputFiles('#welcome-file', zip); await p2.locator('#import-body button:not(.secondary)').first().click();
