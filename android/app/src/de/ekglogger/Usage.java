@@ -16,6 +16,7 @@ import org.json.*;
 class Usage {
     /** Bildschirm an/aus meldet Android erst ab Version 9 */
     static final boolean SUPPORTED = Build.VERSION.SDK_INT >= 28;
+    private static final long BOOT = 60000;
     private final Context c;
     Usage(Context c) { this.c = c; }
 
@@ -46,7 +47,7 @@ class Usage {
     }
     /** Füllt on und, wenn gewünscht, die App-Namen → ältestes Ereignis oder 0 */
     long spans(long from, long now, JSONArray on, JSONObject apps) throws JSONException {
-        long first = 0, last = 0, since = 0; // since: seit wann der Abschnitt läuft, 0 = gar nicht
+        long first = 0, last = 0, woke = 0, since = 0; // since: seit wann der Abschnitt läuft, 0 = gar nicht
         boolean lit = false, locked = false;
         String app = "", was = ""; // App vorn; App des laufenden Abschnitts
         UsageEvents all = ((UsageStatsManager) c.getSystemService(Context.USAGE_STATS_SERVICE)).queryEvents(from, now);
@@ -55,12 +56,15 @@ class Usage {
             long t = e.getTimeStamp(), end = t;
             if (first == 0) first = t;
             switch (e.getEventType()) {
-                case 15: lit = true; break; // SCREEN_INTERACTIVE
+                case 15: // SCREEN_INTERACTIVE; war er schon an, ist das Handy dazwischen abgestürzt: letztes Lebenszeichen gilt
+                    if (since != 0) { add(on, apps, since, last, was); since = 0; }
+                    lit = true; woke = t; break;
                 case 16: case 26: lit = false; break; // SCREEN_NON_INTERACTIVE, DEVICE_SHUTDOWN
                 case 17: locked = true; break; // KEYGUARD_SHOWN
                 case 18: locked = false; break; // KEYGUARD_HIDDEN
                 case 1: app = e.getPackageName() == null ? "" : e.getPackageName(); break; // ACTIVITY_RESUMED: gilt, bis die nächste App vorn ist
-                case 27: lit = false; end = last; break; // DEVICE_STARTUP: ohne Herunterfahren davor gilt das letzte Lebenszeichen
+                case 27: // DEVICE_STARTUP: kommt beim Hochfahren oft erst kurz nach „Bildschirm an“, dann bleibt er an; sonst gilt das letzte Lebenszeichen
+                    if (woke == 0 || t - woke > BOOT) { lit = false; end = last; } break;
                 default:
             }
             boolean use = lit && !locked;

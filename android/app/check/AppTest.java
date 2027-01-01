@@ -191,6 +191,16 @@ public class AppTest {
         assertEquals("PAISPace", r.getJSONObject("apps").getString(me)); assertEquals(other, r.getJSONObject("apps").getString(other)); // nicht installiert: Kennung
     }
 
+    @Test public void bildschirmzeitNachNeustart() throws Exception {
+        shadowOf((android.app.AppOpsManager) a.getSystemService("appops")).setMode("android:get_usage_stats", android.os.Process.myUid(), a.getPackageName(), android.app.AppOpsManager.MODE_ALLOWED);
+        long t = System.currentTimeMillis() - 3600000; String x = "org.example.lesen", y = "org.example.video";
+        event(t, 15, "android"); event(t + 1, 1, x); event(t + 50000, 1, x); // stürzt ab; Android meldet „an“ vor „hochgefahren“
+        event(t + 300000, 15, "android"); event(t + 301000, 1, y); event(t + 302000, 27, "android"); event(t + 400000, 26, "android");
+        event(t + 500000, 15, "android"); event(t + 501000, 27, "android"); event(t + 600000, 16, "android"); // geordnet neu gestartet
+        JSONArray on = call("usage.get", "from", t - 1000).getJSONObject(1).getJSONArray("on"); StringBuilder s = new StringBuilder();
+        for (int i = 0; i < on.length(); i++) s.append(on.getJSONArray(i).getLong(0) - t).append('-').append(on.getJSONArray(i).getLong(1) - t).append(on.getJSONArray(i).getString(2).equals(y) ? "y " : " ");
+        assertEquals("0-1 1-50000 300000-301000 301000-400000y 500000-600000y ", s.toString());
+    }
     private static long[] phase(String on, long now, long[]... talks) throws Exception { return Pause.phase(new JSONArray(on), Arrays.asList(talks), now, new Pause.Skip() { public boolean is(String p) { return p.equals("aus"); } }); }
     @Test public void phaseWieInDerBildschirmzeit() throws Exception {
         long m = 60000;
