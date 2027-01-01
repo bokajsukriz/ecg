@@ -37,6 +37,12 @@ await check('Bildschirmzeit: Zugriff, Zeiten je App', async () => {
   eq([Object.keys(r).sort().join(), r.first > 0], ['apps,first,now,on', true]);
   return `${r.on.length} Zeiträume, ${JSON.stringify(r.apps)}; Einstellungen: ${seen.slice(-90)}`;
 });
+await check('Telefonate: Frage von Android, Anrufliste', async () => {
+  for (const [t, d, k] of [[1767225600000, 600, 1], [1767229200000, 301, 2], [1767232800000, 120, 1], [1767236400000, 900, 3]]) adb('shell', `content insert --uri content://call_log/calls --bind number:s:0000 --bind date:l:${t} --bind duration:i:${d} --bind type:i:${k} --bind new:i:0`);
+  await js('void (window.__ask = ekgNative.call("calls.ask"))'); await tap(/^(allow|zulassen)$/i);
+  eq(await js('window.__ask'), true);
+  return eq(await js('ekgNative.call("calls.get", { min: 300 })'), [[1767225600000, 600], [1767229200000, 301]]);
+});
 await check('Rückfrage und Neustart: Daten sind noch da', async () => {
   adb('shell', 'am', 'force-stop', 'de.ekglogger'); adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity'); await sleep(5000); await attach();
   await until('Start', 'window.__ekgReady'); return eq(await js('Promise.all([__ekg.store.allMeta().then((m) => m.length), __ekg.backup.dirState()])'), [1, 'granted']);

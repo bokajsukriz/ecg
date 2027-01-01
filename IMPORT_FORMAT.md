@@ -156,7 +156,7 @@ Fehlende Spalten gelten ebenfalls als unbekannt (ältere Dateien haben z. B. die
 | `est` | Tagebuch: aus der Akte nachgetragene, geschätzte Felder, Namen mit `; ` getrennt; `quality` ist dann „nachgetragen, geschätzt“ oder „teils nachgetragen, geschätzt“; neu, hinten angehängt |
 | `symptoms`, `activities` | Tagebuch: `Name:Stufe` mit `; ` getrennt, Stufe 1 = leicht, 2 = mittel, 3 = stark (z. B. `Schwindel:2; Haushalt:1`) |
 
-Benannte Abschnitte der Tageskurve (ab 3.34) sind Zeilen mit `entry_kind` = `act`: `datetime` (Beginn), `act_name`, `act_min` (Dauer in Minuten) und `act_strength` (1 = leicht, 2 = mittel, 3 = schwer); ohne Name und Stufe heißt „weiß ich nicht mehr“.
+Benannte Abschnitte der Tageskurve (ab 3.34) sind Zeilen mit `entry_kind` = `act`: `datetime` (Beginn), `act_name`, `act_min` (Dauer in Minuten) und `act_strength` (1 = leicht, 2 = mittel, 3 = schwer); ohne Name und Stufe heißt „weiß ich nicht mehr“. Automatisch eingetragene Telefonate (ab 3.40) haben eine `entry_id`, die mit `act-anruf-` beginnt, und bis zur Bewertung kein `act_strength`.
 
 ## Regeln für den Import
 

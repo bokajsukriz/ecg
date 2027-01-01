@@ -191,6 +191,33 @@ public class AppTest {
         assertEquals("PAISPace", r.getJSONObject("apps").getString(me)); assertEquals(other, r.getJSONObject("apps").getString(other)); // nicht installiert: Kennung
     }
 
+    /** Nachgestellte Anrufliste: merkt sich, was abgefragt wurde */
+    public static class CallList extends android.content.ContentProvider {
+        static String asked;
+        @Override public boolean onCreate() { return true; }
+        @Override public android.database.Cursor query(Uri u, String[] p, String where, String[] args, String order) {
+            asked = u + " " + Arrays.toString(p) + " " + where;
+            android.database.MatrixCursor m = new android.database.MatrixCursor(p); m.addRow(new Object[] {1767225600000L, 600}); m.addRow(new Object[] {1767229200000L, 301}); return m;
+        }
+        @Override public String getType(Uri u) { return null; }
+        @Override public Uri insert(Uri u, android.content.ContentValues v) { return null; }
+        @Override public int delete(Uri u, String s, String[] x) { return 0; }
+        @Override public int update(Uri u, android.content.ContentValues v, String s, String[] x) { return 0; }
+    }
+    @Test public void telefonateNurBeginnUndDauer() throws Exception {
+        Robolectric.buildContentProvider(CallList.class).create("call_log"); CallList.asked = null;
+        assertFalse(call("calls.status").getBoolean(1));
+        assertEquals("NotAllowedError", call("calls.get", "min", 300).getJSONObject(1).getString("name")); assertNull(CallList.asked);
+        a.dispatch("t" + ++n, "calls.ask", "{}"); idle();
+        assertArrayEquals(new String[] {Manifest.permission.READ_CALL_LOG}, shadowOf(a).getLastRequestedPermission().requestedPermissions);
+        a.onRequestPermissionsResult(shadowOf(a).getLastRequestedPermission().requestCode, new String[0], new int[0]);
+        assertFalse(await(n).getBoolean(1));
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.READ_CALL_LOG);
+        assertTrue(call("calls.ask").getBoolean(1));
+        assertEquals("[[1767225600000,600],[1767229200000,301]]", call("calls.get", "min", 300).getJSONArray(1).toString());
+        assertEquals("content://call_log/calls [date, duration] type IN (1,2) AND duration >= 300", CallList.asked); // weder Nummer noch Name
+    }
+
     @Test public void gurtWaehlenVerbindenLesenAbbruch() throws Exception {
         a.dispatch("t" + ++n, "bt.choose", "{\"prefix\":\"Polar\"}"); idle();
         String[] asked = shadowOf(a).getLastRequestedPermission().requestedPermissions;

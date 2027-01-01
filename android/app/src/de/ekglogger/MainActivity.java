@@ -172,6 +172,15 @@ public class MainActivity extends Activity {
                 if (!Usage.SUPPORTED || !u.granted()) { r.fail("NotAllowedError", "Der Nutzungsdatenzugriff ist nicht erlaubt."); return; }
                 r.ok(u.get(a.getLong("from")));
             } }); return;
+            case "calls.status": r.ok(has(Calls.PERMISSION)); return;
+            case "calls.ask":
+                if (has(Calls.PERMISSION)) { r.ok(true); return; }
+                asks.put(++codes, new Granted() { public void on(boolean ok) { r.ok(has(Calls.PERMISSION)); } });
+                requestPermissions(new String[] {Calls.PERMISSION}, codes); return;
+            case "calls.get": files(r, new Job() { public void run() throws Exception {
+                if (!has(Calls.PERMISSION)) { r.fail("NotAllowedError", "Die Anrufliste ist nicht freigegeben."); return; }
+                r.ok(Calls.get(MainActivity.this, a.getLong("min")));
+            } }); return;
             case "screen": screen(a.getBoolean("on")); r.ok(null); return;
             case "bar": bar(a.getString("color")); r.ok(null); return;
             case "copy": ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("PAISPace", a.getString("text"))); r.ok(null); return;

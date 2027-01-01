@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+### Telefonate automatisch eintragen (App 3.40.0)
+- Neu unter „Mehr → Telefonate“ (nur Android-App): einschalten, Android fragt einmal nach der Erlaubnis für die Anrufliste.
+- Gespräche ab 5 Minuten, auch frühere aus der Anrufliste, stehen mit einem Hörer-Zeichen unter der Pulskurve und in „Kraft gekostet“.
+- Die Stufe bleibt offen, bis man sie über „Bewerten“ antippt. Erst dann zählt das Telefonat im Tagebuch als Belastung.
+- Gelesen werden nur Beginn und Dauer, keine Namen oder Nummern.
+- Gelöschte Telefonate kommen nicht wieder, von Hand eingetragene zur selben Zeit werden nicht verdoppelt. Service-Worker-Cache v151.
+
 ### Tachos: normal oder rot (App 3.39.0)
 - Tachos, Unterseiten und Verlauf kennen nur noch zwei Zustände: Grün ist im üblichen Bereich, Rot mit rotem Rahmen ist außerhalb. Orange entfällt.
 - Schlaf ist nach oben offen: Mehr als üblich gilt immer als normal, auch in „Tage im Bereich“ und unter „Was auffällt“. Rot wird er nur, wenn er zu kurz ist.
