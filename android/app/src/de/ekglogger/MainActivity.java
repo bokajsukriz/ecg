@@ -31,14 +31,14 @@ public class MainActivity extends Activity {
     interface Job { void run() throws Exception; }
     private interface Granted { void on(boolean ok); }
 
-    WebView web; Strap strap; Files files; Garmin garmin; Updater updater;
+    WebView web; Signal signal; Strap strap; Files files; Garmin garmin; Updater updater;
     private final ExecutorService disk = Executors.newSingleThreadExecutor(), net = Executors.newSingleThreadExecutor(), upd = Executors.newSingleThreadExecutor();
     private final SparseArray<Result> results = new SparseArray<>(); private final SparseArray<Granted> asks = new SparseArray<>();
     private int codes = 100;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(null); // der Web-Teil baut sich selbst wieder auf
-        files = new Files(this);
+        files = new Files(this); signal = new Signal(this);
         garmin = new Garmin(garminBase, new Vault(this));
         updater = new Updater(this, updateBase);
         strap = new Strap(this, new Strap.Events() { public void event(String type, JSONObject data) { send("event(" + JSONObject.quote(type) + "," + js(data) + ")"); } });
@@ -156,6 +156,7 @@ public class MainActivity extends Activity {
             case "update.check": run(upd, r, new Job() { public void run() throws Exception { r.ok(updater.check()); } }); return;
             case "update.install": run(upd, r, new Job() { public void run() throws Exception { updater.permitted(); updater.download(); updater.install(r, false); } }); return;
             case "hello": // Seite neu geladen: nichts Altes weiterlaufen lassen
+                signal.cancel();
                 strap.disconnect(); screen(false); files(r, new Job() { public void run() { files.reset(); r.ok(null); } }); return;
             case "bt.devices": r.ok(strap.devices()); return;
             case "bt.choose": bluetooth(r, new Runnable() { public void run() { strap.choose(a.optString("prefix"), r); } }); return;
@@ -172,6 +173,7 @@ public class MainActivity extends Activity {
                 if (!Usage.SUPPORTED || !u.granted()) { r.fail("NotAllowedError", "Der Nutzungsdatenzugriff ist nicht erlaubt."); return; }
                 r.ok(u.get(a.getLong("from")));
             } }); return;
+            case "signal.set": signal.set(a.getJSONArray("list")); r.ok(null); return; // [{ ms, text }]
             case "pause.status": r.ok(Pause.allowed(this)); return;
             case "pause.ask":
                 if (Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS)) { r.ok(Pause.allowed(this)); return; }
@@ -292,7 +294,7 @@ public class MainActivity extends Activity {
 
     @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
     @Override protected void onDestroy() {
-        strap.destroy(); disk.shutdown(); net.shutdown(); upd.shutdown();
+        strap.destroy(); signal.cancel(); disk.shutdown(); net.shutdown(); upd.shutdown();
         WebView w = web; web = null;
         w.destroy();
         super.onDestroy();

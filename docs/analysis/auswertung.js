@@ -10,6 +10,7 @@ import { walkAnalysis, walkMessages, walkSummary, walkEndOf, isWalk, movingEctop
 import { judgeBeats, ectoText, restText } from './beatcheck.js';
 import { hubSummary } from '../live.js';
 import { blockResult } from '../resonance.js';
+import { sitResult } from '../phonepulse.js';
 import { analyseEkg } from './ekg.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
@@ -304,6 +305,7 @@ export function analyseRecording(rec, { timeZone, age = null } = {}) {
     stand, stand_at: standAt, lean: stand ? leanTest({ rrClean, standAt, stand, bpList: meta.orthostatic_bp, rmssdLie: td.rmssd, raw: rawFor(rr, art), mask: gmask, limit: hrRiseFor(age),
       sym: { before: meta.stand_symptoms_before, during: meta.stand_symptoms_during, after: meta.stand_symptoms_after }, abort: meta.stand_abort || null }) : null, bp: stand ? orthoBp(meta.orthostatic_bp, stand, hrRiseFor(age)) : null, window: [win.settle, Number.isFinite(win.end) ? win.end : null], fs,
     art, beats: J, ecto_rows: J.rows, rr_ecg_map: rrMap, n_rr: rr.rr_ms.length, rhythm, pauses, runs, msgs, notes, mayer, border, ecg: ecgSummary, ecg_error: ecgError, hub,
+    ...(meta.phone_compare ? { vergleich: { ...sitResult(F(rr.rr_ms), meta.phone_compare, { reason: meta.recording_reason, disconnects: Number(meta.disconnects) || 0 }), steps: meta.phone_compare.steps } } : {}),
     ...(meta.resonance ? { resonanz: blockResult(F(rr.rr_ms), meta.resonance, { reason: meta.recording_reason, disconnects: Number(meta.disconnects) || 0, extra: J.extra.length }) } : {}),
     quality: { n: rr.rr_ms.length, gaps, err: nErr, trend, drift: ecgres ? ecgres.start_drift : false, contact_lost: contactLost, ...qualRow(qual) },
     plot: {
@@ -342,7 +344,7 @@ function qualityNotes(meta, rr, idx) {
   const gaps = Number(meta.ble_ecg_sequence_gaps || 0);
   if (gaps) notes.push(`Lücken im EKG: ${gaps} (insgesamt ${Number(meta.missing_ecg_samples || 0)} fehlende Messpunkte).`);
   if (Number(meta.disconnects || 0)) notes.push(`Verbindungsabbrüche: ${meta.disconnects}. Die Zeitachse ist ab dort nicht lückenlos.`);
-  const bg = Array.isArray(meta.background_events) ? meta.background_events.length : 0;
+  const bg = Array.isArray(meta.background_events) && !meta.phone_compare ? meta.background_events.length : 0;
   if (bg) notes.push(`Die App war ${bg}-mal im Hintergrund. Android drosselt die App dann: Live-Hinweise (z. B. zur Pulsgrenze) können ausgefallen sein, und Lücken im Pulssignal lassen sich oft nicht zählen.`);
   notes.contactLost = contactLost; notes.gaps = gaps; notes.bg = bg;
   return notes;

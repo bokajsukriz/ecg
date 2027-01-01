@@ -246,6 +246,19 @@ public class AppTest {
         assertEquals(Pause.class.getName(), shadowOf(app).getNextStoppedService().getComponent().getClassName());
         new Pause.Again().onReceive(app, new android.content.Intent("android.intent.action.BOOT_COMPLETED")); assertNull(shadowOf(app).getNextStartedService());
     }
+    @Test public void zeichenZumWechsel() throws Exception {
+        android.app.NotificationManager nm = (android.app.NotificationManager) a.getSystemService("notification");
+        JSONArray list = new JSONArray().put(new JSONObject().put("ms", 60000).put("text", "Handy weglegen")).put(new JSONObject().put("ms", 660000).put("text", "Handy benutzen"));
+        assertTrue(call("signal.set", "list", list).getBoolean(0));
+        idle(50000); assertNull(shadowOf(nm).getNotification(Signal.ID));
+        idle(11000); assertEquals("Handy weglegen", String.valueOf(shadowOf(nm).getNotification(Signal.ID).extras.get("android.text")));
+        assertTrue(nm.getNotificationChannel(Signal.CHANNEL).shouldVibrate());
+        idle(600000); assertEquals("Handy benutzen", String.valueOf(shadowOf(nm).getNotification(Signal.ID).extras.get("android.text")));
+        // beendet: nichts mehr; ohne Benachrichtigungen nur Vibration
+        nm.cancelAll(); call("signal.set", "list", list); call("signal.set", "list", new JSONArray()); idle(700000); assertNull(shadowOf(nm).getNotification(Signal.ID));
+        shadowOf(nm).setNotificationsEnabled(false); call("signal.set", "list", list); idle(60500); assertNull(shadowOf(nm).getNotification(Signal.ID));
+        assertTrue(shadowOf((android.os.Vibrator) a.getSystemService("vibrator")).isVibrating());
+    }
     @Test public void warnungFragtNachBenachrichtigungen() throws Exception {
         a.dispatch("t" + ++n, "pause.ask", "{}"); idle();
         assertArrayEquals(new String[] {Manifest.permission.POST_NOTIFICATIONS}, shadowOf(a).getLastRequestedPermission().requestedPermissions);

@@ -115,6 +115,9 @@ Ab App 3.8 (nur ergänzt): `breathing_pattern` auch `p4.5` bis `p7` (gleichmäß
 `steps` mit `per_min`, `start_s`, `end_s` (RR-Achse) (bis App 3.11.0 auch `comfort`, 1 bis 3 oder null, seitdem ohne Bedeutung);
 `pacer_*` fehlt, weil das Tempo wechselt. Marker `resonanz_<Tempo>` und `resonanz_normal`.
 
+Ab App 3.42 (nur ergänzt): `protocol` auch `handyvergleich` (im Sitzen, ein Teil mit und ein Teil ohne Handy). Dann steht in `phone_compare` die Liste
+`steps` mit `key` (`handy` oder `ohne`), `start_s`, `end_s` (RR-Achse). Marker `vergleich_handy` und `vergleich_ohne`.
+
 Ab Auswertung 3.3 (nur ergänzt, ältere Dateien bleiben gültig, fehlende Angaben werden wie bisher behandelt):
 `ecg_raw.tsv`/`time_s` legt das EKG auf das Abtastraster von `ecg_sampling_rate_hz`; springt `time_s` um mehr als
 1,5 Abtastintervalle, gilt das als Lücke (ohne `time_s` oder bei nicht steigender Zeit: fortlaufend ohne Lücken).

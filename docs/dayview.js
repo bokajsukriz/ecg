@@ -12,7 +12,7 @@ export const DURATIONS = [15, 30, 60, 120], CHIPS = 8;
 export const geom = (width, from) => ({ x: (m) => L + ((m - from * 60) * (width - L - 8)) / (1440 - from * 60), min: (x) => from * 60 + ((x - L) * (1440 - from * 60)) / (width - L - 8) });
 export const firstHour = (awake, acts) => Math.max(0, Math.min(8, Math.floor(Math.min(awake.from, ...acts.map(actFrom)) / 60)));
 
-function curve({ v, usual, asks, acts, awake, width }) {
+function curve({ v, usual, asks, acts, awake, phone, width }) {
   const from = firstHour(awake, acts), { x } = geom(width, from), i0 = (from * 60) / SLOT, shown = v.slice(i0), u = usual.own ? [] : usual.at.slice(i0);
   const all = [...shown.filter((y) => y !== null), ...u.filter(Boolean).flatMap((b) => [b.lo, b.hi])], lo = Math.floor((Math.min(...all) - 4) / 10) * 10, hi = Math.ceil((Math.max(...all) + 6) / 10) * 10;
   const y = (p) => TOP + ((hi - p) * (BASE - TOP)) / (hi - lo), mid = (i) => x((i0 + i + 0.5) * SLOT), step = hi - lo > 70 ? 40 : 20;
@@ -28,10 +28,12 @@ function curve({ v, usual, asks, acts, awake, width }) {
   for (let i = marks.length - 1, max = width - 21; i >= 0; i--, max = marks[i + 1].x - gap) marks[i].x = Math.min(marks[i].x, max);
   const sign = (k) => (k.e ? `<g data-dc-edit="${esc(k.e.entry_id)}"><circle class="dc-sign lv${k.e.act_strength || 0}" cx="${f1(k.x)}" cy="${LANE}" r="13"/><svg class="dc-ic" x="${f1(k.x - 10)}" y="${LANE - 10}" width="20" height="20"><use href="icons.svg#${actIcon(k.e.act_name)}"/></svg></g>`
     : `<g data-dc-ask="${k.s.from}"><circle class="dc-no" cx="${f1(k.x)}" cy="${LANE}" r="12"/><text class="dc-not" x="${f1(k.x)}" y="${LANE + 5.5}" text-anchor="middle">?</text></g>`);
+  // Handyzeit als Streifen zwischen Zeichen und Uhrzeiten
+  const strip = (l, cls) => (l || []).filter(([, b]) => b > from * 60).map(([a, b]) => { const p = x(Math.max(from * 60, a)); return `<rect class="${cls}" x="${f1(p)}" width="${f1(Math.max(1.5, x(Math.min(1440, b)) - p))}" y="${BASE + 41}" height="9" rx="2"/>`; }).join('');
   const label = `Puls über den Tag${asks.length ? `, höher als sonst: ${asks.map((s) => `${clock(s.from)} bis ${clock(s.to)} im Mittel ${fmt(s.v)}`).join('; ')}` : ''}`;
   return `<svg class="vd-svg" id="dc-svg" data-from="${from}" viewBox="0 0 ${width} ${H}" role="img" aria-label="${esc(label)}">
     ${asks.map((s) => zone(s.from, s.to, 'dc-ask')).join('')}${named.map((e) => zone(actFrom(e), end(e), `dc-act lv${e.act_strength || 0}`)).join('')}${ticks.map((p) => `<line class="tc-grid" x1="${L}" x2="${width - 8}" y1="${f1(y(p))}" y2="${f1(y(p))}"/><text class="tc-tick" x="${L - 6}" y="${f1(y(p) + 4)}" text-anchor="end">${p}</text>`).join('')}
-    ${band}<path class="vd-now dc-line" d="${line}"/>${marks.map(sign).join('')}
+    ${band}<path class="vd-now dc-line" d="${line}"/>${marks.map(sign).join('')}${strip(phone?.calm, 'dc-calm')}${strip(phone?.on, 'dc-phone')}
     ${[0, 6, 9, 12, 15, 18, 21, 24].filter((h) => h >= from).map((h) => `<text class="tc-tick" x="${f1(x(h * 60))}" y="${H - 5}" text-anchor="${h === 24 ? 'end' : h === from ? 'start' : 'middle'}">${h}</text>`).join('')}</svg>`;
 }
 const compare = (m, own) => (m.v === null ? '' : `Puls ${fmt(m.v)}${m.med === null ? '' : `, sonst ${own ? 'an dem Tag ' : ''}${fmt(m.med)}`}`);
@@ -83,7 +85,7 @@ export function dayHtml(d, { width = 360, busy = false, canSync = false, native 
   const isToday = d.day === d.today, own = d.last !== null, few = d.usual.own, ready = d.usual.at.some(Boolean);
   const refresh = isToday && canSync ? `<button type="button" class="link" data-dc="sync"${busy ? ' disabled' : ''}>${busy ? 'Lädt …' : 'Puls aktualisieren'}</button>` : '';
   const at = own && isToday ? `<span>Stand ${new Date(d.last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</span>` : '';
-  const chart = own ? `${curve({ ...d, width })}<div class="vd-key"><span><svg aria-hidden="true"><line x1="0" x2="16" y1="5" y2="5" class="vd-now"/></svg>Puls</span>${few ? '' : '<span><svg aria-hidden="true"><rect width="16" height="10" rx="3" class="dc-band"/></svg>sonst um diese Zeit</span>'}${at}${refresh}</div>
+  const chart = own ? `${curve({ ...d, width })}<div class="vd-key"><span><svg aria-hidden="true"><line x1="0" x2="16" y1="5" y2="5" class="vd-now"/></svg>Puls</span>${few ? '' : '<span><svg aria-hidden="true"><rect width="16" height="10" rx="3" class="dc-band"/></svg>sonst um diese Zeit</span>'}${d.phone?.on.length ? '<span><svg aria-hidden="true"><rect width="16" height="10" rx="3" class="dc-phone"/></svg>am Handy</span>' : ''}${d.phone?.calm.length ? '<span><svg aria-hidden="true"><rect x="1" y="1" width="14" height="8" rx="2" class="dc-calm"/></svg>zählt nicht mit</span>' : ''}${at}${refresh}</div>
       ${few ? `<p class="small muted">${ready ? 'Vorläufig mit dem Rest des Tages verglichen. ' : ''}Der Vergleich mit anderen Tagen kommt ab ${REF_MIN} Tagen ohne Einbruch, bisher ${d.usual.n}.</p>` : ''}`
     : native ? `<p class="muted">${d.days ? 'Für diesen Tag ist kein Pulsverlauf gespeichert.' : 'Noch kein Pulsverlauf. Unter „Mehr → Garmin“ verbinden und abrufen.'}</p>${refresh}` : '';
   const calm = own && ready && !d.sections.length ? '<p class="small muted">Kein Abschnitt mit deutlich höherem Puls als sonst.</p>' : '';
