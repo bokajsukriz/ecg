@@ -199,6 +199,8 @@ Stufen-Raster, die Heatmap „Empfundene Anstrengung (grob)“ (kognitiv, körpe
   (Zeitraum, 7-Tage-Mittel mit Zahl der Tage, Woche für Woche, Wochenfragebogen, Belastungen, Auffälligkeiten, Notizen, Methoden), `belastungsereignisse.csv`, `wochenfragebogen.csv`, `aktivitaeten.csv` (benannte Abschnitte der Tageskurve, ohne den Pulsverlauf) und die Rohdaten der letzten N Messungen (Standard 3).
 - **EKGs ohne persönliche Angaben:** alle EKGs in einer Datei (`ekg-anonym.zip`), ohne Datum, Gerätename, Notizen und Tagebuch. Die EKG-Form selbst
   kann trotzdem einer Person zugeordnet werden.
+- **Für eine KI-Auswertung:** eine Textdatei (`paispace-ki-auswertung.txt`) mit Auftrag, Erklärung, Kennzahlen und Tabellen für bis zu 12 Monate. Notizen, eigene Namen,
+  App-Namen und Datum nur auf Wunsch.
 - **Testdaten zur Tageskurve** (nur Android-App): Puls der letzten 30 Tage in `tageskurve-testdaten.json`, ohne Datum, Name, Notizen und Namen eigener Aktivitäten.
 - **Kurzfassung kopieren:** Markdown-Tabelle der letzten 14 Tage in die Zwischenablage; Spaziergänge in einer eigenen kleinen Tabelle.
 
