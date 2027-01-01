@@ -309,6 +309,27 @@
       <div class="btns"><button id="chat-pack">Chat-Paket teilen</button><button id="chat-pack-dl" class="secondary">speichern</button><button id="copy-short" class="secondary">Kurzfassung kopieren</button></div>
       <p id="chat-status" class="small muted"></p>
     </details>
+    <details class="card fold-card" id="ki-export">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#chat-circle-text"/></svg>Für eine KI-Auswertung</h2></summary>
+      <p class="small">Eine Textdatei, in der eine KI ohne Vorwissen nach Mustern suchen kann. Auftrag und Erklärung stehen schon darin.</p>
+      <div class="row">
+        <label>Zeitraum <select id="ki-days"><option value="30">30 Tage</option><option value="91">3 Monate</option><option value="182" selected>6 Monate</option><option value="365">12 Monate</option></select></label>
+      </div>
+      <div class="ctx">
+        <label class="wide">Worum geht es? (kommt oben in die Datei)<textarea id="ki-about" rows="5" maxlength="2000" placeholder="Zum Beispiel: Beschwerden, was vermutet wird und was gesichert ist, dein Ziel"></textarea></label>
+        <label>Krank seit<input id="ki-since" type="date"></label>
+      </div>
+      <p class="small muted">Beides ist freiwillig und bleibt auf diesem Gerät und im Vollbackup. Aus dem Datum rechnet die App die Tagesnummer aus.</p>
+      <p class="small muted">Nur auf Wunsch dabei:</p>
+      <label class="check"><input id="ki-notes" type="checkbox" autocomplete="off"> <span>Notizen, so wie du sie geschrieben hast</span></label>
+      <label class="check"><input id="ki-names" type="checkbox" autocomplete="off"> <span>Namen eigener Aktivitäten, Symptome und Strecken (sonst „Eigene Aktivität 1“)</span></label>
+      <label class="check native-only"><input id="ki-apps" type="checkbox" autocomplete="off"> <span>Handyzeit je App mit App-Namen</span></label>
+      <label class="check"><input id="ki-dates" type="checkbox" autocomplete="off"> <span>Echtes Datum (sonst Tagesnummer mit Wochentag: 0 ist heute, -1 gestern)</span></label>
+      <div class="btns"><button id="ki-save">Datei speichern</button><button id="ki-share" class="secondary">teilen</button></div>
+      <p id="ki-status" class="small muted" role="status"></p>
+      <p class="small">Im Chat die Datei anhängen und dazu schreiben: „Bearbeite den Auftrag am Anfang der Datei.“</p>
+      <p class="small muted">Immer enthalten: Tagebuchwerte, Symptome, Einbrüche, Schlaf und Puls der Uhr, Handyzeit, Aktivitäten, Telefonate mit Uhrzeit und Dauer, Messwerte ohne EKG. Nie enthalten: dein Name, Gerätenamen und Garmin-Schlüssel. Es bleiben Gesundheitsdaten: Mit dem Hochladen gibst du sie an den Anbieter der KI.</p>
+    </details>
     <details class="card fold-card">
       <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#heartbeat"/></svg>EKGs ohne persönliche Angaben</h2></summary>
       <p class="small">Alle gespeicherten EKGs in einer Datei, um die Erkennung von Extraschlägen zu prüfen.</p>

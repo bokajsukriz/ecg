@@ -5,6 +5,7 @@ import * as analyzer from './analyzer.js';
 import * as importer from './importer.js';
 import * as backup from './backup.js';
 import { curveExport, CURVE_NAME, CURVE_DAYS } from './curveexport.js';
+import { kiExport, KI_NAME } from './kiexport.js';
 import { buildAnonExport, ANON_NAME } from './anonexport.js';
 import { icon } from './icons.js';
 import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, referenceFor, setReferenceSettings, isRestProtocol, setActCats, actCat, parseLevels, levelsString } from './history.js';
@@ -2434,6 +2435,7 @@ async function renderMore() {
   $('backup-dir').className = ds === 'none' ? '' : 'secondary';
   $('backup-now').hidden = ds === 'none';
   $('chat-n').value = String(S.chatN);
+  if (!['ki-about', 'ki-since'].includes(document.activeElement?.id)) { const k = await store.getSetting('kiAbout'); $('ki-about').value = k?.text || ''; $('ki-since').value = k?.since || ''; }
   $('ver-app').textContent = APP_VERSION; swCacheName().then((n) => { $('ver-cache').textContent = n || 'ohne Service Worker'; });
   $('app-version').textContent = APP_VERSION; $('analysis-version').textContent = ANALYSIS_VERSION;
   const auto = await store.getSetting('lastAutoBackup');
@@ -3107,6 +3109,22 @@ async function curveData(share) {
   st.textContent = `${n} ${n === 1 ? 'Tag' : 'Tage'}, ${fmt(blob.size / 1024)} KB.`;
   if (share) await offerShare(blob, CURVE_NAME); else backup.download(blob, CURVE_NAME);
 }
+/** Alles Gesammelte als eine Textdatei für einen Chat ohne Vorwissen; Notizen, eigene Namen, App-Namen und Datum nur auf Wahl, die nicht gespeichert wird */
+async function kiData(share) {
+  const st = $('ki-status'), btns = [$('ki-save'), $('ki-share')], on = (id) => $(id).checked; for (const b of btns) b.disabled = true;
+  try {
+    st.textContent = 'Datei wird erstellt …';
+    const days = +$('ki-days').value, [{ rows, entries }, watch, screen, pulse] = await Promise.all([loadRows(), garmin.allDays(), screentime.load(), garmin.pulseDays(addDays(today(), -days - daycurve.REACH), today())]);
+    const r = kiExport({ rows, entries, watch, screen, pulse, phone: await phoneDays(screen, entries) }, { today: today(), days, notes: on('ki-notes'), names: on('ki-names'), apps: on('ki-apps'), dates: on('ki-dates'), about: $('ki-about').value, since: $('ki-since').value });
+    if (!r.days) { st.textContent = 'In diesem Zeitraum ist noch nichts gespeichert.'; return; }
+    const blob = new Blob([r.text], { type: 'text/plain' });
+    st.textContent = `${r.days} ${r.days === 1 ? 'Tag' : 'Tage'}, ${fmt(blob.size / 1024)} KB.${r.tooBig ? ' Das ist für einen Chat vielleicht zu lang: Wähle dann einen kürzeren Zeitraum.' : ''}`;
+    if (share) await offerShare(blob, KI_NAME); else backup.download(blob, KI_NAME);
+  } catch (e) { st.textContent = `Export fehlgeschlagen: ${e.message}`; console.warn(e); } finally { for (const b of btns) b.disabled = false; }
+}
+for (const id of ['ki-about', 'ki-since']) $(id).onchange = async () => { await store.setSetting('kiAbout', { text: $('ki-about').value.trim(), since: $('ki-since').value || null }); scheduleBackup(); };
+$('ki-save').onclick = () => kiData(false);
+$('ki-share').onclick = () => kiData(true);
 $('curve-share').onclick = () => curveData(true).catch(showError);
 $('curve-save').onclick = () => curveData(false).catch(showError);
 $('chat-pack').onclick = () => chatPack(true).catch((e) => log(e.message));

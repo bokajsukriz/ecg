@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+### Datei für eine KI-Auswertung (App 3.45.0)
+- Neu unter „Mehr → Für eine KI-Auswertung“: eine Textdatei (`paispace-ki-auswertung.txt`), in der eine KI ohne Vorwissen nach Mustern suchen kann. Auftrag, Erklärung, fertige Kennzahlen und Tabellen stehen darin.
+- Zeitraum 30 Tage, 3, 6 (Voreinstellung) oder 12 Monate, speichern oder teilen. Ist die Datei für einen Chat vielleicht zu lang, steht das dabei.
+- Zwei freiwillige Felder: „Worum geht es?“ kommt oben in die Datei, „Krank seit“ als Tagesnummer, dazu ein Vergleich der Werte vorher und seitdem. Gespeichert nur auf dem Gerät und im Vollbackup.
+- Notizen, selbst vergebene Namen, App-Namen (nur Android-App) und echtes Datum kommen nur auf Wunsch mit. Die Häkchen sind nach jedem Start der App wieder aus.
+- Gerätenamen, Kennungen und Garmin-Schlüssel sind nie enthalten. Es bleiben Gesundheitsdaten. Service-Worker-Cache v156.
+
 ### Atemübung abdunkeln (App 3.44.0)
 - Während der Atemübung gibt es den Knopf „Abdunkeln“: schwarzer Bildschirm, darauf nur der Pulsverlauf in sanftem Rot und ein X. Ohne Gurt steht dort die Atemkurve.
 - Der Punkt am Ende der Linie wird beim Einatmen größer und beim Ausatmen kleiner. Ton oder Vibration laufen wie eingestellt weiter.

@@ -188,3 +188,14 @@ Aufnahmen; je Aufnahme gibt es `ekg-001.zip` usw. mit den Dateien einer Aufnahme
 - `ecg_raw.tsv` hat die Spalte `time_s` nur bei Aufnahmen mit Lücken; sonst sind die Werte fortlaufend abgetastet.
 - `markers.csv` enthält nur die festen Marker `gespürt` und `Markierung`. `ecg_packets.csv` (Uhrzeit des Gurts) fehlt.
 - Zeitstempel im ZIP sind fest auf den 1.1.1980 gesetzt.
+
+## Datei für die KI-Auswertung (`paispace-ki-auswertung.txt`)
+
+`paispace-ki-auswertung.txt` (`docs/kiexport.js`) ist kein Backup, die App spielt sie nicht ein. Reiner Text (Markdown, Tabellen als CSV-Blöcke, Dezimalpunkt, leeres Feld = nicht bekannt). Aufbau:
+
+1. Falls ausgefüllt **Worum geht es?** (eigener Text und Krankheitsbeginn), dann **Auftrag** an die KI und **Erklärung** der Daten und ihrer Schwächen.
+2. **Kennzahlen:** K1 Überblick je Wert, K2 Mittel nach Art des Tages, K3 rund um den Beginn eines Einbruchs, K4 Zusammenhänge zwischen Tageswerten, K5 Mittel je Woche, K6 Mittel je Wochentag, K7 wie oft nach möglichen Auslösern ein Einbruch begann, K8 vor und seit Krankheitsbeginn, dazu der Puls am Handy.
+3. **Tabellen:** T1 Tage, T2 Puls je Stunde, T3 Aktivitäten mit Uhrzeit, T4 Messungen mit dem Brustgurt (ohne EKG), T5 Belastungen und ihre Folgen, T6 Wochenfragebogen, T7 Handyzeit je App, T8 Notizen.
+
+Abschnitte ohne Werte fehlen. Statt des Datums steht eine Tagesnummer (0 = Tag des Exports) mit Wochentag, selbst vergebene Namen sind durch Nummern ersetzt.
+Nur auf Wunsch dabei: Notizen (T8), selbst vergebene Namen von Aktivitäten, Symptomen und Strecken, App-Namen (T7) und echtes Datum. Gerätenamen, Kennungen und Zugangsdaten sind nie enthalten.
