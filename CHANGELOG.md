@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Spaziergang: beenden oder 2 min stehen (App 3.40.0)
+- Am Ende des Spaziergangs gibt es zwei Knöpfe, auch im Taschenmodus: „Beenden“ wertet sofort aus, „2 min stehen“ misst wie bisher noch die Erholung im Stehen. Mit dem Stehtest am Morgen hat das nichts zu tun.
+- Ohne das Stehen entfallen Kachel, Text und Markierung zur Erholung. Frühere Werte und ihr Verlauf bleiben.
+- Der kleine Knopf zum vorzeitigen Speichern oder Verwerfen heißt beim Gehen jetzt „Abbrechen“.
+
 ### Warnung bei langer Handyzeit (App 3.40.0)
 - Neu unter „Mehr → Bildschirmzeit“ (nur Android-App): Nach 10 Minuten am Stück blendet sich ein Hinweis ein, das Handy wegzulegen, auch wenn PAISPace zu ist. Wählbar sind 5 bis 30 Minuten.
 - Macht man weiter, kommt er nach derselben Zeit wieder. Nach 5 Minuten Pause zählt es neu. Er vibriert kurz und hat keinen Ton.

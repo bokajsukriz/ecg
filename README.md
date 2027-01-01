@@ -26,7 +26,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 |---|---|
 | Morgen | liegend, Einschwingen (Standard 60 s) + 5 min; optional mit Stehtest zur Abklärung (nicht regelmäßig): vor dem Start Sicherheitsregeln und Beschwerden, danach Signal „Jetzt aufstehen“ (Vibration, Ton, Vollbild), 10 min stehen. „Ich muss mich hinlegen“ beendet sofort; ein Abbruch wegen Beschwerden gilt immer als auffällig |
 | Ruhe | liegend, Einschwingen + 5 min |
-| Aktivität · Spaziergang | Strecke „TT“, nach „Starten“ sofort losgehen, Dauer offen. Großer Knopf „Stehen bleiben“, danach 2 min Erholung im Stehen, automatisches Ende 125 s nach dem Marker |
+| Aktivität · Spaziergang | Strecke „TT“, nach „Starten“ sofort losgehen, Dauer offen. Am Ende „Beenden“ (sofort auswerten) oder „2 min stehen“ (Erholung im Stehen, automatisches Ende 125 s nach dem Marker) |
 | Aktivität · Offene Messung | läuft ohne Zeitlimit bis „Fertig“, ohne Erholungsphase. Live-Puls, α1, Pulsgrenze, Pause und Taschenmodus wie beim Spaziergang; ausgewertet werden Pulsverlauf, Mittel, Spitze (10-s-Mittel) und Zeit über der Grenze |
 | EKG | 1 min, 5 min oder offen (höchstens 30 min), ohne Einschwingen. Laufendes EKG, vorläufige Markierungen, Taste „Ich spüre was“; danach Muster mit Ausschnitten, Zeitleiste, ganzes EKG und Ausdruck für den Arzt. Keine HRV-Werte, zählt nicht zu Ruhe-Trends (`doku/RHYTHMUS.md`) |
 | Atemübung | erst 1 min Ausgangswert ohne Takt, dann 5, 10 (Standard), 15 oder 20 min im Liegen: langsam atmen mit 4 bis 7 Atemzügen pro Minute (Standard 6, Ein- zu Ausatmen 40:60) oder zyklisches Seufzen (2 s ein, 1 s weiter ein, 6 s aus). „Starten“ verbindet den Gurt. Mit Ton Klangschale, ohne Ton Vibration beim Ein-, Weiter-Ein- und Ausatmen. Live: RMSSD und Puls-Hub je Atemzug (Mittel der letzten 3) neben dem Ausgangswert |
@@ -124,7 +124,7 @@ Extraschlägen, Spektrum mit Atemfrequenz, Poincaré-Diagramm, Medianschlag) und
 Atemübung: Puls, RMSSD, Atmung gegen Vorgabe, Puls-Hub im Takt und vorher (Median je Atemzyklus) und Kopplung Herz–Atmung; nicht mit Ruhewerten vergleichen, weil langsames Atmen die Schwankung ins LF-Band verschiebt und RMSSD erhöht.
 
 Beim **Spaziergang** eine eigene Karte (Gehdauer, Puls im Hauptabschnitt, Spitze, Zeit über der Grenze, DFA-α1-Median,
-Erholung 1 min), Pulsverlauf mit Grenzlinie und markierter Erholung, darunter α1 je 2-min-Fenster mit Linie bei
+nach „2 min stehen“ auch Erholung 1 min), Pulsverlauf mit Grenzlinie und markierter Erholung, darunter α1 je 2-min-Fenster mit Linie bei
 0,75, und ein eigener Geh-Bericht. α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et
 al. 2021), gilt nur ohne Ermüdung und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten
 vergleichen.

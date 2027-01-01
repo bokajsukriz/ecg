@@ -324,6 +324,9 @@ function pauseRects(W, fr, m, h, label) {
   return s;
 }
 
+/** Stehen nach dem Gehen aufgezeichnet? Nach „Beenden“ liegen höchstens einzelne Herzschläge hinter dem Ende des Gehens */
+export const hasRecovery = (W) => W.grid.t[W.grid.t.length - 1] - W.walk_s > 10;
+
 /**
  * Gehen: Puls (10-s-Mittel) mit Grenzlinie und markierter Erholung; darunter DFA α1 je 2-min-Fenster mit Linie bei 0,75.
  * Zwei getrennte Grafiken mit gemeinsamer Zeitachse (Minuten), nie zwei y-Achsen in einer.
@@ -336,7 +339,7 @@ export function walkCharts(W, w = DEF_W, { alpha = true, alarms = [] } = {}) {
   let [y0, y1] = range([...roll, ...(W.hr_limit ? [W.hr_limit] : [])], 10);
   let fr = frame({ w, h, m, x0: 0, x1, y0, y1, xTicks: xt, yTicks: niceTicks(y0, y1), title: 'Puls (Mittel über 10 s), Schläge/min' });
   let s = `<rect x="${f1(fr.X(we))}" y="${m.t}" width="${f1(Math.max(0, fr.X(x1) - fr.X(we)))}" height="${h - m.t - m.b}" fill="${COL.band2}"/>` + fr.s;
-  if (x1 > we) s += `<text x="${f1(fr.X(we) + 3)}" y="${h - m.b - 4}" font-size="11" fill="${COL.text2}">Erholung</text>`;
+  if (hasRecovery(W)) s += `<text x="${f1(fr.X(we) + 3)}" y="${h - m.b - 4}" font-size="11" fill="${COL.text2}">Erholung</text>`;
   s += pauseRects(W, fr, m, h, true);
   if (W.hr_limit) s += `<line x1="${m.l}" x2="${w - m.r}" y1="${f1(fr.Y(W.hr_limit))}" y2="${f1(fr.Y(W.hr_limit))}" stroke="${COL.serious}" stroke-width="1.2" stroke-dasharray="5 3"/><text x="${m.l + 3}" y="${f1(fr.Y(W.hr_limit) - 3)}" font-size="11" fill="${COL.text}">Grenze ${Math.round(W.hr_limit)}</text>`;
   s += `<path d="${path(t.map((v, i) => [fr.X(v), yv(fr.Y, roll[i])]))}" fill="none" stroke="${COL.blue}" stroke-width="1.6"/>`;
@@ -381,8 +384,8 @@ export function walkTrendCharts(ws, { highlight = null, h = 140, w = 360 } = {})
   return [
     trendChart({ title: 'Puls im Hauptabschnitt', unit: '/min', points: pts('gehen_puls_gleichmaessig', 0), t0: t0 - pad, t1: t1 + pad, minSpan: 10, h, w }),
     trendChart({ title: 'Gehdauer', unit: 'min', points: pts('gehen_dauer_s', 1, undefined, 1 / 60), t0: t0 - pad, t1: t1 + pad, minSpan: 4, h, w, decimals: 1 }),
-    trendChart({ title: `Erholung in 1 min, ${hp}`, unit: '/min Abfall', points: pts('erholung_60s', 0, (r) => recPosture(r) === hp), t0: t0 - pad, t1: t1 + pad, minSpan: 10, h, w }),
+    ws.some((r) => recPosture(r) === hp && Number.isFinite(r.erholung_60s)) && trendChart({ title: `Erholung in 1 min, ${hp}`, unit: '/min Abfall', points: pts('erholung_60s', 0, (r) => recPosture(r) === hp), t0: t0 - pad, t1: t1 + pad, minSpan: 10, h, w }),
     trendChart({ title: 'DFA α1, Median', points: pts('gehen_dfa_a1_median', 2), t0: t0 - pad, t1: t1 + pad, minSpan: 0.4, h, w, decimals: 2, ref: [{ v: 0.75, label: '0,75' }] }),
-  ].join('');
+  ].filter(Boolean).join('');
 }
 

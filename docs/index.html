@@ -189,7 +189,8 @@
       <div id="walk-panel" hidden>
         <p id="walk-strap" class="warn" hidden>Gurt prüfen (anfeuchten, Sitz)</p>
         <p class="small muted"><span id="walk-limit"></span><br>Aufhören bei Brustschmerz, starker Atemnot, Schwindel oder Schwarzwerden. Brustschmerz, Ohnmacht, starke Atemnot: 112.</p>
-        <button id="walk-stop" class="big">Stehen bleiben</button>
+        <button id="walk-stop" class="big">Beenden</button>
+        <button id="walk-stand" class="secondary">2 min stehen</button>
         <div class="lv-rec"><button id="walk-pause" class="secondary">Pause</button><button id="pocket-on" class="secondary"><svg class="pi" aria-hidden="true"><use href="icons.svg#lock"/></svg> Tasche</button></div>
       </div>
       <div class="lv-rec"><button id="bp-open" class="secondary" hidden>Blutdruck</button><button id="stop" class="secondary">Beenden</button></div>
@@ -468,7 +469,10 @@
     <div class="pocket-info" id="pocket-info"></div>
   </div>
   <div class="pocket-zone small-zone" id="pocket-pause"><span id="pocket-pause-txt">Pause: 2 s halten</span><i></i></div>
-  <div class="pocket-zone" id="pocket-stop"><span id="pocket-stop-txt">Stehen bleiben: 2 s halten</span><i></i></div>
+  <div class="pocket-ends" id="pocket-ends">
+    <div class="pocket-zone" id="pocket-stop"><span id="pocket-stop-txt">Beenden: 2 s halten</span><i></i></div>
+    <div class="pocket-zone" id="pocket-stand"><span>2 min stehen: 2 s halten</span><i></i></div>
+  </div>
 </div>
 <!-- Stehtest: Sicherheitsregeln und Beschwerden vorher -->
 <dialog id="stand-dialog" class="stop-dialog" aria-labelledby="stand-title">

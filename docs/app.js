@@ -64,7 +64,7 @@ const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx:
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
 const APP_TITLE = document.title; // „EKG-Logger“, in der Android-App „PAISPace“ (native.js)
-const RECOVERY_S = 125; // Erholung nach dem Stehenbleiben, danach automatisches Ende
+const RECOVERY_S = 125; // auf Wunsch „2 min stehen“ nach dem Gehen, danach automatisches Ende
 /** Seit 3.0 fest statt wählbar. Nicht in DEFAULTS: früher gespeicherte Werte gelten damit nicht mehr */
 const FIXED = { restPosture: 'liegend', restMin: 5, route: 'TT', recoveryPosture: 'stehend', breath: 'seufzen' };
 const S = { ...DEFAULTS, ...FIXED };
@@ -623,7 +623,7 @@ async function startRecording() {
       ...(mode === 'aktivitaet' ? { activity: activity ? 'offen' : 'spaziergang', hrLimit: hrLimit() } : {}),
       ...(resRun ? { breathing: RESONANCE, resonance: { test: resRun.test, block: resRun.block, steps: [] } } : mode === 'atemuebung' ? { breathing: S.breath, pacerInhale: inhaleExhale(S.breath).inhale, pacerExhale: inhaleExhale(S.breath).exhale, pacerStart: null } : {}),
       ...((walk || activity) && pv('display.live_alpha1_walk') ? { alpha1Threshold: Number(pv('walk.alpha1_threshold')), alpha1Alert: !!pv('walk.alpha1_alert') } : {}),
-      ...(walk ? { walkEnd: null, recoveryPosture: S.recoveryPosture, plannedWalk: phases[0].dur || null } : {}),
+      ...(walk ? { walkEnd: null, recoveryPosture: null, plannedWalk: phases[0].dur || null } : {}),
     },
     walk: walk || activity ? { activity, endEl: null, lim: { since: null, last: -Infinity }, limOpts: { delayS: Number(pv('walk.hr_limit_delay_s')) || 0, gapS: 60 * (Number(pv('walk.hr_limit_gap_min')) || 1) }, recent: [], hrPts: [] } : null,
     breath: mode === 'atemuebung' ? { key: S.breath, last: null, t0: null, el0: 0, timer: null } : null,
@@ -651,10 +651,10 @@ async function startRecording() {
   startEkg(); $('mark').hidden = rec.ekg; // eigene Taste „Ich spüre was“
   $('sound-toggle').hidden = live; showSound();
   $('skip-settle').hidden = phases[0]?.key !== 'settle';
-  $('walk-panel').hidden = !live; $('walk-stop').hidden = false; $('walk-pause').hidden = !live; $('pocket-pause').hidden = !live;
+  $('walk-panel').hidden = !live; $('walk-stop').hidden = false; $('walk-stand').hidden = $('pocket-stand').hidden = !walk; $('stop').textContent = walk ? 'Abbrechen' : 'Beenden'; $('walk-pause').hidden = !live; $('pocket-pause').hidden = !live; $('pocket-ends').hidden = false;
   if (rec.walk) { rec.walk.paused = false; pauseUi(); }
-  $('walk-stop').textContent = activity ? 'Fertig' : 'Stehen bleiben';
-  $('pocket-stop-txt').textContent = `${activity ? 'Fertig' : 'Stehen bleiben'}: 2 s halten`;
+  $('walk-stop').textContent = activity ? 'Fertig' : 'Beenden';
+  $('pocket-stop-txt').textContent = `${activity ? 'Fertig' : 'Beenden'}: 2 s halten`;
   $('walk-limit').textContent = live ? (rec.meta.hrLimit ? `Pulsgrenze ${rec.meta.hrLimit}/min` : 'Keine Pulsgrenze eingestellt') + (ctx.route ? ` · ${ctx.route}` : '') : '';
   if (rec.walk) dev.notify?.('walk-start');
   alertMsg(''); $('stand-safe').hidden = true; $('stand-signal').hidden = true; $('stand-wait').hidden = true; $('bp-panel').hidden = !rec.bp; $('bp-entry').hidden = true; $('bp-list').innerHTML = ''; $('bp-open').hidden = !rec.bp;
@@ -805,17 +805,18 @@ function pauseUi() {
   $('walk-pause').classList.toggle('active', p);
   $('pocket-pause-txt').textContent = `${p ? 'Weiter' : 'Pause'}: 2 s halten`;
 }
-function walkStop() {
+/** Ende des Gehens: sofort auswerten oder (stand) vorher noch RECOVERY_S ruhig stehen */
+function walkStop(stand = false) {
   if (!rec?.walk || rec.walk.endEl != null || rec.stopping) return;
   walkPause(false); // eine laufende Pause endet mit dem Stehenbleiben bzw. „Fertig“
-  if (rec.walk.activity) { rec.stopping = true; buzz(150); stopRecording('completed').catch(showError); return; }
+  if (rec.walk.activity || !stand) { rec.stopping = true; buzz(150); stopRecording('completed').catch(showError); return; }
   rec.walk.endEl = strapNow();
-  rec.meta.walkEnd = rrAxisNow();
+  rec.meta.walkEnd = rrAxisNow(); rec.meta.recoveryPosture = S.recoveryPosture;
   addMarker('Stehen bleiben');
   rec.live?.postMessage({ type: 'set', opts: { walkEnd: rec.meta.walkEnd } });
   dev?.notify?.('walk-stop');
   buzz(150);
-  $('walk-stop').hidden = true; $('walk-pause').hidden = true; $('pocket-pause').hidden = true;
+  $('walk-stop').hidden = $('walk-stand').hidden = $('pocket-ends').hidden = true; $('stop').textContent = 'Beenden'; $('walk-pause').hidden = true; $('pocket-pause').hidden = true;
 }
 
 const showRecInfo = () => { $('recinfo').textContent = ` · ${rec.meta.rrCount} Herzschläge · ${gapText(rec.meta.gaps)}`; };
@@ -1289,7 +1290,7 @@ async function stopRecording(reason, { discard = false } = {}) {
   closeStop();
   const r = rec; clearInterval(r.timer); clearTimeout(r.breath?.timer);
   r.live?.terminate(); r.live = null; r.view.screen?.stop(); r.view.worker?.terminate(); r.view.on = false; r.view.worker = null;
-  if (r.walk && !r.walk.activity && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // vorzeitig beendet: Gehen endet hier, keine Erholung
+  if (r.walk && !r.walk.activity && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // „Beenden“ oder Abbruch: Gehen endet hier, ohne Stehen danach
   pocket(false);
   while (r.flushing) await new Promise((res) => setTimeout(res, 50));
   r.meta.fsEst = estimateFs(r.reg); r.fs = r.meta.fsEst || r.fs;
@@ -1474,7 +1475,8 @@ $('mark').onclick = () => {
   addMarker('Markierung');
   buzz(60);
 };
-$('walk-stop').onclick = walkStop;
+$('walk-stop').onclick = () => walkStop();
+$('walk-stand').onclick = () => walkStop(true);
 $('walk-pause').onclick = () => walkPause();
 
 // Taschenmodus: schwarzer Vollbild-Overlay, Bedienung nur per 2-s-Druck
@@ -1500,7 +1502,8 @@ function holdZone(el, action) {
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(ev, cancel);
 }
 holdZone($('pocket-unlock'), () => pocket(false));
-holdZone($('pocket-stop'), walkStop);
+holdZone($('pocket-stop'), () => walkStop());
+holdZone($('pocket-stand'), () => walkStop(true));
 holdZone($('pocket-pause'), () => walkPause());
 $('pocket').addEventListener('contextmenu', (e) => e.preventDefault());
 $('pocket').addEventListener('click', (e) => e.preventDefault());

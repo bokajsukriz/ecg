@@ -544,9 +544,10 @@ test('Gehen mit Demo-Gurt: Marker, Erholung, Geh-Auswertung, Taschenmodus', asyn
   await page.waitForTimeout(2300);
   await page.mouse.up();
   await expect(page.locator('#pocket')).toBeHidden();
-  // offen bis „Stehen bleiben“, dann 125 s Erholung, automatisches Ende
+  // offen bis „2 min stehen“, dann 125 s Erholung, automatisches Ende
   await walked(page, 10);
-  await page.click('#walk-stop');
+  await page.click('#walk-stand');
+  await expect(page.locator('#walk-stop')).toBeHidden(); await expect(page.locator('#phase')).toContainText('ruhig stehen');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 90000 });
   await expect(page.locator('#result')).toContainText('Gehdauer');
   await expect(page.locator('#result')).toContainText('Erholung 1 min');
@@ -592,7 +593,10 @@ test('Spaziergang mit Pulsgrenze: Grenze sichtbar und gespeichert', async ({ pag
   await expect(page.locator('#pf-walk-hr_limit_bpm')).toHaveValue('95');
   await page.click('nav [data-go="home"]');
   await startActivity(page);
-  await expect(page.locator('#walk-stop')).toHaveText('Stehen bleiben');
+  await expect(page.locator('#walk-stop')).toHaveText('Beenden');
+  await expect(page.locator('#walk-stand')).toHaveText('2 min stehen'); await expect(page.locator('#stop')).toHaveText('Abbrechen');
+  await page.screenshot({ path: 'test-results/gehen-beenden.png', fullPage: true });
+  await page.click('#pocket-on'); await page.screenshot({ path: 'test-results/tasche-beenden.png' }); await page.evaluate(() => { document.getElementById('pocket').hidden = true; });
   await expect(page.locator('#walk-limit')).toContainText('95');
   await expect(page.locator('#ms-hr')).not.toHaveText('–', { timeout: 10000 });
   await page.waitForTimeout(8000);
@@ -604,6 +608,10 @@ test('Spaziergang mit Pulsgrenze: Grenze sichtbar und gespeichert', async ({ pag
   expect(m.hrLimit).toBe(95);
   const a = await analysis(page, m.id);
   expect(a.kind).toBe('walk');
+  // „Beenden“: sofort ausgewertet, ohne Stehen danach
+  expect(m.status).toBe('completed'); expect(m.walkEnd).toBeGreaterThan(60); expect(m.duration - m.walkEnd).toBeLessThan(10); expect(m.recoveryPosture).toBeNull();
+  expect(a.walk.hrr60).toBeNull();
+  await expect(page.locator('#result')).toContainText('Puls Hauptabschnitt'); await expect(page.locator('#result')).not.toContainText('Erholung');
 });
 
 test('Offene Messung: läuft bis „Fertig“, keine Erholung, eigene Gruppe im Verlauf', async ({ page }) => {
@@ -615,7 +623,7 @@ test('Offene Messung: läuft bis „Fertig“, keine Erholung, eigene Gruppe im 
   await page.screenshot({ path: 'test-results/aktivitaet-auswahl.png' });
   await page.click('#start');
   await expect(page.locator('#ms-title')).toHaveText('Offene Messung');
-  await expect(page.locator('#walk-stop')).toHaveText('Fertig');
+  await expect(page.locator('#walk-stop')).toHaveText('Fertig'); await expect(page.locator('#walk-stand')).toBeHidden(); await expect(page.locator('#pocket-stand')).toBeHidden();
   await expect(page.locator('#walk-limit')).not.toContainText('TT');
   await expect(page.locator('#ms-tiles .mt-k')).toHaveText(['Läuft', 'Puls', 'α1']);
   await walked(page, 10); // Pulsverlauf, danach Ende ohne Erholung

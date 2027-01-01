@@ -4,11 +4,11 @@ import { fmt, signed, zword, esc, fmtDur } from './analysis/format.js';
 import { NUNAN } from './analysis/hrv.js';
 import { COH_MIN_SEG } from './analysis/ecg.js';
 import { SLOW_BREATH, POTS_HINT, HUB_NOTE, repeatsTile } from './analysis/auswertung.js';
-import { setChartWidth, hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, walkTrendCharts, WALK_TREND_NOTE } from './charts.js';
+import { setChartWidth, hrChart, spectrumChart, poincareChart, medianChart, rsaChart, trendChart, normsChart, walkCharts, hasRecovery, walkTrendCharts, WALK_TREND_NOTE } from './charts.js';
 import { normalRange, counted, normalRangeText, modeLabel, isWalkRow, walkRows, isRestProtocol, rowMode, withStandRef } from './history.js';
 import { REC_STANDING_MSG } from './analysis/walk.js';
 import { APP, APP_VERSION } from './recfiles.js';
-import { recoveryVsRest, beatStrips, beatMarks, ECTO_NOTE, pastLine, PAST_NOTE } from './views.js';
+import { recoveryVsRest, RECOVERY_NOTE, beatStrips, beatMarks, ECTO_NOTE, pastLine, PAST_NOTE } from './views.js';
 import { restKpis, KPI_CSS, USUAL_NOTE, SI_NOTE, MORE_NOTE } from './kpi.js';
 
 const CSS = `:root{color-scheme:light}body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#191919;background:#fff;max-width:780px;margin:0 auto;padding:20px 16px 48px;line-height:1.5}
@@ -178,7 +178,7 @@ export function buildWalkReport(a, rows, meta = {}) {
   const tiles = [['Gehdauer', fmtDur(W.walk_s), 'min:s', wk('gehen_dauer_s', W.walk_s, { dur: true })], ['Puls Hauptabschnitt', fmt(W.hr_steady), W.steady_start_s ? `/min, Mittel ab ${fmtDur(W.steady_start_s)}` : '/min, Mittel der ganzen Gehzeit', wk('gehen_puls_gleichmaessig', W.hr_steady)],
     ['Puls Spitze', fmt(W.hr_peak10), W.hr_peak10_unsure ? 'höchstes 10-s-Mittel, unsicher' : 'höchstes 10-s-Mittel', wk('gehen_puls_spitze', W.hr_peak10)],
     ['Über der Grenze', W.hr_limit ? fmt((W.time_above_s || 0) / 60, 1) : '–', W.hr_limit ? `Minuten über ${Math.round(W.hr_limit)}` : 'keine Grenze eingestellt'],
-    ['DFA α1', fmt(W.alpha_median, 2), 'Median, gleichmäßiger Abschnitt', wk('gehen_dfa_a1_median', W.alpha_median, { dec: 2 })], ['Erholung 1 min', fmt(W.hrr60), '/min Pulsabfall', wk('erholung_60s', W.hrr60)]];
+    ['DFA α1', fmt(W.alpha_median, 2), 'Median, gleichmäßiger Abschnitt', wk('gehen_dfa_a1_median', W.alpha_median, { dec: 2 })], ...(W.hrr60 != null ? [['Erholung 1 min', fmt(W.hrr60), '/min Pulsabfall', wk('erholung_60s', W.hrr60)]] : [])];
   const route = row.strecke || '';
   const same = walkRows(rows, route);
   const trend = same.length >= 2 ? `<h2>Verlauf${route ? ' – ' + esc(route) : ''}</h2><p class="expl">${WALK_TREND_NOTE}</p>${walkTrendCharts(same, { highlight: a.id, h: 120 })}` : '';
@@ -193,10 +193,10 @@ export function buildWalkReport(a, rows, meta = {}) {
 ${a.row.extraschlaege > 0 ? `<p class="small">${ECTO_NOTE}</p>` : ''}
 ${recoveryVsRest(W, row, rows, Date.parse(meta.started || row.datum))}
 <p class="small">${NOT_REST}</p>
-<p class="note">α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung, als Gruppenbefund (die Streuung zwischen Personen ist groß, keine persönliche Schwellenbestimmung) und ist nach Virusinfekten nicht geprüft; Erholungswerte nur mit eigenen Werten vergleichen.</p>
+<p class="note">α1 = 0,75 ≈ erste ventilatorische Schwelle ist an Gesunden gezeigt (Rogers et al. 2021), gilt nur ohne Ermüdung, als Gruppenbefund (die Streuung zwischen Personen ist groß, keine persönliche Schwellenbestimmung) und ist nach Virusinfekten nicht geprüft.${W.hrr60 != null ? ' ' + RECOVERY_NOTE : ''}</p>
 ${beatStrips(a)}
 <h2>Puls und DFA α1</h2>
-<p class="expl">Oben der Puls, unten DFA α1. Der Wert sinkt mit steigender Anstrengung; bei etwa 0,75 liegt in Studien mit Gesunden die erste ventilatorische Schwelle (VT1), also grob der Übergang zu anstrengender Belastung. Werte darüber sind keine Entwarnung: Ob du die Belastung verträgst, zeigen erst die nächsten 3 Tage. Hohle Punkte: Fenster mit mehr als 3 % korrigierten Schlägen, unsicher. Grau: Erholung nach dem Stehenbleiben${row.erholung_haltung ? ' (' + esc(row.erholung_haltung) + ')' : ''}.${a.alarms?.length ? ' Dreiecke: Hinweis „α1 unter der Schwelle“ während des Gehens, Rauten: Hinweis Pulsgrenze.' : ''}</p>
+<p class="expl">Oben der Puls, unten DFA α1. Der Wert sinkt mit steigender Anstrengung; bei etwa 0,75 liegt in Studien mit Gesunden die erste ventilatorische Schwelle (VT1), also grob der Übergang zu anstrengender Belastung. Werte darüber sind keine Entwarnung: Ob du die Belastung verträgst, zeigen erst die nächsten 3 Tage. Hohle Punkte: Fenster mit mehr als 3 % korrigierten Schlägen, unsicher. ${hasRecovery(W) ? `Grau: Erholung nach dem Stehenbleiben${row.erholung_haltung ? ' (' + esc(row.erholung_haltung) + ')' : ''}.` : ''}${a.alarms?.length ? ' Dreiecke: Hinweis „α1 unter der Schwelle“ während des Gehens, Rauten: Hinweis Pulsgrenze.' : ''}</p>
 ${walkCharts(W, undefined, { alarms: a.alarms })}
 <h2>Puls je Minute</h2><table><tr><th></th><th>Puls</th></tr>${W.minutes.map((m) => `<tr><td>Minute ${m.minute}</td><td class=n>${fmt(m.hr)}</td></tr>`).join('')}</table>
 ${trend}
