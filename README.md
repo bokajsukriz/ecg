@@ -39,7 +39,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
   am Ende steht nur, wie lange geübt wurde.
 - **Beenden:** „Beenden“ fragt „Speichern und auswerten“, „Verwerfen“ (in den Papierkorb, 30 Tage, ohne Auswertung und Backup)
   oder „Weiter messen“; bei fester Dauer als „Messung vorzeitig beenden?“ mit bisheriger Dauer.
-- **Vibration:** prüfbar unter „Mehr → Persönliche Einstellungen → Vibration testen“. Im Lautlos- und Energiesparmodus unterdrückt Android sie.
+- **Vibration:** prüfbar unter „Mehr → Einstellungen → Persönliche Einstellungen → Vibration testen“. Im Lautlos- und Energiesparmodus unterdrückt Android sie.
 - Der **Ton-Schalter** (Lautsprecher) oben auf „Messen“ gilt für Klangschale und alle Signaltöne. Vibrationen kommen unabhängig davon.
 - Das Einschwingen lässt sich während der Messung mit „Einschwingen überspringen“ abkürzen (wird in der Aufnahme vermerkt).
 - **Darstellung** („Mehr → Einstellungen“): automatisch wie das Handy, hell oder dunkel. Rückmeldungen erscheinen als Einblendung und verschwinden von selbst, Fehler bleiben bis zum Schließen.
@@ -67,7 +67,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 Schwelle 0,75 einstellbar). Nach zwei gültigen Fenstern unter der Schwelle drei kurze Vibrationen, danach 120 s
 Pause; abschaltbar. Jeder Hinweis wird als Marker gespeichert und in der Pulsgrafik des Geh-Berichts gezeigt.
 
-**Pulsgrenze und Taschenmodus (Aktivität):** Live-Puls groß sichtbar. Optionale Pulsgrenze unter „Mehr → Persönliche Einstellungen“
+**Pulsgrenze und Taschenmodus (Aktivität):** Live-Puls groß sichtbar. Optionale Pulsgrenze unter „Mehr → Einstellungen → Persönliche Einstellungen“
 (Standard aus); als Hilfe zeigt die App die Faustregel Ruhepuls + 15 (Mittel der
 letzten liegenden Ruhemessungen), außer der Puls liegt schon beim ruhigen Stehen darüber. Liegt das 10-s-Mittel über der Grenze, vibriert das
 Handy zweimal lang, höchstens einmal pro Minute; einstellbar sind „Hinweis erst nach … s über der Grenze“ (Standard 0, Vorschlag 20 s)
@@ -101,7 +101,7 @@ Tagebuch übernehmen, z. B. aus der Garmin-App abgetippt. Eine Zeile je Tag mit 
 `20. Dezember 19`; ohne Jahr das jüngste passende Datum bis heute). „Prüfen“ zeigt je Tag neu, ergänzen, schon vorhanden oder
 abweichend; abweichende vorhandene Werte bleiben, außer „ersetzen“ ist angehakt.
 
-**Persönliche Einstellungen** (unter „Mehr“): Alter, Pulsgrenze, α1-Hinweis und -Schwelle, Ausgangswert der Atemübung, Startwert für Ruhe (Lage, Puls, ln RMSSD mit SD, Quelle), Nacht-HRV,
+**Persönliche Einstellungen** (unter „Mehr → Einstellungen“): Alter, Pulsgrenze, α1-Hinweis und -Schwelle, Ausgangswert der Atemübung, Startwert für Ruhe (Lage, Puls, ln RMSSD mit SD, Quelle), Nacht-HRV,
 Live-Anzeigen. Jedes Feld mit Hilfetext und „Voreinstellung“; die Voreinstellungen sind neutral (Alter leer,
 Pulsgrenze aus, Bezugswerte leer). Die Seite zeigt, welcher Bezug gerade gilt. Export als `settings.json`,
 Import mit Vergleich alt → neu. Persönliche Werte stehen nur im Browser-Speicher und in Backups.
@@ -179,11 +179,11 @@ Stufen-Raster, die Heatmap „Empfundene Anstrengung (grob)“ (kognitiv, körpe
   Backup in immer dieselbe Datei `hrv-backup.zip` – sie wächst mit. Sie muss dafür geöffnet sein. Liegen die Daten noch nicht im geschützten Speicher
   (siehe unten), sichert sie nach jeder Messung und nach Änderungen höchstens alle 10 Minuten. Fragt der Browser nach einem
   Neustart wieder nach der Erlaubnis, genügt ein Tipp auf „Jetzt sichern“.
-- **Vollbackup teilen** unter „Mehr“ schickt die Datei z. B. an Google Drive (Teilen braucht immer einen Tipp).
+- **Vollbackup teilen** unter „Mehr → Sichern“ schickt die Datei z. B. an Google Drive (Teilen braucht immer einen Tipp).
 - **Geschützter Speicher:** In Chrome ab 122 liegen die Daten in einem dauerhaften Storage Bucket (`ekg-daten`), den Chrome bei vollem Handy
   stehen lässt. Der Umzug läuft beim Start von selbst, sobald Chrome dauerhaften Speicher zusagt (App installieren hilft) und kein anderes Fenster
   der App offen ist; Stand unter „Mehr → Speicher“. Der Cache mit den Programmdateien ist nicht geschützt: Nach einer Räumung einmal mit Internet öffnen.
-- **Neu aufsetzen:** „Mehr → Backup einspielen“ → „Alles löschen und neu aufsetzen“ ersetzt alles durch den Stand des Backups.
+- **Neu aufsetzen:** „Mehr → Sichern → Backup einspielen“ → „Alles löschen und neu aufsetzen“ ersetzt alles durch den Stand des Backups.
   „Mehr → Speicher → Alle Daten löschen“ leert die App. Liegt im Backup-Ordner schon ein fremdes oder älteres `hrv-backup.zip`, wird es vor dem
   ersten Sichern als `hrv-backup_alt_<Datum>.zip` aufgehoben.
 - Gelöschte Messungen liegen 30 Tage im Papierkorb.

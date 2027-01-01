@@ -5,6 +5,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { auf } from './mehr.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIX = path.join(here, '..', 'fixtures', 'synthetic');
@@ -46,7 +47,7 @@ test('Referenz-Nachrechnung: alle Aufnahmen des synthetischen Backups stimmen ü
 
   // Link unter „Mehr“
   await page.goto('./#more');
-  await expect(page.locator('a[href="referenz.html"]')).toBeVisible();
+  await auf(page, 'a[href="referenz.html"]'); await expect(page.locator('a[href="referenz.html"]')).toBeVisible();
 
   await page.goto('./referenz.html');
   await expect(page.locator('#info')).toContainText(`${n} Aufnahmen`);

@@ -1,5 +1,6 @@
 // Android-App: docs/native.js gegen ein nachgestelltes „EkgNative“ (Gegenstück zu android/app/…/MainActivity.dispatch). Alle Werte erfunden.
 import { test, expect } from '@playwright/test';
+import { auf } from './mehr.js';
 test.use({ actionTimeout: 10000 });
 
 function fakeAndroid() {
@@ -92,27 +93,31 @@ test('Backup-Ordner, Teilen, Speichern unter; Ordner übersteht den Neustart', a
   await page.evaluate(() => { location.hash = 'more'; });
   await expect(page.locator('#storage-info')).toContainText('eigenen, verschlüsselten Speicher');
   await expect(page.locator('#update-check')).toBeHidden();
+  // alles zugeklappt außer Updates; ein Hinweis bleibt auch zugeklappt sichtbar
+  await expect(page.locator('#native-update')).toBeVisible(); expect(await page.locator('details.fold-card[open]').count()).toBe(0); await expect(page.locator('#full-backup')).toBeHidden();
+  const hint = page.locator('#todo-backup'); await expect(hint).toHaveText('Ordner fehlt');
+  await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => document.fonts.ready); await page.screenshot({ path: 'test-results/mehr-zu.png' }); await auf(page, '#theme'); await page.screenshot({ path: 'test-results/mehr-auf.png', fullPage: true });
   await expect(page.locator('[data-view="more"] .card').first()).toHaveAttribute('id', 'update-card');
   await expect(page).toHaveTitle('PAISPace');
   await expect(page.locator('.app-name').last()).toHaveText('PAISPace');
   await A(page, () => { window.__android.dir['hrv-backup.zip'] = new Uint8Array(900000).fill(7); }); // von früher: muss erhalten bleiben
-  await page.click('#backup-dir');
+  await auf(page, '#backup-dir'); await page.click('#backup-dir');
   await expect(page.locator('#toast')).toContainText('Vollbackup aktualisiert');
   const names = await A(page, () => Object.entries(window.__android.dir).map(([n, b]) => [n, b.length, b[0]]));
   expect(names.find(([n]) => n === 'hrv-backup.zip').slice(2)).toEqual([0x50]); // „PK“: ZIP
   expect(names.find(([n]) => n.startsWith('hrv-backup_alt_')).slice(1)).toEqual([900000, 7]);
-  await expect(page.locator('#backup-status')).toContainText('Backup-Ordner: Sicherung.');
+  await expect(page.locator('#backup-status')).toContainText('Backup-Ordner: Sicherung.'); await expect(hint).toBeHidden();
   await page.reload();
   await expect(page.locator('#backup-status')).toContainText('Backup-Ordner: Sicherung.');
   const state = () => page.evaluate(() => window.__ekg.backup.dirState());
   expect(await state()).toBe('granted');
   await A(page, () => { window.__android.granted = false; });
   expect(await state()).toBe('prompt');
-  await page.click('#full-backup');
+  await auf(page, '#full-backup'); await page.click('#full-backup');
   await expect.poll(() => A(page, () => Object.keys(window.__android.shared).length + (window.__android.share?.names.length ?? 0))).toBe(2);
-  await page.click('#chat-pack-dl');
+  await auf(page, '#chat-pack-dl'); await page.click('#chat-pack-dl');
   await expect.poll(() => A(page, () => Object.values(window.__android.saved).map((b) => b[0]))).toEqual([0x50]);
-  await page.click('#copy-short');
+  await auf(page, '#copy-short'); await page.click('#copy-short');
   await expect.poll(() => A(page, () => typeof window.__android.copied)).toBe('string');
 });
 
@@ -124,9 +129,9 @@ test('Große Dateien kommen in Blöcken unverändert an; Statusleiste folgt der 
     return a.length === b.length && a.every((x, i) => x === b[i]);
   })).toBe(true);
   await page.evaluate(() => { location.hash = 'more'; });
-  await page.click('[data-theme-val="dunkel"]');
+  await auf(page, '#theme'); await page.click('[data-theme-val="dunkel"]');
   await expect.poll(() => A(page, () => window.__android.bar)).toBe('#2b1b35');
-  await page.click('[data-theme-val="hell"]');
+  await auf(page, '#theme'); await page.click('[data-theme-val="hell"]');
   await expect.poll(() => A(page, () => window.__android.bar)).toBe('#ffd569');
 });
 
@@ -139,10 +144,10 @@ test('Garmin: verbinden, laden, anzeigen, ins Tagebuch; Handeingaben bleiben, ab
   await expect(page.locator('#diary-saved')).toHaveText('gespeichert');
   await page.evaluate(() => { location.hash = 'more'; });
   await A(page, () => { window.__android.keyFails = true; });
-  await page.click('[data-garmin="key"]');
+  await auf(page, '#garmin-more'); await page.click('[data-garmin="key"]');
   await expect(page.locator('#garmin-status')).toContainText('abgelehnt');
   await A(page, () => { window.__android.keyFails = false; });
-  await page.click('[data-garmin="key"]');
+  await auf(page, '#garmin-more'); await page.click('[data-garmin="key"]');
   await expect(page.locator('#garmin-status')).toContainText('Lade von Garmin');
   await expect(page.locator('#garmin-more')).toContainText('Zuletzt abgerufen', { timeout: 60000 });
   await expect(page.locator('#garmin-more')).toContainText('Ältere Tage folgen');
@@ -160,17 +165,17 @@ test('Garmin: verbinden, laden, anzeigen, ins Tagebuch; Handeingaben bleiben, ab
   await page.evaluate(() => { location.hash = 'more'; });
   if (process.env.BILDER) { await page.waitForTimeout(500); await page.screenshot({ path: process.env.BILDER + '/mehr.png', fullPage: true }); }
   await A(page, () => { window.__android.expired = true; });
-  await page.click('[data-garmin="sync"]');
-  await expect(page.locator('#banner')).toContainText('Mehr → Garmin');
+  await auf(page, '#garmin-more'); await page.click('[data-garmin="sync"]');
+  await expect(page.locator('#banner')).toContainText('Mehr → Garmin'); await expect(page.locator('#todo-garmin')).toHaveText('Neuer Schlüssel nötig');
   page.on('dialog', (d) => d.accept());
-  await page.click('[data-garmin="wipe"]');
+  await auf(page, '#garmin-more'); await page.click('[data-garmin="wipe"]');
   await expect(page.locator('#garmin-more')).toContainText(' 0 Tage gespeichert');
   expect((await entry(y)).garmin_stress).toBeGreaterThan(0);
 });
 
 test('Garmin-Daten ziehen mit dem Vollbackup um, auch über die Web-App; der Schlüssel nicht', async ({ page, browser, baseURL }) => {
   await A(page, () => { window.ekgNative.pause = 0; location.hash = 'more'; });
-  await page.click('[data-garmin="key"]');
+  await auf(page, '#garmin-more'); await page.click('[data-garmin="key"]');
   await expect(page.locator('#garmin-more')).toContainText('Zuletzt abgerufen', { timeout: 60000 });
   const make = (p, o = {}) => p.evaluate(async (x) => [...new Uint8Array(await (await window.__ekg.backup.buildBackup(x)).blob.arrayBuffer())], o).then((a) => Buffer.from(a));
   const read = (p) => p.evaluate(async () => { const { exportBackup } = await import('./garmin.js'); return JSON.stringify(await exportBackup()); });
@@ -194,7 +199,7 @@ test('Garmin-Daten ziehen mit dem Vollbackup um, auch über die Web-App; der Sch
   expect(JSON.parse(await read(neu))).toEqual(JSON.parse(before));
   await neu.evaluate(() => { window.ekgNative.pause = 0; location.hash = 'more'; });
   await expect(neu.locator('#garmin-more')).toContainText('Mit Garmin verbinden');
-  await neu.click('[data-garmin="key"]');
+  await auf(neu, '#garmin-more'); await neu.click('[data-garmin="key"]');
   await expect(neu.locator('#garmin-more')).toContainText('Verbunden');
   await expect.poll(() => neu.evaluate(async () => (await import('./garmin.js')).isRunning())).toBe(false);
   expect(await neu.evaluate(() => window.__android.asked || 0)).toBeLessThanOrEqual(150 - (await page.evaluate(() => window.__android.asked))); // die Tagesgrenze zählt weiter
@@ -258,11 +263,11 @@ test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, lösc
     }
     window.__old = old; location.hash = 'more';
   });
-  const card = page.locator('#screen-more');
+  const card = page.locator('#screen-more'); await auf(page, '#screen-more');
   await expect(card).toContainText('Verschickt wird nichts');
   expect(await A(page, () => window.__android.log.includes('usage.get'))).toBe(false);
   await card.getByText('Einschalten').click();
-  await expect(card).toContainText('Eingeschränkte Einstellungen zulassen');
+  await expect(card).toContainText('Eingeschränkte Einstellungen zulassen'); await expect(page.locator('#todo-screen')).toHaveText('Freigabe fehlt');
   if (process.env.BILDER) await card.screenshot({ path: process.env.BILDER + '/bildschirm-zugriff.png' });
   await card.locator('[data-screen="info"]').click();
   await expect.poll(() => A(page, () => window.__android.opened)).toBe('info');
@@ -319,7 +324,7 @@ test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, lösc
   expect(back).toEqual({ same: true, err: null, n: 41, skip: { 'org.example.karte': true }, full: true, single: false });
   page.on('dialog', (d) => d.accept());
   await page.evaluate(() => { location.hash = 'more'; });
-  await card.getByText('Bildschirmzeit löschen').click();
+  await auf(page, '#screen-more'); await card.getByText('Bildschirmzeit löschen').click();
   await expect(card).toContainText('Einschalten'); await expect.poll(async () => (await pause()).on).toBe(false);
   expect(await page.evaluate(async () => (await (await import('./screentime.js')).load()).days.length)).toBe(0);
 });
@@ -355,7 +360,7 @@ test('Tageskurve: Abschnitt benennen, Fehlendes eintragen, Stufe im Tagebuch, l�
   page.on('dialog', (d) => d.accept()); await rows.nth(0).click(); await h.locator('[data-dc="del"]').click();
   await expect(rows).toHaveCount(1); expect(await diary()).toBe('Telefonat:3'); await expect(asks).toHaveCount(1);
   // Testdaten: Datei über „Speichern unter“ der Android-App, ohne Datum
-  await page.evaluate(() => { location.hash = 'more'; }); await page.click('#curve-save'); await expect(page.locator('#curve-status')).toContainText('13 Tage');
+  await page.evaluate(() => { location.hash = 'more'; }); await auf(page, '#curve-save'); await page.click('#curve-save'); await expect(page.locator('#curve-status')).toContainText('13 Tage');
   await expect.poll(() => A(page, () => Object.keys(window.__android.saved))).toContain('tageskurve-testdaten.json');
   const out = await A(page, () => new TextDecoder().decode(window.__android.saved['tageskurve-testdaten.json'])); expect(out).not.toMatch(/20\d\d-/); expect(JSON.parse(out).tage[0].benannt.map((b) => b.name)).toEqual(['Telefonat', null]);
   if (process.env.BILDER) await page.locator('#curve-export').screenshot({ path: `${process.env.BILDER}/testdaten.png` });
@@ -375,10 +380,10 @@ test('Telefonate: einschalten, erlauben, eintragen, Stufe antippen, gelöschte b
   });
   const card = page.locator('#calls-more'), h = page.locator('[data-view="home"]'), rows = h.locator('#dc-list .dc-row'), pic = async (n, l = page) => { if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await l.screenshot({ path: `${process.env.BILDER}/${n}-${scheme}.png` }); } };
   const acts = () => page.evaluate(async () => (await window.__ekg.store.allEntries()).filter((e) => e.kind === 'act').map((e) => [e.act_name, e.act_min, e.act_strength])), diary = () => page.evaluate(async () => (await window.__ekg.store.getEntry('day-2026-03-20'))?.activities ?? null), back = () => A(page, () => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(card).toContainText('keine Namen oder Nummern'); await pic('anrufe-aus', card); expect(await A(page, () => window.__android.log.includes('calls.get'))).toBe(false);
-  await card.getByText('Einschalten').click(); await expect(card).toContainText('Es fehlt noch die Erlaubnis'); await pic('anrufe-erlaubnis', card); // abgelehnt
+  await expect(card).toContainText('keine Namen oder Nummern'); await expect(page.locator('#todo-calls')).toBeHidden(); await auf(page, '#calls-more'); await pic('anrufe-aus', card); expect(await A(page, () => window.__android.log.includes('calls.get'))).toBe(false);
+  await card.getByText('Einschalten').click(); await expect(card).toContainText('Es fehlt noch die Erlaubnis'); await expect(page.locator('#todo-calls')).toHaveText('Freigabe fehlt'); await pic('anrufe-erlaubnis', card); // abgelehnt
   await A(page, () => { window.__android.allow = window.__later; }); await card.getByText('Erlauben', { exact: true }).click();
-  await expect(card).toContainText('3 Telefonate sind eingetragen, noch ohne Stufe'); await pic('anrufe-an', card); expect(await acts()).toEqual([['Telefonat', 15, null], ['Telefonat', 32, null], ['Telefonat', 7, null]]);
+  await expect(card).toContainText('3 Telefonate sind eingetragen, noch ohne Stufe'); await expect(page.locator('#todo-calls')).toBeHidden(); await pic('anrufe-an', card); expect(await acts()).toEqual([['Telefonat', 15, null], ['Telefonat', 32, null], ['Telefonat', 7, null]]);
   await page.click('nav [data-go="home"]'); await expect(rows).toHaveCount(2); await expect(rows.nth(0)).toContainText('10:05, 32 min'); await expect(h.locator('#dc-svg [data-dc-edit]')).toHaveCount(2); expect(await diary()).toBe(null); await pic('anrufe-tag');
   await rows.nth(0).click(); await expect(page.locator('#dc-form')).toContainText('10:05, 32 min'); if (process.env.BILDER) { await page.waitForTimeout(600); await pic('anrufe-stufe'); } await h.locator('[data-dc-str="2"]').click();
   await expect(page.locator('#dc-form')).toHaveCount(0); await expect(rows.nth(0)).toContainText('mittel'); expect(await diary()).toBe('Telefonat:2'); await expect(h.locator('#dc-list')).toContainText('1 mittel · 1 offen');
@@ -452,7 +457,7 @@ test('Garmin sperrt nach 60 Abfragen: Zahl merken, künftig darunter bleiben, un
   });
   expect(r).toEqual({ first: 'grenze', stop: 60, same: 60, next: 58, codes: [null], cap: { n: 60, day: '2026-03-20' } });
   await page.evaluate(() => { location.hash = 'more'; }); await expect(page.locator('#garmin-more')).toContainText('am 20.3.2026 nach 60 Abfragen gesperrt. Die App hört jetzt bei 58 am Tag auf.');
-  page.on('dialog', (d) => d.accept()); await page.click('[data-garmin="unlimit"]'); await expect(page.locator('#garmin-more')).not.toContainText('gesperrt');
+  page.on('dialog', (d) => d.accept()); await auf(page, '#garmin-more'); await page.click('[data-garmin="unlimit"]'); await expect(page.locator('#garmin-more')).not.toContainText('gesperrt');
 });
 
 test('Handyzeit und Puls: Streifen unter der Kurve, Puls am Handy, Vergleich im Sitzen', async ({ page }) => {

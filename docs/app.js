@@ -1328,7 +1328,7 @@ async function stopRecording(reason, { discard = false } = {}) {
     r.meta.deleted_at = new Date().toISOString();
     try { await store.putMeta(r.meta); } catch (e) { showError(e); }
     await go('live');
-    toast('Messung verworfen. Sie liegt 30 Tage im Papierkorb (Mehr → Papierkorb).');
+    toast('Messung verworfen. Sie liegt 30 Tage im Papierkorb (Mehr → Speicher → Papierkorb).');
     return;
   }
   await afterRecording(r.meta);
@@ -2388,6 +2388,8 @@ $('import-file').onchange = (e) => startImport(e.target.files);
 $('welcome-empty').onclick = async () => { await store.setSetting('welcomed', true); go('home'); };
 
 // ---------- Mehr
+/** Hinweis auf der zugeklappten Karte, wenn darin etwas zu tun ist; leer = nichts zu tun */
+const todo = (id, text) => { const el = $('todo-' + id); el.textContent = text || ''; el.hidden = !text; };
 async function renderMore() {
   drawGarmin().catch(showError);
   drawScreen().catch(showError);
@@ -2400,7 +2402,7 @@ async function renderMore() {
   $('backup-dir').className = ds === 'none' ? '' : 'secondary';
   $('backup-now').hidden = ds === 'none';
   $('chat-n').value = String(S.chatN);
-  $('ver-app').textContent = APP_VERSION; $('ver-analysis').textContent = ANALYSIS_VERSION; swCacheName().then((n) => { $('ver-cache').textContent = n || 'ohne Service Worker'; });
+  $('ver-app').textContent = APP_VERSION; swCacheName().then((n) => { $('ver-cache').textContent = n || 'ohne Service Worker'; });
   $('app-version').textContent = APP_VERSION; $('analysis-version').textContent = ANALYSIS_VERSION;
   const auto = await store.getSetting('lastAutoBackup');
   $('backup-status').textContent = (ds === 'none' ? 'Noch kein Backup-Ordner gewählt. ' : `Backup-Ordner: ${(await store.getSetting('backupDir'))?.name || 'gewählt'}${ds === 'granted' ? '' : ' (Erlaubnis nötig: „Jetzt sichern“)'}. `) +
@@ -2409,6 +2411,7 @@ async function renderMore() {
   if (ds !== 'none' && S.autoBackup && auto?.at && plan.calm) $('backup-status').textContent += ` ${nextBackupText(plan)}`;
   const tryInfo = await store.getSetting('lastAutoBackupTry');
   if (tryInfo && !tryInfo.ok && (!auto?.at || tryInfo.at > auto.at)) $('backup-status').textContent += ` Letzter Versuch ${new Date(tryInfo.at).toLocaleString('de-DE')} ohne Erfolg: ${tryInfo.text}`;
+  todo('backup', ds === 'prompt' && S.autoBackup ? 'Erlaubnis nötig' : ds !== 'none' && tryInfo && !tryInfo.ok && (!auto?.at || tryInfo.at > auto.at) ? 'Nicht gesichert' : ds === 'none' && S.autoBackup && !$('backup-dir').hidden ? 'Ordner fehlt' : '');
   let st = '';
   try {
     const { native, home, supported, problem, persisted, estimate: est } = await store.storageState();
@@ -2419,6 +2422,7 @@ async function renderMore() {
       : supported ? `Geschützter Speicher: noch nicht. ${why} Deine Daten sind unverändert da, wo sie waren.`
       : `Geschützter Speicher: in diesem Browser nicht möglich (Chrome ab Version 122). Dauerhafte Speicherung: ${persisted ? 'gewährt' : 'nicht gewährt (der Browser darf bei Platzmangel löschen; App installieren hilft)'}.`;
     $('move-retry').hidden = native || home === 'bucket' || !supported;
+    todo('storage', !$('move-retry').hidden && problem && problem !== 'zusage' ? 'Bitte ansehen' : ''); // auf die Zusage von Chrome kann man nur warten
     if (est) st += ` Belegt: ${(est.usage / 1048576).toFixed(1)} MB von etwa ${(est.quota / 1073741824).toFixed(1)} GB.`;
   } catch { /* egal */ }
   const metas = await store.allMeta(), entries = await store.allEntries();
@@ -2646,6 +2650,7 @@ async function drawGarmin() {
   if (!window.ekgNative) return;
   const [st, info, days] = await Promise.all([garmin.status(), garmin.info(), garmin.allDays()]);
   $('garmin-more').innerHTML = garminMoreHtml(st, info, days.length, garmin.isRunning());
+  todo('garmin', st.key && info.last?.code === 'schluessel' ? 'Neuer Schlüssel nötig' : '');
 }
 /** Schritte, Stress und Nacht-HRV ins Tagebuch. Wird dort gerade getippt, bleibt der offene Tag bis zum nächsten Mal unberührt. */
 async function garminToDiary() {
@@ -2730,6 +2735,7 @@ async function drawScreen() {
   if (!window.ekgNative) return;
   const [on, st, days, warn, min, may] = await Promise.all([store.getSetting('screenTime', false), screentime.status(), screentime.load(), store.getSetting('warn', false), store.getSetting('warnMin', screentime.WARN_MIN), screentime.warnAllowed()]);
   $('screen-more').innerHTML = screenMoreHtml(on, st, days.days, { on: warn, min, ...may });
+  todo('screen', on && st.supported && (!st.granted || (warn && !may.over)) ? 'Freigabe fehlt' : '');
 }
 /** Warnung nach langer Handyzeit: Android den gewünschten Stand sagen. Auch beim Öffnen und Zurückkehren, falls Android sie beendet hat */
 let warnQuiet = 0; // während des Handy-Vergleichs: bis wann sie schweigt (ms)
@@ -2780,6 +2786,7 @@ async function drawCalls() {
   if (!window.ekgNative) return;
   const [on, ok, all] = await Promise.all([store.getSetting('calls', false), calls.granted(), store.allEntries()]), own = actsOf(all).filter(calls.isCall);
   $('calls-more').innerHTML = calls.callsMoreHtml(on, ok, own.length, own.filter(calls.isOpen).length);
+  todo('calls', on && !ok ? 'Freigabe fehlt' : '');
 }
 /** Neue Telefonate eintragen: beim Öffnen und Zurückkehren, nie während einer Messung → Zahl der neuen */
 let callsBusy = false;

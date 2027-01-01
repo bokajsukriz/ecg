@@ -620,6 +620,12 @@ button.tile { display: flex; flex-direction: column; justify-content: flex-start
 .vd-row { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; font-size: .92rem; } .vd-row b { min-width: 58px; text-align: right; white-space: nowrap; } .vd-row svg { display: block; width: 100%; height: 12px; } .vd-row span { overflow-wrap: anywhere; } .vd-app { fill: var(--btn); }
 .vd-svg { display: block; width: 100%; height: auto; margin-top: 8px; } .vd-l0, .vd-l1, .vd-l2, .vd-now { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; } .vd-l0 { stroke: var(--c-line); } .vd-l1 { stroke: var(--btn); } .vd-l2 { stroke: var(--c-dot); } .vd-now { stroke: var(--fg); stroke-width: 3.5; } .vd-dot { fill: var(--fg); stroke: var(--card); stroke-width: 2; }
 .vd-start { stroke: var(--c-out); stroke-dasharray: 4 3; } .vd-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .85rem; color: var(--mut); } .vd-key span { display: inline-flex; align-items: center; gap: 6px; } .vd-key svg { width: 16px; height: 10px; }
+/* „Mehr“: zugeklappte Karten, Hinweis rechts nur, wenn darin etwas zu tun ist */
+.fold-card { padding: 0 16px; margin: 10px 0; } .fold-card[open] { padding-bottom: 16px; }
+.fold-card > summary { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 6px 0; color: var(--fg); list-style: none; } .fold-card > summary::-webkit-details-marker { display: none; }
+.fold-card > summary h2 { flex: 1; min-width: 0; margin: 0; } .fold-card > summary::after { content: ''; flex: none; width: 8px; height: 8px; margin: -4px 4px 0; border: solid var(--mut); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); } .fold-card[open] > summary::after { margin-top: 4px; transform: rotate(-135deg); }
+.todo { flex: none; padding: 3px 10px; border-radius: 999px; background: var(--warnbg); color: var(--danger); font-size: .8rem; font-weight: 700; }
+.up-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } #update-status { margin: 10px 0 0; } #update-status:empty { display: none; } #update-reload { margin-top: 10px; }
 #value details.card > summary { color: var(--fg); font-weight: 700; }
 #value-title { font-size: min(2.1rem, 8.4vw); min-width: 0; } #value .tc-now { display: none; }
 /* Tageskurve */
