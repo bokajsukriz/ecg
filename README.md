@@ -37,7 +37,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
 - **Atemübung ohne Gurt:** Mit der Auswahl „Ohne Gurt“ startet nur der Taktgeber (gleiche Übung und Dauer,
   Klangschale oder Vibration je nach Ton-Schalter) nach der Uhr des Handys, ohne Bluetooth. Es wird nichts gemessen und nichts gespeichert;
   am Ende steht nur, wie lange geübt wurde.
-- **Abdunkeln:** Knopf während der Atemübung. Auf schwarzem Bildschirm sind nur der Pulsverlauf in gedämpftem Grün (ohne Gurt die Atemkurve)
+- **Abdunkeln:** Knopf während der Atemübung. Auf schwarzem Bildschirm sind nur der Pulsverlauf in sanftem Rot (ohne Gurt die Atemkurve)
   und ein X zu sehen; der Punkt am Ende der Linie wird beim Einatmen größer und beim Ausatmen kleiner, Ton oder Vibration laufen wie eingestellt weiter.
   X oder „Zurück“ beenden nur das Abdunkeln, die Übung läuft weiter. Warnungen stehen gedämpft unter der Kurve; nach dem Ende bleibt es dunkel mit „Fertig“,
   bis man das X antippt. Die Android-App blendet dabei auch Status- und Navigationsleiste aus. Im Resonanztest fehlt der Knopf, weil der Puls das Atmen beeinflussen würde.

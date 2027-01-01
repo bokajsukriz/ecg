@@ -661,10 +661,10 @@ body:has(.dc-sheet) { overflow: hidden; } .dc-dim { position: fixed; inset: 0; z
 /* Anstrengung des Tages */
 .dl { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); } .dl p { margin: 6px 0 0; } .dl .dl-k { margin: 0; color: var(--mut); } .dl .dl-n { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0; } .dl-n b { font-size: 2.4rem; line-height: 1.15; font-weight: 800; } .dl-n small { color: var(--mut); } .dl-n span { margin-left: auto; font-weight: 800; }
 .dl-bar { display: block; width: 100%; height: auto; margin: 4px 0; } .dl-t { fill: var(--soft); } .dl-p { fill: var(--btn); } .dl-f { fill: var(--c-line); } .dl-u { fill: none; stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 3 3; }
-/* Abgedunkelte Atemübung: immer schwarz, gedämpftes Salbeigrün, unabhängig vom hellen oder dunklen Design */
+/* Abgedunkelte Atemübung: immer schwarz, sanftes Rot, Meldungen in Grau, unabhängig vom hellen oder dunklen Design */
 .dim { position: fixed; inset: 0; z-index: 100; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; }
 .dim-curve { position: absolute; left: 0; right: 0; top: 28%; height: 40%; overflow: hidden; } .dim-curve svg { display: block; }
-.dim-l { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; } .dim-s { stop-color: #557d6d; } .dim-d { fill: #6b9482; }
-.dim-note { position: absolute; left: 24px; right: 24px; top: 74%; margin: 0; text-align: center; color: #8fa599; }
-.dim-off { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: 8px; width: 56px; height: 56px; padding: 0; background: transparent; color: #56675f; font-size: 2rem; font-weight: 400; line-height: 1; }
+.dim-l { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; } .dim-s { stop-color: #a4524d; } .dim-d { fill: #bd6a63; }
+.dim-note { position: absolute; left: 24px; right: 24px; top: 74%; margin: 0; text-align: center; color: #b5aca4; }
+.dim-off { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: 8px; width: 56px; height: 56px; padding: 0; background: transparent; color: #6e625f; font-size: 2rem; font-weight: 400; line-height: 1; }
 #view-btns { flex-wrap: wrap; } #dim-on, #pr-dim { white-space: nowrap; }
