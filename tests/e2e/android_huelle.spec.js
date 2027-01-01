@@ -454,3 +454,26 @@ test('Garmin sperrt nach 60 Abfragen: Zahl merken, künftig darunter bleiben, un
   await page.evaluate(() => { location.hash = 'more'; }); await expect(page.locator('#garmin-more')).toContainText('am 20.3.2026 nach 60 Abfragen gesperrt. Die App hört jetzt bei 58 am Tag auf.');
   page.on('dialog', (d) => d.accept()); await page.click('[data-garmin="unlimit"]'); await expect(page.locator('#garmin-more')).not.toContainText('gesperrt');
 });
+
+test('Anstrengung des Tages: Zahl, Vergleich bis zur selben Uhrzeit, Bewertung zählt mit, früherer Tag', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await page.clock.setFixedTime(new Date('2026-03-20T19:00:00'));
+  await page.evaluate(async () => { // erfundene Werte: 12 Vergleichstage, 4 davon mit Bewertung, heute bis 18:38
+    window.__android.key = true;
+    const { addDays } = await import('./survey.js'), { timeAt } = await import('./daycurve.js'), { mergeBackup } = await import('./garmin.js'), T = '2026-03-20', raw = [], days = [];
+    for (let a = 12; a >= 0; a--) {
+      const k = addDays(T, -a), v = [];
+      for (let m = 0; m < (a ? 1440 : 1120); m += 2) { const wake = m > 430 && m < 1350; v.push([timeAt(k, m), Math.round((wake ? 70 + (a % 3) + 8 * Math.sin(m / 40 + a) : 52) + (!a && m >= 640 && m < 690 ? 27 : 0))]); }
+      raw.push({ key: `puls-tag|${k}`, from: k, to: k, at: 1, json: { heartRateValues: v } }); days.push({ date: k, sleep_start: Date.parse(addDays(k, -1) + 'T22:40:00Z'), sleep_end: Date.parse(k + 'T07:10:00Z') });
+      if (a > 0 && a < 5) await window.__ekg.store.putEntry({ entry_id: 'act-alt' + a, kind: 'act', datetime: new Date(timeAt(k, 900)).toISOString(), act_name: 'Telefonat', act_min: 20, act_strength: 2 });
+    }
+    await window.__ekg.store.putEntry({ entry_id: 'act-heute', kind: 'act', datetime: new Date(timeAt(T, 840)).toISOString(), act_name: 'Telefonat', act_min: 60, act_strength: null });
+    await mergeBackup({ days, raw, state: {}, info: {} }); location.hash = 'more';
+  });
+  await page.click('nav [data-go="home"]'); const l = page.locator('#day-load'), score = async () => Number(await l.locator('.dl-n b').textContent());
+  await expect(l).toContainText('Anstrengung bisher'); await expect(l).toContainText('sonst bis jetzt'); const before = await score();
+  await page.locator('#dc-list .dc-row').first().click(); await page.locator('#dc-form [data-dc-str="3"]').click(); await page.locator('#dc-form [data-dc="save"]').click(); await expect.poll(score).toBeGreaterThan(before);
+  await expect(l).toContainText('mehr als sonst'); await expect(l).toContainText('Am meisten gezählt: Telefonat'); await expect(l.locator('svg.dl-bar')).toHaveAttribute('aria-label', /von 100, .*mehr als sonst, Stand 18:38 Uhr/);
+  if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await page.locator('#dc-card').screenshot({ path: `${process.env.BILDER}/load-${scheme}.png` }); }
+  await page.click('[data-dc="prev"]'); await expect(l).toContainText('Anstrengung des Tages'); expect(Math.abs((await score()) - 50)).toBeLessThan(12);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
