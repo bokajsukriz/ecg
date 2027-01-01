@@ -1,5 +1,5 @@
 {
- "version": "3.44.0",
- "notes": "Neu in der Atemübung: „Abdunkeln“ macht den Bildschirm schwarz, zu sehen sind nur die Pulskurve in sanftem Rot und ein X. Die Seite „Mehr“ ist aufgeräumt: Alle Abschnitte sind zugeklappt und öffnen sich per Antippen. Unter der Pulskurve auf der Startseite stehen nur noch Handyzeiten, die mitzählen.",
- "sha256": "ce21a24294a8c842dd7f491a4441abc57f3fa0f0e99026d7117dd15321b4fe83"
+ "version": "3.45.0",
+ "notes": "Neu unter „Mehr → Für eine KI-Auswertung“: eine Textdatei mit deinen gesammelten Werten, in der eine KI nach Mustern suchen kann. Auftrag und Erklärung stehen schon darin. „Worum geht es?“ und „Krank seit“ füllst du selbst aus. Notizen, eigene Namen, App-Namen und echtes Datum kommen nur mit, wenn du sie ankreuzt.",
+ "sha256": "bc1f15043bff9f0a2798e2a2f801878dea0991c17c94515ab2f99bc8b9925286"
 }
