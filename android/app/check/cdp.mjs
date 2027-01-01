@@ -60,15 +60,15 @@ await check('Warnung: Android beendet den Prozess, er kommt wieder', async () =>
   await wait('Warnung', () => /Minuten am Handy/.test(hints()));
 });
 const shows = (re) => { try { adb('shell', 'uiautomator', 'dump', '/sdcard/u.xml'); return re.test(adb('shell', 'cat', '/sdcard/u.xml')); } catch { return false; } };
-const over = () => /PAISPace Warnung/.test(adb('shell', 'dumpsys window windows | grep -E "Window #"; true')), SET = ['shell', 'am', 'start', '-W', '-a', 'android.settings.SETTINGS'];
+const over = () => /PAISPace Warnung/.test(adb('shell', 'dumpsys window windows | grep -E "Window #"; true')), FILES = ['shell', 'am', 'start', '-W', '-n', 'com.android.documentsui/.files.FilesActivity']; // die Einstellungen von Android blenden fremde Fenster selbst aus
 await check('Warnung über den ganzen Bildschirm: bleibt bei Zurück und Start, weicht PAISPace und Anrufen, geht mit dem Knopf', async () => {
   adb('shell', 'appops', 'set', 'de.ekglogger', 'SYSTEM_ALERT_WINDOW', 'allow'); adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity');
-  await js('ekgNative.call("pause.set", { on: true, min: 1, skip: {} })'); adb(...SET); await wait('Vollbild', over, 90); await sleep(1000);
+  await js('ekgNative.call("pause.set", { on: true, min: 1, skip: {} })'); adb(...FILES); await wait('Vollbild', over, 90); await sleep(1000);
   const png = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }); console.log(`BILD ${png.toString('base64')}`);
   if (!shows(/Verstanden/)) throw new Error('Text nicht zu sehen');
   adb('shell', 'input', 'keyevent', 'BACK'); adb('shell', 'input', 'keyevent', 'HOME'); await sleep(2500); if (!over()) throw new Error('ging ohne Knopf weg');
   adb('shell', 'am', 'start', '-W', '-n', 'de.ekglogger/.MainActivity'); await wait('weicht PAISPace', () => !over(), 10);
-  adb(...SET); await wait('wieder da', over, 15);
+  adb(...FILES); await wait('wieder da', over, 15);
   adb('emu', 'gsm', 'call', '5550100'); await wait('weicht dem Anruf', () => !over(), 15); adb('emu', 'gsm', 'cancel', '5550100'); await wait('nach dem Anruf wieder da', over, 75);
   await sleep(1800); await tap(/^Verstanden$/); await wait('weggetippt', () => !over(), 5);
 });
