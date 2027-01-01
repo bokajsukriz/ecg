@@ -2644,8 +2644,14 @@ $('app-update-go').onclick = async () => {
 // ---------- Bildschirmzeit (nur in der Android-App, nur wenn eingeschaltet)
 async function drawScreen() {
   if (!window.ekgNative) return;
-  const [on, st, days] = await Promise.all([store.getSetting('screenTime', false), screentime.status(), screentime.load()]);
-  $('screen-more').innerHTML = screenMoreHtml(on, st, days.days);
+  const [on, st, days, warn, min, ok] = await Promise.all([store.getSetting('screenTime', false), screentime.status(), screentime.load(), store.getSetting('warn', false), store.getSetting('warnMin', screentime.WARN_MIN), screentime.warnAllowed()]);
+  $('screen-more').innerHTML = screenMoreHtml(on, st, days.days, { on: warn, min, ok });
+}
+/** Warnung nach langer Handyzeit: Android den gewünschten Stand sagen. Auch beim Öffnen und Zurückkehren, falls Android sie beendet hat */
+async function syncWarn() {
+  if (!window.ekgNative) return;
+  const [screen, warn, min] = await Promise.all([store.getSetting('screenTime', false), store.getSetting('warn', false), store.getSetting('warnMin', screentime.WARN_MIN)]);
+  await screentime.warnSet(screen && warn, min);
 }
 /** Neue Zeiten holen: beim Öffnen und Zurückkehren, nie während einer Messung */
 let screenBusy = false;
@@ -2660,20 +2666,27 @@ async function autoScreen() {
     if (viewOpen('history') && S.histTab === 'bildschirm') await renderHistory();
   } finally { screenBusy = false; }
 }
-if (window.ekgNative) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoScreen().catch((e) => console.warn(e)); });
+if (window.ekgNative) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { autoScreen().catch((e) => console.warn(e)); syncWarn().catch((e) => console.warn(e)); } });
 $('screen-more').addEventListener('click', async (e) => {
   const act = e.target.closest('[data-screen]')?.dataset.screen; if (!act) return;
   try {
     if (act === 'on') { await store.setSetting('screenTime', true); if ((await screentime.status()).granted) await autoScreen(); }
     if (act === 'off') await store.setSetting('screenTime', false);
     if (act === 'access' || act === 'info') { await screentime.openAccess(act === 'info'); return; }
+    if (act === 'warn-open') { await screentime.warnSettings(); return; }
+    if (act === 'warn-on') { await store.setSetting('warn', true); await screentime.warnAsk(); }
+    if (act === 'warn-off') await store.setSetting('warn', false);
     if (act === 'show') { S.histTab = 'bildschirm'; await store.setSetting('histTab', S.histTab); await go('history'); return; }
     if (act === 'wipe') {
       if (!confirm('Gespeicherte Bildschirmzeit samt App-Namen und Auswahl löschen und ausschalten?\n\nWas Android selbst aufzeichnet, bleibt davon unberührt.')) return;
       await store.setSetting('screenTime', false); await screentime.wipe(); scheduleBackup();
     }
-    await drawScreen();
+    await syncWarn(); await drawScreen();
   } catch (x) { showError(x); }
+});
+$('screen-more').addEventListener('change', async (e) => {
+  if (e.target.id !== 'warn-min') return;
+  try { await store.setSetting('warnMin', Number(e.target.value)); await syncWarn(); await drawScreen(); $('warn-min').focus({ preventScroll: true }); } catch (x) { showError(x); }
 });
 
 // ---------- Telefonate aus der Anrufliste (nur in der Android-App, nur wenn eingeschaltet)
@@ -2719,7 +2732,7 @@ $('calls-more').addEventListener('click', async (e) => {
 // Apps an- und abwählen: wirkt sofort und auf alle gespeicherten Tage
 $('history').addEventListener('change', async (e) => {
   const pkg = e.target.dataset?.screenApp; if (pkg === undefined) return;
-  try { await screentime.setSkip(pkg, !e.target.checked); scheduleBackup(); await renderHistory(); [...document.querySelectorAll('[data-screen-app]')].find((x) => x.dataset.screenApp === pkg)?.focus({ preventScroll: true }); } catch (x) { showError(x); }
+  try { await screentime.setSkip(pkg, !e.target.checked); await syncWarn(); scheduleBackup(); await renderHistory(); [...document.querySelectorAll('[data-screen-app]')].find((x) => x.dataset.screenApp === pkg)?.focus({ preventScroll: true }); } catch (x) { showError(x); }
 });
 
 // ---------- Tageswerte (z. B. Garmin-Stress) für viele Tage auf einmal ins Tagebuch
@@ -2996,7 +3009,7 @@ $('wipe').onclick = async () => {
     `Letztes Backup im Backup-Ordner: ${last ? new Date(last).toLocaleString('de-DE') : 'keines bekannt'}. Backup-Dateien bleiben erhalten.`)) return;
   if (!confirm('Wirklich endgültig löschen? Ohne Backup sind die Messungen verloren.')) return;
   cancelBackup(); analyzer.cancel();
-  try { await store.wipeAll(); await garmin.wipe(); await screentime.wipe(); if (window.ekgNative) await garmin.forget(); } catch (e) { banner('Nicht gelöscht: ' + backup.errText(e)); return; }
+  try { await store.wipeAll(); await garmin.wipe(); await screentime.wipe(); if (window.ekgNative) { await garmin.forget(); await syncWarn(); } } catch (e) { banner('Nicht gelöscht: ' + backup.errText(e)); return; }
   location.replace(location.pathname + location.search); // frisch starten, nichts Altes bleibt im Speicher der Seite
 };
 
@@ -3059,7 +3072,7 @@ if (canSw) setupSw().then((ok) => { if (!ok) console.warn('Service Worker', swEr
   else await route();
   analyseMissing().catch((e) => console.warn(e));
   planBackup().catch((e) => console.warn(e));
-  if (window.ekgNative) { autoUpdate().catch((e) => console.warn(e)); await autoScreen().catch((e) => console.warn(e)); await autoCalls().catch((e) => console.warn(e)); await garminToDiary(); await autoGarmin(); }
+  if (window.ekgNative) { autoUpdate().catch((e) => console.warn(e)); await autoScreen().catch((e) => console.warn(e)); await syncWarn().catch((e) => console.warn(e)); await autoCalls().catch((e) => console.warn(e)); await garminToDiary(); await autoGarmin(); }
 })().catch(showError);
 
 window.__ekg = { get rec() { return rec; }, get practice() { return practice; }, get dev() { return dev; }, stopRecording, store, recordingZipBytes, analyzer, backup, importer, estimateFs, fmt };

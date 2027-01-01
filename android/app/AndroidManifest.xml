@@ -15,6 +15,9 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+  <!-- Warnung bei langer Handyzeit (Pause.java), auch nach einem Neustart -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
   <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
   <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
   <!-- Bis Android 11 verlangt die Bluetooth-Suche die alten Rechte samt Standort -->
@@ -35,6 +38,13 @@
     </activity>
     <!-- Hält die Verbindung zum Gurt, wenn der Bildschirm aus ist -->
     <service android:name=".KeepAlive" android:exported="false" android:foregroundServiceType="connectedDevice"/>
+    <!-- Zählt die Handyzeit am Stück, in einem eigenen Prozess ohne WebView -->
+    <service android:name=".Pause" android:exported="false" android:process=":pause" android:foregroundServiceType="specialUse">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Warnt nach langer Handyzeit am Stück"/>
+    </service>
+    <receiver android:name=".Pause$Again" android:exported="false" android:process=":pause">
+      <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
+    </receiver>
     <!-- Gibt nur einzeln geteilte Dateien frei -->
     <provider android:name=".ShareProvider" android:authorities="de.ekglogger.teilen" android:exported="false" android:grantUriPermissions="true"/>
   </application>

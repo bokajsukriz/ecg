@@ -41,10 +41,14 @@ class Usage {
     }
     /** { first: ältestes Ereignis oder null, now, on: [[von, bis, Paket], …], apps: { Paket: Name } } in ms. Ereignisse hebt Android rund 10 Tage auf. */
     JSONObject get(long from) throws JSONException {
-        long now = System.currentTimeMillis(), first = 0, last = 0, since = 0; // since: seit wann der Abschnitt läuft, 0 = gar nicht
+        long now = System.currentTimeMillis(); JSONArray on = new JSONArray(); JSONObject apps = new JSONObject(); long first = spans(from, now, on, apps);
+        return new JSONObject().put("first", first == 0 ? JSONObject.NULL : (Object) first).put("now", now).put("on", on).put("apps", apps);
+    }
+    /** Füllt on und, wenn gewünscht, die App-Namen → ältestes Ereignis oder 0 */
+    long spans(long from, long now, JSONArray on, JSONObject apps) throws JSONException {
+        long first = 0, last = 0, since = 0; // since: seit wann der Abschnitt läuft, 0 = gar nicht
         boolean lit = false, locked = false;
         String app = "", was = ""; // App vorn; App des laufenden Abschnitts
-        JSONArray on = new JSONArray(); JSONObject apps = new JSONObject();
         UsageEvents all = ((UsageStatsManager) c.getSystemService(Context.USAGE_STATS_SERVICE)).queryEvents(from, now);
         UsageEvents.Event e = new UsageEvents.Event();
         while (all != null && all.getNextEvent(e)) {
@@ -65,11 +69,11 @@ class Usage {
             last = t;
         }
         if (since != 0) add(on, apps, since, now, was);
-        return new JSONObject().put("first", first == 0 ? JSONObject.NULL : (Object) first).put("now", now).put("on", on).put("apps", apps);
+        return first;
     }
     private void add(JSONArray on, JSONObject apps, long a, long b, String pkg) throws JSONException {
         if (b <= a) return;
         on.put(new JSONArray().put(a).put(b).put(pkg));
-        if (!pkg.isEmpty() && !apps.has(pkg)) apps.put(pkg, label(pkg));
+        if (apps != null && !pkg.isEmpty() && !apps.has(pkg)) apps.put(pkg, label(pkg));
     }
 }

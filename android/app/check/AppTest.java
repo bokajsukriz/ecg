@@ -191,6 +191,57 @@ public class AppTest {
         assertEquals("PAISPace", r.getJSONObject("apps").getString(me)); assertEquals(other, r.getJSONObject("apps").getString(other)); // nicht installiert: Kennung
     }
 
+    private static long[] phase(String on, long now, long[]... talks) throws Exception { return Pause.phase(new JSONArray(on), Arrays.asList(talks), now, new Pause.Skip() { public boolean is(String p) { return p.equals("aus"); } }); }
+    @Test public void phaseWieInDerBildschirmzeit() throws Exception {
+        long m = 60000;
+        assertArrayEquals(new long[] {1, 9 * m, 1}, phase("[[1," + (4 * m + 1) + ",\"a\"],[" + (8 * m) + "," + 13 * m + ",\"b\"]]", 13 * m)); // kurze Unterbrechung zählt nicht mit, beendet aber nichts
+        assertArrayEquals(new long[] {9 * m, 2 * m, 1}, phase("[[0," + 4 * m + ",\"a\"],[" + 9 * m + "," + 11 * m + ",\"a\"]]", 11 * m)); // 5 min Pause
+        assertArrayEquals(new long[] {1, 4 * m, 0}, phase("[[1," + (4 * m + 1) + ",\"a\"],[" + (4 * m + 1) + "," + 8 * m + ",\"aus\"]]", 8 * m)); // jetzt in einer ausgenommenen App
+        assertArrayEquals(new long[3], phase("[[1," + 4 * m + ",\"a\"],[" + 4 * m + "," + 9 * m + ",\"aus\"]]", 9 * m));
+        assertArrayEquals(new long[] {9 * m, 3 * m, 1}, phase("[[1," + 12 * m + ",\"a\"]]", 12 * m, new long[] {2 * m, 9 * m})); // Gespräch wirkt wie eine Pause
+        assertArrayEquals(new long[] {1, 11 * m - 1, 1}, phase("[[1," + 12 * m + ",\"a\"]]", 12 * m, new long[] {2 * m, 3 * m}));
+    }
+    private static android.app.Notification warning() { return shadowOf((android.app.NotificationManager) RuntimeEnvironment.getApplication().getSystemService("notification")).getNotification(3); }
+    private static String title() { return warning() == null ? null : String.valueOf(warning().extras.get("android.title")); }
+    /** Uhr läuft mit dem nachgestellten Android */
+    static long clock() { return 1767225600000L + android.os.SystemClock.uptimeMillis(); }
+    public static class Clocked extends Pause { @Override long now() { return clock(); } }
+    @Test public void warnungNachLangerHandyzeit() throws Exception {
+        android.app.Application app = RuntimeEnvironment.getApplication(); android.media.AudioManager audio = (android.media.AudioManager) app.getSystemService("audio");
+        shadowOf((android.app.AppOpsManager) app.getSystemService("appops")).setMode("android:get_usage_stats", android.os.Process.myUid(), app.getPackageName(), android.app.AppOpsManager.MODE_ALLOWED);
+        assertTrue(call("pause.set", "on", true, "min", 10, "skip", new JSONObject().put("org.example.ruhe", true)).getBoolean(0));
+        assertEquals(Pause.class.getName(), shadowOf(app).getNextStartedService().getComponent().getClassName());
+        new Pause.Again().onReceive(app, new android.content.Intent("android.intent.action.BOOT_COMPLETED"));
+        assertEquals(Pause.class.getName(), shadowOf(app).getNextStartedService().getComponent().getClassName());
+        long t = clock();
+        event(t, 15, "android"); event(t, 18, "android"); event(t, 1, "org.example.video");
+        android.app.Service s = Robolectric.buildService(Clocked.class).create().startCommand(0, 1).get();
+        assertEquals("Warnt nach 10 Minuten am Stück.", String.valueOf(shadowOf(s).getLastForegroundNotification().extras.get("android.text")));
+        idle(9 * 60000); assertNull(warning());
+        idle(61000); assertEquals("10 Minuten am Handy", title());
+        idle(9 * 60000 + 30000); assertEquals("10 Minuten am Handy", title());
+        idle(30000); assertEquals("20 Minuten am Handy", title());
+        // ausgenommene App ab 5 min: neue Zählung, Hinweis verschwindet
+        event(clock(), 1, "org.example.ruhe"); idle(16 * 60000); assertNull(warning());
+        // Gespräch zählt nicht, danach geht es von vorn los
+        event(clock(), 1, "org.example.video"); audio.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION); idle(25 * 60000); assertNull(warning());
+        audio.setMode(android.media.AudioManager.MODE_NORMAL); idle(9 * 60000); assertNull(warning()); idle(2 * 60000); assertEquals("10 Minuten am Handy", title());
+        // Bildschirm aus: es wird nichts mehr nachgesehen
+        long off = clock(); event(off, 16, "android"); shadowOf((android.os.PowerManager) app.getSystemService("power")).setIsInteractive(false); app.sendBroadcast(new android.content.Intent("android.intent.action.SCREEN_OFF")); idle();
+        assertTrue(shadowOf(Looper.getMainLooper()).getNextScheduledTaskTime().isZero());
+        idle(6 * 60000); event(clock(), 15, "android"); shadowOf((android.os.PowerManager) app.getSystemService("power")).setIsInteractive(true); app.sendBroadcast(new android.content.Intent("android.intent.action.SCREEN_ON")); idle(1000); assertNull(warning());
+        assertTrue(call("pause.set", "on", false, "min", 10).getBoolean(0));
+        assertEquals(Pause.class.getName(), shadowOf(app).getNextStoppedService().getComponent().getClassName());
+        new Pause.Again().onReceive(app, new android.content.Intent("android.intent.action.BOOT_COMPLETED")); assertNull(shadowOf(app).getNextStartedService());
+    }
+    @Test public void warnungFragtNachBenachrichtigungen() throws Exception {
+        a.dispatch("t" + ++n, "pause.ask", "{}"); idle();
+        assertArrayEquals(new String[] {Manifest.permission.POST_NOTIFICATIONS}, shadowOf(a).getLastRequestedPermission().requestedPermissions);
+        a.onRequestPermissionsResult(shadowOf(a).getLastRequestedPermission().requestCode, new String[0], new int[0]); assertTrue(await(n).getBoolean(0));
+        shadowOf((android.app.NotificationManager) a.getSystemService("notification")).setNotificationsEnabled(false); assertFalse(call("pause.status").getBoolean(1));
+        call("pause.open"); assertEquals("android.settings.APP_NOTIFICATION_SETTINGS", shadowOf(a).getNextStartedActivity().getAction());
+    }
+
     /** Nachgestellte Anrufliste: merkt sich, was abgefragt wurde */
     public static class CallList extends android.content.ContentProvider {
         static String asked;

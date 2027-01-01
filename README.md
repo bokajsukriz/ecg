@@ -141,6 +141,7 @@ neuen Medikament o. Ä. lässt sich unter „Mehr → Einstellungen“ ein neuer
 Der Punkt zeigt, ob ein Wert im üblichen Bereich liegt (grün) oder außerhalb (rot, mit rotem Rahmen). Mehr Schlaf und weniger Bildschirmzeit als üblich gelten immer als normal. Antippen öffnet eine Unterseite mit Verlauf und Vergleich mit Einbrüchen.
 Darunter der Puls der Garmin-Uhr über den Tag mit dem Band „sonst um diese Zeit“. „Was hat Kraft gekostet?“ öffnet das Eintragen: Aktivität (Körper, Kopf und Gefühle), Beginn, Dauer und leicht, mittel oder schwer. Einträge stehen als Zeichen unter der Kurve und als Liste;
 ein „?“ markiert Abschnitte mit deutlich höherem Puls als sonst, die noch keinen Namen haben. Auch Tippen auf die Kurve trägt ein. Die höchste Stufe je Aktivität kommt ins Tagebuch.
+Unter „Mehr → Bildschirmzeit“ lässt sich in der Android-App eine Warnung einschalten, die nach 10 Minuten am Stück (wählbar 5 bis 30) empfiehlt, das Handy wegzulegen.
 Unter „Mehr → Telefonate“ lässt sich in der Android-App einschalten, dass Gespräche ab 5 Minuten von selbst eingetragen werden (nur Beginn und Dauer). Sie zählen erst als Belastung, wenn man ihre Stufe angetippt hat.
 Ein Graph zeigt die letzten 4 Wochen: Gesamtbefinden (Mittel aus Befinden und 10 minus Erschöpfung) und Belastung
 (Punkte wie im Überblick), Einbrüche beerenrot markiert, „tired & wired“ blass, Dips grau. Antippen zeigt die Werte des Tages.

@@ -172,6 +172,13 @@ public class MainActivity extends Activity {
                 if (!Usage.SUPPORTED || !u.granted()) { r.fail("NotAllowedError", "Der Nutzungsdatenzugriff ist nicht erlaubt."); return; }
                 r.ok(u.get(a.getLong("from")));
             } }); return;
+            case "pause.status": r.ok(Pause.allowed(this)); return;
+            case "pause.ask":
+                if (Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS)) { r.ok(Pause.allowed(this)); return; }
+                asks.put(++codes, new Granted() { public void on(boolean ok) { r.ok(Pause.allowed(MainActivity.this)); } });
+                requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, codes); return;
+            case "pause.open": startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())); r.ok(null); return;
+            case "pause.set": files(r, new Job() { public void run() throws Exception { Pause.set(MainActivity.this, a); r.ok(null); } }); return; // { on, min, skip }
             case "calls.status": r.ok(has(Calls.PERMISSION)); return;
             case "calls.ask":
                 if (has(Calls.PERMISSION)) { r.ok(true); return; }

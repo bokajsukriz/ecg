@@ -48,6 +48,7 @@ function fakeAndroid() {
     },
     'file.share': (a) => { A.share = a; return null; },
     'usage.status': () => ({ supported: true, granted: !!A.usage }), 'usage.open': ({ info }) => { A.opened = info ? 'info' : 'access'; return null; },
+    'pause.status': () => !!A.notes, 'pause.ask': () => !!(A.notes ||= A.allowNotes), 'pause.open': () => { A.opened = 'notes'; return null; }, 'pause.set': (o) => { A.pause = o; return null; },
     'calls.status': () => !!A.calls, 'calls.ask': () => { if (A.allow) A.calls = A.allow; return !!A.calls; }, 'calls.get': ({ min }) => A.calls.filter(([, s]) => s >= min),
     'usage.get': ({ from }) => { A.usageFrom = from; return A.usage(from); },
   };
@@ -277,6 +278,14 @@ test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, lösc
   });
   await expect(card).toContainText('Eingeschaltet. 10 Tage gespeichert');
   await page.evaluate(async () => (await import('./screentime.js')).merge({ days: window.__old }));
+  // Warnung nach langer Handyzeit: einschalten, Erlaubnis, Minuten; Android bekommt dieselbe Auswahl der Apps
+  const pause = () => A(page, () => window.__android.pause), pic = async (n) => { if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await card.screenshot({ path: `${process.env.BILDER}/${n}-${scheme}.png` }); } };
+  expect((await pause()).on).toBe(false); await pic('warnung-aus');
+  await card.getByText('Warnung einschalten').click(); await expect(card).toContainText('noch keine Benachrichtigungen'); await pic('warnung-erlaubnis');
+  await card.locator('[data-screen="warn-open"]').click(); await expect.poll(() => A(page, () => window.__android.opened)).toBe('notes');
+  await A(page, () => { window.__android.allowNotes = true; }); await card.getByText('Erlauben', { exact: true }).click(); await expect(card.locator('#warn-min')).toHaveValue('10'); await pic('warnung-an');
+  expect(await pause()).toEqual({ on: true, min: 10, skip: { 'com.getsomeheadspace.android': true, 'de.sevenmind.android': true } });
+  await card.locator('#warn-min').selectOption('15'); await expect.poll(async () => (await pause()).min).toBe(15);
   await card.getByText('Verlauf ansehen').click();
   await expect(page.locator('#history figure')).toHaveCount(4);
   await expect(page.locator('#history figure').first().locator('svg')).toHaveAttribute('aria-label', /: 40 Werte .*Einbruch an 3 Tagen/); // heute fehlt
@@ -295,7 +304,7 @@ test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, lösc
   const app = (n) => page.locator('#scr-apps label', { hasText: n }), old = () => page.evaluate(async () => { const S = await import('./screentime.js'), o = await S.load(); return S.perDay(o.days, (p) => S.isSkipped(p, o.skip))[0]; });
   await expect(app('Headspace')).toContainText('zählt nicht mit'); await expect(app('Headspace').locator('input')).not.toBeChecked(); await expect(app('Lesen <b>').locator('input')).toBeChecked();
   const was = await old(); await app('Karten').locator('input').uncheck();
-  await expect(app('Karten')).toContainText('zählt nicht mit');
+  await expect(app('Karten')).toContainText('zählt nicht mit'); expect((await pause()).skip['org.example.karte']).toBe(true);
   expect((await old()).total).toBe(was.total - was.apps['org.example.karte']);
   // Vollbackup und zurück; Chat-Paket ohne Bildschirmzeit
   const back = await page.evaluate(async () => {
@@ -308,7 +317,7 @@ test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, lösc
   page.on('dialog', (d) => d.accept());
   await page.evaluate(() => { location.hash = 'more'; });
   await card.getByText('Bildschirmzeit löschen').click();
-  await expect(card).toContainText('Einschalten');
+  await expect(card).toContainText('Einschalten'); await expect.poll(async () => (await pause()).on).toBe(false);
   expect(await page.evaluate(async () => (await (await import('./screentime.js')).load()).days.length)).toBe(0);
 });
 
