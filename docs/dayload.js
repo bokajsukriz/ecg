@@ -1,11 +1,12 @@
 // Wie anstrengend war der Tag? Eine Zahl von 0 bis 100 aus dem Puls der Uhr und den bewerteten Aktivitäten, gemessen an den eigenen normalen Tagen.
 // Nur Rechnung, Darstellung in dayview.js. 50 = üblicher Tag. Kein medizinischer Wert und kein Guthaben: Wenig heißt nicht, dass mehr geht.
-import { SLOT, actFrom } from './daycurve.js';
+import { SLOT, actFrom, slotsOf, awakeOf, minuteOf } from './daycurve.js';
+import { addDays } from './survey.js';
 
 /** Je 10 min 0–3 Punkte: Puls je PER Schläge über dem ruhigen Wachpuls, Angaben leicht 1, mittel 2, schwer 3; es zählt das Höhere */
 export const PER = 10, TOP = 3;
-/** Normale Tage für Zahl (vorläufig) und Vergleich in Worten; Tage mit Bewertungen, bis auch sie verglichen werden; so viel Wachzeit muss ein Vergleichstag mit Puls abdecken */
-export const FEW = 3, ENOUGH = 7, RATED = 3, COVER = 0.8, MAX_DAYS = 28;
+/** Normale Tage für Zahl (vorläufig) und Vergleich in Worten; Tage mit Bewertungen (der gezeigte zählt mit), ab denen Angaben überhaupt zählen; so viel Wachzeit muss ein Vergleichstag mit Puls abdecken */
+export const FEW = 3, ENOUGH = 7, RATED = 5, COVER = 0.8, MAX_DAYS = 28;
 const N = 1440 / SLOT;
 const quant = (list, q) => { const a = [...list].sort((x, y) => x - y), x = (a.length - 1) * q, i = Math.floor(x); return a[i] + (a[Math.min(i + 1, a.length - 1)] - a[i]) * (x - i); };
 const inside = (i, w) => i * SLOT >= w.from && (i + 1) * SLOT <= w.to;
@@ -38,12 +39,31 @@ export function dayLoad(days, day, { normal = () => true, end = N } = {}) {
   const gaps = coverage(own, end) < COVER, out = { score: null, pulse: 0, felt: 0, lo: null, hi: null, word: '', n: ref.length, prelim: ref.length < ENOUGH, unrated: false, gaps, top: [] };
   if (ref.length < FEW) return out;
   const calm = quant(ref.map(quiet), 0.5), me = points(own, calm, end), rated = ref.filter((d) => d.acts.some((e) => e.act_strength));
+  // Gleiche Grundlage auf beiden Seiten: Angaben zählen nur, wenn der Tag selbst und genug Vergleichstage welche haben, sonst zählt überall nur der Puls.
   // Vergleichstage ohne Bewertung: dort ist unbekannt, was nicht am Puls zu sehen war; dafür gilt das Mittlere der bewerteten Tage
-  const known = rated.length >= RATED, sums = (to) => { const extra = known ? quant(rated.map((d) => points(d, calm, to).felt), 0.5) : 0; return ref.map((d) => { const p = points(d, calm, to); return p.pulse + (known && rated.includes(d) ? p.felt : extra); }); };
+  const has = me.felt > 0 || own.acts.some((e) => e.act_strength), known = has && rated.length >= RATED - 1;
+  if (!known) { out.unrated = has; me.felt = 0; }
+  const sums = (to) => { const extra = known ? quant(rated.map((d) => points(d, calm, to).felt), 0.5) : 0; return ref.map((d) => { const p = points(d, calm, to); return p.pulse + (known && rated.includes(d) ? p.felt : extra); }); };
   const usual = quant(sums(N), 0.5); if (!(usual > 0)) return out;
   const scale = (x) => 100 * (1 - 2 ** (-x / usual)), all = me.pulse + me.felt, score = Math.round(scale(all)), now = end < N ? sums(end) : sums(N), lo = quant(now, 0.2), hi = quant(now, 0.8);
-  out.unrated = !known && me.felt > 0;
-  Object.assign(out, { score, pulse: all ? (score * me.pulse) / all : 0, felt: all ? (score * me.felt) / all : 0, top: [...me.by].filter(([, n]) => n >= TOP).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([n]) => n) });
+  Object.assign(out, { score, pulse: all ? (score * me.pulse) / all : 0, felt: all ? (score * me.felt) / all : 0, top: !known && has ? [] : [...me.by].filter(([, n]) => n >= TOP).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([n]) => n) });
   if (!out.prelim) { out.lo = scale(lo); out.hi = scale(hi); if (!out.unrated && !gaps) out.word = all > hi + (hi - lo) && score >= out.hi + 8 ? 'deutlich mehr als sonst' : all > hi ? 'mehr als sonst' : all < lo ? 'weniger als sonst' : 'wie sonst'; }
+  return out;
+}
+/**
+ * Belastung je Tag für Kurve und Überblick: dieselbe Zahl wie über der Pulskurve, für alle Tage mit Puls.
+ * pulse: Map Tag → Pulsreihe der Uhr, watch: Garmin-Tage, acts: benannte Aktivitäten (actsOf), bad: Einbruchs- und Infekttage, dayOf(e): Tag eines Eintrags
+ * → Map Tag → { score, part (heute, noch nicht zu Ende) }; Tage mit Lücken im Puls fehlen, sie wären zu niedrig
+ */
+export function dayScores({ pulse, watch, acts, bad, today, dayOf, from = '', reach = 45 }) {
+  const by = new Map(watch.map((w) => [w.date, w])), on = new Map(), out = new Map();
+  for (const e of acts) { const k = dayOf(e); on.set(k, [...(on.get(k) || []), e]); }
+  const all = [...pulse].map(([k, v]) => [k, { ...slotsOf(v, k), awake: awakeOf(k, by.get(k), by.get(addDays(k, 1))), acts: on.get(k) || [] }]);
+  for (const [k, d] of all) {
+    if (k < from || k > today || d.last === null) continue;
+    const a = addDays(k, -reach), b = addDays(k, reach), now = k === today;
+    const l = dayLoad(new Map(all.filter(([x]) => x >= a && x <= b)), k, { normal: (x) => x !== today && !bad.has(x), end: now ? Math.floor(minuteOf(d.last) / SLOT) + 1 : N });
+    if (l && l.score !== null && !l.gaps) out.set(k, { score: l.score, part: now });
+  }
   return out;
 }

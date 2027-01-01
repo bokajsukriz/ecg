@@ -1,6 +1,6 @@
 // Überblick: Tage zusammenführen, Einbrüche, Belastung, üblicher Bereich – nur erfundene Werte.
 import { describe, it, expect } from 'vitest';
-import { overviewDays, overviewCalc, episodes, sum3, episodeCurve, loadBefore, wellbeing, breathDays, compareStates, withWatch } from '../../docs/overview.js';
+import { overviewDays, overviewCalc, episodes, sum3, episodeCurve, loadBefore, wellbeing, breathDays, compareStates, withWatch, withScores } from '../../docs/overview.js';
 import { overviewHtml, spansFor, spanFor, defaultDay, timelineSvg, homeTrend, homeTrendDay, homeTrendSvg, homeTrendKey, msScale, statesHtml } from '../../docs/overviewview.js';
 import { addDays } from '../../docs/survey.js';
 import { normalRange } from '../../docs/history.js';
@@ -179,5 +179,19 @@ describe('Nacht-HRV und Einbrüche', () => {
     const rows = [...Array.from({ length: 20 }, (_, i) => rec(i, { rmssd: i in bad || (i > 10 && i < 14) ? 10 : 40, ln_rmssd: Math.log(i in bad || (i > 10 && i < 14) ? 10 : 40) })), ...Object.entries(bad).map(([i, v]) => day(Number(i), v))];
     const r = normalRange(rows, rec(20)); expect(r.n).toBe(14); expect(r.lo).toBeCloseTo(40); expect(r.label).toContain('ohne Dips und Einbrüche');
     expect(normalRange(rows.filter((x) => x.kind !== 'day'), rec(20)).n).toBe(20);
+  });
+});
+
+describe('Belastung als Zahl von 0 bis 100', () => {
+  const rows = Array.from({ length: 12 }, (_, i) => day(i, { befinden: 5, act_levels: { Einkaufen: 3 }, einbruch: Number(i === 9) })), sc = (n, part = false) => new Map(Array.from({ length: n }, (_, i) => [at(11 - i), { score: 40 + i * 4, part: part && !i }]));
+  it('löst die Punkte ab 7 Tagen überall ab, ohne sie zu mischen; 3 Tage als Mittel, heute zählt dort noch nicht', () => {
+    const d = days(rows, 12); expect(withScores(d, sc(6))).toBe(d); expect(withScores(d, null)).toBe(d);
+    const s = withScores(d, sc(8, true)); expect(s.map((x) => x.load)).toEqual([null, null, null, null, 68, 64, 60, 56, 52, 48, 44, 40]);
+    expect(sum3(s, 10)).toBe(48); expect(sum3(s, 11)).toBeNull(); expect(overviewCalc(s, { heavy: 7 })).toMatchObject({ heavy: 60, scored: true }); expect(overviewCalc(d, { heavy: 9 })).toMatchObject({ heavy: 9, scored: false });
+  });
+  it('Anzeige: von 100, heute „bisher“, nirgends Punkte', () => {
+    const s = withScores(days(rows, 12), sc(8, true)), h = overviewHtml(s, overviewCalc(s), { span: 14 }), t = homeTrend('befinden', s, rows, at(11));
+    expect(h).toContain('Belastung ab 60 von 100'); expect(h).not.toMatch(/Punkt|NaN|undefined/);
+    expect(homeTrendKey(t, 11)).toContain('von 100, bisher'); expect(homeTrendKey(t, 9)).toContain('<b>48</b><small>von 100</small>'); expect(homeTrendSvg(t, { width: 328, sel: 11 })).not.toMatch(/NaN|undefined/);
   });
 });

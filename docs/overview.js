@@ -4,7 +4,8 @@ import { RESONANCE } from './breath.js';
 import { Q_ITEMS, addDays, dayOf } from './survey.js';
 import { rowMode, refUsable, firstPerDay, actCat, unsureRow, crashRow } from './history.js';
 
-export const HEAVY_DEF = 7; // Punkte, ab denen ein Tag als belastend zählt (Einstellung overview.load_threshold)
+export const HEAVY_DEF = 7; // Punkte, ab denen ein Tag als belastend zählt (Einstellung overview.load_threshold), solange es nur Punkte gibt
+export const HEAVY_SCORE = 60, SCORES_MIN = 7; // dasselbe für die Zahl von 0 bis 100 (50 = üblicher Tag); so viele Tage mit Zahl, bis sie die Punkte ablöst
 export const BAND_MIN = 14, EP_MIN = 5, RATE_MIN = 5, AFTER_DAYS = 3;
 const MAX_DAYS = 730, NONE = new Set();
 /** Namen der sechs Beschwerden in Einträgen vor der Abendabfrage; Muskelschwäche stand damals nicht zur Auswahl */
@@ -76,10 +77,19 @@ export function wellbeing(d) {
   const v = [d.wb, d.q?.[0] == null ? null : 10 - d.q[0]].filter((x) => x !== null && x !== undefined);
   return v.length ? mean(v) : null;
 }
-/** Summe der Belastung über drei Kalendertage bis Tag i; null, sobald einer davon fehlt */
+/**
+ * Belastung als Zahl von 0 bis 100 (dayload.js) statt als Punktsumme: Punkte steigen schon, wenn jemand mehr einträgt, der Puls ist für alle Tage gleich da.
+ * scores: Map Tag → { score, part }. Beides wird nie gemischt: erst ab SCORES_MIN Tagen gilt überall die Zahl, und Tage ohne Puls sind dann unbekannt
+ */
+export function withScores(days, scores) {
+  if (!scores || scores.size < SCORES_MIN) return days;
+  return days.map((d) => { const s = scores.get(d.date); return { ...d, load: s?.score ?? null, scored: true, part: !!s?.part }; });
+}
+export const isScored = (days) => !!days[0]?.scored;
+/** Belastung über drei Kalendertage bis Tag i: Summe der Punkte oder Mittel der Zahlen; null, sobald einer davon fehlt oder noch läuft */
 export function sum3(days, i) {
-  const a = [0, 1, 2].map((k) => days[i - k]?.load);
-  return a.every((v) => Number.isFinite(v)) ? a[0] + a[1] + a[2] : null;
+  const a = [0, 1, 2].map((k) => (days[i - k]?.part ? null : days[i - k]?.load)), s = a.every((v) => Number.isFinite(v)) ? a[0] + a[1] + a[2] : null;
+  return s !== null && days[i].scored ? Math.round(s / 3) : s;
 }
 export function lastIndex(days, f) { for (let i = days.length - 1; i >= 0; i--) if (f(days[i], i) != null) return i; return -1; }
 
@@ -99,7 +109,8 @@ function band(v, log = false) {
   return { n, lo: f(m - s), hi: f(m + s), prelim };
 }
 
-export function overviewCalc(days, { heavy = HEAVY_DEF } = {}) {
+export function overviewCalc(days, { heavy: points = HEAVY_DEF } = {}) {
+  const scored = isScored(days), heavy = scored ? HEAVY_SCORE : points;
   const ep = episodes(days), start = new Set(ep), prior = days.slice(0, -1); // heute zählt nicht zum Vergleich
   const calm = prior.filter((d, i) => i >= prior.length - 90 && isCalm(days, i));
   const morning = (k, log) => { const all = valuesOf(prior, k); return { ...band(valuesOf(calm, k), log), all: all.length, mean: all.length ? mean(all) : null }; };
@@ -107,7 +118,7 @@ export function overviewCalc(days, { heavy = HEAVY_DEF } = {}) {
   const hit = (i) => [1, 2, 3].some((k) => start.has(i + k));
   const known = days.map((_, i) => i).filter((i) => days[i].load !== null && days[i].crash === 0 && days[i].state !== 'wired' && (hit(i) || [1, 2, 3].every((k) => days[i + k] && days[i + k].crash !== null)));
   const part = (f) => { const a = known.filter((i) => f(days[i].load)); return { n: a.length, hit: a.filter(hit).length }; };
-  return { ep, heavy, night: compareStates(days).base, sleep_hr: compareStates(days, 'sleep_hr').base, rmssd: morning('rmssd', true), pulse: morning('pulse'),
+  return { ep, heavy, scored, night: compareStates(days).base, sleep_hr: compareStates(days, 'sleep_hr').base, rmssd: morning('rmssd', true), pulse: morning('pulse'),
     rate: { heavy: part((l) => l >= heavy), rest: part((l) => l < heavy) } };
 }
 
@@ -165,7 +176,7 @@ export function meanBefore(days, i, f) {
   const v = days.slice(Math.max(0, i - 28), i).map(f).filter((x) => x !== null && x !== undefined);
   return v.length ? { v: mean(v), n: v.length } : null;
 }
-/** Belastung in den 3 Tagen vor dem Einbruch, der an Tag i noch läuft, und das Mittel der früheren 3-Tage-Summen */
+/** Belastung in den 3 Tagen vor dem Einbruch, der an Tag i noch läuft, und das Mittel der früheren 3-Tage-Werte (sum3) */
 export function loadBefore(days, i, ep) {
   const s = [...ep].reverse().find((x) => x <= i);
   if (s === undefined) return null;

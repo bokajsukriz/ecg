@@ -541,6 +541,15 @@ test('Anstrengung des Tages: Zahl, Vergleich bis zur selben Uhrzeit, Bewertung z
   await page.locator('#dc-list .dc-row').first().click(); await page.locator('#dc-form [data-dc-str="3"]').click(); await page.locator('#dc-form [data-dc="save"]').click(); await expect.poll(score).toBeGreaterThan(before);
   await expect(l).toContainText('mehr als sonst'); await expect(l).toContainText('Am meisten gezählt: Telefonat'); await expect(l.locator('svg.dl-bar')).toHaveAttribute('aria-label', /von 100, .*mehr als sonst, Stand 18:38 Uhr/);
   if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await page.locator('#dc-card').screenshot({ path: `${process.env.BILDER}/load-${scheme}.png` }); }
+  const now = await score();
   await page.click('[data-dc="prev"]'); await expect(l).toContainText('Anstrengung des Tages'); expect(Math.abs((await score()) - 50)).toBeLessThan(12);
+  // dieselbe Zahl in der Kurve darunter und im Überblick, auch wenn an einem Tag viel eingetragen ist
+  await page.evaluate(async () => { const { addDays } = await import('./survey.js'); for (let a = 0; a < 10; a++) { const k = addDays('2026-03-20', -a); await window.__ekg.store.putEntry({ entry_id: 'day-' + k, kind: 'day', datetime: k + 'T12:00:00', wellbeing_0_10: 4 + (a % 3), activities: a ? 'Einkaufen:1' : 'Einkaufen:3; Haushalt:3; Kochen:3', q_crash: 0 }); } });
+  await page.click('nav [data-go="history"]'); await expect(page.locator('.ov-key')).toContainText('Belastung ab 60 von 100'); await expect(page.locator('.ov-tile', { hasText: 'Belastung' })).toContainText(`${now} von 100`); await expect(page.locator('#history')).not.toContainText('Punkte');
+  if (process.env.BILDER) await page.screenshot({ path: `${process.env.BILDER}/ueberblick.png` });
+  await page.click('nav [data-go="home"]'); await expect(page.locator('#ht-key')).toContainText(`${now}von 100, bisher`);
+  if (process.env.BILDER) await page.locator('#home-trend').screenshot({ path: `${process.env.BILDER}/trend.png` });
+  await expect(page.locator('#ht-svg')).toBeVisible(); // gefüllt wird die Seite schon, bevor sie sichtbar ist
+  await page.locator('#ht-svg').press('ArrowLeft'); await expect(page.locator('#ht-key')).not.toContainText('bisher'); await expect(page.locator('#ht-key')).toContainText('von 100');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

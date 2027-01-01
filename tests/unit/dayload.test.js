@@ -1,6 +1,6 @@
 // Anstrengung des Tages, 0–100. Alle Werte erfunden.
 import { describe, it, expect } from 'vitest';
-import { dayLoad, points, coverage } from '../../docs/dayload.js';
+import { dayLoad, dayScores, points, coverage } from '../../docs/dayload.js';
 import { timeAt } from '../../docs/daycurve.js';
 import { addDays } from '../../docs/survey.js';
 
@@ -32,10 +32,17 @@ describe('Anstrengung des Tages', () => {
     expect(dayLoad(world(mk(), 10), DAY, { normal: (k) => k < addDays(DAY, -5) }).n).toBe(5);
     expect(dayLoad(world({ ...mk(), last: null }), DAY)).toBeNull();
   });
-  it('Bewertungen ohne bewertete Vergleichstage: Zahl ja, Worte nein; ab 3 solchen Tagen verglichen', () => {
-    const own = mk(() => 0, [act(840, 60, 3)]), rated = (i) => mk(() => 0, i < 4 ? [act(840, 60, 3, 'Telefonat', addDays(DAY, -1 - i))] : []);
-    expect(dayLoad(world(own), DAY)).toMatchObject({ unrated: true, word: '' });
-    const l = dayLoad(world(own, 10, rated), DAY); expect(l.unrated).toBe(false); expect(l.word).toBe('wie sonst'); expect(Math.abs(l.score - 50)).toBeLessThan(3);
+  it('Angaben zählen nur auf gleicher Grundlage: bei zu wenig bewerteten Tagen bleibt es beim Puls, unbewertete Tage werden nicht kleiner', () => {
+    const own = mk(() => 0, [act(840, 60, 3)]), rated = (k) => (i) => mk(() => 0, i < k ? [act(840, 60, 3, 'Telefonat', addDays(DAY, -1 - i))] : []), plain = dayLoad(world(mk(), 10, rated(0)), DAY).score;
+    for (const k of [0, 3]) expect(dayLoad(world(own, 10, rated(k)), DAY)).toMatchObject({ unrated: true, word: '', felt: 0, score: plain, top: [] });
+    const l = dayLoad(world(own, 10, rated(4)), DAY); expect(l.unrated).toBe(false); expect(l.felt).toBeGreaterThan(0); expect(l.word).toBe('wie sonst'); expect(Math.abs(l.score - 50)).toBeLessThan(3);
+    expect(dayLoad(world(mk(), 10, rated(8)), DAY)).toMatchObject({ unrated: false, score: plain });
+  });
+  it('Belastung je Tag: gleiche Zahl wie über der Pulskurve, heute als Zwischenstand, Tage mit Lücken fehlen', () => {
+    const day = (k, to = 1440, hole = false) => { const v = []; for (let m = 0; m < to; m += 2) if (!hole || m < 600 || m > 1000) v.push([timeAt(k, m), m < 420 ? 50 : 62 + ((m / 10 | 0) % 4) * 4]); return v; };
+    const pulse = new Map(Array.from({ length: 12 }, (_, i) => { const k = addDays(DAY, -i); return [k, day(k, i ? 1440 : 800, i === 3)]; }));
+    const r = dayScores({ pulse, watch: [], acts: [], bad: new Set([addDays(DAY, -2)]), today: DAY, dayOf: () => '', from: addDays(DAY, -6) });
+    expect([...r.keys()].sort()).toEqual([6, 5, 4, 2, 1, 0].map((i) => addDays(DAY, -i))); expect(r.get(DAY).part).toBe(true); expect(r.get(DAY).score).toBeLessThan(45); expect(r.get(addDays(DAY, -1))).toEqual({ score: 50, part: false });
   });
   it('Lücken: Hinweis, kein Vergleich, und als Vergleichstag ungeeignet', () => {
     const d = mk(); d.v = d.v.map((x, i) => (i > 70 && i < 110 ? null : x)); expect(coverage(d)).toBeLessThan(0.6);

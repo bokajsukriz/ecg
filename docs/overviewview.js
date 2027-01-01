@@ -5,7 +5,7 @@
 import { fmt, esc } from './analysis/format.js';
 import { LEVELS } from './history.js';
 import { Q_ITEMS, addDays, EV_TYPES, EV_STRENGTH, evTypes } from './survey.js';
-import { BAND_MIN, EP_MIN, RATE_MIN, valuesOf, sum3, lastIndex, meanBefore, loadBefore, episodeCurve, wellbeing, breathDays, compareStates, STATE_KEYS, STATE_MIN, BASE_MIN, BASE_SPAN } from './overview.js';
+import { BAND_MIN, EP_MIN, RATE_MIN, isScored, valuesOf, sum3, lastIndex, meanBefore, loadBefore, episodeCurve, wellbeing, breathDays, compareStates, STATE_KEYS, STATE_MIN, BASE_MIN, BASE_SPAN } from './overview.js';
 
 export const OV_SPANS = [[14, '14 Tage'], [28, '4 Wochen'], [91, '3 Monate']];
 const OFFS = [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
@@ -32,7 +32,9 @@ export function defaultDay(days) { const i = lastIndex(days, (d) => d.crash); re
 
 /** Ist der gezeigte Wert aus der Akte nachgetragen? Namen wie in den Verlaufszeilen */
 const EST = { wb: 'befinden', load: 'act_levels' };
-const estOf = (d, k) => (k === 'well' ? (d.wb !== null && !!d.est?.has('befinden')) || (d.q?.[0] != null && !!d.est?.has(Q_ITEMS[0].col)) : !!d.est?.has(EST[k] || k));
+const estOf = (d, k) => (k === 'load' && d.scored ? false : k === 'well' ? (d.wb !== null && !!d.est?.has('befinden')) || (d.q?.[0] != null && !!d.est?.has(Q_ITEMS[0].col)) : !!d.est?.has(EST[k] || k));
+/** Grenze eines belastenden Tages in Worten */
+const heavyText = ({ heavy, scored }) => (scored ? `ab ${heavy} von 100` : `ab ${heavy} Punkten`);
 const anyEst = (days) => days.some((d) => d.est?.size);
 /** Linie über Werte mit Lücken; einzeln stehende Werte als Punkt. soft(i): geschätzt, dort blass und gestrichelt */
 function path(vals, X, Y, cls, soft = null) {
@@ -64,7 +66,7 @@ function headline(days, calc) {
   const ord = ['', 'erster', 'zweiter', 'dritter', 'vierter', 'fünfter'][n] || n + '.', open = n && days[i - n]?.crash !== 0; // Tag davor unbekannt
   const h = !n ? (days[i].state === 'wired' ? `${when}: tired &amp; wired nach dem Einbruch` : days[i].state === 'dip' ? `${when}: Dip, kein Einbruch` : `${when}: kein Einbruch`) : open ? (n === 1 ? `${when}: Einbruch` : `${when}: mindestens ${ord} Tag mit Einbruch`) : `${when}: ${ord} Tag mit Einbruch`;
   const b = n && !open ? loadBefore(days, i, calc.ep) : null;
-  return { h, p: (b ? `In den 3 Tagen davor waren es zusammen ${b.v} Punkte Belastung, sonst im Schnitt ${fmt(b.mean)}. ` : '') + (today.crash === null && !today.q ? 'Für heute fehlt noch die Abendabfrage.' : '') };
+  return { h, p: (!b ? '' : calc.scored ? `In den 3 Tagen davor lag die Belastung im Schnitt bei ${b.v} von 100, sonst bei ${fmt(b.mean)}. ` : `In den 3 Tagen davor waren es zusammen ${b.v} Punkte Belastung, sonst im Schnitt ${fmt(b.mean)}. `) + (today.crash === null && !today.q ? 'Für heute fehlt noch die Abendabfrage.' : '') };
 }
 function spark(days, f, cls) {
   const off = Math.max(0, days.length - 14), v = days.slice(off).map((d, i) => f(d, off + i)), have = v.filter((x) => x != null);
@@ -83,7 +85,7 @@ function tilesHtml(days, calc) {
   const range = (r) => `${r.prelim ? 'vorläufig' : 'üblich'} ${fmt(r.lo)} bis ${fmt(r.hi)}`;
   const am = (r) => () => `${r.lo != null ? range(r) : r.all ? `bisher im Schnitt ${fmt(r.mean)} (${r.all} ${r.all === 1 ? 'Tag' : 'Tage'})` : 'erster Wert'}, Brustgurt`;
   const ex = (d) => d.q?.[0] ?? null, wb = (d) => d.wb;
-  return `<div class="ov-tiles">${tile('Erschöpfung', ex, 'von 10', avg(ex), 'c-sym')}${tile('Befinden', wb, 'von 10', avg(wb), 'c-sym')}${tile('Belastung', (d, i) => sum3(days, i), 'Punkte', () => 'Summe über 3 Tage', 'c-sym')}
+  return `<div class="ov-tiles">${tile('Erschöpfung', ex, 'von 10', avg(ex), 'c-sym')}${tile('Befinden', wb, 'von 10', avg(wb), 'c-sym')}${calc.scored ? tile('Belastung', (d) => d.load, 'von 100', (i) => `${days[i].part ? 'bisher, ' : ''}50 = üblicher Tag`, 'c-sym') : tile('Belastung', (d, i) => sum3(days, i), 'Punkte', () => 'Summe über 3 Tage', 'c-sym')}
     ${tile('HRV nachts', (d) => d.night, 'ms', () => (calc.night.lo != null ? range(calc.night) + ', Garmin' : 'Garmin'), 'c-night')}${tile('HRV morgens', (d) => d.rmssd, 'ms', am(calc.rmssd), 'c-morn')}${tile('Puls morgens', (d) => d.pulse, '/min', am(calc.pulse), 'c-pulse')}</div>`;
 }
 
@@ -158,9 +160,9 @@ export function timelineSvg(days, calc, { width: W, span, sel }) {
   }
 
   const s3 = sum3(days, sel);
-  lane(58, 'Belastung', fmt(cur.load), s3 !== null ? `3 Tage: ${s3}` : 'Punkte', (y0, h) => {
+  lane(58, 'Belastung', fmt(cur.load), calc.scored ? (cur.part ? 'bisher' : 'von 100') : s3 !== null ? `3 Tage: ${s3}` : 'Punkte', (y0, h) => {
     gaps((d) => d.load, y0, h);
-    const Y = scale(y0, h, 0, Math.max(calc.heavy + 2, ...valuesOf(A, 'load')), [0, calc.heavy]), w = Math.min(24, Math.max(bw - 2, 1.6)), r = Math.min(4, w / 2);
+    const Y = scale(y0, h, 0, calc.scored ? 100 : Math.max(calc.heavy + 2, ...valuesOf(A, 'load')), [0, calc.heavy]), w = Math.min(24, Math.max(bw - 2, 1.6)), r = Math.min(4, w / 2);
     A.forEach((d, i) => { if (d.load) for (const c of [d.load >= calc.heavy ? 'ov-heavy' : 'ov-load', ...(estOf(d, 'load') ? ['ov-est'] : [])]) s += `<path d="M${px(X(i) - w / 2)} ${y0 + h}V${px(Y(d.load) + r)}q0 ${-r} ${r} ${-r}h${px(w - 2 * r)}q${r} 0 ${r} ${r}V${y0 + h}z" class="${c}"/>`; });
   });
 
@@ -232,13 +234,13 @@ function episodeCurves(days, ep, width) {
   }).join('')}</div>`;
 }
 function afterHtml(days, calc, width) {
-  const { ep, rate, heavy } = calc, n = ep.length, many = n >= EP_MIN;
+  const { ep, rate } = calc, n = ep.length, many = n >= EP_MIN;
   if (!n) return '';
   const times = (r) => `${r.hit} von ${r.n} Mal`;
   return `<div class="card" id="ov-after"><h2>${many ? `Verlauf rund um ${n} Einbrüche` : n === 1 ? 'Die Tage rund um den Einbruch' : 'Die Tage rund um jeden Einbruch'}</h2>
     <p class="small muted">${many ? '0 ist der erste Tag des Einbruchs. Kräftige Linie: Mittel. Dünne Linien: jeder einzelne Einbruch. Ein Muster ist keine Ursache.' : `Bisher ${n === 1 ? '1 Einbruch' : `${n} Einbrüche`}, zu wenig für ein Muster. 0 ist der erste Tag, rot sind Tage mit Einbruch, schraffiert heißt unbekannt.`}</p>
     ${many ? episodeCurves(days, ep, width) : episodeTables(days, ep)}
-    ${rate.heavy.n >= RATE_MIN && rate.rest.n >= RATE_MIN ? `<p class="small" id="ov-rate"><b>Nach Tagen ab ${heavy} Punkten</b> begann in den 3 Tagen danach ${times(rate.heavy)} ein Einbruch, <b>nach den übrigen Tagen</b> ${times(rate.rest)}. Das zeigt, was zusammen vorkam, nicht warum.</p>` : ''}</div>`;
+    ${rate.heavy.n >= RATE_MIN && rate.rest.n >= RATE_MIN ? `<p class="small" id="ov-rate"><b>Nach Tagen ${heavyText(calc)}</b> begann in den 3 Tagen danach ${times(rate.heavy)} ein Einbruch, <b>nach den übrigen Tagen</b> ${times(rate.rest)}. Das zeigt, was zusammen vorkam, nicht warum.</p>` : ''}</div>`;
 }
 /** Werte je Art von Tag, Baseline und Korridor aus normalen Tagen, der Schnitt der letzten 7 Tage dagegen; leer ohne Werte */
 export function statesHtml(days) {
@@ -265,9 +267,9 @@ export function statesHtml(days) {
     ${unknown ? `<p class="small muted">${unknown} ${unknown === 1 ? 'Tag' : 'Tage'} ohne Angabe zu Dip oder Einbruch ${unknown === 1 ? 'zählt' : 'zählen'} nicht mit.</p>` : ''}</div>`;
 }
 function needHtml(calc) {
-  const { rmssd, night, ep, rate, heavy } = calc;
+  const { rmssd, night, ep, rate } = calc;
   const all = [[night.n ? 'Endgültiger Bereich der HRV nachts' : '', night.n, BAND_MIN, 'normalen Nächten'], ['Endgültiger Bereich für HRV und Puls am Morgen', rmssd.n, BAND_MIN, 'normalen Tagen'],
-    ['Gemeinsamer Verlauf rund um Einbrüche', ep.length, EP_MIN, 'Einbrüchen'], [`Einbrüche nach Tagen ab ${heavy} Punkten`, rate.heavy.n, RATE_MIN, 'solchen Tagen']].filter(([t, a, b]) => t && a < b);
+    ['Gemeinsamer Verlauf rund um Einbrüche', ep.length, EP_MIN, 'Einbrüchen'], [`Einbrüche nach Tagen ${heavyText(calc)}`, rate.heavy.n, RATE_MIN, 'solchen Tagen']].filter(([t, a, b]) => t && a < b);
   return all.length ? `<div class="card" id="ov-need"><h2>Was noch mehr Daten braucht</h2><p class="small muted">Bis dahin zeigt die Seite nur deine Werte und behauptet nichts darüber hinaus.</p>
     ${all.map(([t, a, b, w]) => `<div class="ov-need"><span>${t}</span><span class="muted">${a} von ${b} ${w}</span><progress max="${b}" value="${a}" aria-label="${t}"></progress></div>`).join('')}</div>` : '';
 }
@@ -277,10 +279,10 @@ function tableHtml(days) {
     ${rows.map((d, i) => `<tr${i >= FIRST ? ' data-more hidden' : ''} data-id="day-${d.date}" data-kind="day" data-date="${d.date}"><th scope="row">${dShort(d.date)}${d.est?.size ? ' <span class="muted small">geschätzt</span>' : ''}</th><td>${d.crash === 1 ? 'ja' : STATE[d.state] || '–'}</td>${['wb', 'load', 'night', 'rmssd', 'pulse'].map((k) => `<td>${fmt(d[k])}</td>`).join('')}<td>${d.steps !== null ? d.steps.toLocaleString('de-DE') : '–'}</td><td>${sym(d)}</td></tr>`).join('')}
     </tbody></table></div>${rows.length > FIRST ? `<button type="button" class="secondary small-btn" data-act="more-rows">Alle ${rows.length} Tage zeigen</button>` : ''}</details>`;
 }
-const howHtml = (heavy) => `<details class="fold"><summary>So wird gerechnet</summary>
+const howHtml = (calc) => `<details class="fold"><summary>So wird gerechnet</summary>
   <p class="small"><b>Einbruch:</b> in der Abendabfrage oder auf der Startseite „Einbruch“ gewählt, bei älteren Einträgen auch Crash/PEM in den Symptomen. Liegen zwischen zwei Einbruchstagen nur bis zu 3 unbekannte Tage oder Tage mit „tired &amp; wired“, zählt es als ein Einbruch.</p>
   <p class="small"><b>Dip und tired &amp; wired:</b> Ein Dip ist eine kurze Erschöpfung nach zu viel und zählt nicht als Einbruch. Tired &amp; wired sind Tage nach einem Einbruch, an denen der Körper noch erschöpft, der Kopf aber schon aktiviert ist; der Einbruch endet erst mit „Ende“.</p>
-  <p class="small"><b>Belastung:</b> Summe der Stufen aller Aktivitäten eines Tages (leicht 1, mittel 2, schwer 3), ohne „Hinlegen/Pause“. Dunkle Balken ab ${heavy} Punkten; die Grenze änderst du unter „Mehr → Einstellungen“.</p>
+  <p class="small"><b>Belastung:</b> ${calc.scored ? `dieselbe Zahl wie „Anstrengung des Tages“ auf der Startseite, aus dem Puls der Uhr und deinen Angaben, 50 ist ein üblicher Tag. Tage ohne Puls oder mit großen Lücken sind unbekannt. Dunkle Balken ab ${calc.heavy}.` : `Summe der Stufen aller Aktivitäten eines Tages (leicht 1, mittel 2, schwer 3), ohne „Hinlegen/Pause“. Wer mehr einträgt, bekommt mehr Punkte. Dunkle Balken ab ${calc.heavy} Punkten; die Grenze änderst du unter „Mehr → Einstellungen“.`}</p>
   <p class="small"><b>Üblicher Bereich:</b> Mittel ± 1 Standardabweichung, ab ${BAND_MIN} Tagen und ohne heute; ab ${BASE_MIN} Tagen vorläufig und je nach Zahl der Tage 8 bis 16 % breiter, weil sich die Streuung dann nur grob schätzen lässt. Nachts und morgens gilt dasselbe: letzte 90 Tage, nur normale Tage, also ohne Dip, Einbruch, „tired &amp; wired“ und die 3 Tage nach einem Einbruch; Tage ohne Angabe zählen nicht. Die Ergebniskarte nach einer Messung lässt dieselben Tage aus, rechnet aber mit den letzten 60 Tagen und zählt Tage ohne Angabe mit. Ihre Zahlen können deshalb abweichen.</p>
   <p class="small"><b>Normale Tage und Einbrüche:</b> Eine Nacht gehört zu dem Tag, an dem sie endet; am ersten Einbruchstag ist das also die Nacht davor. Baseline ab ${BASE_MIN} normalen Tagen, Korridor ab ${BASE_MIN} vorläufig, ab ${BAND_MIN} regulär, ohne heute. HRV wird auf dem Logarithmus gerechnet. Schritte und Schlafdauer fehlen, weil sie davon abhängen, wie sehr du dich schonst.</p>
   <p class="small"><b>Morgens:</b> je Tag die erste Morgenmessung oder Ruhemessung am Morgen, nur in der Lage, in der du am häufigsten misst; ohne unsichere Messungen und ohne Messungen nach Essen oder Koffein.</p>
@@ -292,10 +294,10 @@ export function overviewHtml(days, calc, { width = 360, span = 14, sel = days.le
   return `<div class="card"><h2 class="ov-h" id="ov-finding">${h}</h2>${p ? `<p>${p}</p>` : ''}${tilesHtml(days, calc)}
       <p class="small muted">Ein einzelner Tag sagt wenig: Auch ohne echte Veränderung liegt etwa jeder dritte Wert außerhalb des üblichen Bereichs.</p></div>
     <div class="card"><div class="ov-head"><h2>Alles auf einer Zeitachse</h2>${spans.length > 1 ? `<div class="seg" role="radiogroup" aria-label="Zeitraum der Grafik">${spans.map(([d, l]) => `<button type="button" role="radio" data-ovspan="${d}" aria-checked="${d === sp.key}">${l}</button>`).join('')}</div>` : ''}</div>
-      <div class="ov-key"><span><i class="crash"></i>Einbruch</span>${stateKey(days)}<span><i class="hatch"></i>unbekannt</span>${anyEst(days) ? '<span><i class="est"></i>nachgetragen, geschätzt</span>' : ''}<span><i class="grad"></i>Beschwerden 0 bis 10</span>${days.some((d) => d.lv) ? '<span><i class="old"></i>frühere Stufen leicht bis schwer</span>' : ''}<span><i class="heavy"></i>ab ${calc.heavy} Punkten</span><span><i class="night"></i>Garmin, nachts</span><span><i class="morn"></i>Brustgurt, morgens</span>${calc.night.lo != null ? `<span><i class="band${calc.night.prelim ? ' prelim' : ''}"></i>${calc.night.prelim ? 'vorläufiger' : 'üblicher'} Bereich nachts</span>` : ''}</div>
+      <div class="ov-key"><span><i class="crash"></i>Einbruch</span>${stateKey(days)}<span><i class="hatch"></i>unbekannt</span>${anyEst(days) ? '<span><i class="est"></i>nachgetragen, geschätzt</span>' : ''}<span><i class="grad"></i>Beschwerden 0 bis 10</span>${days.some((d) => d.lv) ? '<span><i class="old"></i>frühere Stufen leicht bis schwer</span>' : ''}<span><i class="heavy"></i>Belastung ${heavyText(calc)}</span><span><i class="night"></i>Garmin, nachts</span><span><i class="morn"></i>Brustgurt, morgens</span>${calc.night.lo != null ? `<span><i class="band${calc.night.prelim ? ' prelim' : ''}"></i>${calc.night.prelim ? 'vorläufiger' : 'üblicher'} Bereich nachts</span>` : ''}</div>
       <svg id="ov-big" class="ov-svg ovs" tabindex="0" role="img" aria-label="Befinden, Beschwerden, Belastung, HRV und Morgenpuls je Tag. Mit den Pfeiltasten den Tag wechseln." viewBox="0 0 ${width} ${svg.height}">${svg.inner}</svg>
       <div id="ov-day" aria-live="polite">${dayHtml(days, sel, sp.n)}</div></div>
-    ${statesHtml(days)}${afterHtml(days, calc, width)}${needHtml(calc)}<div class="card">${tableHtml(days)}${howHtml(calc.heavy)}</div>`;
+    ${statesHtml(days)}${afterHtml(days, calc, width)}${needHtml(calc)}<div class="card">${tableHtml(days)}${howHtml(calc)}</div>`;
 }
 
 // ------------------------------------------------------------------ Startseite: zwei Graphen, einer davon sichtbar
@@ -304,7 +306,7 @@ export const HOME_TABS = [['befinden', 'Befinden'], ['hrv', 'HRV']];
 /** Je Graph zwei Reihen: Schlüssel, Linienklasse, Farbfeld der Legende, Name, Einheit.
  * join: Linie auch über Tage ohne Messung, mit Punkt je Messung; zwischen verschiedenen Atemmustern keine Linie */
 const HOME = {
-  befinden: { aria: 'Gesamtbefinden und Belastung', series: [['well', 'c-main thick', 'wb', 'Befinden', () => 'von 10'], ['load', 'c-load', 'load', 'Belastung', (v) => (v === 1 ? 'Punkt' : 'Punkte')]] },
+  befinden: { aria: 'Gesamtbefinden und Belastung', series: [['well', 'c-main thick', 'wb', 'Befinden', () => 'von 10'], ['load', 'c-load', 'load', 'Belastung', (v, d) => (d.scored ? (d.part ? 'von 100, bisher' : 'von 100') : v === 1 ? 'Punkt' : 'Punkte')]] },
   hrv: { join: true, aria: 'HRV (RMSSD) am Morgen und bei der Atemübung', series: [['rmssd', 'c-morn', 'morn', 'Morgens', () => 'ms'], ['breath', 'c-morn dash', 'breath', 'Atemübung', () => 'ms']] },
 };
 const NO_DAY = { wb: null, q: null, crash: null, state: null, load: null, rmssd: null };
@@ -335,8 +337,8 @@ export function homeTrendSvg({ kind, A }, { width: W, sel }) {
   if (kind === 'hrv') {
     const { lo, hi, at } = msScale([...valuesOf(A, 'rmssd'), ...valuesOf(A, 'breath')]), Y = (v) => bot - Math.log(v / lo) / Math.log(hi / lo) * (bot - top);
     Ys = [Y, Y]; scale = at.map((v) => line(Y(v)) + label(Y(v) + 4, v)).join('');
-  } else { // Befinden 0 bis 10; Belastung ebenso, bei Tagen mit mehr als 10 Punkten liegt der höchste davon oben
-    const max = Math.max(10, ...valuesOf(A, 'load')), y = (m) => (v) => bot - v / m * (bot - top);
+  } else { // Befinden 0 bis 10; Belastung 0 bis 100, als Punkte 0 bis 10 oder bis zum höchsten Tag
+    const max = isScored(A.filter((d) => d.scored)) ? 100 : Math.max(10, ...valuesOf(A, 'load')), y = (m) => (v) => bot - v / m * (bot - top);
     Ys = [y(10), y(max)]; scale = [0, 5, 10].map((v) => line(Ys[0](v))).join('') + label(top + 6, 'hoch') + label(bot + 3, 'niedrig');
   }
   const crash = A.map((d, i) => (d.crash === 1 ? `<rect x="${px(i * bw)}" y="${top}" width="${px(bw + 0.3)}" height="${bot - top}" class="ov-crashbg"/><rect x="${px(i * bw)}" y="${bot}" width="${px(bw + 0.3)}" height="5" class="ov-crash"/>` : d.state === 'wired' || d.state === 'dip' ? `<rect x="${px(i * bw)}" y="${bot + (d.state === 'dip' ? 2 : 0)}" width="${px(bw + 0.3)}" height="${d.state === 'dip' ? 3 : 5}" class="ov-${d.state}"/>` : '')).join('');
@@ -354,7 +356,7 @@ export function homeTrendSvg({ kind, A }, { width: W, sel }) {
 /** Legende mit den Werten des gewählten Tages */
 export function homeTrendKey({ kind, A }, sel) {
   const d = A[sel], val = (v) => (v === null ? '–' : fmt(v, kind === 'hrv' || Number.isInteger(v) ? 0 : 1));
-  return `<b class="ht-day">${dLong(d.date, 'short')}</b>${HOME[kind].series.map(([k, , sw, name, unit]) => `<div class="ht-v"><span><i class="${sw}"></i>${name}</span><b>${val(d[k])}</b>${d[k] === null ? '' : `<small>${unit(d[k])}${estOf(d, k) ? ', geschätzt' : ''}</small>`}</div>`).join('')}
+  return `<b class="ht-day">${dLong(d.date, 'short')}</b>${HOME[kind].series.map(([k, , sw, name, unit]) => `<div class="ht-v"><span><i class="${sw}"></i>${name}</span><b>${val(d[k])}</b>${d[k] === null ? '' : `<small>${unit(d[k], d)}${estOf(d, k) ? ', geschätzt' : ''}</small>`}</div>`).join('')}
     <div class="ht-v">${d.state === 'dip' || d.state === 'wired' ? `<span><i class="${d.state}"></i>${STATE[d.state]}</span><b>ja</b>` : `<span><i class="crash"></i>Einbruch</span><b>${d.crash === 1 ? 'ja' : d.crash === 0 ? 'nein' : '–'}</b>`}</div>`;
 }
 export function homeTrendHtml(t, { width, sel }) {

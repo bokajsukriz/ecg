@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Belastung aller Tage auf gleicher Grundlage (App 3.46.0)
+- „Belastung“ in der Kurve auf der Startseite und im Überblick ist jetzt die Zahl der „Anstrengung des Tages“ (0 bis 100, 50 = üblicher Tag), auch für frühere Tage. Vorher waren es die addierten Stufen der Einträge: Wer mehr eintrug, hatte scheinbar mehr Belastung.
+- Das gilt ab 7 Tagen mit Uhrpuls. Davor und ohne Garmin bleiben die Punkte. Tage ohne Puls oder mit großen Lücken sind unbekannt. Heute steht als „bisher“ da.
+- Als belastend gilt ein Tag im Überblick ab 60 von 100, statt der Summe über 3 Tage gilt deren Mittel.
+- Behoben: In die Zahl gehen Bewertungen erst ein, wenn 5 Tage welche haben. Vorher zählten sie am gezeigten Tag schon, während sie an den Vergleichstagen fehlten. Service-Worker-Cache v157.
+
 ### Datei für eine KI-Auswertung (App 3.45.0)
 - Neu unter „Mehr → Für eine KI-Auswertung“: eine Textdatei (`paispace-ki-auswertung.txt`), in der eine KI ohne Vorwissen nach Mustern suchen kann. Auftrag, Erklärung, fertige Kennzahlen und Tabellen stehen darin.
 - Zeitraum 30 Tage, 3, 6 (Voreinstellung) oder 12 Monate, speichern oder teilen. Ist die Datei für einen Chat vielleicht zu lang, steht das dabei.

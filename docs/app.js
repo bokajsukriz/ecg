@@ -12,7 +12,7 @@ import { buildRows, shortMarkdown, modeLabel, rowMode, MODES, referenceFor, setR
 import { resultHtml, listItem, historyTabHtml, trashHtml, diaryHtml, readDiary, DIARY_SYMPTOMS, DIARY_ACTIVITIES, standSymChips, estNote } from './views.js';
 import { setCompareFrom } from './start.js';
 import { setStartMark } from './charts.js';
-import { overviewDays, overviewCalc, compareStates, withWatch } from './overview.js';
+import { overviewDays, overviewCalc, compareStates, withWatch, withScores } from './overview.js';
 import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay, homeTrend, HOME_TABS, homeTrendDay, homeTrendGeom, homeTrendSvg, homeTrendKey, homeTrendHtml } from './overviewview.js';
 import { extraBeats, extraBeatsHtml } from './extrabeats.js';
 import { followHtml, readState, eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
@@ -27,7 +27,7 @@ import { buildPrompt, parseNachtrag, planNachtrag, showFields, estimatedDays } f
 import * as garmin from './garmin.js';
 import { nightGauges, stripHtml, garminHistoryHtml, garminMoreHtml } from './garminview.js';
 import * as daycurve from './daycurve.js';
-import { dayLoad } from './dayload.js';
+import { dayLoad, dayScores } from './dayload.js';
 import { dayHtml as curveHtml, headHtml, sheetHtml, geom as curveGeom } from './dayview.js';
 import * as screentime from './screentime.js';
 import * as phonepulse from './phonepulse.js';
@@ -1746,7 +1746,7 @@ async function startResonance() {
 }
 async function renderHome() {
   const { metas, entries, rows: all } = await syncRecActs(await loadRows());
-  htData = { days: overviewDays(all, today()), rows: all }; drawHomeTrend();
+  htData = { days: await scoredDays(overviewDays(all, today()), all, entries), rows: all }; drawHomeTrend();
   await loadCurve(all, entries); drawCurve();
   // abends an die Abendabfrage, von Sonntag bis Dienstag an den Wochenfragebogen erinnern (nur auf der Startseite, ohne Benachrichtigung)
   await drawNight(all);
@@ -1771,10 +1771,20 @@ $('crash-follow').addEventListener('click', async (ev) => {
     await putDay(td, prev, v); scheduleBackup();
     const follow = crashFollow(await store.allEntries(), td), e = await dayEntry(td);
     if (follow) { $('crash-follow').innerHTML = followHtml(e, follow, td); $('crash-follow').querySelector(`[data-v="${b.dataset.v}"]`)?.focus({ preventScroll: true }); }
-    const { rows } = await loadRows(); htData = { days: overviewDays(rows, td), rows }; drawHomeTrend();
+    const { rows, entries } = await loadRows(); htData = { days: await scoredDays(overviewDays(rows, td), rows, entries), rows }; drawHomeTrend();
   } catch (err) { showError(err); }
 });
 // Graph auf der Startseite (Befinden oder HRV, die Wahl bleibt gespeichert): Wischen wechselt, Antippen oder Pfeiltasten wählen den Tag
+/** Belastung je Tag als Zahl von 0 bis 100; ohne genug Puls der Uhr bleiben die Punkte. all: alle Tage statt der letzten 4 Wochen */
+async function scoredDays(days, rows, entries, all = false) {
+  if (!days.length) return days;
+  const td = today(), from = all ? days[0].date : addDays(td, -27);
+  try {
+    const [pulse, watch] = await Promise.all([garmin.pulseDays(addDays(from, -daycurve.REACH), td), garmin.allDays()]); if (!pulse.size) return days;
+    const bad = new Set(rows.filter((r) => r.kind === 'day' && (r.einbruch === 1 || r.infekt === 1)).map((r) => r.datum));
+    return withScores(days, dayScores({ pulse, watch, acts: actsOf(entries), bad, today: td, from, dayOf: (e) => dateKey(new Date(e.datetime)) }));
+  } catch (e) { console.warn(e); return days; }
+}
 let ht = null, htData = null; // { t, sel, width }; { days, rows }
 function drawHomeTrend() {
   const all = HOME_TABS.map(([k]) => homeTrend(k, htData.days, htData.rows, today())), t = all.find((x) => x.kind === S.homeTrend) || all[0];
@@ -2189,7 +2199,7 @@ async function renderHistory() {
     const extra = screen.days.length ? pulseHtml(phonepulse.phonePulse((await phoneDays(screen, entries)).filter((d) => d.date >= from)), { width }) + sitHtml(sit, phonepulse.sitSummary(sit)) : '';
     const o = screenHistoryHtml(screen, { range, width, today: today(), diary: overviewDays(rows, today()), extra }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return;
   }
-  if (S.histTab === 'ueberblick') { renderOverview(rows, entries, width, await garmin.allDays().catch(() => [])); return; }
+  if (S.histTab === 'ueberblick') { const watch = await garmin.allDays().catch(() => []); renderOverview(await scoredDays(overviewDays(rows, today(), { events: eventsOf(entries) }), rows, entries, true), width, watch); return; }
   const range = S.histRange ?? '91';
   const out = S.histTab === 'extraschlaege' ? extraBeatsHtml(extraBeats(rows, analyses, { range, today: today() }), { range, width }) : historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range, width, weeks: weeksOf(entries), events: eventsOf(entries) });
   $('hist-filter').innerHTML = out.filter;
@@ -2197,8 +2207,8 @@ async function renderHistory() {
 }
 // Überblick: gewählter Tag und Zeitraum; Antippen oder Pfeiltasten wechseln den Tag, ohne die Seite neu aufzubauen
 let ov = null; // { days, calc, sel, width, date }
-function renderOverview(rows, entries, width, watch) {
-  const days = withWatch(overviewDays(rows, today(), { events: eventsOf(entries) }), watch), calc = overviewCalc(days, { heavy: pv('overview.load_threshold') });
+function renderOverview(list, width, watch) {
+  const days = withWatch(list, watch), calc = overviewCalc(days, { heavy: pv('overview.load_threshold') });
   const old = ov?.date ? days.findIndex((d) => d.date === ov.date) : -1;
   ov = { days, calc, width, date: ov?.date ?? null, sel: old >= 0 ? old : defaultDay(days) };
   if (days.length) ov.sel = Math.max(days.length - ovSpan(), ov.sel);
@@ -2608,7 +2618,7 @@ async function syncRecActs(d) {
   return loadRows();
 }
 /** Startseite zum gewählten Tag neu aufbauen; ein offenes Formular bleibt, wie es ist */
-async function renderDay() { const { rows, entries } = await syncRecActs(await loadRows()); htData = { days: overviewDays(rows, today()), rows }; drawHomeTrend(); await loadCurve(rows, entries); drawCurve(); await drawNight(rows); }
+async function renderDay() { const { rows, entries } = await syncRecActs(await loadRows()); htData = { days: await scoredDays(overviewDays(rows, today()), rows, entries), rows }; drawHomeTrend(); await loadCurve(rows, entries); drawCurve(); await drawNight(rows); }
 /** Aktivität speichern (e) oder löschen (null) und die Stufe im Tagebuch nachführen */
 async function putAct(id, e) {
   dc.form = null; // sofort, damit ein zweiter Tipp nicht doppelt speichert
