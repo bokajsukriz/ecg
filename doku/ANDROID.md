@@ -10,6 +10,7 @@
 - `Garmin`, `Vault`: Abruf bei Garmin, verschlüsselter Schlüssel.
 - `Usage`: Bildschirmzeit aus den Nutzungsdaten von Android (`docs/screentime.js`, `docs/screenview.js`; Unterseiten zur Startseite: `docs/detail.js`, `docs/detailview.js`).
 - `Pause`, `PauseView`: Warnung nach langer Handyzeit am Stück, mit „Über anderen Apps einblenden“ als Fenster über dem ganzen Bildschirm, sonst als Hinweis. Seit Android 15 ist auch diese Freigabe außerhalb eines Stores eine „eingeschränkte Einstellung“. Solange die Warnung offen ist, sieht der Dienst jede Sekunde nach, ob sie gerade im Weg wäre. Vordergrunddienst (`specialUse`) in eigenem Prozess ohne WebView, startet nach Neustart und Update von selbst wieder. Sieht nur bei eingeschaltetem Bildschirm nach und erst, wenn die Grenze frühestens erreicht sein kann; kein Wakelock.
+- `Signal`: Ton und Vibration zu festen Zeiten im Handy-Vergleich (`docs/phonepulse.js`), auch wenn eine andere App offen ist. Läuft nur während der Messung.
 - `Calls`: Beginn und Dauer geführter Gespräche aus der Anrufliste (`docs/calls.js` macht daraus Aktivitäten der Tageskurve).
 - `docs/garmin.js` (Abrufplan, Ordnen, eigene Datenbank, Tagebuch), `docs/garminview.js` (Anzeige).
 

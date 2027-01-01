@@ -24,7 +24,7 @@ public class Pause extends Service {
 
     // ---- Einstellung: Datei statt SharedPreferences, weil zwei Prozesse sie lesen
     private static android.util.AtomicFile file(Context c) { return new android.util.AtomicFile(new File(c.getFilesDir(), "pause.json")); }
-    /** { on, min, skip: { Paket: zählt nicht mit } } */
+    /** { on, min, skip: { Paket: zählt nicht mit }, quiet: bis dahin (ms) nicht warnen } */
     static JSONObject config(Context c) { try { return new JSONObject(new String(file(c).readFully(), "UTF-8")); } catch (IOException | JSONException e) { return new JSONObject(); } }
     static void set(Context c, JSONObject o) throws IOException {
         android.util.AtomicFile f = file(c); FileOutputStream s = f.startWrite();
@@ -97,6 +97,8 @@ public class Pause extends Service {
         if (talk || mode() != AudioManager.MODE_NORMAL) hide(); // auch wenn es gerade klingelt
         if (!((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) { hide(); return; } // der nächste Blick folgt mit dem Einschalten
         long wait = 60000, now = now(), limit = limit();
+        long quiet = config.optLong("quiet") - now;
+        if (quiet > 0) { hide(); h.postDelayed(check, quiet); return; } // im Handy-Vergleich gehört die Zeit am Handy zur Messung
         if (!talk) try {
             Usage u = new Usage(this); JSONArray on = new JSONArray();
             if (u.granted()) u.spans(now - BACK, now, on, null);

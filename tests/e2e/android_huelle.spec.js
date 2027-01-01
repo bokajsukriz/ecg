@@ -284,7 +284,7 @@ test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, lösc
   await card.getByText('Warnung einschalten').click(); await expect(card).toContainText('noch keine Benachrichtigungen'); await pic('warnung-erlaubnis');
   await card.locator('[data-screen="warn-open"]').click(); await expect.poll(() => A(page, () => window.__android.opened)).toBe('notes');
   await A(page, () => { window.__android.allowNotes = true; }); await card.getByText('Erlauben', { exact: true }).click(); await expect(card.locator('#warn-min')).toHaveValue('10'); await pic('warnung-an');
-  expect(await pause()).toEqual({ on: true, min: 10, skip: { 'com.getsomeheadspace.android': true, 'de.sevenmind.android': true } });
+  expect(await pause()).toEqual({ on: true, min: 10, quiet: 0, skip: { 'com.getsomeheadspace.android': true, 'de.sevenmind.android': true } });
   // Ganzer Bildschirm: erst mit der Freigabe, davor mit Anleitung
   await expect(card).toContainText('nur ein kleiner Hinweis oben'); await card.locator('[data-screen="warn-over"]').click(); await expect.poll(() => A(page, () => window.__android.opened)).toBe('over');
   await A(page, () => { window.__android.over = true; document.dispatchEvent(new Event('visibilitychange')); }); await expect(card).not.toContainText('nur ein kleiner Hinweis'); await pic('warnung-voll');
@@ -453,6 +453,62 @@ test('Garmin sperrt nach 60 Abfragen: Zahl merken, künftig darunter bleiben, un
   expect(r).toEqual({ first: 'grenze', stop: 60, same: 60, next: 58, codes: [null], cap: { n: 60, day: '2026-03-20' } });
   await page.evaluate(() => { location.hash = 'more'; }); await expect(page.locator('#garmin-more')).toContainText('am 20.3.2026 nach 60 Abfragen gesperrt. Die App hört jetzt bei 58 am Tag auf.');
   page.on('dialog', (d) => d.accept()); await page.click('[data-garmin="unlimit"]'); await expect(page.locator('#garmin-more')).not.toContainText('gesperrt');
+});
+
+test('Handyzeit und Puls: Streifen unter der Kurve, Puls am Handy, Vergleich im Sitzen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const pics = async (loc, n) => { if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await loc.screenshot({ path: `${process.env.BILDER}/${n}-${scheme}.png` }); } await page.emulateMedia({ colorScheme: 'light' }); };
+  await page.evaluate(async () => { // 10 erfundene Tage bis gestern: am Handy etwa 4 Schläge mehr, mittags Headspace
+    const { addDays } = await import('./survey.js'), { timeAt } = await import('./daycurve.js'), { mergeBackup } = await import('./garmin.js'), S = await import('./screentime.js'), { store } = window.__ekg;
+    const T = S.dayKey(Date.now()), raw = [], days = [];
+    for (let a = 10; a >= 1; a--) {
+      const k = addDays(T, -a), on = [[600, 630], [800, 825], [1080, 1120]].map(([x, y]) => [x + a * 2, y + a * 3]), calm = [[720, 735]], inn = (l, m) => l.some(([x, y]) => m >= x && m < y);
+      raw.push({ key: `puls-tag|${k}`, from: k, to: k, at: 1, json: { heartRateValues: Array.from({ length: 720 }, (_, i) => [timeAt(k, i * 2), Math.round((i < 215 || i > 690 ? 55 : 70) + 3 * Math.sin(i / 9 + a) + (inn(on, i * 2) ? 2 + (a % 4) : 0) - (inn(calm, i * 2) ? 8 : 0))]) } });
+      days.push({ date: k, at: timeAt(addDays(k, 1), 600), seg: [...on.map(([x, y]) => [x * 60, (y - x) * 60, 'org.example.lesen']), ...calm.map(([x, y]) => [x * 60, (y - x) * 60, 'com.getsomeheadspace.android'])].sort((p, q) => p[0] - q[0]) });
+    }
+    await mergeBackup({ days: [], raw, state: {}, info: {} }); await S.merge({ days, apps: { 'org.example.lesen': 'Lesen', 'com.getsomeheadspace.android': 'Headspace' } });
+    await store.setSetting('screenTime', true);
+  });
+  // Startseite: Streifen am Vortag
+  await page.click('nav [data-go="live"]'); await page.click('nav [data-go="home"]'); await page.click('[data-dc="prev"]');
+  await expect(page.locator('#dc-svg .dc-phone')).toHaveCount(3); await expect(page.locator('#dc-svg .dc-calm')).toHaveCount(1); await expect(page.locator('#dc-card .vd-key').last()).toContainText('am Handy');
+  await pics(page.locator('#dc-card'), 'handy-streifen');
+  // Verlauf
+  await page.click('nav [data-go="history"]'); await page.click('[data-tab="bildschirm"]');
+  const pulse = page.locator('#scr-pulse'); await expect(pulse).toContainText(/Am Handy im Mittel [34] Schläge höher/); await expect(pulse).toContainText('Aus 10 Tagen mit 30 Handyphasen'); await expect(pulse.locator('.pp-dot')).toHaveCount(10);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await pics(pulse, 'puls-am-handy');
+  // Vergleich im Sitzen, auf Sekunden verkürzt: zählt deshalb nicht, der Ablauf ist derselbe
+  await page.evaluate(async () => { Object.assign((await import('./phonepulse.js')).SIT, { lead: 2, step: 4 }); });
+  await page.evaluate(() => { const c = window.EkgNative.call; window.__sig = []; window.EkgNative.call = (id, m, a) => { if (m === 'signal.set') { window.__sig.push(JSON.parse(a).list); window.ekgNative._answer(id, true, null); } else c(id, m, a); }; });
+  await pics(page.locator('#scr-sit'), 'vergleich-karte');
+  await page.click('#sit-start');
+  await expect(page.locator('#ms-title')).toHaveText('Handy-Vergleich'); await expect(page.locator('#phase')).toHaveText('Ankommen: ruhig sitzen'); await expect(page.locator('#toggle-live')).toBeHidden();
+  expect(await A(page, () => window.__sig[0].map((x) => x.ms))).toEqual([2000, 6000, 10000]); expect(await A(page, () => window.__sig[0][0].text)).toContain('Handy normal benutzen');
+  await expect.poll(() => A(page, () => (window.__android.pause?.quiet || 0) > Date.now() + 50000)).toBe(true); // die Warnung bei langer Handyzeit schweigt so lange
+  await expect(page.locator('#phase')).toContainText('Handy normal benutzen', { timeout: 15000 });
+  await pics(page.locator('#ms-box'), 'vergleich-laeuft');
+  await A(page, () => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(1000);
+  await A(page, () => { delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange')); });
+  await expect(page.locator('#alert')).toBeHidden(); // andere App gehört hier dazu
+  await expect(page.locator('#result')).toContainText('Handy-Vergleich · 0:10', { timeout: 30000 });
+  expect(await A(page, () => window.__android.pause.quiet)).toBe(0);
+  const m = await page.evaluate(async () => { const x = (await window.__ekg.store.allMeta()).at(-1); return { p: x.protocol, s: x.compare.steps, st: x.status, lage: x.patch.posture, w: x.warnings.length, last: window.__sig.at(-1).length }; });
+  expect(m).toMatchObject({ p: 'handyvergleich', st: 'completed', lage: 'sitzend', w: 0, last: 0 }); expect(m.s.map((x) => x.key)).toEqual(['handy', 'ohne']);
+  expect(m.s[1].start_s).toBeCloseTo(m.s[0].end_s, 3); expect(m.s[1].end_s - m.s[1].start_s).toBeCloseTo(4, 3);
+  // 6 gültige Vergleiche
+  await page.evaluate(async () => {
+    const { store } = window.__ekg, meta = (await store.allMeta()).at(-1), a = await store.getAnalysis(meta.id);
+    for (let i = 1; i <= 7; i++) { const id = 'v' + i, bad = i === 7, steps = [{ key: i % 2 ? 'handy' : 'ohne', start_s: 60, end_s: 660 }, { key: i % 2 ? 'ohne' : 'handy', start_s: 660, end_s: 1260 }];
+      await store.putMeta({ ...meta, id, started: new Date(Date.now() - (i + 20) * 86400000).toISOString() }); await store.putAnalysis({ ...a, id, vergleich: { valid: !bad, why: bad ? 'vorzeitig beendet' : null, first: steps[0].key, steps, handy: { puls: 72 + (i % 3), rmssd: 28 }, ohne: { puls: 69, rmssd: 33 + (i % 2) } } }); }
+  });
+  await page.click('nav [data-go="history"]'); await page.click('[data-tab="bildschirm"]');
+  const sit = page.locator('#scr-sit'); await expect(sit).toContainText('4 Schläge höher'); await expect(sit).toContainText('Aus 6 Vergleichen'); await expect(sit).toContainText('RMSSD: am Handy im Mittel');
+  await sit.locator('summary').click(); await expect(sit.locator('li')).toHaveCount(7); await expect(sit).toContainText('zählt nicht:');
+  await pics(sit, 'vergleich-summe');
+  // zählt nicht als Ruhemessung
+  await page.click('[data-tab="ruhe"]'); await expect(page.locator('#history')).toContainText('Handy-Vergleich');
 });
 
 test('Anstrengung des Tages: Zahl, Vergleich bis zur selben Uhrzeit, Bewertung zählt mit, früherer Tag', async ({ page }) => {

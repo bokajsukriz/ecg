@@ -73,6 +73,8 @@ function ownFiles(meta, chunks) {
     ...(meta.pacerInhale ? { pacer_inhale_s: meta.pacerInhale, pacer_exhale_s: meta.pacerExhale, pacer_start_seconds: meta.pacerStart ?? null } : {}),
     // ab App 3.8: Resonanztest, Tempi mit Beginn und Ende auf der RR-Achse
     ...(meta.resonance ? { resonance: meta.resonance } : {}),
+    // ab App 3.42: Handy-Vergleich im Sitzen, Teile mit Beginn und Ende auf der RR-Achse
+    ...(meta.compare ? { phone_compare: meta.compare } : {}),
     ...(meta.alpha1Threshold ? { alpha1_threshold: meta.alpha1Threshold, alpha1_alert: !!meta.alpha1Alert } : {}),
     // ab App 3.25: EKG-Aufnahme, Sekunden mit Bewegung (Beschleunigungssensor) als [von, bis)
     ...(meta.motion?.length ? { motion_seconds: meta.motion } : {}),

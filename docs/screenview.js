@@ -6,6 +6,7 @@ import { HIST_RANGES } from './views.js';
 import { STATES, stateMarks, marksKey, gaugeTile } from './garminview.js';
 import { STATE_MIN } from './overview.js';
 import { perDay, byApp, isSkipped, withScreen, screenStates, eveningHrv, WARN_MINS, screenNow, screenOn, totalDone, eveDone, dayKey, EVE_MIN, EVE_FROM, EVE_TO } from './screentime.js';
+import { MIN_DAYS, PAIRS, SIT } from './phonepulse.js';
 
 const dmy = (k) => `${k.slice(8)}.${k.slice(5, 7)}.${k.slice(0, 4)}`;
 /** Minuten als „2:05 h“ oder „35 min“ */
@@ -52,7 +53,7 @@ function appsHtml(rows, apps, out) {
     ${main.map(row).join('')}${rest.length ? `<details class="fold"><summary>${rest.length} weitere Apps</summary>${rest.map(row).join('')}</details>` : ''}</div>`;
 }
 /** Reiter „Bildschirm“; data: load() aus screentime.js, diary: Tage aus overviewDays */
-export function screenHistoryHtml(data, { range = '91', width = 360, today = dayKey(Date.now()), diary = [] } = {}) {
+export function screenHistoryHtml(data, { range = '91', width = 360, today = dayKey(Date.now()), diary = [], extra = '' } = {}) {
   const out = (p) => isSkipped(p, data.skip), screen = perDay(data.days, out);
   if (!screen.length) return { filter: '', body: '<div class="card"><p class="muted">Noch keine Bildschirmzeit. Unter „Mehr → Bildschirmzeit“ einschalten.</p></div>' };
   const filter = `<div class="card filter"><div class="seg" role="radiogroup" aria-label="Zeitraum">${HIST_RANGES.map(([v, l]) => `<button type="button" role="radio" data-hrange="${v}" aria-checked="${range === v}">${l}</button>`).join('')}</div></div>`;
@@ -69,7 +70,48 @@ export function screenHistoryHtml(data, { range = '91', width = 360, today = day
   const days = withScreen(diary, screen), now = rows.find((r) => r.date === today);
   return { filter, body: `<div class="card charts2"><h2>Bildschirmzeit</h2>${now ? `<p id="scr-today">Heute bisher ${dur(now.total / 60)}, längste Phase ${dur(now.long / 60)}.${now.skipped >= 60 ? ` Dazu ${dur(now.skipped / 60)} in Apps, die nicht mitzählen.` : ''}</p>` : ''}
     <div class="tc-legend" aria-hidden="true"><span><i class="k-dot"></i>Tageswert</span><span><i class="k-mean"></i>7-Tage-Mittel</span></div>${marksKey(marks)}${charts ? charts + chart('Nacht-HRV zum Vergleich', 'ms, Garmin', night, 'night', (r) => `${fmt(r.night)} ms`, { minSpan: 10, log: true }) : '<p class="muted">In diesem Zeitraum noch kein abgeschlossener Tag.</p>'}
-    <p class="small muted">Gezählt wird, solange der Bildschirm an und entsperrt ist, auch bei Videos oder Navigation. PAISPace, Headspace und 7Mind zählen von Anfang an nicht mit, das änderst du unten. Eine Pause sind mindestens 5 Minuten ohne Bildschirm. Der späte Abend gehört zum Tag, an dem er beginnt.</p></div>${appsHtml(rows.filter((r) => r.time >= t0 && totalDone(r)), data.apps, out)}${hrvHtml(days)}${statesHtml(days)}` };
+    <p class="small muted">Gezählt wird, solange der Bildschirm an und entsperrt ist, auch bei Videos oder Navigation. PAISPace, Headspace und 7Mind zählen von Anfang an nicht mit, das änderst du unten. Eine Pause sind mindestens 5 Minuten ohne Bildschirm. Der späte Abend gehört zum Tag, an dem er beginnt.</p></div>${appsHtml(rows.filter((r) => r.time >= t0 && totalDone(r)), data.apps, out)}${extra}${hrvHtml(days)}${statesHtml(days)}` };
+}
+
+// ---------------------------------------------------------------- Puls am Handy
+const num1 = (v, d = 1) => `${v < 0 ? '−' : v > 0 ? '+' : ''}${fmt(Math.abs(v), d)}`;
+/** Punkte je Tag oder Vergleich auf einer Achse um „gleich“, dazu Mittel und Bereich */
+function dots(values, { m, lo, hi }, width, label) {
+  const top = Math.max(4, Math.ceil(Math.max(...[...values, lo, hi].map(Math.abs)) / 2) * 2), W = width - 32, X = (v) => 26 + ((v + top) * (W - 52)) / (2 * top), f = (v) => v.toFixed(1);
+  const sorted = [...values].sort((a, b) => a - b).map((v, i) => `<circle class="pp-dot" r="4.5" cx="${f(X(v))}" cy="${13 + ((i * 17) % 38)}"/>`).join('');
+  return `<svg class="vd-svg" viewBox="0 0 ${W} 94" role="img" aria-label="${esc(label)}"><rect class="pp-range" x="${f(X(lo))}" width="${f(X(hi) - X(lo))}" y="4" height="56" rx="6"/><line class="pp-zero" x1="${f(X(0))}" x2="${f(X(0))}" y1="2" y2="62"/><line class="pp-mean" x1="${f(X(m))}" x2="${f(X(m))}" y1="4" y2="60"/>${sorted}
+    ${[-top, -top / 2, 0, top / 2, top].map((v) => `<text class="tc-tick" x="${f(X(v))}" y="76" text-anchor="middle">${v ? num1(v, 0) : 'gleich'}</text>`).join('')}<text class="tc-tick" x="2" y="91">← niedriger</text><text class="tc-tick" x="${W - 2}" y="91" text-anchor="end">höher am Handy →</text></svg>`;
+}
+const pair = (a, b) => `<div class="pp-two"><div><span>am Handy</span><b>${fmt(a)}</b><small>Schläge/min</small></div><div><span>ohne Handy</span><b>${fmt(b)}</b><small>Schläge/min</small></div></div>`;
+const beats = (v) => { const n = Math.abs(v), t = n < 1 ? fmt(n, 1) : fmt(n); return `${t} ${t === '1' ? 'Schlag' : 'Schläge'}`; };
+/** Karte „Puls am Handy“; p: phonePulse() */
+export function pulseHtml(p, { width = 360 } = {}) {
+  const head = '<div class="card" id="scr-pulse"><h2>Puls am Handy</h2>';
+  if (p.n < MIN_DAYS) return `${head}<p class="small">Der Vergleich erscheint ab ${MIN_DAYS} Tagen im gewählten Zeitraum, an denen es Puls von der Garmin-Uhr und mindestens eine Handyphase ab 10 Minuten gibt. Bisher: ${p.n}.</p></div>`;
+  const say = p.sure ? `Am Handy im Mittel ${beats(p.m)} ${p.m > 0 ? 'höher' : 'niedriger'}` : 'Kein klarer Unterschied';
+  return `${head}${pair(p.on, p.ref)}<p class="pp-say">${say}</p>
+    <p class="small">Wahrscheinlicher Bereich: ${num1(p.lo)} bis ${num1(p.hi)} Schläge. Aus ${p.n} Tagen mit ${p.phases} Handyphasen ab 10 Minuten.</p>
+    ${dots(p.days.map((d) => d.diff), p, width, `Unterschied je Tag, im Mittel ${num1(p.m)} Schläge`)}
+    <p class="small muted">Jeder Punkt ist ein Tag. Verglichen wird mit wachen Zeiten ohne Handy bis 90 Minuten davor oder danach. Körperliche Aktivitäten, Telefonate und Apps, die nicht mitzählen, bleiben auf beiden Seiten draußen.</p>
+    <p class="small muted">Ein Zusammenhang, keine Ursache. Ob du sitzt oder stehst, weiß die App nicht: Sitzt du am Handy öfter, wirkt der Puls dort niedriger, auch wenn es dich anstrengt. Genauer ist der Vergleich im Sitzen.</p></div>`;
+}
+const ms = (r) => (r.rmssd === null ? '–' : fmt(r.rmssd));
+/** Werte eines Vergleichs für die Ergebnisseite */
+export function sitCard(r) {
+  if (!r.valid) return `<p id="sit-result" class="warn">Dieser Vergleich zählt nicht: ${esc(r.why)}.</p>`;
+  return `<div id="sit-result">${pair(r.handy.puls, r.ohne.puls)}<p class="small">RMSSD am Handy ${ms(r.handy)} ms, ohne Handy ${ms(r.ohne)} ms. Die ersten ${SIT.skip / 60} Minuten jedes Teils zählen nicht. Ein einzelner Vergleich sagt noch wenig, die Zusammenfassung steht unter „Verlauf → Bildschirm“.</p></div>`;
+}
+/** Karte „Vergleich im Sitzen“. list: [{ id, time, r, ok, why }], s: sitSummary(list) */
+export function sitHtml(list, s) {
+  const min = Math.round((SIT.lead + 2 * SIT.step) / 60), open = PAIRS - s.n;
+  const sum = !s.ready ? (s.n ? `<p class="small" id="sit-open">${s.n} von ${PAIRS} Vergleichen. Die Zusammenfassung erscheint nach ${open === 1 ? 'einem weiteren' : `${open} weiteren`}.</p>` : '')
+    : `${pair(s.puls.handy, s.puls.ohne)}<p class="pp-say">${s.puls.sure ? `Am Handy im Mittel ${beats(s.puls.m)} ${s.puls.m > 0 ? 'höher' : 'niedriger'}` : 'Puls: kein klarer Unterschied'}</p>
+      <p class="small">Wahrscheinlicher Bereich: ${num1(s.puls.lo)} bis ${num1(s.puls.hi)} Schläge. Aus ${s.n} Vergleichen.</p>
+      ${s.rmssd.lo === null ? '' : `<p class="small">RMSSD: ${s.rmssd.sure ? `am Handy im Mittel ${fmt(Math.abs(s.rmssd.m))} % ${s.rmssd.m > 0 ? 'höher' : 'niedriger'}` : 'kein klarer Unterschied'} (${num1(s.rmssd.lo, 0)} bis ${num1(s.rmssd.hi, 0)} %).</p>`}`;
+  const day = (t) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }), rows = [...list].reverse().slice(0, 12).map((x) => `<li data-id="${esc(x.id)}" data-kind="rec"><button type="button" class="open">${day(x.time)} · ${x.ok ? `Puls ${fmt(x.r.handy.puls)} am Handy, ${fmt(x.r.ohne.puls)} ohne` : `<span class="muted">zählt nicht: ${esc(x.why)}</span>`}</button></li>`).join('');
+  return `<div class="card" id="scr-sit"><h2>Vergleich im Sitzen</h2><p class="small">Mit Brustgurt auf demselben Platz: ${SIT.step / 60} Minuten mit Handy und ${SIT.step / 60} Minuten ohne, zusammen ${min} Minuten. So stören Aufstehen und Gehen den Vergleich nicht.</p>${sum}
+    <button type="button" class="big" id="sit-start">Vergleich starten</button>
+    <p class="small muted">Im Handyteil wechselst du einfach in eine andere App, die Messung läuft weiter. Ton oder Vibration sagt dir, wann gewechselt wird. Womit es beginnt, wechselt von Mal zu Mal. Nicht sprechen und nichts essen. Hör auf, wenn es dir zu viel wird.</p>${rows ? `<details class="fold"><summary>Bisherige Vergleiche</summary><ul class="list">${rows}</ul></details>` : ''}</div>`;
 }
 
 /** Warnung nach langer Handyzeit, unter der Bildschirmzeit */
