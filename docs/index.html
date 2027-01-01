@@ -184,7 +184,7 @@
         <div id="lv-hub-box" class="mt m-hub"><span class="mt-k">Puls-Hub</span><span class="mt-v"><b id="lv-hub">–</b> <span>/min</span></span><span class="mt-n" id="lv-hub-base"></span></div>
       </div>
       <div id="live" hidden><div id="ms-dash"></div></div>
-      <div id="view-btns" class="lv-rec"><button id="toggle-live" class="secondary">Werte anzeigen</button><button id="toggle-ekg" class="secondary" aria-pressed="false">EKG zeigen</button></div>
+      <div id="view-btns" class="lv-rec"><button id="toggle-live" class="secondary">Werte anzeigen</button><button id="toggle-ekg" class="secondary" aria-pressed="false">EKG zeigen</button><button id="dim-on" class="secondary" hidden><svg class="pi" aria-hidden="true"><use href="icons.svg#moon-stars"/></svg> Abdunkeln</button></div>
       <p id="breath-hint" class="small muted" hidden>Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.</p>
       <div id="walk-panel" hidden>
         <p id="walk-strap" class="warn" hidden>Gurt prüfen (anfeuchten, Sitz)</p>
@@ -206,7 +206,7 @@
         <div class="mt m-time"><span id="pr-title" class="mt-k"></span><b id="pr-time" class="mt-v">–</b><progress id="pr-progress" max="1" value="0"></progress></div>
         <button type="button" id="pr-pacer" class="pacer" aria-label="Atembild wechseln"><span class="pacer-dot" id="pr-dot"></span><span id="pr-txt" class="pacer-txt">gleich geht es los</span><span class="art-dots" aria-hidden="true"></span></button>
         <p class="small muted">Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen. Ohne Gurt wird nichts gespeichert.</p>
-        <div class="lv-rec"><button id="pr-stop" class="secondary">Beenden</button></div>
+        <div class="lv-rec"><button id="pr-dim" class="secondary"><svg class="pi" aria-hidden="true"><use href="icons.svg#moon-stars"/></svg> Abdunkeln</button><button id="pr-stop" class="secondary">Beenden</button></div>
       </div>
       <div id="pr-end" hidden>
         <h2>Fertig</h2>
@@ -271,15 +271,12 @@
   <section data-view="more" hidden>
     <h1 class="page">Mehr</h1>
     <div class="card" id="update-card">
-      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#sparkle"/></svg>App-Version</h2>
-      <p class="small">Version <b id="ver-app"></b> <span class="web-only">· Stand <span id="ver-cache">–</span></span> · Auswertung <span id="ver-analysis"></span></p>
-      <div class="btns web-only"><button id="update-check">Update prüfen</button><button id="update-reload" hidden>Jetzt neu laden</button></div>
-      <div class="btns native-only"><button id="native-update">Nach Updates suchen</button></div>
-      <p id="update-status" class="small muted" role="status"></p>
-      <p class="small muted native-only">PAISPace fragt beim Öffnen höchstens einmal am Tag bei GitHub nach einer neuen Version. Messwerte werden dabei nicht übertragen. Installiert wird nur, was mit dem Schlüssel von PAISPace signiert ist.</p>
+      <div class="up-row"><button id="update-check" class="web-only">Nach Updates suchen</button><button id="native-update" class="native-only">Nach Updates suchen</button><span class="small muted">Version <span id="ver-app"></span></span></div>
+      <p id="update-status" class="small" role="status"></p>
+      <button id="update-reload" class="web-only" hidden>Jetzt neu laden</button>
     </div>
-    <div class="card">
-      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#cloud-arrow-up"/></svg>Sichern</h2>
+    <details class="card fold-card">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#cloud-arrow-up"/></svg>Sichern</h2><span id="todo-backup" class="todo" hidden></span></summary>
       <p id="backup-status" class="small"></p>
       <div class="btns">
         <button id="backup-dir" hidden>Backup-Ordner wählen</button>
@@ -291,43 +288,43 @@
         <label class="button secondary">Backup einspielen<input type="file" id="import-file" accept=".zip,.csv,.json,application/zip,text/csv,application/json" multiple hidden></label>
       </div>
       <p class="small muted">Nach der Auswahl kannst du Fehlendes ergänzen oder die App mit dem Backup ganz neu aufsetzen.</p>
-    </div>
-    <div class="card native-only">
-      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#moon-stars"/></svg>Garmin</h2>
+    </details>
+    <details class="card fold-card native-only">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#moon-stars"/></svg>Garmin</h2><span id="todo-garmin" class="todo" hidden></span></summary>
       <div id="garmin-more"></div>
-    </div>
-    <div class="card native-only">
-      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#timer"/></svg>Bildschirmzeit</h2>
+    </details>
+    <details class="card fold-card native-only">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#timer"/></svg>Bildschirmzeit</h2><span id="todo-screen" class="todo" hidden></span></summary>
       <div id="screen-more"></div>
-    </div>
-    <div class="card native-only">
-      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#phone"/></svg>Telefonate</h2>
+    </details>
+    <details class="card fold-card native-only">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#phone"/></svg>Telefonate</h2><span id="todo-calls" class="todo" hidden></span></summary>
       <div id="calls-more"></div>
-    </div>
-    <div class="card">
-      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#chat-circle-text"/></svg>Für Rückfragen im Chat</h2>
+    </details>
+    <details class="card fold-card">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#chat-circle-text"/></svg>Für Rückfragen im Chat</h2></summary>
       <div class="row">
         <label>Rohdaten der letzten <select id="chat-n"><option>0</option><option>1</option><option>2</option><option selected>3</option><option>5</option><option>10</option></select> Messungen</label>
       </div>
       <div class="btns"><button id="chat-pack">Chat-Paket teilen</button><button id="chat-pack-dl" class="secondary">speichern</button><button id="copy-short" class="secondary">Kurzfassung kopieren</button></div>
       <p id="chat-status" class="small muted"></p>
-    </div>
-    <div class="card">
-      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#heartbeat"/></svg>EKGs ohne persönliche Angaben</h2>
+    </details>
+    <details class="card fold-card">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#heartbeat"/></svg>EKGs ohne persönliche Angaben</h2></summary>
       <p class="small">Alle gespeicherten EKGs in einer Datei, um die Erkennung von Extraschlägen zu prüfen.</p>
       <div class="btns"><button id="anon-save">EKGs speichern</button><button id="anon-share" class="secondary">teilen</button></div>
       <p id="anon-status" class="small muted" role="status"></p>
       <p class="small muted">Enthalten: EKG, Herzschlag-Abstände, Messart, Lage, Dauer, Bewegung und deine Markierungen, gezählt ab Beginn der Aufnahme. Nicht enthalten: Datum und Uhrzeit, Gerätename, Notizen, Symptome, Tagebuch und Garmin-Daten. Die Form eines EKGs ist trotzdem persönlich: Gib die Datei nur weiter, wem du vertraust.</p>
-    </div>
-    <div class="card native-only" id="curve-export">
-      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#chat-circle-text"/></svg>Testdaten zur Tageskurve</h2>
+    </details>
+    <details class="card fold-card native-only" id="curve-export">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#chat-circle-text"/></svg>Testdaten zur Tageskurve</h2></summary>
       <p class="small">Dein Puls der letzten 30 Tage, um zu prüfen, ob die Tageskurve die richtigen Abschnitte findet.</p>
       <div class="btns"><button id="curve-save">Testdaten speichern</button><button id="curve-share" class="secondary">teilen</button></div>
       <p id="curve-status" class="small muted" role="status"></p>
       <p class="small muted">Enthalten: Puls alle 2 Minuten, Schlafzeiten, Aktivitäten der Uhr, benannte Aktivitäten, Einbruchs- und Infekttage. Nicht enthalten: Datum, Name, Notizen und die Namen eigener Aktivitäten.</p>
-    </div>
-    <div class="card">
-      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#gear-six"/></svg>Einstellungen</h2>
+    </details>
+    <details class="card fold-card">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#gear-six"/></svg>Einstellungen</h2></summary>
       <p class="small muted" id="theme-label">Darstellung</p>
       <div class="seg" id="theme" role="radiogroup" aria-labelledby="theme-label">
         <button type="button" role="radio" data-theme-val="auto">Automatisch</button><button type="button" role="radio" data-theme-val="hell">Hell</button><button type="button" role="radio" data-theme-val="dunkel">Dunkel</button>
@@ -340,27 +337,28 @@
       <p class="small muted">Pulsgrenze, α1-Hinweis, Atemübung, Startwerte für den Vergleich, Live-Anzeigen. Als settings.json im Vollbackup.
         „Tageswerte eintragen“: Stress, Schritte oder Nacht-HRV für viele Tage auf einmal ins Tagebuch übernehmen (z. B. von der Garmin-Uhr).
         „Tagebuch aus Akte nachtragen“: ein Chat übersetzt deine früheren Aufzeichnungen in Tagebuch-Einträge.</p>
-    </div>
-    <div class="card">
-      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#hard-drives"/></svg>Speicher</h2>
+    </details>
+    <details class="card fold-card">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#hard-drives"/></svg>Speicher</h2><span id="todo-storage" class="todo" hidden></span></summary>
       <p id="storage-info" class="small"></p>
       <div class="btns"><button id="trash-open" class="secondary">Papierkorb</button><button id="reanalyse" class="secondary">Alle neu auswerten</button><button id="move-retry" class="secondary" hidden>In den geschützten Speicher umziehen</button><button id="wipe" class="secondary">Alle Daten löschen</button></div>
       <progress id="reanalyse-progress" max="1" value="0" hidden></progress>
-    </div>
-    <div class="card web-only">
-      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#calculator"/></svg>Referenz-Nachrechnung</h2>
+    </details>
+    <details class="card fold-card web-only">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#calculator"/></svg>Referenz-Nachrechnung</h2></summary>
       <p class="small">Optional und einmalig: rechnet alle Aufnahmen mit dem Python-Referenzskript nach und vergleicht sie mit der App. Dafür lädt eine eigene Seite
         ca. 50 MB Python (nur Programmcode von cdn.jsdelivr.net; es werden keine Daten gesendet). Das dauert lange: Handy ans Ladegerät, Seite im Vordergrund lassen.</p>
       <div class="btns"><a class="button secondary" href="referenz.html">Referenz-Nachrechnung öffnen</a></div>
-    </div>
-    <div class="card">
-      <h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#info"/></svg>Über</h2>
-      <p class="small"><span class="app-name">EKG-Logger</span> <span id="app-version"></span>, Auswertung <span id="analysis-version"></span> (Definitionen aus kardio_report.py). Alle Daten bleiben auf diesem Gerät; es gibt keinen Server und kein Tracking.
+    </details>
+    <details class="card fold-card">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#info"/></svg>Über</h2></summary>
+      <p class="small"><span class="app-name">EKG-Logger</span> <span id="app-version"></span>, Auswertung <span id="analysis-version"></span> (Definitionen aus kardio_report.py)<span class="web-only">, Stand <span id="ver-cache">–</span></span>. Alle Daten bleiben auf diesem Gerät; es gibt keinen Server und kein Tracking.
       Nicht ausgewertet werden QT-Zeit und ST-Strecke (ein Brustgurt-Kanal mit 130 Hz reicht dafür nicht) sowie „Emotions“-, Ayurveda- oder TCM-Profile.</p>
+      <p class="small native-only">PAISPace fragt beim Öffnen höchstens einmal am Tag bei GitHub nach einer neuen Version. Messwerte werden dabei nicht übertragen. Installiert wird nur, was mit dem Schlüssel von PAISPace signiert ist.</p>
       <p class="small native-only">Die App zu deinstallieren löscht auch alle Messungen. Vorher ein Vollbackup sichern.</p>
       <p class="small web-only">Alle Website-Daten dieser Adresse zu löschen (Chrome-Einstellungen) löscht auch alle Messungen. Vorher ein Vollbackup sichern.</p>
       <p class="small muted">Icons: Phosphor Icons (MIT), Lucide (ISC), Tabler Icons (MIT). Schrift: Nunito (SIL Open Font License).</p>
-    </div>
+    </details>
   </section>
 
   <!-- Persönliche Einstellungen (settings.json) -->
@@ -461,6 +459,12 @@
   </section>
 </main>
 <button id="job" class="job" hidden><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15.9"/><circle id="job-ring" cx="18" cy="18" r="15.9" pathLength="100"/></svg><b id="job-pct"></b><span id="job-text"></span></button>
+<!-- Abgedunkelte Atemübung (dimview.js) -->
+<div id="dim" class="dim" role="dialog" aria-modal="true" aria-label="Atemübung, abgedunkelt" hidden>
+  <div id="dim-curve" class="dim-curve"></div>
+  <p id="dim-note" class="dim-note" role="status"></p>
+  <button type="button" id="dim-off" class="dim-off" aria-label="Abdunkeln beenden">×</button>
+</div>
 <div id="pocket" class="pocket" hidden>
   <div class="pocket-zone" id="pocket-unlock"><span>Entsperren: 2 s halten</span><i></i></div>
   <div class="pocket-main">

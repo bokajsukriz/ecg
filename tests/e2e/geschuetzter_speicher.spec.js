@@ -2,6 +2,7 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { auf } from './mehr.js';
 const ZIP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'synthetic', 'synth_backup_beispiel.zip');
 
 /** Zusage „dauerhaft speichern“ wie bei einer installierten App */
@@ -53,7 +54,7 @@ test('Umzug: alles kommt unverändert an, alte Datenbank verschwindet, Löschen 
   await expect(page.locator('#storage-info')).toContainText('Geschützter Speicher: an');
   await expect(page.locator('#move-retry')).toBeHidden();
   page.on('dialog', (d) => d.accept());
-  await page.click('#wipe');
+  await auf(page, '#wipe'); await page.click('#wipe');
   await expect(page.locator('[data-view="welcome"]')).toBeVisible();
   await page.reload();
   await expect(page.locator('[data-view="welcome"]')).toBeVisible();
@@ -79,8 +80,8 @@ test('Umzug scheitert unterwegs: Hauptspeicher bleibt gültig, auf Knopfdruck ne
   await page.evaluate(() => sessionStorage.setItem('stoeren', 'nein'));
   await page.reload(); // von selbst erst nach einem Tag wieder
   expect((await snapshot(page)).home).toBe('main');
-  await expect(page.locator('#move-retry')).toBeVisible();
-  await page.click('#move-retry');
+  await auf(page, '#move-retry'); await expect(page.locator('#move-retry')).toBeVisible();
+  await auf(page, '#move-retry'); await page.click('#move-retry');
   await expect.poll(async () => { try { return (await snapshot(page)).home; } catch { return null; } }).toBe('bucket');
   expect(data(await snapshot(page))).toEqual(data(before));
 });

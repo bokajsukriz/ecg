@@ -16,7 +16,7 @@ import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay, 
 import { extraBeats, extraBeatsHtml } from './extrabeats.js';
 import { followHtml, readState, eventsHtml, readEvent, weekFormHtml, readWeek } from './surveyview.js';
 import { crashFollow, dayState, eveningDone, Q_FIELDS, qAnswered, eventsOf, weeksOf, actsOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel, estAfterEdit, withoutEst } from './survey.js';
-import { breathSetupHtml, paceHtml, paceNumber, clampPace, dotAt, waveLoop, SIGH, SLOW } from './breathview.js';
+import { fillAt, breathSetupHtml, paceHtml, paceNumber, clampPace, dotAt, waveLoop, SIGH, SLOW } from './breathview.js';
 import { BREATH, BREATH_WORD, RESONANCE, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS, wholeCycles } from './breath.js';
 import { RES, resonancePlan, testState } from './resonance.js';
 import { resonanceHtml } from './resonanceview.js';
@@ -47,6 +47,7 @@ const BP_GRACE_S = 180; // so lange darf der Stehtest nach den 10 min für die l
 import { lineChartSvg, rmssdLines, dashHtml, thinPts, RANGES } from './liveview.js';
 import { buzz, BUZZ } from './buzz.js';
 import { BREATH_ART } from './pacerart.js';
+import { dimSvg, waveRuns, DIM } from './dimview.js';
 import { EkgScreen } from './ekglive.js';
 import { EKG, SYMPTOM, spotLabel, ekgSignal } from './analysis/ekg.js';
 import { parseRecordingFiles } from './analysis/parse.js';
@@ -136,13 +137,14 @@ async function routeInner(my) {
 }
 window.addEventListener('popstate', () => {
   if (skipPop) { skipPop = false; return; }
+  if (!$('dim').hidden) { dim(false); skipPop = true; history.forward(); return; } // Zurück beendet nur das Abdunkeln, die Übung läuft weiter
   if (sheetStep) { sheetStep = false; if (dc?.form) { dc.form = null; drawSheet(); return; } } // Zurück schließt nur das Eintragen
   route();
 });
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (!b) return; if (b.classList.contains('nav')) dcDay = null; go(b.dataset.go); }); // der Reiter „Tag“ beginnt bei heute
 
 /** Fehler und Hinweise, auf die man reagieren muss: Einblendung bleibt bis zum Schließen */
-function banner(msg) { $('banner').hidden = !msg; $('banner-text').textContent = msg || ''; if (msg) hideToast(); }
+function banner(msg) { $('banner').hidden = !msg; $('banner-text').textContent = msg || ''; if (msg) hideToast(); dimNote(); }
 $('banner-close').onclick = () => banner('');
 /** Rückmeldung als Einblendung, verschwindet von selbst (Tippen blendet sofort aus); stay = bleibt bis zur nächsten Meldung */
 let toastTimer = null;
@@ -156,7 +158,7 @@ $('toast').onclick = hideToast;
 function log(msg) { banner(msg); console.warn(msg); }
 
 // ---------- Geräte-Ereignisse
-function alertMsg(msg) { const a = $('alert'); a.hidden = !msg; a.textContent = msg || ''; }
+function alertMsg(msg) { const a = $('alert'); a.hidden = !msg; a.textContent = msg || ''; dimNote(); }
 let stalled = null; // { hr, ecg }: Gurt verbunden, aber diese Datenströme schweigen
 let noContact = false; // Gurt meldet fehlenden Hautkontakt (Anzeige neben dem Bluetooth-Symbol)
 const handlers = {
@@ -653,7 +655,7 @@ async function startRecording() {
   $('ms-title').textContent = sitRun ? 'Handy-Vergleich' : { morgen: 'Morgen', ruhe: 'Ruhe', aktivitaet: activity ? 'Offene Messung' : 'Spaziergang', atemuebung: resRun ? 'Resonanztest' : 'Atemübung', ekg: 'EKG' }[mode] || 'Messung';
   msTick();
   $('pacer').hidden = !rec.breath; showArt(); $('pacer-dot').className = 'pacer-dot'; $('pacer-txt').textContent = phases[0].key === 'baseline' ? 'normal atmen' : 'gleich geht es los';
-  $('breath-hint').hidden = !rec.breath;
+  $('breath-hint').hidden = !rec.breath; $('dim-on').hidden = !rec.pulse;
   startLive({ protocol, mode });
   startEkg(); $('mark').hidden = rec.ekg; // eigene Taste „Ich spüre was“
   $('sound-toggle').hidden = live; showSound();
@@ -1177,7 +1179,7 @@ async function flipArt(dir = 1) {
 for (const id of ['pacer', 'pr-pacer']) { $(id).onclick = () => flipArt(); onSwipe($(id), (dir) => flipArt(-dir)); }
 /** Pulskurve zeichnen, etwa 15 Bilder pro Sekunde; hört auf, sobald ein anderes Bild gewählt oder die Messung zu Ende ist */
 function drawPulse(at = performance.now()) {
-  const p = rec?.pulse; if (!p || artNow() !== 'puls') return;
+  const p = rec?.pulse; if (!p || artNow() !== 'puls' || !$('dim').hidden) return;
   p.raf = requestAnimationFrame(drawPulse);
   if (at - p.drawn < 60) return;
   p.drawn = at;
@@ -1187,6 +1189,36 @@ function drawPulse(at = performance.now()) {
   $('pacer-dot').innerHTML = pulseCurveSvg({ runs, range: p.range, now, silent: now - p.last > 5 * (rec.speed || 1),
     breath: from != null ? { key: b.key, from, to: from + rec.meta.planned - b.el0 } : null });
 }
+/**
+ * Abgedunkelt: schwarzer Bildschirm mit Pulsverlauf (ohne Gurt: Atemkurve) und einem X. Übung, Ton und Vibration laufen unverändert weiter.
+ * Warnungen stehen gedämpft unter der Kurve. Am Ende bleibt es dunkel, bis man das X antippt. Im Resonanztest fehlt der Knopf wie die Pulskurve.
+ */
+let dimRaf = 0, dimDrawn = 0, dimRange = null;
+const dimRuns = () => !!rec || !!(practice && !practice.done);
+function dim(on) {
+  $('dim').hidden = !on; cancelAnimationFrame(dimRaf); dimRange = null; dimDrawn = 0;
+  window.ekgNative?.call('full', { on }).catch(() => {});
+  if (on) { dimNote(); drawDim(); $('dim-off').focus({ preventScroll: true }); } else { $('dim-curve').innerHTML = ''; if (rec?.pulse) showArt(); }
+}
+function dimNote() { if (!$('dim').hidden) $('dim-note').textContent = dimRuns() ? $('alert').textContent || $('banner-text').textContent : 'Fertig'; } // Meldungen nach dem Ende warten unter dem Schwarz
+function drawDim(at = performance.now()) {
+  if ($('dim').hidden) return;
+  if (!dimRuns()) { $('dim-curve').innerHTML = ''; return dimNote(); }
+  dimRaf = requestAnimationFrame(drawDim);
+  if (dimDrawn && at - dimDrawn < 60) return;
+  dimDrawn = at;
+  const box = $('dim-curve'), size = { w: box.clientWidth, h: box.clientHeight };
+  if (!rec) { // ohne Gurt
+    const t = Math.max(0, (performance.now() - practice.t0) / 1000);
+    box.innerHTML = dimSvg({ runs: waveRuns(practice.key, t), range: { lo: 0, hi: 1 }, now: t, fill: fillAt(practice.key, t), past: DIM.wave, ...size });
+    return;
+  }
+  const b = rec.breath, now = wallS(Date.now() - rec.wall0), runs = rec.pulse.trace.runs(now - PC.past), t = b.t0 != null ? now - wallS(b.t0 - rec.wall0) : -1;
+  dimRange = pulseRange(runs, dimRange, 0.08);
+  box.innerHTML = dimSvg({ runs, range: dimRange, now, fill: t >= 0 && t < rec.meta.planned - b.el0 ? fillAt(b.key, t) : null, ...size });
+}
+$('dim-on').onclick = $('pr-dim').onclick = () => dim(true);
+$('dim-off').onclick = () => dim(false);
 /** Dauer und Richtung der Bewegung an das Atembild geben */
 function movePacer(dot, kind, s) { dot.style.transitionDuration = dot.style.animationDuration = `${s}s`; dot.className = `pacer-dot ${kind}`; }
 /** Atem-Taktgeber: Das Atembild wächst beim Einatmen und wird beim Ausatmen kleiner; Klangschale bei jedem Wechsel */
@@ -1328,7 +1360,7 @@ async function stopRecording(reason, { discard = false } = {}) {
     r.meta.deleted_at = new Date().toISOString();
     try { await store.putMeta(r.meta); } catch (e) { showError(e); }
     await go('live');
-    toast('Messung verworfen. Sie liegt 30 Tage im Papierkorb (Mehr → Papierkorb).');
+    toast('Messung verworfen. Sie liegt 30 Tage im Papierkorb (Mehr → Speicher → Papierkorb).');
     return;
   }
   await afterRecording(r.meta);
@@ -2388,6 +2420,8 @@ $('import-file').onchange = (e) => startImport(e.target.files);
 $('welcome-empty').onclick = async () => { await store.setSetting('welcomed', true); go('home'); };
 
 // ---------- Mehr
+/** Hinweis auf der zugeklappten Karte, wenn darin etwas zu tun ist; leer = nichts zu tun */
+const todo = (id, text) => { const el = $('todo-' + id); el.textContent = text || ''; el.hidden = !text; };
 async function renderMore() {
   drawGarmin().catch(showError);
   drawScreen().catch(showError);
@@ -2400,7 +2434,7 @@ async function renderMore() {
   $('backup-dir').className = ds === 'none' ? '' : 'secondary';
   $('backup-now').hidden = ds === 'none';
   $('chat-n').value = String(S.chatN);
-  $('ver-app').textContent = APP_VERSION; $('ver-analysis').textContent = ANALYSIS_VERSION; swCacheName().then((n) => { $('ver-cache').textContent = n || 'ohne Service Worker'; });
+  $('ver-app').textContent = APP_VERSION; swCacheName().then((n) => { $('ver-cache').textContent = n || 'ohne Service Worker'; });
   $('app-version').textContent = APP_VERSION; $('analysis-version').textContent = ANALYSIS_VERSION;
   const auto = await store.getSetting('lastAutoBackup');
   $('backup-status').textContent = (ds === 'none' ? 'Noch kein Backup-Ordner gewählt. ' : `Backup-Ordner: ${(await store.getSetting('backupDir'))?.name || 'gewählt'}${ds === 'granted' ? '' : ' (Erlaubnis nötig: „Jetzt sichern“)'}. `) +
@@ -2409,6 +2443,7 @@ async function renderMore() {
   if (ds !== 'none' && S.autoBackup && auto?.at && plan.calm) $('backup-status').textContent += ` ${nextBackupText(plan)}`;
   const tryInfo = await store.getSetting('lastAutoBackupTry');
   if (tryInfo && !tryInfo.ok && (!auto?.at || tryInfo.at > auto.at)) $('backup-status').textContent += ` Letzter Versuch ${new Date(tryInfo.at).toLocaleString('de-DE')} ohne Erfolg: ${tryInfo.text}`;
+  todo('backup', ds === 'prompt' && S.autoBackup ? 'Erlaubnis nötig' : ds !== 'none' && tryInfo && !tryInfo.ok && (!auto?.at || tryInfo.at > auto.at) ? 'Nicht gesichert' : ds === 'none' && S.autoBackup && !$('backup-dir').hidden ? 'Ordner fehlt' : '');
   let st = '';
   try {
     const { native, home, supported, problem, persisted, estimate: est } = await store.storageState();
@@ -2419,6 +2454,7 @@ async function renderMore() {
       : supported ? `Geschützter Speicher: noch nicht. ${why} Deine Daten sind unverändert da, wo sie waren.`
       : `Geschützter Speicher: in diesem Browser nicht möglich (Chrome ab Version 122). Dauerhafte Speicherung: ${persisted ? 'gewährt' : 'nicht gewährt (der Browser darf bei Platzmangel löschen; App installieren hilft)'}.`;
     $('move-retry').hidden = native || home === 'bucket' || !supported;
+    todo('storage', !$('move-retry').hidden && problem && problem !== 'zusage' ? 'Bitte ansehen' : ''); // auf die Zusage von Chrome kann man nur warten
     if (est) st += ` Belegt: ${(est.usage / 1048576).toFixed(1)} MB von etwa ${(est.quota / 1073741824).toFixed(1)} GB.`;
   } catch { /* egal */ }
   const metas = await store.allMeta(), entries = await store.allEntries();
@@ -2530,8 +2566,7 @@ async function loadCurve(rows, entries) {
 async function phoneStrip(day) {
   if (!window.ekgNative || !(await store.getSetting('screenTime', false))) return null;
   const s = await screentime.load(), d = s.days.find((x) => x.date === day); if (!d) return null;
-  const { on, calm } = phonepulse.splitDay(d, (p) => screentime.isSkipped(p, s.skip)), m = (l) => l.map(([a, b]) => [a / 60, b / 60]);
-  return { on: m(on), calm: m(calm.filter(([a, b]) => b - a >= phonepulse.CALM_LONG / 1000)) };
+  return { on: phonepulse.splitDay(d, (p) => screentime.isSkipped(p, s.skip)).on.map(([a, b]) => [a / 60, b / 60]) }; // nur, was mitzählt
 }
 /** Je Tag der Puls am Handy und ohne. Ausgenommen werden körperliche Aktivitäten, Telefonate und Aufgezeichnetes, nicht Aufregung oder Kopfarbeit: Die kann gerade vom Handy kommen */
 async function phoneDays(screen, entries) {
@@ -2646,6 +2681,7 @@ async function drawGarmin() {
   if (!window.ekgNative) return;
   const [st, info, days] = await Promise.all([garmin.status(), garmin.info(), garmin.allDays()]);
   $('garmin-more').innerHTML = garminMoreHtml(st, info, days.length, garmin.isRunning());
+  todo('garmin', st.key && info.last?.code === 'schluessel' ? 'Neuer Schlüssel nötig' : '');
 }
 /** Schritte, Stress und Nacht-HRV ins Tagebuch. Wird dort gerade getippt, bleibt der offene Tag bis zum nächsten Mal unberührt. */
 async function garminToDiary() {
@@ -2730,6 +2766,7 @@ async function drawScreen() {
   if (!window.ekgNative) return;
   const [on, st, days, warn, min, may] = await Promise.all([store.getSetting('screenTime', false), screentime.status(), screentime.load(), store.getSetting('warn', false), store.getSetting('warnMin', screentime.WARN_MIN), screentime.warnAllowed()]);
   $('screen-more').innerHTML = screenMoreHtml(on, st, days.days, { on: warn, min, ...may });
+  todo('screen', on && st.supported && (!st.granted || (warn && !may.over)) ? 'Freigabe fehlt' : '');
 }
 /** Warnung nach langer Handyzeit: Android den gewünschten Stand sagen. Auch beim Öffnen und Zurückkehren, falls Android sie beendet hat */
 let warnQuiet = 0; // während des Handy-Vergleichs: bis wann sie schweigt (ms)
@@ -2780,6 +2817,7 @@ async function drawCalls() {
   if (!window.ekgNative) return;
   const [on, ok, all] = await Promise.all([store.getSetting('calls', false), calls.granted(), store.allEntries()]), own = actsOf(all).filter(calls.isCall);
   $('calls-more').innerHTML = calls.callsMoreHtml(on, ok, own.length, own.filter(calls.isOpen).length);
+  todo('calls', on && !ok ? 'Freigabe fehlt' : '');
 }
 /** Neue Telefonate eintragen: beim Öffnen und Zurückkehren, nie während einer Messung → Zahl der neuen */
 let callsBusy = false;

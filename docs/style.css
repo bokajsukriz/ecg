@@ -620,6 +620,12 @@ button.tile { display: flex; flex-direction: column; justify-content: flex-start
 .vd-row { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; font-size: .92rem; } .vd-row b { min-width: 58px; text-align: right; white-space: nowrap; } .vd-row svg { display: block; width: 100%; height: 12px; } .vd-row span { overflow-wrap: anywhere; } .vd-app { fill: var(--btn); }
 .vd-svg { display: block; width: 100%; height: auto; margin-top: 8px; } .vd-l0, .vd-l1, .vd-l2, .vd-now { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; } .vd-l0 { stroke: var(--c-line); } .vd-l1 { stroke: var(--btn); } .vd-l2 { stroke: var(--c-dot); } .vd-now { stroke: var(--fg); stroke-width: 3.5; } .vd-dot { fill: var(--fg); stroke: var(--card); stroke-width: 2; }
 .vd-start { stroke: var(--c-out); stroke-dasharray: 4 3; } .vd-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .85rem; color: var(--mut); } .vd-key span { display: inline-flex; align-items: center; gap: 6px; } .vd-key svg { width: 16px; height: 10px; }
+/* „Mehr“: zugeklappte Karten, Hinweis rechts nur, wenn darin etwas zu tun ist */
+.fold-card { padding: 0 16px; margin: 10px 0; } .fold-card[open] { padding-bottom: 16px; }
+.fold-card > summary { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 6px 0; color: var(--fg); list-style: none; } .fold-card > summary::-webkit-details-marker { display: none; }
+.fold-card > summary h2 { flex: 1; min-width: 0; margin: 0; } .fold-card > summary::after { content: ''; flex: none; width: 8px; height: 8px; margin: -4px 4px 0; border: solid var(--mut); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); } .fold-card[open] > summary::after { margin-top: 4px; transform: rotate(-135deg); }
+.todo { flex: none; padding: 3px 10px; border-radius: 999px; background: var(--warnbg); color: var(--danger); font-size: .8rem; font-weight: 700; }
+.up-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } #update-status { margin: 10px 0 0; } #update-status:empty { display: none; } #update-reload { margin-top: 10px; }
 #value details.card > summary { color: var(--fg); font-weight: 700; }
 #value-title { font-size: min(2.1rem, 8.4vw); min-width: 0; } #value .tc-now { display: none; }
 /* Tageskurve */
@@ -654,10 +660,17 @@ body:has(.dc-sheet) { overflow: hidden; } .dc-dim { position: fixed; inset: 0; z
 #recent-card { margin-top: 14px; }
 /* Handyzeit unter der Pulskurve und „Puls am Handy“ */
 :root { --phone: #3d7cc9; --phone-bg: #e3effc; } @media (prefers-color-scheme: dark) { :root { --phone: #7db4f5; --phone-bg: #27486a; } }
-.dc-phone { fill: var(--phone); } .dc-calm { fill: none; stroke: var(--phone); stroke-width: 1.5; }
+.dc-phone { fill: var(--phone); }
 .pp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 6px; } .pp-two > div { border-radius: 18px; padding: 10px 14px; background: var(--soft); } .pp-two > div:first-child { background: var(--phone-bg); }
 .pp-two span { font-size: .85rem; } .pp-two b { display: block; font-size: 2rem; line-height: 1.1; font-weight: 900; font-variant-numeric: tabular-nums; } .pp-two small { font-size: .75rem; } .pp-say { font-size: 1.15rem; font-weight: 800; margin: 8px 0 2px; }
 .pp-dot { fill: var(--phone); stroke: var(--card); stroke-width: 1.5; } .pp-range { fill: var(--phone); opacity: .2; } .pp-mean { stroke: var(--phone); stroke-width: 3; } .pp-zero { stroke: var(--fg); stroke-width: 1.5; }
 /* Anstrengung des Tages */
 .dl { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); } .dl p { margin: 6px 0 0; } .dl .dl-k { margin: 0; color: var(--mut); } .dl .dl-n { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0; } .dl-n b { font-size: 2.4rem; line-height: 1.15; font-weight: 800; } .dl-n small { color: var(--mut); } .dl-n span { margin-left: auto; font-weight: 800; }
 .dl-bar { display: block; width: 100%; height: auto; margin: 4px 0; } .dl-t { fill: var(--soft); } .dl-p { fill: var(--btn); } .dl-f { fill: var(--c-line); } .dl-u { fill: none; stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 3 3; }
+/* Abgedunkelte Atemübung: immer schwarz, sanftes Rot, Meldungen in Grau, unabhängig vom hellen oder dunklen Design */
+.dim { position: fixed; inset: 0; z-index: 100; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dim-curve { position: absolute; left: 0; right: 0; top: 28%; height: 40%; overflow: hidden; } .dim-curve svg { display: block; }
+.dim-l { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; } .dim-s { stop-color: #a4524d; } .dim-d { fill: #bd6a63; }
+.dim-note { position: absolute; left: 24px; right: 24px; top: 74%; margin: 0; text-align: center; color: #b5aca4; }
+.dim-off { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: 8px; width: 56px; height: 56px; padding: 0; background: transparent; color: #6e625f; font-size: 2rem; font-weight: 400; line-height: 1; }
+#view-btns { flex-wrap: wrap; } #dim-on, #pr-dim { white-space: nowrap; }

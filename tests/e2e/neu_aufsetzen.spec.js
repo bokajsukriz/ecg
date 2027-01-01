@@ -2,6 +2,7 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { auf } from './mehr.js';
 const ZIP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'synthetic', 'synth_backup_beispiel.zip');
 
 const dump = (page) => page.evaluate(async () => {
@@ -75,10 +76,10 @@ test('Alle Daten löschen: zweimal bestätigen, danach Willkommensseite', async 
   await page.click('nav [data-go="more"]');
   let n = 0;
   page.on('dialog', (d) => (++n === 2 ? d.dismiss() : d.accept())); // erst beim zweiten Mal abbrechen
-  await page.click('#wipe');
+  await auf(page, '#wipe'); await page.click('#wipe');
   await expect.poll(() => n).toBe(2);
   expect((await dump(page)).metas.length).toBeGreaterThan(0);
-  await page.click('#wipe');
+  await auf(page, '#wipe'); await page.click('#wipe');
   await expect(page.locator('[data-view="welcome"]')).toBeVisible();
   const s = await dump(page);
   expect([s.metas, s.analyses, s.entries]).toEqual([[], [], []]);
@@ -102,15 +103,15 @@ test('Ordnerwahl nach Datenverlust: vorhandenes hrv-backup.zip bleibt erhalten, 
     return o;
   });
   await page.click('nav [data-go="more"]');
-  await page.click('#backup-dir');
+  await auf(page, '#backup-dir'); await page.click('#backup-dir');
   await expect(page.locator('#toast')).toContainText('liegt weiter im Ordner: hrv-backup_alt_');
   let f = await files();
   expect(Object.keys(f)).toHaveLength(2);
   expect(f[Object.keys(f).find((n) => n.includes('_alt_'))]).toBe(54321);
-  await page.click('#backup-now');
+  await auf(page, '#backup-now'); await page.click('#backup-now');
   await expect(page.locator('#toast')).toContainText('Vollbackup aktualisiert');
   await expect(page.locator('#toast')).not.toContainText('_alt_');
-  await page.click('#backup-dir'); // derselbe Ordner noch einmal
+  await auf(page, '#backup-dir'); await page.click('#backup-dir'); // derselbe Ordner noch einmal
   await expect(page.locator('#toast')).toContainText('Vollbackup aktualisiert');
   f = await files();
   expect(Object.keys(f)).toHaveLength(2);

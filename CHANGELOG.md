@@ -2,6 +2,21 @@
 
 ## Unveröffentlicht
 
+### Atemübung abdunkeln (App 3.44.0)
+- Während der Atemübung gibt es den Knopf „Abdunkeln“: schwarzer Bildschirm, darauf nur der Pulsverlauf in sanftem Rot und ein X. Ohne Gurt steht dort die Atemkurve.
+- Der Punkt am Ende der Linie wird beim Einatmen größer und beim Ausatmen kleiner. Ton oder Vibration laufen wie eingestellt weiter.
+- X oder „Zurück“ beenden nur das Abdunkeln, die Übung läuft weiter. Warnungen stehen gedämpft unter der Kurve. Nach dem Ende bleibt es dunkel mit „Fertig“, bis man das X antippt.
+- In der Android-App verschwinden dabei auch Status- und Navigationsleiste.
+- Im Resonanztest gibt es den Knopf nicht, weil der Puls das Atmen beeinflussen würde. Service-Worker-Cache v155.
+
+### Tagesverlauf: nur Handyzeit, die mitzählt (App 3.44.0)
+- Der Streifen unter der Pulskurve zeigt nur noch Handyzeit, die mitzählt. Ausgenommene Apps (etwa Headspace) und ihr Eintrag in der Legende entfallen. An der Rechnung ändert sich nichts.
+
+### „Mehr“ übersichtlicher (App 3.44.0)
+- Alle Abschnitte sind zugeklappt und öffnen sich per Antippen. Oben bleiben nur der Knopf „Nach Updates suchen“ und die Versionsnummer.
+- Ist in einem Abschnitt etwas zu tun, steht das rechts auf der zugeklappten Zeile: etwa „Freigabe fehlt“, „Neuer Schlüssel nötig“ oder „Nicht gesichert“.
+- Stand, Auswertungsversion und der Hinweis zur Update-Suche stehen jetzt unter „Über“. Service-Worker-Cache v155.
+
 ### Handyzeit-Warnung über den ganzen Bildschirm (App 3.43.0)
 - Die Warnung überlagert jetzt den ganzen Bildschirm und bleibt, bis man „Verstanden“ antippt. „Zurück“ und „Start“ schließen sie nicht. Der Knopf reagiert erst nach 1,5 Sekunden, damit man sie nicht aus Versehen wegtippt.
 - Dafür braucht es einmal die Freigabe „Über anderen Apps einblenden“, erklärt unter „Mehr → Bildschirmzeit“. Ohne sie kommt weiter der kleine Hinweis.

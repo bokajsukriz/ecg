@@ -1,5 +1,6 @@
 // Ende-zu-Ende: Überblick im Verlauf (erfundene Werte): Aufbau, Tag wählen, Zeitraum, Grenze, Darstellung ohne CSP-Fehler.
 import { test, expect } from '@playwright/test';
+import { auf } from './mehr.js';
 
 /** Tage bis gestern eintragen, die letzten beiden mit Einbruch */
 async function fill(page, n) {
@@ -46,7 +47,7 @@ test('Wenige Daten: Kacheln, Tag wählen, Zeitraum merken, Tagebuch öffnen, Gre
   await noOverflow(page);
   await page.click('#ov-day [data-kind="day"]'); await expect(page.locator('[data-view="diary"]')).toBeVisible(); await expect(page.locator('#day-sub')).toHaveText('gestern');
   // Grenze in den Einstellungen
-  await page.evaluate(() => { location.hash = '#settings'; }); await page.locator('nav [data-go="more"]').click(); await page.click('#open-settings');
+  await page.evaluate(() => { location.hash = '#settings'; }); await page.locator('nav [data-go="more"]').click(); await auf(page, '#open-settings'); await page.click('#open-settings');
   const f = page.locator('[data-path="overview.load_threshold"]'); await f.fill('9'); await f.blur(); await page.waitForTimeout(300);
   await page.click('nav [data-go="history"]'); await expect(page.locator('.ov-key')).toContainText('ab 9 Punkten');
   expect(errors).toEqual([]);
