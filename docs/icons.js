@@ -8,7 +8,7 @@ export const rowIcon = (mode, activity) => (mode === 'aktivitaet' && KIND_ICON[a
 
 const ACT_ICON = {
   Spaziergang: 'person-simple-walk', Haushalt: 'broom', Einkaufen: 'basket', Arbeit: 'briefcase', Arzttermin: 'stethoscope',
-  'Besuch/Treffen': 'users-three', Bildschirm: 'laptop', Autofahren: 'car', Sport: 'barbell', 'Hinlegen/Pause': 'bed', Telefonat: 'phone', Aufregung: 'lightning', 'Lärm und Reize': 'speaker-high',
+  'Besuch/Treffen': 'users-three', Bildschirm: 'laptop', Autofahren: 'car', Sport: 'barbell', 'Hinlegen/Pause': 'bed', Telefonat: 'phone', 'Offene Messung': 'sneaker-move', 'Aktivität laut Uhr': 'sneaker-move', Aufregung: 'lightning', 'Lärm und Reize': 'speaker-high',
 };
 /** Icon einer Tagebuch-Aktivität; eigene Einträge bekommen ein neutrales */
 export const actIcon = (name) => ACT_ICON[name] || 'sparkle';

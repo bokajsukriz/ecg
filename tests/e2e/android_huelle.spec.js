@@ -330,7 +330,7 @@ test('Tageskurve: Abschnitt benennen, Fehlendes eintragen, Stufe im Tagebuch, l�
       const k = addDays(T, -a), v = [];
       for (let m = 0; m < (a ? 1440 : 1120); m += 2) { const wake = m > 430 && m < 1350, up = !a && ((m >= 640 && m < 690) || (m >= 910 && m < 960)); v.push([timeAt(k, m), !a && m >= 780 && m < 820 ? null : Math.round((wake ? 74 + 5 * Math.sin(m / 95 + a) : 58) + 3 * Math.sin(m * 1.7 + a) + (up ? 27 : 0))]); }
       raw.push({ key: `puls-tag|${k}`, from: k, to: k, at: 1, json: { heartRateValues: v } });
-      days.push({ date: k, sleep_start: Date.parse(addDays(k, -1) + 'T22:40:00Z'), sleep_end: Date.parse(k + 'T07:10:00Z'), activities: a ? [] : [{ time: '15:12', duration_s: 2400, type: 'walking', hr: 101 }] });
+      days.push({ date: k, sleep_start: Date.parse(addDays(k, -1) + 'T22:40:00Z'), sleep_end: Date.parse(k + 'T07:10:00Z'), activities: a ? [] : [{ time: '15:12', duration_s: 240, type: 'walking', hr: 101 }] });
     }
     await mergeBackup({ days, raw, state: {}, info: {} }); location.hash = 'more';
   });
@@ -384,6 +384,32 @@ test('Telefonate: einschalten, erlauben, eintragen, Stufe antippen, gelöschte b
   await A(page, () => window.__android.calls.push([window.__later[3][0] + 3600000, 600])); await back(); await expect(rows).toHaveCount(2); await expect(rows.nth(1)).toContainText('16:00, 10 min');
   await page.evaluate(() => { location.hash = 'more'; }); await card.getByText('Unbewertete löschen').click(); await expect(card).toContainText('Einschalten'); await expect.poll(acts).toEqual([['Telefonat', 32, 2]]);
   await back(); await page.waitForTimeout(300); expect(await acts()).toHaveLength(1);
+});
+
+test('Gemessene und Garmin-Aktivitäten: stehen von selbst im Tag, bewerten, benennen, gelöschte bleiben weg', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await page.clock.setFixedTime(new Date('2026-03-20T19:00:00'));
+  await page.evaluate(async () => { // erfundene Werte: Spaziergang mit Stehen danach, offene Messung, Spaziergang von gestern
+    const { timeAt } = await import('./daycurve.js'), { mergeBackup } = await import('./garmin.js'), T = '2026-03-20', { store } = window.__ekg;
+    await mergeBackup({ days: [], raw: [{ key: `puls-tag|${T}`, from: T, to: T, at: 1, json: { heartRateValues: Array.from({ length: 560 }, (_, i) => [timeAt(T, i * 2), Math.round((i < 215 ? 55 : i >= 330 && i < 346 ? 98 : 72) + 4 * Math.sin(i / 9))]) } }], state: {}, info: {} });
+    const rec = (id, day, min, more) => store.putMeta({ id, started: new Date(timeAt(day, min)).toISOString(), status: 'ok', mode: 'aktivitaet', warnings: [], ...more });
+    await rec('geh-1', T, 660, { protocol: 'gehen', activity: 'spaziergang', duration: 2040, wallDuration: 2040, walkEnd: 1920 });
+    await rec('offen-1', T, 900, { protocol: 'aktivitaet', activity: 'offen', duration: 1200, wallDuration: 1200 });
+    await rec('geh-0', '2026-03-19', 840, { protocol: 'gehen', activity: 'spaziergang', duration: 900, wallDuration: 900, walkEnd: 900 });
+    // Uhr: derselbe Spaziergang von heute, dazu gestern einer, den es nur dort gibt
+    await mergeBackup({ days: [{ date: T, activities: [{ id: 1, type: 'walking', time: '10:57', duration_s: 2280 }] }, { date: '2026-03-19', activities: [{ id: 2, type: 'walking', time: '09:10', duration_s: 1500 }] }], raw: [], state: {}, info: {} });
+    location.hash = 'more';
+  });
+  const h = page.locator('[data-view="home"]'), rows = h.locator('#dc-list .dc-row'), pic = async (n) => { if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await page.screenshot({ path: `${process.env.BILDER}/${n}-${scheme}.png` }); } };
+  const diary = () => page.evaluate(async () => (await window.__ekg.store.getEntry('day-2026-03-20'))?.activities ?? null), home = async () => { await page.evaluate(() => { location.hash = 'more'; }); await page.click('nav [data-go="home"]'); };
+  await page.click('nav [data-go="home"]'); await expect(rows).toHaveCount(2); await expect(h.locator('#dc-svg [data-dc-edit]')).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('11:00, 32 min'); await expect(rows.nth(0)).toContainText('Bewerten'); await expect(rows.nth(1)).toContainText('Benennen'); expect(await diary()).toBe(null); await pic('messung-tag');
+  await rows.nth(0).click(); await expect(page.locator('#dc-title')).toHaveText('Spaziergang'); await h.locator('[data-dc-str="1"]').click(); await expect(rows.nth(0)).toContainText('leicht'); expect(await diary()).toBe('Spaziergang:1');
+  await rows.nth(1).click(); await expect(page.locator('#dc-title')).toHaveText('Was hast du gemacht?'); await h.locator('[data-dc-str="2"]').click(); await h.locator('[data-dc="save"]').click(); await expect(page.locator('#dc-err')).toContainText('Aktivität wählen');
+  await h.locator('[data-dc-name="Haushalt"]').click(); await h.locator('[data-dc="save"]').click(); await expect(rows.nth(1)).toContainText('Haushalt'); expect(await diary()).toBe('Spaziergang:1; Haushalt:2');
+  page.on('dialog', (d) => d.accept()); await rows.nth(1).click(); await h.locator('[data-dc="del"]').click(); await expect(rows).toHaveCount(1); await home(); await expect(rows).toHaveCount(1);
+  // Gestern: unbewertet verschwindet mit der Messung
+  await h.locator('[data-dc="prev"]').click(); await expect(rows).toHaveCount(2); await expect(rows.nth(0)).toContainText('09:10, 25 min'); await expect(rows.nth(1)).toContainText('14:00, 15 min');
+  await page.evaluate(async () => { const { store } = window.__ekg, m = await store.getMeta('geh-0'); await store.putMeta({ ...m, deleted_at: new Date().toISOString() }); }); await home(); await expect(h.locator('.day-title')).toContainText('Heute'); await h.locator('[data-dc="prev"]').click(); await expect(h.locator('.day-title')).toContainText('19. März'); await expect(rows).toHaveCount(1); await expect(rows).toContainText('09:10');
 });
 
 test('Tageskurve mit wenigen Tagen: vorläufig gegen den Rest des Tages', async ({ page }) => {

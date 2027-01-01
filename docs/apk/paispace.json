@@ -1,5 +1,5 @@
 {
- "version": "3.40.0",
- "notes": "Am Ende des Spaziergangs wählst du „Beenden“ oder „2 min stehen“. Neu unter „Mehr“: Warnung nach langer Handyzeit am Stück und Telefonate automatisch eintragen. Beides schaltest du dort selbst ein. Nach einem Neustart des Handys zählt die Bildschirmzeit sofort.",
- "sha256": "6c15fd6f68a4bda16d6823cd53f118d831081adea68d1be71f855505f4675c77"
+ "version": "3.41.0",
+ "notes": "Was du mit dem Gurt misst (Spaziergang, offene Messung) oder auf der Garmin-Uhr startest, steht jetzt von selbst im Tagesverlauf, auch Früheres. Gleiches erscheint nur einmal. Wie viel Kraft es gekostet hat, tippst du über „Bewerten“ an.",
+ "sha256": "7e955f880d41c4f6144e0fe806f4292f95ccfd61466ca2866e486bda4b8ae2c8"
 }
