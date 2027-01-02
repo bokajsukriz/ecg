@@ -2,6 +2,8 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 test.use({ actionTimeout: 10000, viewport: { width: 390, height: 844 } });
+// Attrappe der Android-App unverändert aus android_huelle.spec.js
+const src = fs.readFileSync(new URL('./android_huelle.spec.js', import.meta.url), 'utf8'), fake = `(${src.slice(src.indexOf('function fakeAndroid()'), src.indexOf('\nconst A = '))})();`;
 const pic = async (page, name, o = {}) => { if (process.env.BILDER) await page.screenshot({ path: `${process.env.BILDER}/${name}.png`, ...o }); };
 const all = (page, kind) => page.evaluate(async (k) => (await window.__ekg.store.allEntries()).filter((e) => e.kind === k), kind);
 const fits = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -28,8 +30,7 @@ test('Hinweis nach einem schweren Tag lässt sich ausblenden und bleibt weg', as
   await page.click('[data-dc="after-hide"]'); await expect(page.locator('#plan-card')).toBeHidden(); await page.reload(); await expect(page.locator('#day-head')).toBeVisible(); await expect(page.locator('#plan-card')).toBeHidden();
 });
 
-test('Fehlender Ruhe- und Nachtpuls kommt aus den Verläufen; Arztseite auf einem Blatt', async ({ page }) => {
-  await page.evaluate(async () => {
+const seed = (page) => page.evaluate(async () => {
     const { addDays, dayOf } = await import('./survey.js'), { mergeBackup } = await import('./garmin.js'), t = dayOf(Date.now()), days = [], raw = [], S = window.__ekg.store;
     for (let a = 40; a >= 0; a--) {
       const k = addDays(t, -a), bad = [4, 5, 15, 16, 24, 33].includes(a);
@@ -39,9 +40,16 @@ test('Fehlender Ruhe- und Nachtpuls kommt aus den Verläufen; Arztseite auf eine
     raw.push({ key: 'puls-tag|' + t, at: 1, json: { restingHeartRate: 59, heartRateValues: [] } }, { key: 'schlaf-nacht|' + t, at: 1, json: { dailySleepDTO: { avgHeartRate: 62 } } });
     await mergeBackup({ days, raw, state: {}, info: {} });
   });
-  await page.reload();
+
+test('Android-App: fehlender Ruhe- und Nachtpuls kommt aus den Verläufen', async ({ page }) => {
+  await page.addInitScript(fake); await page.reload(); await seed(page); await page.reload();
   const g = page.locator('#garmin-night'); await expect(g.locator('[data-go="value/rhr"]')).toHaveAttribute('aria-label', /^Ruhepuls 59 /); await expect(g.locator('[data-go="value/sleep_hr"]')).toHaveAttribute('aria-label', /^Nachtpuls 62 /); await expect(g).not.toContainText('Body Battery');
   await g.scrollIntoViewIfNeeded(); await pic(page, 'tachos'); await fits(page);
+  await page.setViewportSize({ width: 320, height: 700 }); await fits(page); await pic(page, 'tachos-320');
+});
+
+test('Arztseite: Angaben bleiben, Datei passt auf ein Blatt', async ({ page }) => {
+  await seed(page); await page.reload(); await expect(page.locator('#day-head')).toBeVisible();
   await page.evaluate(() => { location.hash = 'more'; }); await page.click('#doc-export summary');
   await page.fill('#doc-since', '2026-11-02'); await page.fill('#doc-symptoms', 'Schnell erschöpft, Schwindel im Stehen'); await page.fill('#doc-questions', 'Welche Untersuchungen sind sinnvoll?\nWas hilft beim Stehen?'); await page.locator('#doc-questions').blur();
   await page.locator('#doc-export').scrollIntoViewIfNeeded(); await pic(page, 'arzt-eingabe'); await fits(page);

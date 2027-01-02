@@ -60,6 +60,7 @@
   <section data-view="home" hidden>
     <div id="day-head"></div>
     <div id="home-today">
+    <div class="card" id="head-ask" hidden></div>
     <div class="card" id="crash-follow" hidden></div>
     <div class="card" id="plan-card" hidden></div>
     <p id="ask-hint" class="ask" hidden></p>
@@ -314,6 +315,11 @@
       <div class="btns"><button id="doc-share">Seite teilen</button><button id="doc-save" class="secondary">speichern</button></div>
       <p id="doc-status" class="small muted" role="status"></p>
       <p class="small muted">Darauf stehen auch die Namen deiner Aktivitäten vor einem Einbruch. Medikamente und Untersuchungen ergänzt du von Hand.</p>
+    </details>
+    <details class="card fold-card">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#laptop"/></svg>Computerzeit</h2></summary>
+      <div id="computer-more"></div>
+      <p id="computer-status" class="small" role="status"></p>
     </details>
     <details class="card fold-card">
       <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#chat-circle-text"/></svg>Für Rückfragen im Chat</h2></summary>

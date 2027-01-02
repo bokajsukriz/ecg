@@ -32,7 +32,12 @@ export const STATE_LABEL = { none: 'nein', dip: 'Dip', crash: 'Einbruch', wired:
 export const LOADS = { weniger: 'weniger', ueblich: 'wie üblich', mehr: 'mehr' };
 export const Q_NUM_FIELDS = [...Q_ITEMS.map((q) => q.f), ...Q_YESNO.map((q) => q.f), ...Q_STATE.map((q) => q.f), 'q_short'];
 export const Q_FIELDS = [...Q_NUM_FIELDS, 'q_load', 'q_time'];
-export const Q_COLS = [...Q_ITEMS.map((q) => q.col), ...Q_YESNO.map((q) => q.col), 'belastung_gefuehl', 'schlechter_tag', 'abfrage_zeit', ...Q_STATE.map((q) => q.col)];
+export const Q_COLS = [...Q_ITEMS.map((q) => q.col), ...Q_YESNO.map((q) => q.col), 'belastung_gefuehl', 'schlechter_tag', 'abfrage_zeit', ...Q_STATE.map((q) => q.col), 'kopf_morgen'];
+/** „Wie ist der Kopf heute?“ am Morgen, ein Tipp auf der Startseite. Gehört nicht zur Abendabfrage und zählt dort nicht als Antwort */
+export const HEAD_F = 'head_morning', HEAD_LEVELS = [[1, 'klar'], [2, 'mittel'], [3, 'schlecht']];
+/** Gefragt wird morgens von 4 bis 13 Uhr, nachtragen geht im Tagebuch */
+export const headAsk = (e, hour) => hour >= 4 && hour < 13 && e?.[HEAD_F] == null;
+
 /** wurde an diesem Tag etwas in der Abendabfrage beantwortet? */
 export const qAnswered = (e) => !!e && (Q_NUM_FIELDS.some((f) => f !== 'q_short' && e[f] != null) || e.q_load != null);
 /** Abendabfrage erledigt? Der Tageszustand allein genügt nicht, denn nach ihm fragt schon morgens die Startseite */
@@ -99,7 +104,7 @@ export function withoutEst(e) {
   const out = { ...e, est: null, quality: 'eigene Angabe' };
   for (const f of estFields(e)) out[f] = null;
   if (!qAnswered(out)) out.q_time = null;
-  return qAnswered(out) || ['q_short', 'wellbeing_0_10', 'garmin_night_hrv_ms', 'steps', 'garmin_stress', 'note', 'symptoms', 'activities'].some((f) => filled(out[f])) ? out : null;
+  return qAnswered(out) || ['q_short', HEAD_F, 'wellbeing_0_10', 'garmin_night_hrv_ms', 'steps', 'garmin_stress', 'note', 'symptoms', 'activities'].some((f) => filled(out[f])) ? out : null;
 }
 
 /** Tageseintrag → Spalten; fehlende Antworten bleiben null und werden nie zu 0 */
@@ -107,7 +112,7 @@ export function qRow(e) {
   const n = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
   return {
     ...Object.fromEntries([...Q_ITEMS, ...Q_YESNO, ...Q_STATE].map((q) => [q.col, n(e[q.f])])),
-    belastung_gefuehl: e.q_load || null, schlechter_tag: n(e.q_short), abfrage_zeit: e.q_time || null,
+    belastung_gefuehl: e.q_load || null, schlechter_tag: n(e.q_short), abfrage_zeit: e.q_time || null, kopf_morgen: n(e[HEAD_F]),
   };
 }
 
@@ -151,7 +156,7 @@ export const weeksOf = (entries) => entries.filter((e) => e.kind === 'week' && !
   .sort((a, b) => (a.week_start < b.week_start ? -1 : 1));
 
 /** Spalten für summaries.csv (Backup) und das Einlesen */
-export const SURVEY_COLS = [...Q_FIELDS, ...EV_FIELDS, 'week_start', 'answered_at', ...W_FIELDS, ...ACT_FIELDS, 'plan_time'];
-export const SURVEY_NUM_COLS = [...Q_NUM_FIELDS, ...EV_NUM_FIELDS, 'act_min', 'act_strength'];
+export const SURVEY_COLS = [...Q_FIELDS, ...EV_FIELDS, 'week_start', 'answered_at', ...W_FIELDS, ...ACT_FIELDS, HEAD_F, 'plan_time'];
+export const SURVEY_NUM_COLS = [...Q_NUM_FIELDS, ...EV_NUM_FIELDS, 'act_min', 'act_strength', HEAD_F];
 /** Antwort des Wochenfragebogens aus Text: Stufe oder „nicht vorgekommen“ */
 export const parseW = (v) => (v === NA ? NA : v === '' || v == null || !Number.isInteger(Number(v)) ? null : Number(v));

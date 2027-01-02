@@ -1,12 +1,12 @@
 // Import: schon vorhandene Einträge Angabe für Angabe mit dem Backup abgleichen, statt sie ganz zu überspringen.
 // Es zählt nur, was im Backup ausgefüllt ist; leere Felder löschen nie etwas.
 import { parseLevels, levelsString, LEVELS } from './history.js';
-import { Q_STATE, Q_ITEMS, Q_YESNO, LOADS, W_ITEMS, W_FIELDS, EV_WORSE, EV_STRENGTH, EV_TYPES, evTypes, wText, dayOf, estFields, estMark, estUnclear, isEstimated, EST_PART } from './survey.js';
+import { Q_STATE, Q_ITEMS, Q_YESNO, LOADS, W_ITEMS, W_FIELDS, EV_WORSE, EV_STRENGTH, EV_TYPES, evTypes, wText, dayOf, estFields, estMark, estUnclear, isEstimated, EST_PART, HEAD_F, HEAD_LEVELS } from './survey.js';
 
 const LEVEL_LISTS = ['symptoms', 'activities']; // „Schwindel:2; Haushalt:1“: jeder Punkt zählt einzeln
 const SKIP = new Set(['entry_id', 'kind', 'source', 'quality', 'imported', 'duplicate', 'deleted_at', 'created', 'week_start', 'q_time', 'answered_at', 'est', 'garmin_auto']);
 const LABELS = {
-  note: 'Notiz', wellbeing_0_10: 'Befinden', garmin_night_hrv_ms: 'Nacht-HRV', steps: 'Schritte', garmin_stress: 'Stress', q_short: 'Schlechter Tag', q_load: 'Belastung',
+  note: 'Notiz', wellbeing_0_10: 'Befinden', garmin_night_hrv_ms: 'Nacht-HRV', steps: 'Schritte', garmin_stress: 'Stress', q_short: 'Schlechter Tag', q_load: 'Belastung', [HEAD_F]: 'Kopf am Morgen',
   datetime: 'Beginn', ev_duration_min: 'Dauer (min)', ev_types: 'Art', ev_strength: 'Stärke', ev_worse: 'Verschlechterung', ev_worse_at: 'Schlechter ab', ev_recovered_at: 'Wieder wie vorher',
   act_name: 'Aktivität', act_min: 'Dauer (min)', act_strength: 'Stufe', plan_time: 'Uhrzeit', mode: 'Art der Messung', counts: 'Zählt mit', posture: 'Lage', context: 'Tageszeit', symptoms: 'Symptome', meal_last_2h: 'Mahlzeit', caffeine: 'Koffein', route: 'Strecke', protocol: 'Protokoll', hr_bpm: 'Puls', rmssd_ms: 'RMSSD', sdnn_ms: 'SDNN',
   stand_symptoms_before: 'Beschwerden vor dem Stehen', stand_symptoms_during: 'Beschwerden beim Stehen', stand_symptoms_after: 'Beschwerden danach',
@@ -26,6 +26,7 @@ export function showValue(k, v) {
   if (TIMES.has(k)) return new Date(v).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
   if (W_FIELDS.includes(k)) return wText(W_ITEMS.find((w) => w.f === k), v) || String(v);
   if (k === 'q_load') return LOADS[v] || String(v);
+  if (k === HEAD_F) return HEAD_LEVELS.find(([n]) => n === Number(v))?.[1] || String(v);
   if (k === 'ev_worse') return EV_WORSE[v] || String(v);
   if (k === 'ev_strength' || k === 'act_strength') return EV_STRENGTH[v] || String(v);
   if (k === 'ev_types') return evTypes({ ev_types: v }).map((t) => EV_TYPES[t]).join(', ') || String(v);

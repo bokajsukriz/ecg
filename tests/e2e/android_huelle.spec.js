@@ -51,7 +51,7 @@ function fakeAndroid() {
     'file.share': (a) => { A.share = a; return null; },
     'usage.status': () => ({ supported: true, granted: !!A.usage }), 'usage.open': ({ info }) => { A.opened = info ? 'info' : 'access'; return null; },
     'pause.status': () => ({ notes: !!A.notes, over: !!A.over }), 'pause.ask': () => { A.notes ||= A.allowNotes; return { notes: !!A.notes, over: !!A.over }; }, 'pause.over': () => { A.opened = 'over'; return null; }, 'pause.open': () => { A.opened = 'notes'; return null; }, 'pause.set': (o) => { A.pause = o; return null; },
-    'calls.status': () => !!A.calls, 'calls.ask': () => { if (A.allow) A.calls = A.allow; return !!A.calls; }, 'calls.get': ({ min }) => A.calls.filter(([, s]) => s >= min),
+    'calls.status': () => !!A.calls, 'calls.ask': () => { if (A.allow) A.calls = A.allow; return !!A.calls; }, 'calls.get': ({ min }) => A.calls.filter(([, s]) => s >= min), 'calls.talks': () => ({ alone: true, list: A.talks || [] }), 'calls.forget': () => { A.talks = []; return null; },
     'usage.get': ({ from }) => { A.usageFrom = from; return A.usage(from); },
   };
   window.EkgNative = { call(id, method, args) {
@@ -296,7 +296,7 @@ test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, lösc
   await card.getByText('Warnung einschalten').click(); await expect(card).toContainText('noch keine Benachrichtigungen'); await pic('warnung-erlaubnis');
   await card.locator('[data-screen="warn-open"]').click(); await expect.poll(() => A(page, () => window.__android.opened)).toBe('notes');
   await A(page, () => { window.__android.allowNotes = true; }); await card.getByText('Erlauben', { exact: true }).click(); await expect(card.locator('#warn-min')).toHaveValue('10'); await pic('warnung-an');
-  expect(await pause()).toEqual({ on: true, min: 10, quiet: 0, skip: { 'com.getsomeheadspace.android': true, 'de.sevenmind.android': true } });
+  expect(await pause()).toEqual({ on: true, min: 10, quiet: 0, talks: false, skip: { 'com.getsomeheadspace.android': true, 'de.sevenmind.android': true } });
   // Ganzer Bildschirm: erst mit der Freigabe, davor mit Anleitung
   await expect(card).toContainText('nur ein kleiner Hinweis oben'); await card.locator('[data-screen="warn-over"]').click(); await expect.poll(() => A(page, () => window.__android.opened)).toBe('over');
   await A(page, () => { window.__android.over = true; document.dispatchEvent(new Event('visibilitychange')); }); await expect(card).not.toContainText('nur ein kleiner Hinweis'); await pic('warnung-voll');
@@ -399,6 +399,17 @@ test('Telefonate: einschalten, erlauben, eintragen, Stufe antippen, gelöschte b
   await A(page, () => window.__android.calls.push([window.__later[3][0] + 3600000, 600])); await back(); await expect(rows).toHaveCount(2); await expect(rows.nth(1)).toContainText('16:00, 10 min');
   await page.evaluate(() => { location.hash = 'more'; }); await card.getByText('Unbewertete löschen').click(); await expect(card).toContainText('Einschalten'); await expect.poll(acts).toEqual([['Telefonat', 32, 2]]);
   await back(); await page.waitForTimeout(300); expect(await acts()).toHaveLength(1);
+});
+
+test('Messenger-Anrufe: auch ohne Anrufliste, nicht doppelt, gelöscht beim Ausschalten', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-03-20T19:00:00')); page.on('dialog', (d) => d.accept());
+  await page.evaluate(() => { const t = new Date('2026-03-20T14:00').getTime(), m = 60000; window.__t = t; window.__android.talks = [[t, t + 20 * m], [t + 60 * m, t + 63 * m], [t + 120 * m, t + 130 * m]]; location.hash = 'more'; });
+  const card = page.locator('#calls-more'), acts = () => page.evaluate(async () => (await window.__ekg.store.allEntries()).filter((e) => e.kind === 'act').map((e) => [e.act_min, e.source]).sort());
+  await auf(page, '#calls-more'); await card.getByText('Einschalten').click(); await expect(card).toContainText('2 Telefonate sind eingetragen'); await expect(card).toContainText('auch ohne diese Erlaubnis');
+  expect(await A(page, () => [window.__android.pause.on, window.__android.pause.talks])).toEqual([false, true]);
+  await A(page, () => { window.__android.allow = [[window.__t + 240 * 60000, 600]]; window.__android.talks.push([window.__t + 240 * 60000, window.__t + 250 * 60000]); }); await card.getByText('Erlauben', { exact: true }).click();
+  await expect(card).toContainText('3 Telefonate sind eingetragen'); expect(await acts()).toEqual([[10, 'Android (Anrufliste)'], [10, 'Android (Messenger- oder Videoanruf)'], [20, 'Android (Messenger- oder Videoanruf)']]);
+  await card.getByText('Unbewertete löschen').click(); await expect(card).toContainText('Einschalten'); expect(await acts()).toEqual([]); expect(await A(page, () => [window.__android.pause.talks, window.__android.talks.length])).toEqual([false, 0]);
 });
 
 test('Gemessene und Garmin-Aktivitäten: stehen von selbst im Tag, bewerten, benennen, gelöschte bleiben weg', async ({ page }) => {

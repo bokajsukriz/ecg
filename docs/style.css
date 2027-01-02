@@ -327,6 +327,7 @@ dialog.stop-dialog h2 { margin-top: 0; }
 .ed-row:last-child { border-bottom: 0; }
 .ed-name { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .ed-row select { flex: 0 1 6.5rem; min-width: 0; padding: 6px 4px; font-size: .85rem; }
+.ed-sel { display: flex; flex-direction: column; gap: 4px; flex: 0 1 7rem; min-width: 0; } .ed-sel select { flex: none; width: 100%; }
 .ed-row.off .ed-name, .ed-row.off select { opacity: .45; }
 .ed-row.off .ed-name { text-decoration: line-through; }
 .icon-btn { background: transparent; color: var(--fg); border: 1px solid transparent; padding: 0; width: 40px; height: 40px; border-radius: 8px; flex: none; }
@@ -648,7 +649,7 @@ button.big.dc-add { display: flex; align-items: center; justify-content: center;
 .day-head { display: flex; align-items: flex-start; gap: 8px; margin: 22px 0 4px; } .day-head .day-title { flex: 1; min-width: 0; text-align: left; } .day-head h1.page { margin: 0; } .day-head p { margin: 2px 0 0; font-weight: 700; } .day-head .sound { width: 52px; font-size: 1.8rem; line-height: 1; color: var(--fg); }
 .day-head .day-crash { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 12px; border-radius: 99px; background: var(--c-out); color: var(--card); font-size: .9rem; font-weight: 800; }
 /* Tachos: Lage zum üblichen Bereich */
-#garmin-night { padding: 14px 12px; } #garmin-night > p { margin: 8px 4px 0; } .gzs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+#garmin-night { padding: 14px 12px; } #garmin-night > p { margin: 8px 4px 0; } .gzs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .gzs:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 #plan-card { padding: 4px 14px; } .pl-after { display: flex; align-items: center; gap: 8px; } .pl-after p { flex: 1; margin: 8px 0; } .pl-after .sound { flex: none; width: 48px; min-height: 48px; } .pl-after + .dc-row { border-top: 1px solid var(--line); } .dc-plan { display: block; width: 100%; min-height: 48px; text-align: center; }
 .gz { display: block; padding: 6px 3px 3px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--fg); text-align: center; font-weight: 500; min-width: 0; } .gz > span { display: block; font-size: .72rem; line-height: 1.35; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.02em; }
 .gz svg { display: block; width: 100%; max-width: 110px; margin: 2px auto 0; } .gz-out { border-color: var(--c-out); box-shadow: inset 0 0 0 1px var(--c-out); } .gz-none { background: transparent; border-style: dashed; } .gz-none .gz-v { fill: var(--mut); } .gz-v { font-size: 17px; font-weight: 900; fill: var(--fg); } .gz-u { font-size: 9px; font-weight: 600; fill: var(--mut); }

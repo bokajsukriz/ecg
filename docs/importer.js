@@ -8,6 +8,7 @@ import { mergeEntry, mergeContext, findEntry, isFragment } from './merge.js';
 import { effectiveContext, PATCH_KEYS } from './recfiles.js';
 import * as garmin from './garmin.js';
 import * as screentime from './screentime.js';
+import * as computertime from './computertime.js';
 import { SURVEY_COLS, SURVEY_NUM_COLS, SURVEY_KINDS, W_FIELDS, parseW } from './survey.js';
 
 const dec = new TextDecoder();
@@ -61,7 +62,7 @@ async function inspectRecordingZip(bytes, label, expectSha) {
  * → { recordings, entries, newRecordings, newEntries, merges, settings, errors, range: [von, bis] }
  */
 export async function inspect(files, onProgress = () => {}) {
-  const out = { recordings: [], entries: [], settings: null, prefs: null, garmin: [], screen: [], errors: [], containers: 0, singles: 0, settingsOnly: 0 };
+  const out = { recordings: [], entries: [], settings: null, prefs: null, garmin: [], screen: [], computer: [], errors: [], containers: 0, singles: 0, settingsOnly: 0 };
   let i = 0;
   for (const file of files) {
     onProgress(i++, files.length, file.name);
@@ -103,6 +104,8 @@ export async function inspect(files, onProgress = () => {}) {
         if (ga) { try { out.garmin.push({ ...garmin.parseBackup(text(await ga.read())), created: m.created }); } catch (e) { out.errors.push(`${file.name}: Garmin-Daten nicht lesbar (${e.message})`); } }
         const sc = z.get(m.screen || 'bildschirm.json');
         if (sc) { try { out.screen.push(screentime.parseBackup(text(await sc.read()))); } catch (e) { out.errors.push(`${file.name}: Bildschirmzeit nicht lesbar (${e.message})`); } }
+        const pc = z.get(m.computer || 'computer.json');
+        if (pc) { try { out.computer.push(computertime.parseBackup(text(await pc.read()))); } catch (e) { out.errors.push(`${file.name}: Computerzeit nicht lesbar (${e.message})`); } }
       } else if (findByBase(z, 'study_meta.json')) {
         out.singles++;
         out.recordings.push(await inspectRecordingZip(bytes, file.name));
@@ -161,7 +164,7 @@ export function fillSettings(own, inc) {
     const old = own[k];
     let now = old ?? v;
     if (LISTS.has(k)) now = join(old, v);
-    else if (k === 'actCat' && isObj(v)) now = { ...v, ...old };
+    else if (['actCat', 'actArea'].includes(k) && isObj(v)) now = { ...v, ...old };
     if (JSON.stringify(now) !== JSON.stringify(old)) out[k] = now;
   }
   return out;
@@ -223,7 +226,7 @@ export async function apply(preview, { applySettings = false, overwrite = true, 
   await store.addAll({ metas: [...metas, ...changedRecs], blobs, entries: [...entries, ...merges.filter((m) => m.entry).map((m) => m.entry)], dropAnalyses: changedRecs.map((m) => m.id),
     dropEntries: have.filter(isFragment).map((e) => e.entry_id),
     settings: { ...settings, welcomed: true } });
-  return { recordings: metas.length, entries: entries.length, merged: merges.length, garminError: await applyGarmin(preview), screenError: await applyScreen(preview) };
+  return { recordings: metas.length, entries: entries.length, merged: merges.length, garminError: await applyGarmin(preview), screenError: await applyScreen(preview), computerError: await applyComputer(preview) };
 }
 
 /** Garmin-Daten liegen in einer eigenen Datenbank und kommen deshalb nach den Messungen dran. Ergebnis: Fehlertext oder null */
@@ -236,6 +239,11 @@ async function applyGarmin(preview, fresh = false) {
 async function applyScreen(preview, fresh = false) {
   if (!preview.screen?.length) return null;
   try { if (fresh) await screentime.wipe(); for (const s of preview.screen) await screentime.merge(s); return null; } catch (e) { return e.message || e.name; }
+}
+
+async function applyComputer(preview, fresh = false) {
+  if (!preview.computer?.length) return null;
+  try { if (fresh) await computertime.wipe(); for (const d of preview.computer) await computertime.merge(d); return null; } catch (e) { return e.message || e.name; }
 }
 
 /** Nur ein vollständig lesbarer Backup-Container darf alles ersetzen */
@@ -253,5 +261,5 @@ export async function replaceAll(preview) {
     // ohne „zuletzt gesichert“ hebt das nächste automatische Backup die Datei im Backup-Ordner auf (backup.keepForeign)
     dropSettings: ['backupName', 'backupWriting', 'lastAutoBackup', 'lastFullBackup', 'lastAutoBackupTry', 'backupChanged'],
   });
-  return { recordings: recs.size, entries: entries.size, garminError: await applyGarmin(preview, true), screenError: await applyScreen(preview, true) };
+  return { recordings: recs.size, entries: entries.size, garminError: await applyGarmin(preview, true), screenError: await applyScreen(preview, true), computerError: await applyComputer(preview, true) };
 }

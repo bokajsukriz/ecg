@@ -12,6 +12,7 @@ import { fmt } from './analysis/format.js';
 import { Q_ITEMS, W_ITEMS, EV_FIELDS, W_FIELDS, W_NOTE, W_QUESTION, EV_STRENGTH, EV_TYPES, dayOf, addDays, weekLabel, wText, eventsOf, weeksOf, actsOf, ACT_FIELDS } from './survey.js';
 import * as garmin from './garmin.js';
 import * as screentime from './screentime.js';
+import * as computertime from './computertime.js';
 import { compareFrom } from './start.js';
 import { compareStart, weekSeries, compareWeeks, trendWeeks, lastWeek, evalEvents, eventSummary, ONSET } from './weekly.js';
 
@@ -80,14 +81,17 @@ export async function buildBackup({ ids = null, note = '' } = {}, progress = () 
   let sd = null, screenError = null; // Bildschirmzeit ebenso: nur im Vollbackup, nie im Chat-Paket
   if (!ids && globalThis.indexedDB) try { sd = await screentime.exportBackup(); } catch (e) { screenError = errText(e); }
   if (sd) files.push({ name: 'bildschirm.json', data: JSON.stringify(sd) });
+  let cd = null, computerError = null; // Computerzeit ebenso
+  if (!ids && globalThis.indexedDB) try { cd = await computertime.exportBackup(); } catch (e) { computerError = errText(e); }
+  if (cd) files.push({ name: 'computer.json', data: JSON.stringify(cd) });
   const manifest = {
     format: 'hrv-backup', format_version: 1, created: new Date().toISOString(), created_by: `${APP} ${APP_VERSION}`,
     note: note || (ids ? 'Backup nach Messung (enthält diese Aufnahme und alle Einträge ohne Rohdaten)' : 'Vollbackup'),
-    recordings: recs, summaries: 'summaries.csv', settings: 'settings.json', app_settings: 'app_settings.json', ...(gd ? { garmin: 'garmin.json' } : {}), ...(sd ? { screen: 'bildschirm.json' } : {}), ...(skipped.length ? { skipped } : {}),
+    recordings: recs, summaries: 'summaries.csv', settings: 'settings.json', app_settings: 'app_settings.json', ...(gd ? { garmin: 'garmin.json' } : {}), ...(sd ? { screen: 'bildschirm.json' } : {}), ...(cd ? { computer: 'computer.json' } : {}), ...(skipped.length ? { skipped } : {}),
   };
   files.push({ name: 'manifest.json', data: JSON.stringify(manifest, null, 1) });
   const day = (x) => new Date(x.study_datetime).toLocaleDateString('de-DE');
-  const missing = `${skipped.length ? ` Nicht lesbar und deshalb nicht im Backup: ${skipped.length === 1 ? 'die Messung' : `${skipped.length} Messungen`} vom ${skipped.slice(0, 5).map(day).join(', ')}${skipped.length > 5 ? ' und weitere' : ''}.` : ''}${garminError ? ` Ohne Garmin-Daten: ${garminError}` : ''}${screenError ? ` Ohne Bildschirmzeit: ${screenError}` : ''}`;
+  const missing = `${skipped.length ? ` Nicht lesbar und deshalb nicht im Backup: ${skipped.length === 1 ? 'die Messung' : `${skipped.length} Messungen`} vom ${skipped.slice(0, 5).map(day).join(', ')}${skipped.length > 5 ? ' und weitere' : ''}.` : ''}${garminError ? ` Ohne Garmin-Daten: ${garminError}` : ''}${screenError ? ` Ohne Bildschirmzeit: ${screenError}` : ''}${computerError ? ` Ohne Computerzeit: ${computerError}` : ''}`;
   return { blob: await makeZipAsync(files), count: recs.length, entries: entries.length, missing, garminText: (!garminError && gd?.days.length ? ` Mit Garmin-Daten von ${gd.days.length} Tagen.` : '') + missing };
 }
 export const fullBackupName = () => `hrv-backup_voll_${stamp()}.zip`;

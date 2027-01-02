@@ -9,6 +9,9 @@ Wiederherstellung und für den Erstimport eines vorhandenen Bestands.
 ├── recordings/<study_id>.zip   eine Datei je Aufnahme mit Rohdaten (beliebig viele)
 ├── summaries.csv            optional: Messungen ohne Rohdaten
 ├── analyses.json            optional: gespeicherte Auswertungen der App
+├── garmin.json              optional: Daten von Garmin (siehe unten)
+├── bildschirm.json          optional: Bildschirmzeit (siehe unten)
+├── computer.json            optional: Zeit am Computer (siehe unten)
 ├── settings.json            optional: persönliche Einstellungen (Format hrv-settings, siehe unten)
 └── app_settings.json        optional: Oberflächen-Einstellungen der App (ab 2.2; vorher in settings.json)
 ```
@@ -40,7 +43,7 @@ Ein Container darf auch nur `settings.json` enthalten (reiner Einstellungs-Expor
 }
 ```
 
-`garmin` (ab 3.13, Datei `garmin.json`), `settings`, `app_settings` (ab 2.2) und `synthetic` (true bei Testdaten) sind optional. Backups älterer
+`garmin` (ab 3.13, Datei `garmin.json`), `screen` (`bildschirm.json`), `computer` (ab 3.46, `computer.json`), `settings`, `app_settings` (ab 2.2) und `synthetic` (true bei Testdaten) sind optional. Backups älterer
 Versionen ohne diese Schlüssel bleiben gültig. Optional ist auch `skipped` (ab 3.46): Liste der nicht lesbaren und deshalb nicht gesicherten Messungen mit `study_id`, `study_datetime` und `error`.
 
 ## garmin.json (`garmin-daten`, Version 1, optional)
@@ -54,6 +57,19 @@ und `info` (letzter Abruf; ab 3.37 `cap` = Abfragen bis zur Sperre durch Garmin 
 Bildschirmzeit, im Manifest unter `screen`: `days` mit `date`, `at` (Stand in ms) und `seg` (Abschnitte mit entsperrtem Bildschirm: Beginn und Dauer in
 Sekunden ab Mitternacht, Paketkennung der App), `apps` (Kennung → Name) und `skip` (Kennung → `true`, wenn die App nicht mitzählen soll, `false`, wenn doch;
 fehlt sie, gilt die Vorgabe der App). Nur im Vollbackup, nicht im Backup einer einzelnen Messung, im Chat-Paket oder im EKG-Export.
+
+## computer.json (`computerzeit`, Version 1, optional, ab 3.46)
+
+Zeit am Computer aus ActivityWatch, im Manifest unter `computer`:
+
+```json
+{ "format": "computerzeit", "format_version": 1,
+  "days": [ { "date": "2027-01-04", "at": 1799103600000, "part": false, "seg": [[32400, 1800]] } ] }
+```
+
+`date` ist der Tag, `at` der Zeitpunkt in ms, bis zu dem die Aufzeichnung reicht (höchstens Ende des Tages). `part` ist `true` beim ersten Tag der Aufzeichnung,
+dessen Anfang fehlt. `seg` enthält die aktiven Abschnitte: Beginn in Sekunden ab Mitternacht und Dauer in Sekunden. Programme, Fenstertitel, Internetseiten und
+der Name des Computers sind nie enthalten. Beim Einspielen werden gleiche Tage vereint, Überschneidungen zählen einmal. Nur im Vollbackup, nicht im Chat-Paket.
 
 ## settings.json (`hrv-settings`, Version 1)
 
@@ -159,8 +175,12 @@ Fehlende Spalten gelten ebenfalls als unbekannt (ältere Dateien haben z. B. die
 | `est` | Tagebuch: aus der Akte nachgetragene, geschätzte Felder, Namen mit `; ` getrennt; `quality` ist dann „nachgetragen, geschätzt“ oder „teils nachgetragen, geschätzt“; neu, hinten angehängt |
 | `symptoms`, `activities` | Tagebuch: `Name:Stufe` mit `; ` getrennt, Stufe 1 = leicht, 2 = mittel, 3 = stark (z. B. `Schwindel:2; Haushalt:1`) |
 | `garmin_auto` | Tagebuch: von Garmin übernommene Werte als JSON, z. B. `{"steps":3000}`; neu, hinten angehängt |
+| `head_morning` | Tagebuch: Kopf am Morgen, 1 = klar, 2 = mittel, 3 = schlecht; ab 3.46, hinten angehängt |
 
-Benannte Abschnitte der Tageskurve (ab 3.34) sind Zeilen mit `entry_kind` = `act`: `datetime` (Beginn), `act_name`, `act_min` (Dauer in Minuten) und `act_strength` (1 = leicht, 2 = mittel, 3 = schwer); ohne Name und Stufe heißt „weiß ich nicht mehr“. Automatisch eingetragene Telefonate (ab 3.40) haben eine `entry_id`, die mit `act-anruf-` beginnt, und bis zur Bewertung kein `act_strength`. Dasselbe gilt für selbst gemessene Aktivitäten (ab 3.41) mit `act-messung-` und der Kennung der Messung und für Aktivitäten der Garmin-Uhr mit `act-uhr-`; „Offene Messung“ oder „Aktivität laut Uhr“ als `act_name` heißt: noch nicht benannt.
+Im Chat-Paket steht derselbe Wert in `verlauf.csv` in der Spalte `kopf_morgen`. Die Einstellung `actArea` in `app_settings.json` (ab 3.46) ordnet
+geistigen Aktivitäten einen Bereich zu, als `{ "Name": "denken" | "menschen" | "aufregung" }`. Beim Einspielen werden fehlende Zuordnungen ergänzt, eigene bleiben.
+
+Benannte Abschnitte der Tageskurve (ab 3.34) sind Zeilen mit `entry_kind` = `act`: `datetime` (Beginn), `act_name`, `act_min` (Dauer in Minuten) und `act_strength` (1 = leicht, 2 = mittel, 3 = schwer); ohne Name und Stufe heißt „weiß ich nicht mehr“. Automatisch eingetragene Telefonate (ab 3.40) haben eine `entry_id`, die mit `act-anruf-` beginnt, und bis zur Bewertung kein `act_strength`. Messenger- und Videoanrufe (ab 3.46) haben die Kennung `act-messenger-<Beginn>` (Beginn in ms) und verhalten sich ebenso. Dasselbe gilt für selbst gemessene Aktivitäten (ab 3.41) mit `act-messung-` und der Kennung der Messung und für Aktivitäten der Garmin-Uhr mit `act-uhr-`; „Offene Messung“ oder „Aktivität laut Uhr“ als `act_name` heißt: noch nicht benannt.
 
 Vorgemerktes (ab 3.46) sind Zeilen mit `entry_kind` = `plan`: `datetime` (Zeitpunkt), `act_name` und `plan_time` (Uhrzeit `HH:MM`, leer ohne Uhrzeit; `datetime` steht dann auf 12 Uhr). Sie sind Pläne und zählen nirgends als Belastung. `plan_time` ist neu und hinten angehängt.
 
@@ -202,4 +222,6 @@ Aufnahmen; je Aufnahme gibt es `ekg-001.zip` usw. mit den Dateien einer Aufnahme
 3. **Tabellen:** T1 Tage, T2 Puls je Stunde, T3 Aktivitäten mit Uhrzeit, T4 Messungen mit dem Brustgurt (ohne EKG), T5 Belastungen und ihre Folgen, T6 Wochenfragebogen, T7 Handyzeit je App, T8 Notizen.
 
 Abschnitte ohne Werte fehlen. Statt des Datums steht eine Tagesnummer (0 = Tag des Exports) mit Wochentag, selbst vergebene Namen sind durch Nummern ersetzt.
+Ab 3.46 hat T1 zusätzlich die Spalten `kopf_denken`, `kopf_kontakt`, `kopf_aufregung` (Punkte, Teile von `aktiv_kopf`), `computer_min` (Minuten am Computer, nur vollständige Tage)
+und `kopf_morgen` (1 = klar, 2 = mittel, 3 = schlecht). In T3 kann `quelle` auch `Messenger` sein.
 Nur auf Wunsch dabei: Notizen (T8), selbst vergebene Namen von Aktivitäten, Symptomen und Strecken, App-Namen (T7) und echtes Datum. Gerätenamen, Kennungen und Zugangsdaten sind nie enthalten.

@@ -11,7 +11,9 @@ import { dayLoad, offDays } from './dayload.js';
 import { perDay, withScreen, byApp, isSkipped } from './screentime.js';
 import { phonePulse } from './phonepulse.js';
 import { isRecAct, OPEN_NAME, WATCH_NAME } from './recacts.js';
-import { isCall, CALL_NAME } from './calls.js';
+import { isCall, isTalk, CALL_NAME } from './calls.js';
+import { areaPoints } from './areas.js';
+import { withComputer } from './computertime.js';
 import { STAND_SYMPTOMS } from './analysis/stehtest.js';
 import { DIARY_ACTIVITIES, DIARY_SYMPTOMS } from './views.js';
 
@@ -36,6 +38,9 @@ const DAY = [
   ...Q_ITEMS.map((q, i) => [`q${i}`, q.col, 0, `${q.label}, eigene Angabe am Abend 0–10, 10 = am stärksten`]),
   ['load', 'aktiv_punkte', 0, 'Summe der Stufen aller eingetragenen Aktivitäten des Tages (leicht 1, mittel 2, schwer 3), ohne Pausen; steigt schon, wenn mehr eingetragen wird, und ist zwischen Zeiten mit vielen und wenigen Einträgen nicht vergleichbar'],
   ['lk', 'aktiv_kopf', 0, 'davon geistige Anstrengung; was geistig und körperlich ist, zählt in beiden Spalten; Aktivitäten ohne zugeordnete Art zählen nur in aktiv_punkte'],
+  ['lk_d', 'kopf_denken', 0, 'davon Denken (Arbeit, Bildschirm, Autofahren und Ähnliches)'],
+  ['lk_m', 'kopf_kontakt', 0, 'davon Kontakt mit Menschen (Gespräche, Besuche, Termine)'],
+  ['lk_a', 'kopf_aufregung', 0, 'davon Aufregung, Lärm und Reize'],
   ['lp', 'aktiv_koerper', 0, 'davon körperliche Anstrengung'],
   ['effort', 'anstrengung', 0, 'von der App berechnet, 0–100, 50 = üblicher Tag: nur aus dem Puls der Uhr über dem ruhigen Wachpuls; geistige Anstrengung sieht man daran kaum, sie steht in aktiv_kopf'],
   ['steps', 'schritte', 0, 'Uhr'],
@@ -56,6 +61,8 @@ const DAY = [
   ['scr', 'handy_min', 0, 'Handyzeit in Minuten; ausgenommen sind Apps, die die Person nicht mitzählt (etwa Meditation)'],
   ['scr_eve', 'handy_abend_min', 0, 'davon 21 bis 4 Uhr'],
   ['scr_long', 'handy_am_stueck_min', 0, 'längste Handyphase ohne 5 Minuten Pause'],
+  ['pc', 'computer_min', 0, 'Zeit am Computer mit Maus oder Tastatur in Minuten (ActivityWatch)'],
+  ['head', 'kopf_morgen', 0, 'eigene Angabe am Morgen, wie klar der Kopf ist: 1 klar, 2 mittel, 3 schlecht'],
   ['rmssd', 'morgen_rmssd', 0, 'HRV (RMSSD) in ms, morgens mit Brustgurt in Ruhe gemessen'],
   ['pulse', 'morgen_puls', 0, 'Puls derselben Messung'],
 ];
@@ -80,11 +87,11 @@ export function detrend(v) {
  * data: { rows (Verlaufszeilen), entries, watch (Tage der Uhr), pulse (Map Tag → Garmins Pulsreihe), screen ({ days, apps, skip }), phone (Puls am Handy je Tag) }
  * opts: { days (Zeitraum), notes, names (selbst vergebene Namen), apps, dates, alle standardmäßig aus; about (eigene Worte zum Hintergrund) und since (krank seit, JJJJ-MM-TT) } → { text, days, tooBig }
  */
-export function kiExport({ rows, entries = [], watch = [], pulse = new Map(), screen = { days: [], apps: {}, skip: {} }, phone = [] }, { today, days: span = 182, notes = false, names = false, apps = false, dates = false, about = '', since = null }) {
+export function kiExport({ rows, entries = [], watch = [], pulse = new Map(), screen = { days: [], apps: {}, skip: {} }, phone = [], computer = [] }, { today, days: span = 182, notes = false, names = false, apps = false, dates = false, about = '', since = null }) {
   rows = rows.filter((x) => !x.demo); // Demo-Gurt
   const out = (p) => isSkipped(p, screen.skip), per = perDay(screen.days, out);
   // Tage, für die es nur Uhr oder Bildschirmzeit gibt, gehören auch dazu: leerer Tag als Anfang der Liste
-  const from0 = addDays(today, 1 - span), first = [...watch.map((w) => w.date), ...screen.days.map((d) => d.date)].filter((k) => k >= from0 && k <= today).sort()[0];
+  const from0 = addDays(today, 1 - span), first = [...watch.map((w) => w.date), ...screen.days.map((d) => d.date), ...computer.map((d) => d.date)].filter((k) => k >= from0 && k <= today).sort()[0];
   const all = overviewDays(first && !rows.some((x) => x.kind === 'day' && x.datum === first) ? [{ kind: 'day', id: '', datum: first }, ...rows] : rows, today), from = all.length && all[0].date > from0 ? all[0].date : from0, inSpan = (k) => k >= from && k <= today;
   const T = dates ? (k) => k : (k) => String(Math.round((Date.parse(k) - Date.parse(today)) / 86400000)), tag = dates ? 'datum' : 'tag';
   // Selbst vergebene Namen: fest durchnummeriert, damit Muster erkennbar bleiben, ohne dass der Name mitkommt
@@ -98,9 +105,9 @@ export function kiExport({ rows, entries = [], watch = [], pulse = new Map(), sc
   const full = new Map([...curve].map(([k, s]) => [k, { ...s, awake: awake(k) }])), bad = offDays(rows);
   const near = (k) => new Map([...full].filter(([x]) => Math.abs(Date.parse(x) - Date.parse(k)) <= 45 * 86400000)); // derselbe Umkreis wie auf der Startseite
   const h = (s) => (fin(s) === null ? null : s / 3600), sumCat = (o, c) => { const a = Object.entries(o || {}).filter(([, v]) => v > 0); return a.length ? a.reduce((s, [n, v]) => s + ([c, 'b'].includes(actCat(n)) ? v : 0), 0) : null; };
-  const list = withScreen(withWatch(all, watch), per).map((d) => {
-    const w = by.get(d.date) || {}, now = d.date === today, done = (v) => (now ? null : fin(v));
-    return { ...d, ...Object.fromEntries(Q_ITEMS.map((_, i) => [`q${i}`, d.q?.[i] ?? null])), load: done(d.load), lk: done(sumCat(d.acts, 'k')), lp: done(sumCat(d.acts, 'p')), steps: done(d.steps), stress: done(d.stress), intensity: done(w.intensity_min),
+  const list = withComputer(withScreen(withWatch(all, watch), per), computer).map((d) => {
+    const w = by.get(d.date) || {}, ar = areaPoints(d.acts), now = d.date === today, done = (v) => (now ? null : fin(v));
+    return { ...d, ...Object.fromEntries(Q_ITEMS.map((_, i) => [`q${i}`, d.q?.[i] ?? null])), load: done(d.load), lk: done(sumCat(d.acts, 'k')), lp: done(sumCat(d.acts, 'p')), lk_d: done(ar?.denken), lk_m: done(ar?.menschen), lk_a: done(ar?.aufregung), steps: done(d.steps), stress: done(d.stress), intensity: done(w.intensity_min),
       bb_min: done(w.bb_min), deep_h: h(w.deep_s), rem_h: h(w.rem_s), awake_min: fin(w.awake_s) === null ? null : w.awake_s / 60, spo2: done(w.spo2),
       effort: now || !inSpan(d.date) ? null : dayLoad(near(d.date), d.date, { normal: (k) => k !== today && !bad.has(k) })?.score ?? null };
   });
@@ -193,7 +200,7 @@ export function kiExport({ rows, entries = [], watch = [], pulse = new Map(), sc
     hours.map(([k, s]) => [T(k), ...Array.from({ length: 24 }, (_, i) => { const v = s.v.slice(i * per1, (i + 1) * per1).filter((x) => x !== null); return v.length ? r(mean(v)) : ''; })]));
   csv('T3 Aktivitäten mit Uhrzeit', 'Nur Aktivitäten, zu denen eine Uhrzeit bekannt ist; in T1 können weitere stehen. Beginn, Dauer in Minuten und eigene Bewertung der Anstrengung (1 leicht, 2 mittel, 3 schwer; leer = nicht bewertet). `puls`: mittlerer Puls der Uhr in dieser Zeit. `quelle`: von Hand, Messung mit Brustgurt, Uhr oder Anrufliste.', [tag, 'von', 'minuten', 'aktivitaet', 'stufe', 'puls', 'quelle'],
     acts.filter((e) => inSpan(dayOf(Date.parse(e.datetime)))).map((e) => { const k = dayOf(Date.parse(e.datetime)), a = actFrom(e), v = (curve.get(k)?.v || []).filter((x, i) => x !== null && (i + 1) * SLOT > a && i * SLOT < a + e.act_min);
-      return [T(k), clock(a), r(e.act_min), actName(e.act_name), [1, 2, 3].includes(e.act_strength) ? e.act_strength : '', v.length ? r(mean(v)) : '', isCall(e) ? 'Anrufliste' : isRecAct(e) ? (String(e.entry_id).startsWith('act-uhr-') ? 'Uhr' : 'Brustgurt') : 'von Hand']; }));
+      return [T(k), clock(a), r(e.act_min), actName(e.act_name), [1, 2, 3].includes(e.act_strength) ? e.act_strength : '', v.length ? r(mean(v)) : '', isTalk(e) ? 'Messenger' : isCall(e) ? 'Anrufliste' : isRecAct(e) ? (String(e.entry_id).startsWith('act-uhr-') ? 'Uhr' : 'Brustgurt') : 'von Hand']; }));
 
   const kindOf = (x) => { const m = rowMode(x), a = m === 'aktivitaet' ? ACTIVITIES[x.aktivitaet] || (x.protocol === 'gehen' ? 'Spaziergang' : '') : m === 'atemuebung' ? BREATH[x.atemuebung]?.label : m === 'morgen' && x.protocol === 'stehtest' ? 'mit Stehtest' : x.protocol === 'handyvergleich' ? PROTOCOLS.handyvergleich : ''; return [MODES[m] || 'Messung', a].filter(Boolean).join(', '); };
   const stand = (t) => String(t || '').split(/;\s*/).filter((s) => STAND_SYMPTOMS.includes(s)).join('; '), yes = (v) => ([true, 1, '1', 'true'].includes(v) ? 1 : '');

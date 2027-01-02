@@ -63,7 +63,7 @@ export function overviewDays(rows, today, { events = [] } = {}) {
   for (let k = from; k <= today; k = addDays(k, 1)) {
     const r = day.get(k) || {}, crash = crashOf(r, oldLevels(r.sym_levels)), m = am.get(k), q = Q_ITEMS.map((x) => fin(r[x.col])), hasQ = q.some((v) => v !== null), lv = oldLevels(r.sym_levels);
     out.push({
-      date: k, wb: any.befinden?.get(k) ?? null, q: hasQ ? q : null, lv: hasQ ? null : lv, crash, state: stateOf(r, crash), infection: r.infekt === 1,
+      date: k, wb: any.befinden?.get(k) ?? null, q: hasQ ? q : null, lv: hasQ ? null : lv, crash, state: stateOf(r, crash), infection: r.infekt === 1, head: fin(r.kopf_morgen),
       syms: r.sym_levels || {}, acts: r.act_levels || {}, load: loadOf(r.act_levels), night: any.garmin_nacht_hrv?.get(k) ?? null,
       rmssd: fin(m?.rmssd), pulse: fin(m?.puls), lage: m?.lage || '', steps: fin(r.schritte), stress: k === today ? null : fin(r.garmin_stress), note: r.notiz || '',
       events: events.filter((e) => dayOf(e.datetime) === k), est: r.est || NONE,

@@ -9,6 +9,14 @@
 - **Tachos:** Schlafdauer und Body Battery sind von der Startseite weg, unter „Verlauf → Garmin“ bleiben sie. Nachtpuls und Ruhepuls stehen immer da. Nennt Garmin einen davon nicht in der Übersicht, kommt er aus dem Tages- oder Nachtverlauf.
 - **Warnhinweise:** Allgemeine Gesundheits- und 112-Hinweise sind kürzer und seltener, gesammelt unter „Mehr → Über → Gesundheitshinweise“. Auffällige Messwerte, sehr hoher Blutdruck, Pulsgrenze und Handyzeit-Warnung melden sich weiter.
 
+### Weitere Datenquellen für geistige Anstrengung (App 3.46.0)
+- **Messenger- und Videoanrufe:** Anrufe ab 5 Minuten werden eingetragen, wenn „Telefonate“ eingeschaltet ist. Das gilt ab dem Einschalten und nicht rückwirkend. Die Android-App erkennt sie am Tonmodus und merkt sich nur Beginn und Ende, keine App und keinen Namen. Eine zusätzliche Erlaubnis braucht es nicht. Ab Android 12 läuft das auch ohne Handyzeit-Warnung, dann mit einem stillen Hinweis. Was schon aus der Anrufliste kommt, wird nicht doppelt eingetragen.
+- **Kopf am Morgen:** Zwischen 4 und 13 Uhr genügt ein Tipp auf der Startseite (klar, mittel, schlecht). Nachtragen geht im Tagebuch.
+- **Computerzeit aus ActivityWatch:** Die Datei wird unter „Mehr → Computerzeit“ eingelesen. Übernommen werden nur Beginn und Dauer. Programme, Fenstertitel und Internetseiten werden verworfen. Im Reiter „Bildschirm“ gibt es dafür eine Karte.
+- **Denken, Kontakt, Aufregung:** Eine neue Karte im Überblick zeigt die geistige Anstrengung getrennt. Die Zuordnung je Aktivität änderst du im Tagebuch über den Stift.
+- **Die zwei Tage davor:** Eine neue Karte im Überblick vergleicht die zwei Tage vor jedem Einbruch mit bis zu 4 normalen Tagen im Abstand von höchstens 28 Tagen, gleicher Wochentag zuerst. Einbrüche mit Infekt sind ausgenommen. Unter 10 Einbrüchen steht jeder einzeln, bei 10 bis 19 ist der Vergleich vorläufig, ab 20 macht die Karte eine Aussage. Sie zeigt einen Zusammenhang, keine Ursache.
+- Alles Neue steht im Vollbackup und kommt beim Einspielen zurück. Die Datei für die KI-Auswertung enthält es ebenfalls.
+
 ### Atemübungen: ein gemeinsamer Durchschnitt (App 3.46.0)
 - Der Durchschnitt (Ø) auf der Ergebnisseite, im Bericht und während der Übung zählt jetzt alle früheren Atemübungen zusammen, gleich in welchem Tempo. Vorher gab es einen je Tempo. Der Resonanztest bleibt für sich, der Verlauf zeigt die Übungen weiter einzeln.
 

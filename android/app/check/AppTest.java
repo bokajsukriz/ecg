@@ -297,6 +297,29 @@ public class AppTest {
         audio.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION); idle(8 * 60000); audio.setMode(android.media.AudioManager.MODE_NORMAL); idle(1000);
         s.destroy(); Robolectric.buildService(Clocked.class).create().startCommand(0, 1); idle(5 * 60000); assertNull(warning()); idle(6 * 60000); assertEquals("10 Minuten am Handy", title());
     }
+    private String talks(long t) throws Exception { JSONArray l = call("calls.talks").getJSONObject(1).getJSONArray("list"); StringBuilder b = new StringBuilder(); for (int i = 0; i < l.length(); i++) b.append(Math.round((l.getJSONArray(i).getLong(0) - t) / 60000.0)).append('-').append(Math.round((l.getJSONArray(i).getLong(1) - t) / 60000.0)).append(' '); return b.toString(); }
+    @Test public void messengerAnrufeWerdenGemerkt() throws Exception {
+        android.app.Application app = RuntimeEnvironment.getApplication(); android.media.AudioManager audio = (android.media.AudioManager) app.getSystemService("audio"); nutzung(app);
+        call("pause.set", "on", false, "min", 10, "talks", false); assertNull(shadowOf(app).getNextStartedService());
+        call("pause.set", "on", false, "min", 10, "talks", true); assertEquals(Pause.class.getName(), shadowOf(app).getNextStartedService().getComponent().getClassName()); // auch ohne Warnung
+        event(clock(), 15, "android"); event(clock(), 1, "org.example.video");
+        org.robolectric.android.controller.ServiceController<Clocked> s = Robolectric.buildService(Clocked.class).create().startCommand(0, 1); long t = clock();
+        assertEquals("Messenger-Anrufe werden gemerkt", String.valueOf(shadowOf(s.get()).getLastForegroundNotification().extras.get("android.title")));
+        idle(30 * 60000); assertNull(warning()); // zählt keine Handyzeit
+        shadowOf((android.os.PowerManager) app.getSystemService("power")).setIsInteractive(false); // auch bei dunklem Bildschirm
+        int normal = android.media.AudioManager.MODE_NORMAL, comm = android.media.AudioManager.MODE_IN_COMMUNICATION, tel = android.media.AudioManager.MODE_IN_CALL;
+        long[][] steps = {{comm, 12}, {normal, 20}, {tel, 10}, {normal, 10}, {comm, 3}, {tel, 3}, {normal, 10}, {comm, 5}}; for (long[] x : steps) { audio.setMode((int) x[0]); s.get().check(); idle(x[1] * 60000); }
+        audio.setMode(normal); s.get().check(); idle(30000); audio.setMode(comm); s.get().check(); idle(5 * 60000 + 30000); audio.setMode(normal); s.get().check(); idle(5 * 60000); // Wechsel auf den Kopfhörer
+        audio.setMode(comm); s.get().check(); idle(30000); audio.setMode(normal); s.get().check(); idle(5 * 60000); // zu kurz
+        assertEquals("30-42 98-109 ", talks(t));
+        // Dienst mitten im Gespräch neu gestartet: läuft es noch, zählt es ganz, sonst ist das Ende unbekannt
+        audio.setMode(comm); s.get().check(); idle(60000); s.destroy(); idle(5 * 60000); s = Robolectric.buildService(Clocked.class).create().startCommand(0, 1); idle(4 * 60000); audio.setMode(normal); s.get().check();
+        assertEquals("30-42 98-109 120-130 ", talks(t));
+        idle(5 * 60000); audio.setMode(comm); s.get().check(); s.destroy(); idle(60 * 60000); audio.setMode(normal); s = Robolectric.buildService(Clocked.class).create().startCommand(0, 1);
+        assertEquals("30-42 98-109 120-130 ", talks(t));
+        assertTrue(call("calls.forget").getBoolean(0)); assertEquals("", talks(t));
+        s.destroy(); shadowOf((android.os.PowerManager) app.getSystemService("power")).setIsInteractive(true); call("pause.set", "on", false, "min", 10);
+    }
     @Test public void wachBleibenUeberSechsStunden() throws Exception {
         org.robolectric.android.controller.ServiceController<KeepAlive> k = Robolectric.buildService(KeepAlive.class).create().startCommand(0, 1);
         android.os.PowerManager.WakeLock l = org.robolectric.shadows.ShadowPowerManager.getLatestWakeLock();

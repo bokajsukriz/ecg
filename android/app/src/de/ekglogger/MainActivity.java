@@ -181,7 +181,9 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, codes); return;
             case "pause.open": startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())); r.ok(null); return;
             case "pause.over": startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", getPackageName(), null))); r.ok(null); return;
-            case "pause.set": files(r, new Job() { public void run() throws Exception { Pause.set(MainActivity.this, a); r.ok(null); } }); return; // { on, min, skip, quiet }
+            case "pause.set": files(r, new Job() { public void run() throws Exception { Pause.set(MainActivity.this, a); r.ok(null); } }); return; // { on, min, skip, quiet, talks }
+            case "calls.talks": files(r, new Job() { public void run() throws Exception { r.ok(new JSONObject().put("alone", Pause.TALKS_ALONE).put("list", Pause.talks(MainActivity.this))); } }); return;
+            case "calls.forget": files(r, new Job() { public void run() { Pause.forgetTalks(MainActivity.this); r.ok(null); } }); return;
             case "calls.status": r.ok(has(Calls.PERMISSION)); return;
             case "calls.ask":
                 if (has(Calls.PERMISSION)) { r.ok(true); return; }
