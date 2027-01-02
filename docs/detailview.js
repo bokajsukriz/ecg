@@ -19,7 +19,7 @@ export const VALUES = {
   night: { title: 'Nacht-HRV', name: 'die Nacht-HRV', more: 'höher', less: 'niedriger', now: 'letzte Nacht', raw: (g) => g.hrv, ...whole('ms'), chart: { minSpan: 10, log: true },
     about: 'Wie stark die Abstände zwischen den Herzschlägen im Schlaf schwanken, im Mittel der Nacht. Das steuert vor allem der Vagus. Infekte, Alkohol, Hitze und Belastung können den Wert senken. Er schwankt von Nacht zu Nacht, aussagekräftiger sind mehrere Nächte im Vergleich mit dir selbst.' },
   sleep_hr: { title: 'Nachtpuls', name: 'der Nachtpuls', more: 'höher', less: 'niedriger', now: 'letzte Nacht', raw: (g) => g.sleep_hr, ...whole('/min'), chart: { minSpan: 8 },
-    about: 'Mittlerer Puls im Schlaf, gemessen am Handgelenk. Infekte, Alkohol, Hitze, spätes Essen und Belastung können ihn erhöhen.' },
+    about: 'Mittlerer Puls im Schlaf, gemessen am Handgelenk. Nennt Garmin ihn nicht, rechnet die App ihn aus dem Pulsverlauf der Nacht. Infekte, Alkohol, Hitze, spätes Essen und Belastung können ihn erhöhen.' },
   rhr: { title: 'Ruhepuls', name: 'der Ruhepuls', more: 'höher', less: 'niedriger', now: 'heute', raw: (g) => g.rhr, ...whole('/min'), chart: { minSpan: 8 },
     about: 'Der Ruhepuls, wie die Uhr ihn für den Tag bestimmt. Er ist nicht dasselbe wie der Puls deiner Morgenmessung mit dem Gurt.' },
   bb_max: { title: 'Body Battery', name: 'die Body Battery', more: 'höher', less: 'niedriger', now: 'Höchstwert heute', raw: (g) => g.bb_max, ...whole(''), chart: { minSpan: 20 },

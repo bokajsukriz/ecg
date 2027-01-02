@@ -125,7 +125,7 @@ export function extraBeatsHtml(d, { range = '91', width = 360 } = {}) {
       ${d.form.unklar || d.form.ohne ? `<p class="small">Dazu ${formTxt({ ...d.form, kammer: 0, vorhof: 0 })}.</p>` : ''}
       ${d.unclear ? `<p class="small" id="eb-unclear">${d.unclear === 1 ? '1 unklarer Abstand zählt' : `${d.unclear} unklare Abstände zählen`} nicht mit: Dort lässt sich nicht sagen, ob es Extraschläge oder Messfehler waren.</p>` : ''}${skipP}
       ${extraBars(d, width)}
-      ${d.n ? `<p class="small ecto-note">${esc(ECTO_NOTE)} Bei Brustschmerz, Ohnmacht oder starker Atemnot: 112.</p>` : ''}</div>
+      ${d.n ? `<p class="small ecto-note">${esc(ECTO_NOTE)}</p>` : ''}</div>
     ${modesHtml(d)}${latestHtml(d, width)}${listHtml(d)}<div class="card">${howHtml}</div>`;
   return { filter, body };
 }

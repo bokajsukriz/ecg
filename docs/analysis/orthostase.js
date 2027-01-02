@@ -59,13 +59,13 @@ export function orthoBp(list, stand = null, limit = HR_RISE) {
   const msgs = [];
   if (!base) msgs.push('Kein Blutdruck im Liegen: Veränderungen im Stehen lassen sich nicht beurteilen.');
   else if (!rows.some((r) => r.min > 0)) msgs.push('Kein Blutdruck im Stehen eingetragen.');
-  if (early) msgs.push(`Blutdruck fiel im Stehen innerhalb von 3 Minuten um mindestens ${OH_SYS} (systolisch) oder ${OH_DIA} mmHg (diastolisch): erfüllt die übliche Schwelle für eine orthostatische Hypotonie. Ärztlich abklären lassen, besonders mit Schwindel oder Schwarzwerden vor Augen. Keine Diagnose.`);
-  else if (late) msgs.push(`Blutdruck fiel erst nach mehr als 3 Minuten Stehen um mindestens ${OH_SYS}/${OH_DIA} mmHg (verzögerte orthostatische Hypotonie). Ärztlich abklären lassen. Keine Diagnose.`);
-  else if (maybe) msgs.push(`Möglicher Blutdruckabfall: nur ein Wert (${first.sys}/${first.dia}, ${first.label}) liegt knapp über der üblichen Schwelle (${OH_SYS}/${OH_DIA} mmHg). Das kommt oft allein durch die Messung. Bitte an einem anderen Tag wiederholen oder ärztlich nachmessen lassen. Mit Schwindel oder Schwarzwerden ärztlich abklären. Keine Diagnose.`);
+  if (early) msgs.push(`Blutdruck fiel im Stehen innerhalb von 3 Minuten um mindestens ${OH_SYS} (systolisch) oder ${OH_DIA} mmHg (diastolisch): erfüllt die übliche Schwelle für eine orthostatische Hypotonie. Ärztlich abklären lassen, besonders mit Schwindel oder Schwarzwerden vor Augen.`);
+  else if (late) msgs.push(`Blutdruck fiel erst nach mehr als 3 Minuten Stehen um mindestens ${OH_SYS}/${OH_DIA} mmHg (verzögerte orthostatische Hypotonie). Ärztlich abklären lassen.`);
+  else if (maybe) msgs.push(`Möglicher Blutdruckabfall: nur ein Wert (${first.sys}/${first.dia}, ${first.label}) liegt knapp über der üblichen Schwelle (${OH_SYS}/${OH_DIA} mmHg). Das kommt oft allein durch die Messung. Bitte an einem anderen Tag wiederholen oder ärztlich nachmessen lassen. Mit Schwindel oder Schwarzwerden ärztlich abklären.`);
   else if (base && rows.some((r) => r.min > 0)) msgs.push('In den eingetragenen Werten kein Blutdruckabfall über der üblichen Schwelle (systolisch 20, diastolisch 10 mmHg).');
   const rise = stand && [stand.anstieg_letzte3, stand.anstieg_10min].find(Number.isFinite);
   const potsHr = Number.isFinite(rise) && rise >= limit;
-  if (potsHr && base && !first) msgs.push(`Pulsanstieg von mindestens ${limit}/min ohne Blutdruckabfall: das ist das Pulskriterium, das bei POTS verwendet wird. Dafür braucht es außerdem Beschwerden über mehrere Monate und eine ärztliche Abklärung. Keine Diagnose.`);
+  if (potsHr && base && !first) msgs.push(`Pulsanstieg von mindestens ${limit}/min ohne Blutdruckabfall: das ist das Pulskriterium, das bei POTS verwendet wird. Dafür braucht es außerdem Beschwerden über mehrere Monate und eine ärztliche Abklärung.`);
   else if (potsHr && (early || late)) msgs.push('Pulsanstieg und Blutdruckabfall zusammen: das spricht gegen die Einordnung „POTS“ (dort fällt der Blutdruck nicht ab). Ärztlich abklären lassen.');
   return { rows, oh: early ? 'frueh' : late ? 'verzoegert' : null, maybe, potsHr, msgs };
 }

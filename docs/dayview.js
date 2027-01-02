@@ -5,6 +5,7 @@ import { LEVELS } from './history.js';
 import { typeName } from './garminview.js';
 import { isNameless } from './recacts.js';
 import { FEW, ENOUGH } from './dayload.js';
+import { planSheet } from './plan.js';
 import { SLOT, REF_MIN, clock, actFrom } from './daycurve.js';
 
 const f1 = (x) => x.toFixed(1), L = 34, H = 236, TOP = 12, BASE = H - 74, LANE = BASE + 22;
@@ -60,6 +61,7 @@ function quickHtml(d, form) {
  */
 export function sheetHtml(d, form) {
   if (!form) return '';
+  if (form.plan) return planSheet(form, names(d, form), d.today);
   if (form.quick) return quickHtml(d, form);
   const s = form.ask !== undefined && d.asks.find((x) => x.from === form.ask);
   const time = s ? '' : `<h3>Wann?</h3><div class="ctx"><label>Beginn<input id="dc-start" type="time" value="${esc(form.start)}"></label><label>Dauer (min)<input id="dc-min" type="number" inputmode="numeric" min="5" max="1440" value="${esc(form.min)}"></label></div>
@@ -109,7 +111,7 @@ export function dayHtml(d, { width = 360, busy = false, canSync = false, native 
       ${few ? `<p class="small muted">${ready ? 'Vorläufig mit dem Rest des Tages verglichen. ' : ''}Der Vergleich mit anderen Tagen kommt ab ${REF_MIN} Tagen ohne Einbruch, bisher ${d.usual.n}.</p>` : ''}`
     : native ? `<p class="muted">${d.days ? 'Für diesen Tag ist kein Pulsverlauf gespeichert.' : 'Noch kein Pulsverlauf. Unter „Mehr → Garmin“ verbinden und abrufen.'}</p>${refresh}` : '';
   const calm = own && ready && !d.sections.length ? '<p class="small muted">Kein Abschnitt mit deutlich höherem Puls als sonst.</p>' : '';
-  const add = `<button type="button" class="big dc-add" data-dc="add">${icon('pencil-simple-line')}Was hat Kraft gekostet?</button>`;
+  const add = `<button type="button" class="big dc-add" data-dc="add">${icon('pencil-simple-line')}Was hat Kraft gekostet?</button>${isToday ? '<button type="button" class="link dc-plan" data-dc="plan">Anstrengendes vormerken</button>' : ''}`;
   const asks = d.asks.length ? `<div class="card" id="dc-asks">${d.asks.map((s) => askHtml(s, d)).join('')}</div>` : '';
   const list = d.acts.filter((e) => e.act_name).sort((a, b) => actFrom(a) - actFrom(b)).map((e) => ({ e, m: d.measure(actFrom(e), e.act_min) }));
   const sum = [1, 2, 3, null].map((n) => [list.filter(({ e }) => (e.act_strength || null) === n).length, n ? LEVELS[n] : 'offen']).filter(([n]) => n).map(([n, l]) => `${n} ${l}`).join(' · ');

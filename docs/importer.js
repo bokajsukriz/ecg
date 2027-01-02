@@ -19,7 +19,7 @@ export const SUMMARY_COLS = ['entry_id', 'datetime', 'source', 'quality', 'proto
 const NUM_COLS = new Set(['hr_bpm', 'rmssd_ms', 'sdnn_ms', 'lf_ms2', 'hf_ms2', 'lf_hf', 'stressindex', 'extra_beats', 'stand_rise_bpm', 'garmin_night_hrv_ms', 'wellbeing_0_10', 'walk_hr_steady_bpm', 'walk_hrr60_bpm', 'steps', 'garmin_stress', ...SURVEY_NUM_COLS, 'counts']);
 const W_SET = new Set(W_FIELDS);
 /** Gehört zu diesem Gerät, nicht ins Backup */
-export const SKIP_SETTINGS = new Set(['backupDir', 'backupName', 'backupWriting', 'lastFullBackup', 'lastAutoBackup', 'lastAutoBackupTry', 'backupChanged', 'welcomed', 'prefs', 'updateTried', 'updateFound']);
+export const SKIP_SETTINGS = new Set(['backupDir', 'backupName', 'backupWriting', 'lastFullBackup', 'lastAutoBackup', 'lastAutoBackupTry', 'backupChanged', 'welcomed', 'prefs', 'updateTried', 'updateFound', 'afterHide']);
 /** Welche Garmin-Werte von selbst ins Tagebuch kamen (garmin.js, planDiary): { Feld: Wert } als JSON */
 function parseAuto(v) { try { const o = JSON.parse(v); return o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).filter(([, x]) => Number.isFinite(x))) : null; } catch { return null; } }
 

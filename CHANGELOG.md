@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+### Arzttermin, Vormerken, Tachos und kürzere Hinweise (App 3.46.0)
+- **Für den Arzttermin:** Neu unter „Mehr“: eine Seite A4 mit den letzten 4 Wochen. Beginn und Beschwerden, was im Alltag geht, Einbrüche und was an den 3 Tagen davor eingetragen war, letzte Stehtests, Mittelwerte der Uhr und eigene Fragen. Fehlende Tage stehen dabei. Medikamente und Untersuchungen trägt man von Hand ein.
+- **Vormerken:** Auf der Startseite lässt sich Anstrengendes für heute oder später vormerken. Es zählt nie als Belastung. Danach fragt die App bis zu 3 Tage, ob es eingetragen werden soll.
+- **Hinweis danach:** Nach einem Tag mit „schwer“ steht bis zu 3 Tage „Folgen können noch kommen“, zum Ausblenden. Keine Vorhersage.
+- **Tachos:** Schlafdauer und Body Battery sind von der Startseite weg, unter „Verlauf → Garmin“ bleiben sie. Nachtpuls und Ruhepuls stehen immer da. Nennt Garmin einen davon nicht in der Übersicht, kommt er aus dem Tages- oder Nachtverlauf.
+- **Warnhinweise:** Allgemeine Gesundheits- und 112-Hinweise sind kürzer und seltener, gesammelt unter „Mehr → Über → Gesundheitshinweise“. Auffällige Messwerte, sehr hoher Blutdruck, Pulsgrenze und Handyzeit-Warnung melden sich weiter.
+
 ### Atemübungen: ein gemeinsamer Durchschnitt (App 3.46.0)
 - Der Durchschnitt (Ø) auf der Ergebnisseite, im Bericht und während der Übung zählt jetzt alle früheren Atemübungen zusammen, gleich in welchem Tempo. Vorher gab es einen je Tempo. Der Resonanztest bleibt für sich, der Verlauf zeigt die Übungen weiter einzeln.
 

@@ -162,6 +162,8 @@ Fehlende Spalten gelten ebenfalls als unbekannt (ältere Dateien haben z. B. die
 
 Benannte Abschnitte der Tageskurve (ab 3.34) sind Zeilen mit `entry_kind` = `act`: `datetime` (Beginn), `act_name`, `act_min` (Dauer in Minuten) und `act_strength` (1 = leicht, 2 = mittel, 3 = schwer); ohne Name und Stufe heißt „weiß ich nicht mehr“. Automatisch eingetragene Telefonate (ab 3.40) haben eine `entry_id`, die mit `act-anruf-` beginnt, und bis zur Bewertung kein `act_strength`. Dasselbe gilt für selbst gemessene Aktivitäten (ab 3.41) mit `act-messung-` und der Kennung der Messung und für Aktivitäten der Garmin-Uhr mit `act-uhr-`; „Offene Messung“ oder „Aktivität laut Uhr“ als `act_name` heißt: noch nicht benannt.
 
+Vorgemerktes (ab 3.46) sind Zeilen mit `entry_kind` = `plan`: `datetime` (Zeitpunkt), `act_name` und `plan_time` (Uhrzeit `HH:MM`, leer ohne Uhrzeit; `datetime` steht dann auf 12 Uhr). Sie sind Pläne und zählen nirgends als Belastung. `plan_time` ist neu und hinten angehängt.
+
 ## Regeln für den Import
 
 1. Vorschau vor dem Import: Anzahl Aufnahmen und Einträge, Zeitraum, Duplikate.

@@ -76,8 +76,8 @@ export const REST_HIGH = 100, REST_LOW = 45;
 export function restPulseMsg(hr, lage, protocol) {
   if (protocol === 'uebung' || !['liegend', 'sitzend'].includes(lage) || !(hr > REST_HIGH || hr < REST_LOW)) return null;
   return hr > REST_HIGH
-    ? `Ruhepuls ${f0(hr)}/min ist ungewöhnlich hoch. Nach 10 Minuten Ruhe wiederholen. Bleibt er über ${REST_HIGH}, ärztlich abklären lassen. Mit Brustschmerz, starker Atemnot oder Ohnmacht: 112.`
-    : `Ruhepuls ${f0(hr)}/min ist niedrig. Bei Trainierten oder mit Betablockern kann das normal sein. Mit Schwindel, Schwarzwerden oder ungewohnter Schwäche ärztlich abklären lassen. Bei Ohnmacht: 112.`;
+    ? `Ruhepuls ${f0(hr)}/min ist ungewöhnlich hoch. Nach 10 Minuten Ruhe wiederholen. Bleibt er über ${REST_HIGH}, ärztlich abklären lassen.`
+    : `Ruhepuls ${f0(hr)}/min ist niedrig. Bei Trainierten oder mit Betablockern kann das normal sein. Mit Schwindel oder Schwäche ärztlich abklären lassen.`;
 }
 const nzv = (v) => (isNum(v) ? v : null);
 /** Qualitätsfelder der Ergebniszeile; kontaktverlust = Schläge ohne Hautkontakt im Fenster */

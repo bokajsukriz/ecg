@@ -99,7 +99,7 @@ test('Stehtest: Regeln vor dem Start, „Ich muss mich hinlegen“ beendet sofor
   await page.click('nav [data-go="live"]'); await page.click('[data-mode="morgen"]'); await page.click('[data-set="morningStand"][data-val="true"]');
   await page.click('#start');
   const d = page.locator('#stand-dialog');
-  await expect(d).toContainText('112'); await expect(d).toContainText('zweiten Person');
+  await expect(d).toContainText('sofort hinlegen'); await expect(d).toContainText('Nicht bei Infekt');
   await page.click('#stand-cancel'); await expect(d).toBeHidden(); await expect(page.locator('[data-view="setup"]')).toBeVisible(); // nichts gestartet
   await page.click('#start'); await d.locator('[data-stand-sym="keine"]').click(); await d.locator('[data-stand-sym="Schwindel"]').click();
   await expect(d.locator('[data-stand-sym="keine"]')).toHaveAttribute('aria-pressed', 'false');
@@ -108,7 +108,7 @@ test('Stehtest: Regeln vor dem Start, „Ich muss mich hinlegen“ beendet sofor
   await expect(page.locator('#stand-safe')).toBeVisible({ timeout: 40000 });
   await page.waitForTimeout(3000); // etwa 2 min Stehen
   await page.click('#stand-abort');
-  await expect(page.locator('#lie-advice')).toContainText('Leg dich hin');
+  await expect(page.locator('#lie-advice')).toContainText('Hinlegen, Beine hoch');
   await expect(page.locator('#result .lean-badge')).toHaveText('auffällig', { timeout: 60000 });
   await expect(page.locator('#result .lean')).toContainText('wegen Beschwerden beendet');
   await expect(page.locator('#lie-advice')).toBeVisible(); // bleibt stehen, auch wenn andere Meldungen kommen
@@ -124,13 +124,14 @@ test('Stehtest: Regeln vor dem Start, „Ich muss mich hinlegen“ beendet sofor
   await page.click('nav [data-go="home"]'); await page.click('nav [data-go="live"]'); await page.click('[data-mode="morgen"]'); await expect(page.locator('[data-set="morningStand"][data-val="false"]')).toHaveAttribute('aria-checked', 'true');
 });
 
-test('Stehtest: „Nur liegend messen“ startet ohne Stehen; Aktivität nennt Abbruchzeichen', async ({ page }) => {
+test('Stehtest: „Nur liegend messen“ startet ohne Stehen; allgemeine Hinweise stehen gesammelt unter „Über“', async ({ page }) => {
   await start(page, '?demo&speed=40');
   await page.click('nav [data-go="live"]'); await page.click('[data-mode="morgen"]'); await page.click('[data-set="morningStand"][data-val="true"]'); await page.click('#start'); await page.click('#stand-lie');
   await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
   const [m] = await page.evaluate(() => window.__ekg.store.allMeta());
   expect(m.protocol).toBe('ruhe');
-  await page.click('nav [data-go="home"]'); await page.click('nav [data-go="live"]'); await page.click('[data-mode="aktivitaet"]'); await page.click('#start'); await expect(page.locator('#walk-panel')).toContainText('112');
+  await page.click('nav [data-go="home"]'); await page.click('nav [data-go="live"]'); await page.click('[data-mode="aktivitaet"]'); await page.click('#start'); await expect(page.locator('#walk-panel')).toBeVisible();
+  for (const t of ['112', 'zweite Person', 'Brustschmerz']) await expect(page.locator('#health-notes')).toContainText(t);
 });
 
 test('„Neuer Start ab“ in den Einstellungen wird gespeichert und wirkt im Verlauf', async ({ page }) => {

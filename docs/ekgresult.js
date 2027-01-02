@@ -1,6 +1,6 @@
 // Ergebnis einer EKG-Aufnahme: Ansicht in der App, Zeilen für das ganze EKG und Ausdruck für den Arzt.
 import { fmt, fmtDur, esc } from './analysis/format.js';
-import { EKG_NOTE, EKG_LIMITS, EKG } from './analysis/ekg.js';
+import { EKG_LIMITS, EKG } from './analysis/ekg.js';
 import { ekgStrip, ekgTimeline, mmRange } from './ekgchart.js';
 import { icon } from './icons.js';
 import { APP, APP_VERSION } from './recfiles.js';
@@ -25,7 +25,6 @@ export function ekgResultHtml({ a, meta, head, backup, actions }) {
     <p class="ekg-head"><b>${headline(E)}</b></p>
     <div class="tiles">${tile('Puls', fmt(E.hr), `${fmt(E.hr_min)} bis ${fmt(E.hr_max)} /min`)}${tile('Extraschläge', fmt(a.row.extraschlaege), `von ${fmt(E.n)} Schlägen`)}${tile('Auswertbar', `${fmt(E.usable)}<small> %</small>`, 'des EKG')}</div>
     ${rest.length ? `<ul class="small">${rest.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}
-    <p class="small warn-soft">${EKG_NOTE}</p>
     ${backup}
     <div class="btns"><button data-act="report">${icon('stethoscope')} EKG für den Arzt</button><button data-act="report-dl" class="secondary">Speichern</button></div></div>
     <div class="card"><h2>Zeitleiste</h2>${ekgTimeline(a)}
