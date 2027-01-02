@@ -125,7 +125,7 @@ function warnHtml({ on, min, notes, over }, btn) {
   if (!over && !notes) return `${head}<p class="small"><b>PAISPace darf noch keine Benachrichtigungen zeigen.</b> Kommt beim Tippen auf „Erlauben“ keine Frage von Android: „Einstellungen öffnen“ und dort einschalten.</p>
     <div class="btns">${btn('warn-on', 'Erlauben')}${btn('warn-open', 'Einstellungen öffnen', 'secondary')}</div>${full}<div class="btns">${btn('warn-off', 'Warnung ausschalten', 'secondary')}</div>`;
   return `${head}${full}<label>Warnen nach <select id="warn-min">${WARN_MINS.map((m) => `<option value="${m}"${m === min ? ' selected' : ''}>${m} Minuten</option>`).join('')}</select></label>
-    <p class="small">Liegt das Handy 5 Minuten weg, zählt es neu. Der Knopf zum Wegtippen reagiert erst nach gut einer Sekunde, damit es nicht aus Versehen passiert. Machst du weiter, kommt die Warnung alle ${min} Minuten wieder, ohne Ton und mit kurzem Vibrieren.</p>
+    <p class="small">Liegt das Handy 5 Minuten weg, zählt es neu. Der Knopf zum Wegtippen reagiert erst nach einer halben Sekunde, damit es nicht aus Versehen passiert. Machst du weiter, kommt die Warnung alle ${min} Minuten wieder, ohne Ton und mit kurzem Vibrieren.</p>
     <p class="small muted">Telefonieren, Karten und Navigation, PAISPace und die Apps, die du bei „Zeit pro App“ ausgenommen hast, zählen nicht. Dort und bei Anrufen ist die Warnung auch nie im Weg. Android zeigt dafür dauerhaft „Handyzeit wird gezählt“. Diesen Hinweis kannst du lange drücken und ausschalten, die Warnung kommt trotzdem. Bleibt sie aus: in der App-Info unter „Akku“ „Nicht eingeschränkt“ wählen.</p>
     <div class="btns">${btn('warn-off', 'Warnung ausschalten', 'secondary')}${over ? btn('info', 'App-Info öffnen', 'secondary') : ''}</div>`;
 }

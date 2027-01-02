@@ -271,6 +271,85 @@ public class AppTest {
         idle(19 * 60000); assertNull(full()); idle(70000); assertNotNull(full());
         org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
     }
+    private void nutzung(android.app.Application app) { shadowOf((android.app.AppOpsManager) app.getSystemService("appops")).setMode("android:get_usage_stats", android.os.Process.myUid(), app.getPackageName(), android.app.AppOpsManager.MODE_ALLOWED); }
+    @Test public void ersterTippAufVerstandenGenuegt() throws Exception {
+        android.app.Application app = RuntimeEnvironment.getApplication(); nutzung(app); org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
+        call("pause.set", "on", true, "min", 10); event(clock(), 15, "android"); event(clock(), 1, "org.example.video");
+        org.robolectric.android.controller.ServiceController<Clocked> s = Robolectric.buildService(Clocked.class).create().startCommand(0, 1);
+        idle(10 * 60000 - 1000); assertNull(full()); for (int i = 0; i < 30 && full() == null; i++) idle(100);
+        final int[] done = {0}; PauseView x = new PauseView(new android.view.ContextThemeWrapper(app, app.getApplicationInfo().theme), android.os.SystemClock.uptimeMillis() + PauseView.HOLD, new Runnable() { public void run() { done[0]++; } });
+        x.ok.performClick(); assertEquals(0, done[0]); idle(PauseView.HOLD); x.ok.performClick(); assertEquals(1, done[0]); // versehentlich beim Schreiben
+        PauseView v = full(); long ready = v.ready;
+        event(clock(), 16, "android"); app.sendBroadcast(new android.content.Intent("android.intent.action.SCREEN_OFF")); idle(600); assertNull(full());
+        event(clock(), 15, "android"); app.sendBroadcast(new android.content.Intent("android.intent.action.SCREEN_ON")); idle(1100); v = full(); assertEquals(ready, v.ready);
+        v.ok.performClick(); assertNull(full()); // wieder eingeblendet: keine neue Wartezeit
+        // Dienst neu gestartet: Weggetipptes bleibt weg, die nächste Stufe kommt
+        s.destroy(); s = Robolectric.buildService(Clocked.class).create().startCommand(0, 1); idle(5 * 60000); assertNull(full());
+        idle(6 * 60000); assertEquals("20 Minuten am Handy", full().title.getText().toString());
+        // noch offen beim Neustart: kommt wieder
+        s.destroy(); assertNull(full()); s = Robolectric.buildService(Clocked.class).create().startCommand(0, 1); idle(100); assertNotNull(full());
+        s.destroy(); org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false);
+    }
+    @Test public void gespraechUeberstehtNeustartDesDienstes() throws Exception {
+        android.app.Application app = RuntimeEnvironment.getApplication(); android.media.AudioManager audio = (android.media.AudioManager) app.getSystemService("audio"); nutzung(app);
+        call("pause.set", "on", true, "min", 10); event(clock(), 15, "android"); event(clock(), 1, "org.example.video");
+        org.robolectric.android.controller.ServiceController<Clocked> s = Robolectric.buildService(Clocked.class).create().startCommand(0, 1);
+        audio.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION); idle(8 * 60000); audio.setMode(android.media.AudioManager.MODE_NORMAL); idle(1000);
+        s.destroy(); Robolectric.buildService(Clocked.class).create().startCommand(0, 1); idle(5 * 60000); assertNull(warning()); idle(6 * 60000); assertEquals("10 Minuten am Handy", title());
+    }
+    @Test public void wachBleibenUeberSechsStunden() throws Exception {
+        org.robolectric.android.controller.ServiceController<KeepAlive> k = Robolectric.buildService(KeepAlive.class).create().startCommand(0, 1);
+        android.os.PowerManager.WakeLock l = org.robolectric.shadows.ShadowPowerManager.getLatestWakeLock();
+        idle(13 * 3600000L); assertTrue(l.isHeld()); k.destroy(); assertFalse(l.isHeld());
+    }
+    @Test public void garminSchluesselKurzNichtLesbar() throws Exception {
+        giveKey(KEY); await(n);
+        a.getSharedPreferences("tresor", 0).edit().remove("zugang").commit();
+        Vault.forTest = new javax.crypto.spec.SecretKeySpec(new byte[] {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}, "AES");
+        assertEquals("netz", call("garmin.get", "name", "hrv", "from", "2026-01-01", "to", "2026-01-01").getJSONObject(1).getString("name"));
+        Vault.forTest = new javax.crypto.spec.SecretKeySpec(new byte[32], "AES");
+        assertTrue(call("garmin.get", "name", "hrv", "from", "2026-01-01", "to", "2026-01-01").getBoolean(0));
+    }
+
+    /** Nachgestellter Ordner. fail: Schreiben scheitert; norename: Speicherort ohne Umbenennen */
+    public static class Folder extends android.content.ContentProvider {
+        static final Map<String, String> names = new LinkedHashMap<>(); static File dir; static boolean fail; static int n;
+        @Override public boolean onCreate() { return true; }
+        @Override public android.database.Cursor query(Uri u, String[] p, String where, String[] args, String order) {
+            android.database.MatrixCursor c = new android.database.MatrixCursor(p); List<String> ids = u.getLastPathSegment().equals("children") ? new ArrayList<>(names.keySet()) : Arrays.asList(u.getLastPathSegment());
+            for (String id : ids) { Object[] r = new Object[p.length]; for (int i = 0; i < p.length; i++) r[i] = p[i].equals("document_id") ? id : p[i].equals("_display_name") ? names.get(id) : p[i].equals("_size") ? (Object) new File(dir, id).length() : (Object) 1L; c.addRow(r); }
+            return c;
+        }
+        @Override public android.os.Bundle call(String m, String arg, android.os.Bundle x) {
+            Uri u = x.getParcelable("uri"); String id = u.getLastPathSegment(), name = x.getString("_display_name"); android.os.Bundle out = new android.os.Bundle();
+            if (m.equals("android:createDocument")) {
+                String free = name; for (int i = 1; names.containsValue(free); i++) free = name.replace(".zip", " (" + i + ").zip");
+                id = "d" + ++n; names.put(id, free); try { new File(dir, id).createNewFile(); } catch (IOException e) { throw new AssertionError(e); }
+                out.putParcelable("uri", android.provider.DocumentsContract.buildDocumentUriUsingTree(u, id));
+            } else if (m.equals("android:deleteDocument")) { names.remove(id); new File(dir, id).delete(); }
+            else if (m.equals("android:renameDocument")) names.put(id, name);
+            return out;
+        }
+        @Override public android.os.ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException { if (fail && mode.contains("w")) throw new FileNotFoundException("voll"); return android.os.ParcelFileDescriptor.open(new File(dir, u.getLastPathSegment()), android.os.ParcelFileDescriptor.parseMode(mode)); }
+        @Override public String getType(Uri u) { return null; }
+        @Override public Uri insert(Uri u, android.content.ContentValues v) { return null; }
+        @Override public int delete(Uri u, String s, String[] x) { return 0; }
+        @Override public int update(Uri u, android.content.ContentValues v, String s, String[] x) { return 0; }
+        static void put(String name, String text) throws Exception { String id = "d" + ++n; names.put(id, name); try (FileOutputStream o = new FileOutputStream(new File(dir, id))) { o.write(text.getBytes("UTF-8")); } }
+        static String all() throws Exception { TreeMap<String, String> m = new TreeMap<>(); for (Map.Entry<String, String> e : names.entrySet()) try (InputStream in = new FileInputStream(new File(dir, e.getKey()))) { m.put(e.getValue(), new String(in.readAllBytes(), "UTF-8")); } return m.toString(); }
+    }
+    @Test public void fehlgeschlagenesBackupLaesstDasAlteStehen() throws Exception {
+        Folder.names.clear(); Folder.fail = false; Folder.dir = new File(a.getCacheDir(), "ordner"); Folder.dir.mkdirs(); Robolectric.buildContentProvider(Folder.class).create("test.ordner");
+        Uri tree = android.provider.DocumentsContract.buildTreeDocumentUri("test.ordner", "w"); String u = tree.toString();
+        a.getContentResolver().takePersistableUriPermission(tree, 3);
+        Folder.put("neu_hrv-backup.zip", "einzig"); // App starb zwischen Löschen und Umbenennen
+        Folder.fail = true; assertFalse(speichern(u)); assertTrue(Folder.all(), Folder.all().contains("=einzig"));
+        assertTrue(call("file.exists", "uri", u, "name", "hrv-backup.zip").getBoolean(1)); assertEquals("{hrv-backup.zip=einzig}", Folder.all());
+        Folder.put("neu_hrv-backup.zip", "halb"); Folder.put("neu_hrv-backup (1).zip", "halb"); Folder.put("neu_anderes.zip", "fremd");
+        Folder.fail = false; assertTrue(speichern(u)); assertEquals("{hrv-backup.zip=ABC, neu_anderes.zip=fremd}", Folder.all());
+    }
+    private boolean speichern(String u) throws Exception { int h = call("file.open", "kind", "dir", "uri", u, "name", "hrv-backup.zip").getInt(1); call("file.write", "h", h, "v", "QUJD"); JSONArray r = call("file.close", "h", h); if (!Folder.fail) assertTrue(r.toString(), r.getBoolean(0)); return r.getBoolean(0); }
+
     @Test public void zeichenZumWechsel() throws Exception {
         android.app.NotificationManager nm = (android.app.NotificationManager) a.getSystemService("notification");
         JSONArray list = new JSONArray().put(new JSONObject().put("ms", 60000).put("text", "Handy weglegen")).put(new JSONObject().put("ms", 660000).put("text", "Handy benutzen"));

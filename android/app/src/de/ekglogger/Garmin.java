@@ -83,7 +83,8 @@ class Garmin {
         return out.toString("UTF-8");
     }
 
-    synchronized JSONObject status() throws JSONException {
+    /** Ohne Sperre: liest nur, was auf dem Handy liegt, und wartet nicht auf eine laufende Abfrage */
+    JSONObject status() throws JSONException {
         String at = vault.get("seit");
         return new JSONObject().put("key", vault.has("schluessel")).put("since", at == null ? JSONObject.NULL : Long.parseLong(at));
     }
@@ -113,6 +114,7 @@ class Garmin {
         String s = fresh ? null : vault.get("zugang");
         if (s != null) { int i = s.indexOf(' '); long end = Long.parseLong(s.substring(0, i)); if (end > now && end <= now + TOKEN_MS) return s.substring(i + 1); }
         String key = vault.get("schluessel");
+        if (key == null && vault.has("schluessel")) throw new Failed("netz", "Der gespeicherte Garmin-Schlüssel ist gerade nicht lesbar. Bleibt das so, bitte neu eingeben."); // der Schlüsselspeicher von Android hakt manchmal kurz
         if (key == null) throw new Failed("schluessel", "Es ist kein Garmin-Schlüssel gespeichert.");
         String last = vault.get("fehlversuch"); // übersteht einen Neustart, damit auch dann keine Anmeldeschleife entsteht
         long ago = last == null ? Long.MAX_VALUE : now - Long.parseLong(last);
