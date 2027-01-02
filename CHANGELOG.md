@@ -2,6 +2,11 @@
 
 ## Unveröffentlicht
 
+### Pulskurve aktualisiert sich von selbst (App 3.46.0)
+- **Im Hintergrund:** Die Android-App holt den Puls des Tages etwa einmal pro Stunde, auch wenn sie geschlossen ist. Es gibt keinen Dauerhinweis und keine neue Erlaubnis. Bei niedrigem Akku oder ohne Internet fällt der Abruf aus, und liegt das Handy lange unbenutzt, verschiebt Android ihn.
+- **Bei offener App:** Beim Öffnen und danach alle 15 Minuten kommt der Puls frisch von Garmin, nie während einer Messung oder Übung.
+- Alle Abfragen zählen zum Tageslimit. Selbsttätige Pulsabrufe hören bei 85 % davon auf. Ausschalten geht unter „Mehr → Garmin“.
+
 ### Weitere Datenquellen für geistige Anstrengung (App 3.46.0)
 - **Messenger- und Videoanrufe:** Anrufe ab 5 Minuten werden eingetragen, wenn „Telefonate“ eingeschaltet ist. Das gilt ab dem Einschalten und nicht rückwirkend. Die Android-App erkennt sie am Tonmodus und merkt sich nur Beginn und Ende, keine App und keinen Namen. Eine zusätzliche Erlaubnis braucht es nicht. Ab Android 12 läuft das auch ohne Handyzeit-Warnung, dann mit einem stillen Hinweis. Was schon aus der Anrufliste kommt, wird nicht doppelt eingetragen.
 - **Kopf am Morgen:** Zwischen 4 und 13 Uhr genügt ein Tipp auf der Startseite (klar, mittel, schlecht). Nachtragen geht im Tagebuch.

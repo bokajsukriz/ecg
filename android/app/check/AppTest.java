@@ -122,6 +122,37 @@ public class AppTest {
         assertFalse(call("garmin.status").getJSONObject(1).getBoolean("key"));
         assertTrue(a.getSharedPreferences("tresor", 0).getAll().isEmpty());
     }
+    private android.app.job.JobInfo job() { return ((android.app.job.JobScheduler) a.getSystemService("jobscheduler")).getPendingJob(PulseJob.ID); }
+    private void hour() throws Exception { PulseJob.work(a, new Garmin(MainActivity.garminBase, new Vault(a))); }
+    private JSONArray order(boolean on, String day, int used, int most) throws Exception { return call("garmin.auto.set", "on", on, "day", day, "used", used, "most", most); }
+    @Test public void pulsImHintergrund() throws Exception {
+        String day = new java.text.SimpleDateFormat("yyyy-MM-dd").format(new Date()), path = "GET /wellness-service/wellness/dailyHeartRate?date=" + day + " Bearer " + TOKEN + " PAISPace";
+        order(true, day, 0, 100); assertNull(job()); // ohne Schlüssel kein Auftrag
+        giveKey(KEY); assertTrue(await(n).getBoolean(0));
+        order(true, day, 97, 100);
+        assertEquals(3600000, job().getIntervalMillis()); assertTrue(job().isPersisted()); assertTrue(job().isRequireBatteryNotLow()); assertEquals(android.app.job.JobInfo.NETWORK_TYPE_ANY, job().getNetworkType());
+        assertTrue(call("garmin.auto.found").isNull(1)); seen.clear();
+        data = "{\"userProfilePK\":9,\"heartRateValues\":[[1,60]]}"; hour();
+        JSONObject f = call("garmin.auto.found").getJSONObject(1);
+        assertEquals("{\"heartRateValues\":[[1,60]]}", f.getString("json")); assertEquals(1, f.getInt("n")); assertEquals(day, f.getString("day")); assertEquals(Collections.singletonList(path), seen);
+        hour(); call("garmin.auto.got", "rev", f.getLong("rev")); assertEquals(2, call("garmin.auto.found").getJSONObject(1).getInt("n")); // inzwischen kam Neues dazu: bleibt
+        hour(); hour(); assertEquals(3, seen.size()); // 97 + 3: Tageslimit
+        call("garmin.auto.got", "rev", call("garmin.auto.found").getJSONObject(1).getLong("rev")); assertTrue(call("garmin.auto.found").isNull(1));
+
+        order(true, "2026-01-01", 100, 100); dataStatus = 429; seen.clear(); hour(); hour(); // gestriger Verbrauch zählt nicht, nach der Sperre ist Ruhe
+        assertEquals(1, seen.size()); assertTrue(call("garmin.auto.found").getJSONObject(1).getBoolean("blocked"));
+        call("garmin.auto.drop"); order(true, day, 0, 100); dataStatus = 401; seen.clear(); hour(); int k = seen.size(); hour(); hour();
+        assertEquals(k, seen.size()); // Anmeldung gescheitert: erst nach dem nächsten Öffnen wieder
+        dataStatus = 200; order(true, day, 0, 100); hour(); assertEquals(k + 1, seen.size());
+
+        order(false, day, 0, 100); assertNull(job()); hour(); assertEquals(k + 1, seen.size());
+        order(true, day, 0, 100); assertNotNull(job()); call("garmin.forget");
+        assertNull(job()); assertTrue(call("garmin.auto.found").isNull(1)); hour(); assertEquals(k + 1, seen.size());
+    }
+    @Test public void pulsImHintergrundNurOhneOffeneApp() {
+        PulseJob j = Robolectric.buildService(PulseJob.class).create().get();
+        assertTrue(MainActivity.shown); assertFalse(j.onStartJob(null));
+    }
     @Test public void garminMeldetSichNichtInSchleifeAn() throws Exception {
         tokenStatus = 401;
         giveKey(KEY);

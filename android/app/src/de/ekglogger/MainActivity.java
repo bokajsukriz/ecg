@@ -25,6 +25,7 @@ import org.json.*;
  */
 public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net", HOME = "https://" + HOST + "/"; // von Google für diesen Zweck reserviert
+    static volatile boolean shown; // gerade zu sehen (PulseJob)
     static String garminBase = Garmin.BASE, updateBase = Updater.BASE; // nur Tests ändern das
 
     interface Result { void on(int code, Intent data); }
@@ -221,10 +222,14 @@ public class MainActivity extends Activity {
     }
     private void garmin(final String m, final JSONObject a, final Reply r) {
         if (m.equals("key")) { askKey(r); return; }
-        run(m.equals("status") ? quick : net, r, new Job() { public void run() throws Exception {
+        run(m.equals("status") || m.startsWith("auto.") ? quick : net, r, new Job() { public void run() throws Exception {
             switch (m) {
                 case "status": r.ok(garmin.status()); return;
-                case "forget": garmin.forget(); r.ok(null); return;
+                case "forget": PulseJob.forget(MainActivity.this); garmin.forget(); r.ok(null); return;
+                case "auto.set": PulseJob.set(MainActivity.this, a); r.ok(null); return;
+                case "auto.found": r.ok(PulseJob.found(MainActivity.this)); return;
+                case "auto.got": PulseJob.got(MainActivity.this, a.getLong("rev")); r.ok(null); return;
+                case "auto.drop": PulseJob.drop(MainActivity.this); r.ok(null); return;
                 case "probe": r.ok(garmin.probe(a.getString("day"))); return;
                 case "get": r.ok(garmin.get(a.getString("name"), a.getString("from"), a.getString("to"))); return; // JSON als Text
                 default: r.fail("NotSupportedError", "Unbekannter Aufruf " + m);
@@ -313,6 +318,8 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
+    @Override protected void onStart() { super.onStart(); shown = true; }
+    @Override protected void onStop() { shown = false; super.onStop(); }
     @Override protected void onDestroy() {
         strap.destroy(); signal.cancel(); disk.shutdown(); net.shutdown(); upd.shutdown(); quick.shutdown();
         WebView w = web; web = null;

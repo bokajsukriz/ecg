@@ -27,12 +27,12 @@ public class Pause extends Service {
     // ---- Einstellung: Datei statt SharedPreferences, weil zwei Prozesse sie lesen
     static final String CONFIG = "pause.json", STATE = "pause-stand.json", TALKS = "gespraeche.json"; // die erste schreibt nur die App, die anderen nur dieser Dienst
     /** Umbenennen ersetzt in einem Zug: Wer gleichzeitig liest, sieht die alte oder die neue Fassung. AtomicFile verwirft beim Lesen eine gerade entstehende. */
-    private static void write(Context c, String name, JSONObject o) throws IOException {
+    static void write(Context c, String name, JSONObject o) throws IOException {
         File f = new File(c.getFilesDir(), name), tmp = new File(c.getFilesDir(), name + ".neu");
         try (FileOutputStream s = new FileOutputStream(tmp)) { s.write(o.toString().getBytes("UTF-8")); s.getFD().sync(); }
         if (!tmp.renameTo(f)) throw new IOException("nicht gespeichert");
     }
-    private static JSONObject read(Context c, String name) {
+    static JSONObject read(Context c, String name) {
         try (FileInputStream s = new FileInputStream(new File(c.getFilesDir(), name))) {
             ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] buf = new byte[8192];
             for (int n; (n = s.read(buf)) > 0; ) b.write(buf, 0, n);

@@ -34,6 +34,7 @@ function fakeAndroid() {
     'garmin.status': () => ({ key: !!A.key, since: A.key ? 1767225600000 : null }),
     'garmin.key': () => { if (A.keyFails) fail('schluessel', 'Garmin hat den Schlüssel abgelehnt.'); A.key = true; return null; },
     'garmin.forget': () => { A.key = false; return null; },
+    'garmin.auto.set': (o) => { A.auto = o; return null; }, 'garmin.auto.found': () => A.found || null, 'garmin.auto.got': ({ rev }) => { if (A.found?.rev === rev) A.found = null; return null; }, 'garmin.auto.drop': () => { A.found = null; return null; },
     'garmin.get': ({ name, from, to }) => {
       A.asked = (A.asked || 0) + 1;
       if (A.expired) fail('schluessel', 'Garmin hat den Schlüssel abgelehnt. Abgelaufen?');
@@ -463,6 +464,33 @@ test('Garmin-Tageslimit: der große Abruf lässt „Puls aktualisieren“ etwas 
     return { out, one: one.limit, full: full.limit, next: next.done, blocked: blocked.text, after: after.limit };
   });
   expect(r).toEqual({ out: [144, 145, 150, 150, 153], one: null, full: 'app', next: 3, blocked: 'Sperre', after: 'garmin' });
+});
+
+test('Puls kommt von selbst: aus dem Hintergrund sofort, dann frisch von Garmin, alles im Tageslimit', async ({ page }) => {
+  const visible = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.evaluate(async () => {
+    const A = window.__android, g = await import('./garmin.js'), { timeAt } = await import('./daycurve.js');
+    const d = new Date(), T = window.__T = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    await g.mergeBackup({ days: [], raw: [], state: {}, info: { at: Date.now(), tried: Date.now(), used: { day: T, n: 10 } } }); // großer Abruf ist nicht fällig
+    A.key = true; A.real = window.ekgNative.call; A.pulses = 0;
+    window.ekgNative.call = (m, a) => (m === 'garmin.get' ? (A.pulses++, A.name = a.name, Promise.resolve(JSON.stringify({ heartRateValues: [[timeAt(a.to, 0), 61]] }))) : A.real(m, a));
+    A.found = { rev: 5, day: T, n: 3, at: Date.now() - 60000, json: JSON.stringify({ heartRateValues: Array.from({ length: 30 }, (_, i) => [timeAt(T, i * 2), 60]) }) };
+  });
+  await visible();
+  await expect(page.locator('#dc-svg')).toBeVisible(); // ohne Tipp gezeichnet
+  await expect.poll(() => A(page, () => window.__android.auto)).toEqual({ on: true, day: await A(page, () => window.__T), used: 13, most: 127 });
+  expect(await A(page, () => [window.__android.found, window.__android.pulses])).toEqual([null, 0]); // erst eine Minute alt: keine Abfrage
+  await page.evaluate(async () => { const db = await new Promise((r) => { const o = indexedDB.open('ekg-garmin-daten'); o.onsuccess = () => r(o.result); });
+    await new Promise((r) => { const t = db.transaction('raw', 'readwrite'), s = t.objectStore('raw'), k = `puls-tag|${window.__T}`; s.get(k).onsuccess = (e) => s.put({ ...e.target.result, at: Date.now() - 20 * 60000 }, k); t.oncomplete = r; }); });
+  await visible();
+  await expect.poll(() => A(page, () => window.__android.pulses)).toBeGreaterThan(0); expect(await A(page, () => window.__android.name)).toBe('puls-tag');
+  const n = await A(page, () => window.__android.pulses); await expect.poll(() => A(page, () => window.__android.auto.used)).toBe(13 + n);
+  await visible(); await page.waitForTimeout(300); expect(await A(page, () => window.__android.pulses)).toBe(n); // eben geholt
+  const r = await page.evaluate(async () => { const g = await import('./garmin.js'), T = window.__T; window.__android.found = { rev: 7, day: T, n: 1, blocked: true }; const fresh = await g.collect(T); return [fresh, (await g.info()).used.n, await g.pulseDue(T, Date.now() + 3600000), (await g.sync(T, () => {}, 0, 'puls-tag')).limit]; });
+  expect(r).toEqual([false, 999, false, 'garmin']); // Sperre im Hintergrund gilt überall
+  await page.evaluate(() => { location.hash = 'more'; }); await auf(page, '#garmin-more'); await expect(page.locator('#garmin-more')).toContainText('etwa stündlich im Hintergrund');
+  await page.click('[data-garmin="auto"]'); await expect(page.locator('#garmin-more')).toContainText('nur bei geöffneter App'); expect(await A(page, () => window.__android.auto.on)).toBe(false);
+  await page.evaluate(async () => { await (await import('./garmin.js')).wipe(); }); expect(await page.evaluate(async () => (await (await import('./garmin.js')).info()).auto)).toBe(false);
 });
 
 test('Garmin sperrt nach 60 Abfragen: Zahl merken, künftig darunter bleiben, unter „Mehr“ zeigen und vergessen', async ({ page }) => {

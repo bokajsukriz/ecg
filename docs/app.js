@@ -2887,7 +2887,26 @@ async function autoGarmin() {
   if (rec || practice || garmin.isRunning() || !(await garmin.status()).key || !garmin.due(await garmin.info())) return;
   await syncGarmin();
 }
-if (window.ekgNative) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoGarmin().catch((e) => console.warn(e)); });
+/** Der Puls des Tages kommt von selbst: was der Hintergrund geholt hat, sofort; danach frisch von Garmin, solange die App offen ist alle 15 min. back: gerade geöffnet */
+let pulseTried = 0, pulseRest = 0; // letzter eigener Versuch; Ruhe nach gescheiterter Anmeldung, damit Garmin nicht sperrt
+const showPulse = async () => { if (viewOpen('home') && dc && !dc.form && dc.day === today()) await renderDay(); };
+async function autoPulse(back) {
+  if (rec || practice || garmin.isRunning() || document.visibilityState !== 'visible') return;
+  const now = Date.now(); if (now < pulseRest || (now - pulseTried >= 0 && now - pulseTried < (back ? 120000 : garmin.PULSE_MS))) return;
+  if (!(await garmin.status()).key || !(await garmin.pulseDue(today())) || garmin.isRunning() || rec || practice) return;
+  pulseTried = now;
+  const r = await garmin.sync(today(), () => {}, undefined, 'puls-tag');
+  if (r.code === 'pause') pulseRest = Date.now() + garmin.AUTO_MS;
+  if (r.done) await showPulse();
+}
+async function openGarmin() {
+  if (!garmin.isRunning() && await garmin.collect(today())) await showPulse();
+  await autoGarmin(); await autoPulse(true); await garmin.arm(today());
+}
+if (window.ekgNative) {
+  document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? openGarmin() : garmin.arm(today())).catch((e) => console.warn(e)));
+  setInterval(() => autoPulse(false).catch((e) => console.warn(e)), 60000);
+}
 $('garmin-more').addEventListener('click', async (e) => {
   const act = e.target.closest('[data-garmin]')?.dataset.garmin; if (!act) return;
   try {
@@ -2898,6 +2917,7 @@ $('garmin-more').addEventListener('click', async (e) => {
       try { out.textContent = await garmin.probe(today()); await navigator.clipboard.writeText(out.textContent); toast('Bericht in die Zwischenablage kopiert.'); } catch (x) { out.textContent = x.message; }
       return;
     }
+    if (act === 'auto') { await garmin.setAuto((await garmin.info()).auto === false); await garmin.arm(today()); }
     if (act === 'unlimit') { if (!confirm('Gemerktes Limit vergessen? Die App fragt dann wieder bis zu 150-mal am Tag, bis Garmin sperrt.')) return; await garmin.forgetLimit(); }
     if (act === 'forget') { if (!confirm('Verbindung zu Garmin trennen? Der Schlüssel wird von diesem Handy gelöscht. Geladene Daten bleiben.\n\nWiderrufen kannst du ihn zusätzlich in Garmin Connect.')) return; await garmin.stop(); await garmin.forget(); }
     if (act === 'wipe') { if (!confirm('Alle geladenen Garmin-Daten von diesem Handy löschen? Was schon im Tagebuch steht, bleibt.')) return; await garmin.wipe(); }
@@ -3404,6 +3424,7 @@ if (canSw) setupSw().then((ok) => { if (!ok) console.warn('Service Worker', swEr
   await loadSettings();
   navigator.storage?.persist?.().catch(() => {});
   await purgeTrash();
+  if (window.ekgNative) await garmin.collect(today()).catch((e) => console.warn(e)); // vor dem ersten Zeichnen
   if ((await store.isEmpty()) && !(await store.getSetting('welcomed'))) show('welcome');
   else await route();
   if (cut.length) {
@@ -3413,7 +3434,7 @@ if (canSw) setupSw().then((ok) => { if (!ok) console.warn('Service Worker', swEr
   }
   analyseMissing().catch((e) => console.warn(e));
   planBackup().catch((e) => console.warn(e));
-  if (window.ekgNative) { autoUpdate().catch((e) => console.warn(e)); await autoScreen().catch((e) => console.warn(e)); await syncWarn().catch((e) => console.warn(e)); await autoCalls().catch((e) => console.warn(e)); await garminToDiary(); await autoGarmin(); }
+  if (window.ekgNative) { autoUpdate().catch((e) => console.warn(e)); await autoScreen().catch((e) => console.warn(e)); await syncWarn().catch((e) => console.warn(e)); await autoCalls().catch((e) => console.warn(e)); await garminToDiary(); await openGarmin(); }
 })().catch(showError);
 
 window.__ekg = { get rec() { return rec; }, get practice() { return practice; }, get dev() { return dev; }, stopRecording, store, recordingZipBytes, analyzer, backup, importer, estimateFs, fmt };
