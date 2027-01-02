@@ -6,24 +6,28 @@ import { typeName } from './garminview.js';
 import { isNameless } from './recacts.js';
 import { FEW, ENOUGH } from './dayload.js';
 import { planSheet } from './plan.js';
-import { SLOT, REF_MIN, clock, actFrom } from './daycurve.js';
+import { SLOT, REF_MIN, clock, actFrom, viewSpan, fineStep, finePieces } from './daycurve.js';
 
 const f1 = (x) => x.toFixed(1), L = 34, H = 236, TOP = 12, BASE = H - 74, LANE = BASE + 22;
 export const DURATIONS = [15, 30, 60, 120], CHIPS = 8;
-/** Zeitachse: Beginn in Stunden und Umrechnung, auch für das Antippen */
-export const geom = (width, from) => ({ x: (m) => L + ((m - from * 60) * (width - L - 8)) / (1440 - from * 60), min: (x) => from * 60 + ((x - L) * (1440 - from * 60)) / (width - L - 8) });
-export const firstHour = (awake, acts) => Math.max(0, Math.min(8, Math.floor(Math.min(awake.from, ...acts.map(actFrom)) / 60)));
+/** Zeitachse von from bis to in Minuten und Umrechnung, auch für das Antippen */
+export const geom = (width, from, to) => { const k = (width - L - 8) / (to - from); return { k, x: (m) => L + (m - from) * k, min: (x) => from + (x - L) / k }; };
 
-function curve({ v, usual, asks, acts, awake, phone, width }) {
-  const from = firstHour(awake, acts), { x } = geom(width, from), i0 = (from * 60) / SLOT, shown = v.slice(i0), u = usual.own ? [] : usual.at.slice(i0);
-  const all = [...shown.filter((y) => y !== null), ...u.filter(Boolean).flatMap((b) => [b.lo, b.hi])], lo = Math.floor((Math.min(...all) - 4) / 10) * 10, hi = Math.ceil((Math.max(...all) + 6) / 10) * 10;
-  const y = (p) => TOP + ((hi - p) * (BASE - TOP)) / (hi - lo), mid = (i) => x((i0 + i + 0.5) * SLOT), step = hi - lo > 70 ? 40 : 20;
-  let pen = 'M', line = ''; shown.forEach((p, i) => { if (p === null) { pen = 'M'; return; } line += `${pen}${f1(mid(i))} ${f1(y(p))}`; pen = 'L'; });
+/** Felder des Rasters als zusammenhängende Stücke wie finePieces; ein leeres Feld trennt */
+const slotPieces = (v) => v.reduce((o, p, i) => { if (p === null) o.push([]); else o.at(-1).push([(i + 0.5) * SLOT, p]); return o; }, [[]]);
+/** now: Minute von jetzt beim laufenden Tag, sonst null; raw: Pulsreihe der Uhr für die feinere Linie */
+function curve({ v, usual, asks, acts, awake, phone, width, day, now = null, raw }) {
+  const { from, to } = viewSpan(awake, acts, now), { x, k } = geom(width, from, to), i0 = from / SLOT, i1 = to / SLOT, u = usual.own ? [] : usual.at.slice(i0, i1), step = now === null ? SLOT : fineStep(k);
+  const pieces = (step < SLOT ? finePieces(raw, day, step) : slotPieces(v)).map((p) => p.filter(([m]) => m >= from && m <= to)).filter((p) => p.length);
+  const all = [...pieces.flat().map((p) => p[1]), ...u.filter(Boolean).flatMap((b) => [b.lo, b.hi])]; if (!all.length) all.push(60, 90); const lo = Math.floor((Math.min(...all) - 4) / 10) * 10, hi = Math.ceil((Math.max(...all) + 6) / 10) * 10;
+  const y = (p) => TOP + ((hi - p) * (BASE - TOP)) / (hi - lo), mid = (i) => x((i0 + i + 0.5) * SLOT), grid = hi - lo > 70 ? 40 : 20;
+  const line = pieces.map((p) => 'M' + p.map(([m, b]) => `${f1(x(m))} ${f1(y(b))}`).join('L')).join('');
   const runs = []; u.forEach((b, i) => { if (!b) return; if (runs.at(-1)?.end === i - 1) { runs.at(-1).p.push([i, b]); runs.at(-1).end = i; } else runs.push({ p: [[i, b]], end: i }); });
   const band = runs.filter((r) => r.p.length > 1).map(({ p }) => `<path class="dc-band" d="M${p.map(([i, b]) => `${f1(mid(i))} ${f1(y(b.hi))}`).join('L')}L${p.map(([i, b]) => `${f1(mid(i))} ${f1(y(b.lo))}`).reverse().join('L')}Z"/>`).join('');
-  const ticks = []; for (let p = Math.ceil(lo / step) * step; p <= hi; p += step) ticks.push(p);
-  const named = acts.filter((e) => e.act_name).sort((a, b) => actFrom(a) - actFrom(b)), end = (e) => Math.min(1440, actFrom(e) + e.act_min);
-  const zone = (a, b, cls) => `<rect class="${cls}" x="${f1(x(Math.max(from * 60, a)))}" width="${f1(Math.max(4, x(b) - x(Math.max(from * 60, a))))}" y="${TOP}" height="${BASE - TOP}" rx="4"/>`;
+  const ticks = []; for (let p = Math.ceil(lo / grid) * grid; p <= hi; p += grid) ticks.push(p);
+  const hours = now === null ? 3 : [1, 2, 3].find((h) => h * 60 * k >= 34) ?? 3, clocks = Array.from({ length: 25 }, (_, h) => h).filter((h) => h % hours === 0 && h * 60 >= from && h * 60 <= to);
+  const named = acts.filter((e) => e.act_name).sort((a, b) => actFrom(a) - actFrom(b)), end = (e) => Math.min(to, actFrom(e) + e.act_min);
+  const zone = (a, b, cls) => `<rect class="${cls}" x="${f1(x(Math.max(from, a)))}" width="${f1(Math.max(4, x(b) - x(Math.max(from, a))))}" y="${TOP}" height="${BASE - TOP}" rx="4"/>`;
   // Zeichen unter der Kurve: zur Mitte des Abschnitts, bei Gedränge nebeneinander
   const marks = [...named.map((e) => ({ m: (actFrom(e) + end(e)) / 2, e })), ...asks.map((s) => ({ m: (s.from + s.to) / 2, s }))].sort((a, b) => a.m - b.m), gap = Math.min(27, (width - L - 8 - 26) / Math.max(1, marks.length - 1));
   marks.forEach((k, i) => { k.x = Math.max(L + 13, x(k.m), i ? marks[i - 1].x + gap : 0); });
@@ -31,12 +35,12 @@ function curve({ v, usual, asks, acts, awake, phone, width }) {
   const sign = (k) => (k.e ? `<g data-dc-edit="${esc(k.e.entry_id)}"><circle class="dc-sign lv${k.e.act_strength || 0}" cx="${f1(k.x)}" cy="${LANE}" r="13"/><svg class="dc-ic" x="${f1(k.x - 10)}" y="${LANE - 10}" width="20" height="20"><use href="icons.svg#${actIcon(k.e.act_name)}"/></svg></g>`
     : `<g data-dc-ask="${k.s.from}"><circle class="dc-no" cx="${f1(k.x)}" cy="${LANE}" r="12"/><text class="dc-not" x="${f1(k.x)}" y="${LANE + 5.5}" text-anchor="middle">?</text></g>`);
   // Handyzeit, die mitzählt, als Streifen zwischen Zeichen und Uhrzeiten
-  const phoneBar = (phone?.on || []).filter(([, b]) => b > from * 60).map(([a, b]) => { const p = x(Math.max(from * 60, a)); return `<rect class="dc-phone" x="${f1(p)}" width="${f1(Math.max(1.5, x(Math.min(1440, b)) - p))}" y="${BASE + 41}" height="9" rx="2"/>`; }).join('');
+  const phoneBar = (phone?.on || []).filter(([a, b]) => b > from && a < to).map(([a, b]) => { const p = x(Math.max(from, a)); return `<rect class="dc-phone" x="${f1(p)}" width="${f1(Math.max(1.5, x(Math.min(to, b)) - p))}" y="${BASE + 41}" height="9" rx="2"/>`; }).join('');
   const label = `Puls über den Tag${asks.length ? `, höher als sonst: ${asks.map((s) => `${clock(s.from)} bis ${clock(s.to)} im Mittel ${fmt(s.v)}`).join('; ')}` : ''}`;
-  return `<svg class="vd-svg" id="dc-svg" data-from="${from}" viewBox="0 0 ${width} ${H}" role="img" aria-label="${esc(label)}">
+  return `<svg class="vd-svg" id="dc-svg" data-from="${from}" data-to="${to}" viewBox="0 0 ${width} ${H}" role="img" aria-label="${esc(label)}">
     ${asks.map((s) => zone(s.from, s.to, 'dc-ask')).join('')}${named.map((e) => zone(actFrom(e), end(e), `dc-act lv${e.act_strength || 0}`)).join('')}${ticks.map((p) => `<line class="tc-grid" x1="${L}" x2="${width - 8}" y1="${f1(y(p))}" y2="${f1(y(p))}"/><text class="tc-tick" x="${L - 6}" y="${f1(y(p) + 4)}" text-anchor="end">${p}</text>`).join('')}
     ${band}<path class="vd-now dc-line" d="${line}"/>${marks.map(sign).join('')}${phoneBar}
-    ${[0, 6, 9, 12, 15, 18, 21, 24].filter((h) => h >= from).map((h) => `<text class="tc-tick" x="${f1(x(h * 60))}" y="${H - 5}" text-anchor="${h === 24 ? 'end' : h === from ? 'start' : 'middle'}">${h}</text>`).join('')}</svg>`;
+    ${clocks.map((h) => `<text class="tc-tick" x="${f1(x(h * 60))}" y="${H - 5}" text-anchor="${x(h * 60) > width - 16 ? 'end' : h * 60 === from ? 'start' : 'middle'}">${h}</text>`).join('')}</svg>`;
 }
 const compare = (m, own) => (m.v === null ? '' : `Puls ${fmt(m.v)}${m.med === null ? '' : `, sonst ${own ? 'an dem Tag ' : ''}${fmt(m.med)}`}`);
 const chip = (form) => (n) => `<button type="button" data-dc-name="${esc(n)}" aria-pressed="${form.name === n}">${icon(actIcon(n))}${esc(n)}</button>`;

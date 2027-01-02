@@ -27,7 +27,7 @@ import * as prefs from './prefs.js';
 import { DAY_FIELDS, parseDayValues, planDayImport } from './dayvalues.js';
 import { buildPrompt, parseNachtrag, planNachtrag, showFields, estimatedDays } from './nachtrag.js';
 import * as garmin from './garmin.js';
-import { nightGauges, stripHtml, garminHistoryHtml, garminMoreHtml } from './garminview.js';
+import { nightGauges, morningGauge, hasNight, stripHtml, garminHistoryHtml, garminMoreHtml } from './garminview.js';
 import * as daycurve from './daycurve.js';
 import { dayLoad, dayScores, mindLoad, offDays } from './dayload.js';
 import { dayHtml as curveHtml, headHtml, sheetHtml, geom as curveGeom } from './dayview.js';
@@ -2698,8 +2698,9 @@ async function drawNight(rows) {
     await fillPulse();
     const day = dc?.day ?? today(), now = day === today(), [watch, on] = await Promise.all([garmin.allDays(), store.getSetting('screenTime', false)]), d = watch.find((x) => x.date === day);
     rows ||= (await loadRows()).rows;
-    const base = watchBase(rows, watch), diary = overviewDays(rows, today()), night = nightGauges(d, base, now), n = base.sleep_hr?.lo == null && base.hrv?.lo == null;
-    html = stripHtml(night, on ? screenGauges(await screentime.load(), diary, day) : '', { short: night && n ? Math.max(base.sleep_hr?.n ?? 0, base.hrv?.n ?? 0) : null });
+    const base = watchBase(rows, watch), diary = overviewDays(rows, today()), am = compareStates(diary, 'rmssd').base, night = nightGauges(d, base, now, morningGauge(diary, day, am, now));
+    const open = hasNight(d) ? [base.sleep_hr, base.hrv] : [am]; // solange keiner davon einen Bereich hat, steht darunter, wie viele Tage noch fehlen
+    html = stripHtml(night, on ? screenGauges(await screentime.load(), diary, day) : '', { short: night && open.every((b) => b?.lo == null) ? Math.max(...open.map((b) => b?.n ?? 0)) : null });
   }
   $('garmin-night').hidden = !html; $('garmin-night').innerHTML = html;
 }
@@ -2722,6 +2723,8 @@ const CURVE_ACTS = { Telefonat: 'k', Duschen: 'p', Aufregung: 'k', 'Lärm und Re
 const curveMind = (n) => ['k', 'b'].includes(actCat(n) ?? CURVE_ACTS[n]); // „beides“ zählt auch hier: Den Körper sieht man am Puls, den Kopf nicht
 const curveBody = (n) => ['p', 'b'].includes(actCat(n) ?? CURVE_ACTS[n]);
 let curveSeq = 0;
+/** Minute von jetzt, wenn der Tag heute ist: So weit wächst die Kurve mit (viewSpan) */
+const nowMin = (day) => (day === today() ? daycurve.minuteOf(Date.now()) : null);
 /** → false, wenn inzwischen ein anderer Tag geladen wird */
 async function loadCurve(rows, entries) {
   const my = ++curveSeq;
@@ -2732,7 +2735,7 @@ async function loadCurve(rows, entries) {
   const awake = awakeAt(day), ref = daycurve.usualOf(days, day, (k) => !normal(k), awakeAt), usual = ref.n < daycurve.REF_MIN ? daycurve.ownUsual(own.v, awake, ref.n) : ref, all = actsOf(entries), acts = all.filter((e) => dateKey(new Date(e.datetime)) === day), sections = daycurve.sections(own.v, usual, awake);
   const gone = [...lst(S.diaryHidden, 'act'), ...lst(S.diaryRemoved, 'act')], base = [...new Set([...DIARY_ACTIVITIES, ...S.customActivities, ...Object.keys(CURVE_ACTS)])].filter((n) => !gone.includes(n) && actCat(n) !== 'n');
   const actsOn = new Map(); for (const e of all) { const k = dateKey(new Date(e.datetime)); actsOn.set(k, [...(actsOn.get(k) || []), e]); }
-  const next = { day, today: today(), v: own.v, last: own.last, usual, awake, acts, sections, asks: daycurve.openSections(sections, acts), names: daycurve.rankNames(base, all.filter((e) => e.act_strength), rows.filter((r) => r.kind === 'day')), body: curveBody, days: raw.size,
+  const next = { day, today: today(), now: nowMin(day), raw: raw.get(day), v: own.v, last: own.last, usual, awake, acts, sections, asks: daycurve.openSections(sections, acts), names: daycurve.rankNames(base, all.filter((e) => e.act_strength), rows.filter((r) => r.kind === 'day')), body: curveBody, days: raw.size,
     watch: (at(day)?.activities || []).filter((a) => /^\d\d:\d\d/.test(a.time)).map((a) => ({ from: Number(a.time.slice(0, 2)) * 60 + Number(a.time.slice(3)), min: (a.duration_s || 0) / 60, type: a.type })),
     phone: await phoneStrip(day),
     load: dayLoad(new Map([...days].map(([k, s]) => [k, { ...s, awake: awakeAt(k) }])), day, { normal, end: day === today() && own.last !== null ? Math.floor(daycurve.minuteOf(own.last) / daycurve.SLOT) + 1 : undefined }),
@@ -2876,7 +2879,7 @@ async function curveClick(e) {
     if (!r.ok || r.rejected.length || r.later) toast(r.text || (r.limit === 'app' ? 'Tageslimit der App erreicht, damit Garmin nicht sperrt. Ab Mitternacht geht es weiter.' : r.limit ? 'Garmin hat Abfragen für heute gesperrt. Morgen geht es weiter.' : 'Garmin gibt den Puls gerade nicht heraus.'));
     dc.busy = false; if (viewOpen('home')) await renderDay();
   } else if (t.closest('#dc-svg')) { // freie Stelle der Kurve: dort eintragen; markierter Abschnitt: dessen Frage öffnen
-    const svg = $('dc-svg'), r = svg.getBoundingClientRect(), m = curveGeom(cardW(), Number(svg.dataset.from)).min((e.clientX - r.left) * (svg.viewBox.baseVal.width / r.width));
+    const svg = $('dc-svg'), r = svg.getBoundingClientRect(), m = curveGeom(cardW(), Number(svg.dataset.from), Number(svg.dataset.to)).min((e.clientX - r.left) * (svg.viewBox.baseVal.width / r.width));
     if (m < 0 || m > 1440 || daycurve.timeAt(dc.day, m) > Date.now()) return;
     const s = dc.asks.find((x) => m >= x.from && m <= x.to);
     if (s) { dc.form = { ask: s.from }; redraw(); } else add(Math.min(1430, Math.floor(m / 10) * 10));
@@ -2889,7 +2892,7 @@ $('day-curve').onclick = async () => { await flushDiary(); dcDay = diaryDate; aw
 // Ebenso das Tagebuch: erst sichern, dann den neuen Tag zeigen. Abends kommt der Hinweis auf die Abendabfrage auch ohne Seitenwechsel
 async function checkClock(back) {
   if (document.visibilityState !== 'visible' || rec) return;
-  if (viewOpen('home')) { if (dc && !dc.form && dc.today !== today()) await route(); else if (dc && !dc.form) { const d = await loadRows(); if (viewOpen('home')) { await drawPlans(d.entries); await drawAsks(d.metas, d.entries); await drawBackupHint(d.metas.length + d.entries.length > 0); } } }
+  if (viewOpen('home')) { if (dc && !dc.form && dc.today !== today()) await route(); else if (dc && !dc.form) { if (dc.now !== null && nowMin(dc.day) - dc.now >= daycurve.SLOT) { dc.now = nowMin(dc.day); drawCurve(); } const d = await loadRows(); if (viewOpen('home')) { await drawPlans(d.entries); await drawAsks(d.metas, d.entries); await drawBackupHint(d.metas.length + d.entries.length > 0); } } }
   else if (viewOpen('diary') && diaryToday && diaryToday !== today() && !evEdit && (back || !$('diary').contains(document.activeElement))) { await flushDiary(); await renderDiary(diaryDate === diaryToday ? today() : diaryDate); }
 }
 document.addEventListener('visibilitychange', () => checkClock(true).catch(showError));

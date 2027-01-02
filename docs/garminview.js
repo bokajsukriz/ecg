@@ -5,7 +5,7 @@ import { mean7 } from './history.js';
 import { HIST_RANGES } from './views.js';
 import { dayLimit } from './garmin.js';
 import { EST_PATTERN } from './overviewview.js';
-import { BASE_MIN, isOut, place } from './overview.js';
+import { BASE_MIN, BASE_SPAN, isOut, place } from './overview.js';
 
 export const hm = (s) => `${Math.floor(Math.round(s / 60) / 60)}:${String(Math.round(s / 60) % 60).padStart(2, '0')}`;
 const dmy = (k) => `${k.slice(8)}.${k.slice(5, 7)}.${k.slice(0, 4)}`, clock = (ms) => new Date(ms).toISOString().slice(11, 16); // Garmins „Local“ ist Ortszeit als UTC
@@ -48,12 +48,19 @@ export const RANGE_NOTE = 'Üblich: deine normalen Tage der letzten 90 Tage, ohn
 
 /** Schlaf ist nach oben offen: Mehr als üblich ist nie auffällig */
 export const SLEEP_MORE = 'mehr als üblich';
-/** Tachos der Nacht für die Startseite, ohne Schlafdauer und Body Battery: Die stehen unter „Verlauf → Garmin“ (base: Baseline und Korridor je Wert); leer, solange es für den Tag keine Nachtwerte gibt. link: Unterseiten öffnen */
-export function nightGauges(d, base = {}, link = true) {
-  if (!d || (d.sleep_s == null && d.hrv == null && d.sleep_hr == null)) return '';
+/** Tacho der HRV aus der eigenen Morgenmessung mit dem Gurt (RMSSD). days: overviewDays, der letzte Tag ist heute. Ohne Messung an diesem Tag ausgegraut, ohne eine in den letzten 90 Tagen leer */
+export function morningGauge(days, day, base, link = true) {
+  if (!days.slice(-BASE_SPAN).some((d) => d.rmssd !== null)) return '';
+  const x = days.find((d) => d.date === day)?.rmssd ?? null;
+  return gaugeTile({ k: 'Morgen-HRV', v: x === null ? '–' : fmt(x), u: x === null ? '' : 'ms', x, base, range: `${fmt(base?.lo)}–${fmt(base?.hi)}`, opt: { min: 2 }, go: link ? 'rmssd' : '' });
+}
+export const hasNight = (d) => !!d && (d.sleep_s != null || d.hrv != null || d.sleep_hr != null);
+/** Tachos der Nacht für die Startseite, ohne Schlafdauer und Body Battery: Die stehen unter „Verlauf → Garmin“ (base: Baseline und Korridor je Wert); ohne Nachtwerte für den Tag nur morning. link: Unterseiten öffnen, morning: Tacho der eigenen Morgenmessung, steht neben der Nacht-HRV */
+export function nightGauges(d, base = {}, link = true, morning = '') {
+  if (!hasNight(d)) return morning;
   const go = (key) => (link ? key : ''), always = ['sleep_hr', 'rhr']; // beide Pulswerte stehen immer da, ohne Wert ausgegraut
   const num = (k, key, u) => (d[key] == null && !always.includes(key) ? '' : gaugeTile({ k, v: d[key] == null ? '–' : fmt(d[key]), u: d[key] == null ? '' : u, x: d[key], base: base[key], range: `${fmt(base[key]?.lo)}–${fmt(base[key]?.hi)}`, opt: { min: 2 }, go: go(key === 'hrv' ? 'night' : key) }));
-  return [num('Nacht-HRV', 'hrv', 'ms'), num('Nachtpuls', 'sleep_hr', '/min'), num('Ruhepuls', 'rhr', '/min'), num('Schlafwert', 'sleep_score', '')].join('');
+  return [num('Nacht-HRV', 'hrv', 'ms'), morning, num('Nachtpuls', 'sleep_hr', '/min'), num('Ruhepuls', 'rhr', '/min'), num('Schlafwert', 'sleep_score', '')].join('');
 }
 /** Streifen auf der Startseite: night und screen sind Tachos oder leer. Ohne Überschrift, die Tachos sind beschriftet. short: Zahl der normalen Tage, solange der Bereich noch entsteht */
 export function stripHtml(night, screen, { short = null } = {}) {

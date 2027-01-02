@@ -89,3 +89,30 @@ test('Unbekannter Schlüssel zeigt die Startseite; schmal ohne waagerechtes Scro
     expect(await fits(), key).toBe(true);
   }
 });
+
+test('Morgen-HRV als Tacho mit Unterseite; die Pulskurve endet eine Stunde nach jetzt und wächst mit', async ({ page }) => {
+  const at = async (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); await page.clock.setFixedTime(d); }, pic = async (n) => { if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await page.screenshot({ path: `${process.env.BILDER}/${n}-${scheme}.png` }); } };
+  await at(14, 0);
+  await page.evaluate(async () => { // erfunden: 30 Morgenmessungen ohne heute, 20 Tage Puls, heute bis 13:50
+    const { addDays, dayOf } = await import('./survey.js'), { mergeBackup } = await import('./garmin.js'), { timeAt } = await import('./daycurve.js'), t = dayOf(Date.now()), raw = [], S = window.__ekg.store;
+    for (let a = 30; a >= 1; a--) { const k = addDays(t, -a); await S.putEntry({ entry_id: 'manuell-' + k, kind: 'summary', datetime: new Date(k + 'T07:30:00').toISOString(), source: 'Test', protocol: 'ruhe', mode: 'morgen', counts: 1, posture: 'liegend', context: 'morgens', hr_bpm: 60 + (a % 4), rmssd_ms: 28 + (a % 6) * 2 }); }
+    for (let a = 20; a >= 0; a--) {
+      const k = addDays(t, -a), v = []; for (let m = 0; m < (a ? 1440 : 830); m += 2) v.push([timeAt(k, m), Math.round((m > 430 && m < 1350 ? 76 + 6 * Math.sin(m / 95 + a) : 58) + 4 * Math.sin(m * 0.37 + a) + (!a && m >= 640 && m < 690 ? 27 : 0))]);
+      raw.push({ key: `puls-tag|${k}`, from: k, to: k, at: 1, json: { heartRateValues: v } });
+    }
+    await mergeBackup({ days: [], raw, state: {}, info: {} });
+  });
+  await page.reload();
+  const g = tile(page, 'rmssd'), svg = page.locator('#dc-svg'), fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  await expect(g).toHaveAttribute('aria-label', 'Morgen-HRV –, keine Werte'); await expect(svg).toHaveAttribute('data-to', '900');
+  await page.evaluate(async () => { const { dayOf } = await import('./survey.js'), k = dayOf(Date.now()); await window.__ekg.store.putEntry({ entry_id: 'manuell-' + k, kind: 'summary', datetime: new Date(k + 'T07:30:00').toISOString(), source: 'Test', protocol: 'ruhe', mode: 'morgen', counts: 1, posture: 'liegend', context: 'morgens', hr_bpm: 61, rmssd_ms: 31 }); });
+  await page.reload(); await expect(g).toHaveAttribute('aria-label', /^Morgen-HRV 31 ms, im Bereich, üblich \d+–\d+$/); await pic('start-14-uhr');
+  // Antippen trifft im kürzeren Ausschnitt die richtige Uhrzeit; nach jetzt passiert nichts
+  const tap = async (m) => { const b = await svg.boundingBox(), [from, to] = await svg.evaluate((s) => [Number(s.dataset.from), Number(s.dataset.to)]), vb = await svg.evaluate((s) => s.viewBox.baseVal.width); await svg.click({ position: { x: ((34 + ((m - from) * (vb - 42)) / (to - from)) * b.width) / vb, y: 40 } }); };
+  await tap(875); await expect(page.locator('#dc-form')).toHaveCount(0); await tap(785); await expect(page.locator('#dc-start')).toHaveValue('13:00'); await page.keyboard.press('Escape'); await expect(page.locator('#dc-form')).toHaveCount(0);
+  await at(16, 20); await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await expect(svg).toHaveAttribute('data-to', '1040'); // ohne neue Werte
+  await page.click('[data-dc="prev"]'); await expect(svg).toHaveAttribute('data-to', '1440'); await pic('gestern'); await page.click('[data-dc="next"]');
+  await g.click(); await expect(page.locator('#value-title')).toHaveText('Morgen-HRV'); await expect(page.locator('#value-hist figure')).toBeVisible(); await pic('unterseite');
+  await page.setViewportSize({ width: 320, height: 700 }); expect(await fits()).toBe(true);
+  await view(page).getByRole('button', { name: 'Zurück' }).click(); await expect(svg).toBeVisible(); expect(await fits()).toBe(true); await pic('start-320');
+});

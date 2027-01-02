@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+### Morgen-HRV als Tacho, Pulskurve wächst mit (App 3.47.0)
+- **Morgen-HRV:** Die eigene Messung mit dem Gurt am Morgen steht als Tacho neben der Nacht-HRV, verglichen mit deinen normalen Tagen. Ein Tipp öffnet Verlauf und Vergleich wie bei den anderen Werten. Ohne Messung an dem Tag ist er ausgegraut. Unsichere Messungen und solche nach Essen oder Koffein zählen wie im Überblick nicht.
+- **Pulskurve:** Heute reicht sie nur noch bis eine Stunde nach jetzt (mindestens 3 Stunden breit) und wächst über den Tag mit. Solange Platz ist, zeigt die Linie Mittel je 2 oder 5 statt 10 Minuten. Frühere Tage stehen wie bisher ganz da. Fragen zu Abschnitten und die Belastung rechnen unverändert mit 10 Minuten.
+
 ### Pulskurve aktualisiert sich von selbst (App 3.46.0)
 - **Im Hintergrund:** Die Android-App holt den Puls des Tages tagsüber etwa alle 30 Minuten, von 23 bis 9 Uhr alle 2 bis 3 Stunden, auch wenn sie geschlossen ist. Es gibt keinen Dauerhinweis und keine neue Erlaubnis. Bei niedrigem Akku oder ohne Internet fällt der Abruf aus, und liegt das Handy lange unbenutzt, verschiebt Android ihn.
 - **Bei offener App:** Beim Öffnen und danach alle 15 Minuten kommt der Puls frisch von Garmin, nie während einer Messung oder Übung.
