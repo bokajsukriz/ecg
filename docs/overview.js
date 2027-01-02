@@ -6,7 +6,7 @@ import { rowMode, refUsable, firstPerDay, actCat, unsureRow, crashRow } from './
 
 export const HEAVY_DEF = 7; // Punkte, ab denen ein Tag als belastend zählt (Einstellung overview.load_threshold), solange es nur Punkte gibt
 export const HEAVY_SCORE = 60, SCORES_MIN = 7; // dasselbe für die Zahl von 0 bis 100 (50 = üblicher Tag); so viele Tage mit Zahl, bis sie die Punkte ablöst
-export const BAND_MIN = 14, EP_MIN = 5, RATE_MIN = 5, AFTER_DAYS = 3;
+export const BAND_MIN = 14, EP_MIN = 5, AFTER_DAYS = 3;
 const MAX_DAYS = 730, NONE = new Set();
 /** Namen der sechs Beschwerden in Einträgen vor der Abendabfrage; Muskelschwäche stand damals nicht zur Auswahl */
 const OLD_NAMES = { erschoepfung: ['Erschöpfung'], denkprobleme: ['Denkprobleme', 'Konzentration', 'Konzentration/Denkprobleme'], schwindel: ['Schwindel'],
@@ -111,19 +111,14 @@ function band(v, log = false) {
 
 export function overviewCalc(days, { heavy: points = HEAVY_DEF } = {}) {
   const scored = isScored(days), heavy = scored ? HEAVY_SCORE : points;
-  const ep = episodes(days), start = new Set(ep), prior = days.slice(0, -1); // heute zählt nicht zum Vergleich
+  const ep = episodes(days), prior = days.slice(0, -1); // heute zählt nicht zum Vergleich
   const calm = prior.filter((d, i) => i >= prior.length - 90 && isCalm(days, i));
   const morning = (k, log) => { const all = valuesOf(prior, k); return { ...band(valuesOf(calm, k), log), all: all.length, mean: all.length ? mean(all) : null }; };
-  // Einbruch in den 3 Tagen nach einem Tag: nur Tage ohne Einbruch, deren Folgetage bekannt sind (oder schon einen Beginn zeigen)
-  const hit = (i) => [1, 2, 3].some((k) => start.has(i + k));
-  const known = days.map((_, i) => i).filter((i) => days[i].load !== null && days[i].crash === 0 && days[i].state !== 'wired' && (hit(i) || [1, 2, 3].every((k) => days[i + k] && days[i + k].crash !== null)));
-  const part = (f) => { const a = known.filter((i) => f(days[i].load)); return { n: a.length, hit: a.filter(hit).length }; };
-  return { ep, heavy, scored, night: compareStates(days).base, sleep_hr: compareStates(days, 'sleep_hr').base, rmssd: morning('rmssd', true), pulse: morning('pulse'),
-    rate: { heavy: part((l) => l >= heavy), rest: part((l) => l < heavy) } };
+  return { ep, heavy, scored, night: compareStates(days).base, sleep_hr: compareStates(days, 'sleep_hr').base, rmssd: morning('rmssd', true), pulse: morning('pulse') };
 }
 
-/** Normaler Tag: gefragt und verneint, also ohne Dip, Einbruch und „tired & wired“, und nicht in den 3 Tagen nach einem Einbruch. Unbekannt zählt nicht als normal */
-export const isCalm = (days, i) => days[i].state === 'none' && ![1, 2, 3].some((k) => days[i - k]?.crash === 1);
+/** Normaler Tag: gefragt und verneint, also ohne Dip, Einbruch und „tired & wired“, ohne Infekt und nicht in den 3 Tagen nach einem Einbruch oder Infekt. Unbekannt zählt nicht als normal */
+export const isCalm = (days, i) => days[i].state === 'none' && !days[i].infection && !Array.from({ length: AFTER_DAYS }, (_, k) => k + 1).some((k) => days[i - k]?.crash === 1 || days[i - k]?.infection);
 /** Werte, die nach Art des Tages getrennt werden: Feld, Name, Einheit, Nachkommastellen, log (RMSSD). Nicht dabei: Schritte, Schlafdauer, Gewicht, VO₂max
  * (hängen am Verhalten oder ändern sich nicht von Tag zu Tag). Die letzten vier kommen von der Uhr (withWatch) */
 export const STATE_KEYS = [['night', 'Nacht-HRV', 'ms', 0, true], ['rmssd', 'HRV morgens', 'ms', 0, true], ['pulse', 'Puls morgens', '/min', 0, false], ['stress', 'Stress', '', 0, false],
@@ -152,6 +147,10 @@ export function compareStates(days, key = 'night') {
     unknown: year.filter((x) => x.s === null).length, est: year.filter((x) => x.s !== null && prior[x.i].est?.has('einbruch')).length, week: avg(week, 4), base: { ...band(last.map((x) => x.v), log), ...avg(last, BASE_MIN) } };
 }
 
+/** Üblicher Bereich für den Schnitt von 7 Tagen: Mittel ± WEEK_SD SD. Ein Schnitt schwankt weniger als ein Tag: bei unabhängigen Tagen 1/√7 = 0,38, bei Nachbartagen, die sich etwas ähneln (Korrelation 0,3), etwa 0,5 */
+export const WEEK_SD = 0.5;
+export const weekBand = (base) => { if (base?.lo == null) return null; const m = (base.lo + base.hi) / 2, h = ((base.hi - base.lo) / 2) * WEEK_SD; return { lo: m - h, hi: m + h }; };
+
 /**
  * Lage eines einzelnen Werts zum Korridor: z = -1 und 1 sind dessen Grenzen, also Mittel ± 1 SD; side: -1 darunter, 0 darin, 1 darüber.
  * Verglichen wird, was angezeigt wird (step: Rundung). min: kleinste halbe Breite für den Abstand, damit bei fast gleichen Werten nicht jede Kleinigkeit weit außerhalb steht.
@@ -175,11 +174,4 @@ export function episodeCurve(days, ep, key, offsets) {
 export function meanBefore(days, i, f) {
   const v = days.slice(Math.max(0, i - 28), i).map(f).filter((x) => x !== null && x !== undefined);
   return v.length ? { v: mean(v), n: v.length } : null;
-}
-/** Belastung in den 3 Tagen vor dem Einbruch, der an Tag i noch läuft, und das Mittel der früheren 3-Tage-Werte (sum3) */
-export function loadBefore(days, i, ep) {
-  const s = [...ep].reverse().find((x) => x <= i);
-  if (s === undefined) return null;
-  const v = sum3(days, s - 1), o = days.map((_, j) => (j < s - 1 ? sum3(days, j) : null)).filter((x) => x !== null);
-  return v !== null && o.length >= 5 ? { v, mean: mean(o), n: o.length } : null;
 }

@@ -15,7 +15,7 @@ test('Nacht-HRV: Mittel je Art von Tag, Baseline und Korridor ohne Einbruchstage
     const { mergeBackup } = await import('./garmin.js'); await mergeBackup({ days: watch, raw: [], state: {}, info: {} });
   });
   await page.click('nav [data-go="history"]');
-  const card = page.locator('#ov-states'); await expect(card.locator('#ov-base tr').nth(1)).toHaveText(/Nacht-HRV\s*ms\s*49\s*24 Tage\s*48 bis 50\s*40\s*darunter/);
+  const card = page.locator('#ov-states'); await expect(card.locator('#ov-base tr').nth(1)).toHaveText(/Nacht-HRV\s*ms\s*49\s*24 Tage\s*48 bis 50\s*40\s*niedriger als sonst\s*üblich 49/);
   await expect(card.locator('#ov-means tr').nth(1).locator('td')).toHaveText(['4924', '384', '–2']); await expect(card).toContainText('11 ms unter dem Wert an normalen Tagen');
   await expect(card.locator('#ov-base')).toContainText('Ruhepuls (Uhr)');
   await expect(card).toContainText('Nachtpuls 7/min über dem Wert, Ruhepuls 4/min unter dem Wert an normalen Tagen'); await expect(page.locator('#ov-after')).toContainText('Nachtpuls');

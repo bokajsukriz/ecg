@@ -14,7 +14,7 @@ import { sitResult } from '../phonepulse.js';
 import { analyseEkg } from './ekg.js';
 
 /** Bei jeder Änderung an einer Definition erhöhen: gespeicherte Auswertungen werden dann neu berechnet. */
-export const ANALYSIS_VERSION = '3.11.0';
+export const ANALYSIS_VERSION = '3.12.0';
 export const REFERENCE = 'kardio_report.py Version 3.4';
 export const SLOW_BREATH = 9.0;
 /** Mayer-Hinweis nur bei einem echten LF-Gipfel: ab 4,5/min (darunter eher langsame Drift) und mindestens 3-mal über dem Median des LF-Bands */
@@ -302,7 +302,7 @@ export function analyseRecording(rec, { timeZone, age = null } = {}) {
   return {
     analysis_version: ANALYSIS_VERSION, reference: REFERENCE, computed: new Date().toISOString(), timeZone: tz,
     kind: 'rest', study_id: meta.study_id, row, td, td_raw: tdRaw, fd, bv, pns, sns, dfa: nz(dfa), dc: nz(dc), trend, trend_txt: trendTxt,
-    stand, stand_at: standAt, lean: stand ? leanTest({ rrClean, standAt, stand, bpList: meta.orthostatic_bp, rmssdLie: td.rmssd, raw: rawFor(rr, art), mask: gmask, limit: hrRiseFor(age),
+    stand, stand_at: standAt, lean: stand ? leanTest({ rrClean, standAt, stand, bpList: meta.orthostatic_bp, rmssdLie: td.rmssd, raw: rawFor(rr, art), mask: gmask, limit: hrRiseFor(age), morning: kontext === 'morgens',
       sym: { before: meta.stand_symptoms_before, during: meta.stand_symptoms_during, after: meta.stand_symptoms_after }, abort: meta.stand_abort || null }) : null, bp: stand ? orthoBp(meta.orthostatic_bp, stand, hrRiseFor(age)) : null, window: [win.settle, Number.isFinite(win.end) ? win.end : null], fs,
     art, beats: J, ecto_rows: J.rows, rr_ecg_map: rrMap, n_rr: rr.rr_ms.length, rhythm, pauses, runs, msgs, notes, mayer, border, ecg: ecgSummary, ecg_error: ecgError, hub,
     ...(meta.phone_compare ? { vergleich: { ...sitResult(F(rr.rr_ms), meta.phone_compare, { reason: meta.recording_reason, disconnects: Number(meta.disconnects) || 0 }), steps: meta.phone_compare.steps } } : {}),

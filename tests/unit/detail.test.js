@@ -42,6 +42,8 @@ describe('Einordnung und Einbrüche', () => {
   it('Rückkehr in den Bereich; Lücke, laufender Einbruch oder nie außerhalb: keine Aussage', () => {
     const f = (v, crash = [6, 5]) => recovery(mk(20, v, crash), 'rhr', base);
     expect(f((a, c) => (c || a >= 3 ? 66 : 58))).toEqual({ date: addDays(today, -5), days: 3 }); expect(f(() => 66)).toEqual({ date: addDays(today, -5), days: null });
+    expect(f((a) => (a >= 5 || a === 3 ? 66 : 58))).toEqual({ date: addDays(today, -5), days: 3 }); // ein einzelner guter Tag (a = 4) zählt nicht
+    expect(f((a) => (a >= 2 ? 66 : 58))).toEqual({ date: addDays(today, -5), days: null }); // zwei gute Tage reichen noch nicht
     expect(f((a) => (a === 4 ? null : a > 4 ? 66 : 58))).toBeNull(); expect(f(() => 58)).toBeNull(); expect(f(() => 66, [0])).toBeNull();
   });
   it('Reihe außerhalb auf derselben Seite', () => {

@@ -123,6 +123,14 @@ eine Ruhemessung.
   nach dem Live-Filter, Median je Atemzyklus ab `pacer_start_seconds`; Ausgangswert als Median über
   10-s-Abschnitte vor dem Taktstart.
 
+## Auswertung 3.12.0: Extraschläge in Folge und kurze Signallücken
+
+App und Referenz wurden gemeinsam geändert (`findRuns`/`find_runs`, `splitMissed`/`split_missed`). Die Sollwerte der synthetischen Aufnahmen bleiben gleich, weil keine solche Stelle darin vorkommt.
+
+- Jeder zweite Schlag zu früh: ab 3 Paaren kurz–lang hintereinander (kurz unter 0,80/1,05 des folgenden Abstands, Paarmittel höchstens 15 % vom mittleren Paar entfernt). Zwei zu frühe Schläge mit Pause danach: zusammen etwa so lang wie drei normale. Beide werden durch ihr Mittel ersetzt. Vorher fehlte im Umfeld ein normaler Rhythmus als Maßstab, und der RMSSD stieg auf das Zehn- bis Zwanzigfache.
+- Ein Abstand vom 2,5- bis 5,5-Fachen des Umfelds wird in gleiche Teile zerlegt und als verpasster Schlag markiert. Längere Lücken bleiben Sache von `gapMask` und dem Hinweis zur Messqualität.
+- Ersetzte Schläge tragen nichts zum RMSSD bei. Sind sehr viele ersetzt, fällt er etwas zu niedrig aus; ab 5 % steht „Messqualität eingeschränkt“ dabei.
+
 ## Version 3.3 (Auswertung 3.3.0): geänderte Definitionen
 
 App und Referenz wurden gemeinsam geändert; die Sollwerte sind mit `tools/make_expected.py` neu erzeugt. Gegenüber

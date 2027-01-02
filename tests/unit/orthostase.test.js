@@ -58,6 +58,7 @@ describe('Blutdruck im Stehtest', () => {
 });
 
 import { leanTest, smoothHr, ratio3015 } from '../../docs/analysis/stehtest.js';
+import { leanBlock } from '../../docs/views.js';
 describe('Stehtest-Einordnung (leanTest)', () => {
   /** RR-Folge: liegend 60/min bis standAt, danach Puls +rise/min, 10 min Stehen */
   const series = (rise, standAt = 300, standS = 600) => {
@@ -78,10 +79,11 @@ describe('Stehtest-Einordnung (leanTest)', () => {
     expect(l.headline).toContain('unter den üblichen Schwellen');
     expect(l.headline).toContain('schließt eine Kreislaufstörung im Stehen nicht aus');
   });
-  it('Puls +35 ohne Blutdruckabfall: auffällig (Pulskriterium)', () => {
+  it('Puls +35 ohne Blutdruckabfall: Pulskriterium, erst beim zweiten Mal auffällig', () => {
     const l = run(35, [[1, 125, 80, 360], [3, 118, 78, 480], [10, 119, 79, 870]]);
-    expect(l.status).toBe('auff');
-    expect(l.headline).toContain('POTS');
+    expect(l).toMatchObject({ status: 'grenz', badge: 'bitte wiederholen', single: true });
+    expect(l.headline).toContain('POTS'); expect(l.headline).toContain('Beschwerden im Stehen zählen mehr'); expect(l.headline).not.toContain('jeder dritte');
+    expect(leanBlock(l)).toContain('bitte wiederholen'); expect(leanBlock(l, { again: true })).toContain('wiederholt auffällig');
   });
   it('Blutdruckabfall ≥ 20 systolisch innerhalb von 3 min: auffällig', () => {
     const l = run(20, [[1, 99, 72, 360], [3, 96, 70, 480]]);
@@ -153,7 +155,8 @@ describe('Stehtest-Einordnung (leanTest)', () => {
     const mk = (hr) => { const rr = []; let t = 0; while (t < 905) { const v = 60000 / hr(t - 300); rr.push(v); t += v / 1000; } return rr; };
     const early = at(mk((s) => (s < 0 ? 60 : s < 60 ? 95 : 78)), good); expect(early.status).toBe('ok'); expect(early.headline).toContain('Anfangs stieg er kurz höher');
     expect(at(mk((s) => (s < 0 ? 60 : s > 240 && s < 300 ? 95 : 78)), good).status).toBe('grenz');
-    expect(at(series(34), good, { limit: 40 })).toMatchObject({ status: 'ok', limit: 40, plot: { hrRise: 40 } }); expect(at(series(34), good).status).toBe('auff');
+    expect(at(series(34), good, { limit: 40 })).toMatchObject({ status: 'ok', limit: 40, plot: { hrRise: 40 } }); expect(at(series(34), good)).toMatchObject({ status: 'grenz', single: true });
+    expect(at(series(34), good, { morning: true }).headline).toContain('Morgens erreicht das auch etwa jeder dritte Gesunde'); expect(at(series(34), good, { sym: { during: ['Schwindel'], after: [] } }).status).toBe('auff');
   });
   it('30:15-Quotient ist ohne Schlagfolge NaN', () => {
     expect(ratio3015(series(0), 300)).toBeCloseTo(1, 1);
