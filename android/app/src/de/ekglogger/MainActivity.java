@@ -150,6 +150,13 @@ public class MainActivity extends Activity {
         if (m.equals("debug.vault") && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) { // nur in der Prüf-Fassung: arbeitet der Schlüsselspeicher?
             files(r, new Job() { public void run() throws Exception { Vault v = new Vault(MainActivity.this); v.put("probe", "ü1"); r.ok(v.get("probe")); v.clear(); } }); return;
         }
+        if (m.equals("debug.job") && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) { // nur in der Prüf-Fassung: nimmt Android den Auftrag an? Ohne Garmin-Schlüssel entsteht sonst keiner
+            files(r, new Job() { public void run() throws Exception {
+                Vault v = new Vault(MainActivity.this); v.put("schluessel", "probe");
+                try { PulseJob.set(MainActivity.this, new JSONObject().put("on", true)); r.ok(((android.app.job.JobScheduler) getSystemService(JOB_SCHEDULER_SERVICE)).getPendingJob(PulseJob.ID) != null); }
+                finally { PulseJob.forget(MainActivity.this); v.clear(); }
+            } }); return;
+        }
         if (m.equals("debug.update") && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) { // nur in der Prüf-Fassung: hingelegte Datei statt GitHub
             run(upd, r, new Job() { public void run() throws Exception { updater.permitted(); updater.install(r, a.optBoolean("ask")); } }); return;
         }
