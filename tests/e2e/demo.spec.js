@@ -156,7 +156,7 @@ test('Morgen mit Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ 
   expect(m.patch.posture).toBe('liegend');
   // 60 s Einschwingen + 5 min Liegen; RR-Achse beginnt etwas später als die Aufnahme
   expect(m.standAt).toBeGreaterThan(340);
-  expect(m.standAt).toBeLessThan(365);
+  expect(m.standAt).toBeLessThan(370); // 360 s plus ein Anzeigetakt (200 ms sind bei 40-facher Geschwindigkeit 8 s)
   const a = await analysis(page, m.id);
   expect(a.stand).toBeTruthy();
   // Verlauf: Tab „Morgen“ zeigt die Messung, Tab „Ruhe“ nicht
