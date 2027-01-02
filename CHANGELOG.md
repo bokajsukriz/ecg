@@ -5,6 +5,17 @@
 ### Atemübungen: ein gemeinsamer Durchschnitt (App 3.46.0)
 - Der Durchschnitt (Ø) auf der Ergebnisseite, im Bericht und während der Übung zählt jetzt alle früheren Atemübungen zusammen, gleich in welchem Tempo. Vorher gab es einen je Tempo. Der Resonanztest bleibt für sich, der Verlauf zeigt die Übungen weiter einzeln.
 
+### Berechnungen fachlich geprüft (App 3.46.0, Auswertung 3.12.0)
+- **Startseite:** Die Zahl heißt jetzt „Puls im Vergleich zu sonst“ und kommt nur noch vom Puls. Körperliche Einträge zählen nicht mehr doppelt, Kopfarbeit und Gefühle stehen darunter als eigene Zeit mit ihren Stufen. Einträge über Mitternacht werden auf beide Tage verteilt.
+- **Überblick:** Belastung ist dieselbe Zahl. Die Sätze über die Belastung in den Tagen vor einem Einbruch entfallen, weil sie auf der Zahl der Einträge beruhten.
+- **Üblicher Bereich:** Infekttage und die 3 Tage danach zählen nicht mehr als normale Tage. Dasselbe gilt jetzt auch für die Vergleichstage des Pulses, ebenso für die 3 Tage nach einem Einbruch.
+- **Erholung nach einem Einbruch:** Erst drei gute Nächte in Folge zählen, dazu der Hinweis, dass man deshalb nicht mehr verträgt.
+- **Schnitt der letzten 7 Tage:** eigener, halb so breiter Bereich, weil ein Wochenschnitt weniger schwankt als ein Tag.
+- **RMSSD:** Folgt auf jeden normalen Schlag ein Extraschlag oder kommen zwei direkt hintereinander, war der Wert stark zu hoch (im Beispiel 195 statt 10 ms). Ebenso, wenn der Gurt 3 bis 5 Schläge als einen meldet. Beides wird jetzt erkannt und herausgerechnet, auch im Referenzskript. Alle Messungen werden einmal neu ausgewertet.
+- **Puls am Handy:** kein Urteil mehr, dafür der Weg zum Vergleich im Sitzen.
+- **Stehtest:** Ein hoher Pulsanstieg ohne Beschwerden heißt erst „auffällig“, wenn er sich an einem anderen Tag wiederholt. Morgens steht dabei, dass ihn auch etwa jeder dritte Gesunde erreicht.
+- **Datei für eine KI:** realistische Zahl der Zufallstreffer, Zusammenhänge nur als Vermutung, und der Hinweis, dass `aktiv_punkte` mit der Zahl der Einträge steigt.
+
 ### Große Fehlerdurchsicht (App 3.46.0)
 - **Handyzeit-Warnung:** „Verstanden“ zählt nach einer halben Sekunde (vorher 1,5) und der erste Tipp genügt. Bis dahin ist der Knopf sichtbar blass. Die Warnung übersteht einen Neustart des Dienstes.
 - **Backup:** Die alte Datei geht erst weg, wenn die neue vollständig geschrieben ist. Eine unlesbare Messung verhindert das Backup nicht mehr, sondern wird genannt; das letzte vollständige Backup bleibt dann als `hrv-backup_alt_…` liegen. Klappt ein Backup nicht oder fehlt etwas, steht das auf der Startseite.
@@ -17,10 +28,10 @@
 - **Bedienung:** Ein zweiter schneller Tipp speichert nichts doppelt. Fehlermeldungen schieben die Seite nach unten, statt Knöpfe zu verdecken, kurze Meldungen stehen unten. Die geöffnete Messung bleibt offen. Abendabfrage und gefundene Updates werden ohne Umweg angezeigt. Die Startseite rechnet schneller.
 
 ### Belastung aller Tage auf gleicher Grundlage (App 3.46.0)
-- „Belastung“ in der Kurve auf der Startseite und im Überblick ist jetzt die Zahl der „Anstrengung des Tages“ (0 bis 100, 50 = üblicher Tag), auch für frühere Tage. Vorher waren es die addierten Stufen der Einträge: Wer mehr eintrug, hatte scheinbar mehr Belastung.
+- „Belastung“ in der Kurve auf der Startseite und im Überblick ist jetzt die Zahl über der Pulskurve (0 bis 100, 50 = üblicher Tag), auch für frühere Tage. Vorher waren es die addierten Stufen der Einträge: Wer mehr eintrug, hatte scheinbar mehr Belastung.
 - Das gilt ab 7 Tagen mit Uhrpuls. Davor und ohne Garmin bleiben die Punkte. Tage ohne Puls oder mit großen Lücken sind unbekannt. Heute steht als „bisher“ da.
 - Als belastend gilt ein Tag im Überblick ab 60 von 100, statt der Summe über 3 Tage gilt deren Mittel.
-- Behoben: In die Zahl gehen Bewertungen erst ein, wenn 5 Tage welche haben. Vorher zählten sie am gezeigten Tag schon, während sie an den Vergleichstagen fehlten. Service-Worker-Cache v157.
+- Service-Worker-Cache v157.
 
 ### Datei für eine KI-Auswertung (App 3.45.0)
 - Neu unter „Mehr → Für eine KI-Auswertung“: eine Textdatei (`paispace-ki-auswertung.txt`), in der eine KI ohne Vorwissen nach Mustern suchen kann. Auftrag, Erklärung, fertige Kennzahlen und Tabellen stehen darin.

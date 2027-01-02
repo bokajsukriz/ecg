@@ -88,12 +88,11 @@ const beats = (v) => { const n = Math.abs(v), t = n < 1 ? fmt(n, 1) : fmt(n); re
 export function pulseHtml(p, { width = 360 } = {}) {
   const head = '<div class="card" id="scr-pulse"><h2>Puls am Handy</h2>';
   if (p.n < MIN_DAYS) return `${head}<p class="small">Der Vergleich erscheint ab ${MIN_DAYS} Tagen im gewählten Zeitraum, an denen es Puls von der Garmin-Uhr und mindestens eine Handyphase ab 10 Minuten gibt. Bisher: ${p.n}.</p></div>`;
-  const say = p.sure ? `Am Handy im Mittel ${beats(p.m)} ${p.m > 0 ? 'höher' : 'niedriger'}` : 'Kein klarer Unterschied';
-  return `${head}${pair(p.on, p.ref)}<p class="pp-say">${say}</p>
-    <p class="small">Wahrscheinlicher Bereich: ${num1(p.lo)} bis ${num1(p.hi)} Schläge. Aus ${p.n} Tagen mit ${p.phases} Handyphasen ab 10 Minuten.</p>
+  return `${head}${pair(p.on, p.ref)}<p class="small"><b>Ob dich das Handy anstrengt, zeigt das nicht.</b> Am Handy sitzt oder liegst du meist, sonst bist du öfter auf den Beinen. Auch ohne höheren Puls kann dich Handyzeit belasten.</p>
+    <button type="button" class="secondary" id="to-sit">Zum Vergleich im Sitzen</button>
+    <p class="small muted">Unterschied, wahrscheinlicher Bereich: ${num1(p.lo)} bis ${num1(p.hi)} Schläge. Aus ${p.n} Tagen mit ${p.phases} Handyphasen ab 10 Minuten.</p>
     ${dots(p.days.map((d) => d.diff), p, width, `Unterschied je Tag, im Mittel ${num1(p.m)} Schläge`)}
-    <p class="small muted">Jeder Punkt ist ein Tag. Verglichen wird mit wachen Zeiten ohne Handy bis 90 Minuten davor oder danach. Körperliche Aktivitäten, Telefonate und Apps, die nicht mitzählen, bleiben auf beiden Seiten draußen.</p>
-    <p class="small muted">Ein Zusammenhang, keine Ursache. Ob du sitzt oder stehst, weiß die App nicht: Sitzt du am Handy öfter, wirkt der Puls dort niedriger, auch wenn es dich anstrengt. Genauer ist der Vergleich im Sitzen.</p></div>`;
+    <p class="small muted">Jeder Punkt ist ein Tag. Verglichen wird mit wachen Zeiten ohne Handy bis 90 Minuten davor oder danach. Körperliche Aktivitäten, Telefonate und Apps, die nicht mitzählen, bleiben auf beiden Seiten draußen.</p></div>`;
 }
 const ms = (r) => (r.rmssd === null ? '–' : fmt(r.rmssd));
 /** Werte eines Vergleichs für die Ergebnisseite */

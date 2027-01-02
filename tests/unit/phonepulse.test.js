@@ -49,9 +49,7 @@ describe('Alle Tage', () => {
   const days = (d) => d.map((diff, i) => ({ date: `2026-03-${10 + i}`, n: 3, on: 70 + diff, ref: 70, diff }));
   it('Karte: zu wenige Tage, klarer und unklarer Unterschied', () => {
     expect(pulseHtml(phonePulse(days([3, 3])))).toContain(`ab ${MIN_DAYS} Tagen`); expect(pulseHtml(phonePulse([]))).toContain('Bisher: 0');
-    const h = pulseHtml(phonePulse(days([2, 3, 4, 3, 2, 4, 3]))); expect(h).toContain('3 Schläge höher'); expect(h).toContain('keine Ursache'); expect(h).toContain('21 Handyphasen');
-    expect(pulseHtml(phonePulse(days([-2, -3, -4, -3, -2, -4, -3])))).toContain('3 Schläge niedriger');
-    expect(pulseHtml(phonePulse(days([-4, 4, -3, 3, -2, 2, 0])))).toContain('Kein klarer Unterschied');
+    const h = pulseHtml(phonePulse(days([2, 3, 4, 3, 2, 4, 3]))); expect(h).toContain('zeigt das nicht'); expect(h).toContain('id="to-sit"'); expect(h).not.toMatch(/im Mittel 3 Schläge höher|Kein klarer/); expect(h).toContain('21 Handyphasen');
   });
 });
 

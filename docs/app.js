@@ -27,7 +27,7 @@ import { buildPrompt, parseNachtrag, planNachtrag, showFields, estimatedDays } f
 import * as garmin from './garmin.js';
 import { nightGauges, stripHtml, garminHistoryHtml, garminMoreHtml } from './garminview.js';
 import * as daycurve from './daycurve.js';
-import { dayLoad, dayScores } from './dayload.js';
+import { dayLoad, dayScores, mindLoad, offDays } from './dayload.js';
 import { dayHtml as curveHtml, headHtml, sheetHtml, geom as curveGeom } from './dayview.js';
 import * as screentime from './screentime.js';
 import * as phonepulse from './phonepulse.js';
@@ -1813,7 +1813,7 @@ const startResonance = single(async () => {
 });
 async function renderHome() {
   const { metas, entries, rows: all } = await syncRecActs(await loadRows());
-  htData = { days: await scoredDays(overviewDays(all, today()), all, entries), rows: all }; drawHomeTrend();
+  htData = { days: await scoredDays(overviewDays(all, today()), all), rows: all }; drawHomeTrend();
   if (await loadCurve(all, entries)) drawCurve();
   await drawNight(all);
   await drawAsks(metas, entries);
@@ -1851,18 +1851,17 @@ $('crash-follow').addEventListener('click', async (ev) => {
     await putDay(td, prev, v); scheduleBackup();
     const follow = crashFollow(await store.allEntries(), td), e = await dayEntry(td);
     if (follow) { $('crash-follow').innerHTML = followHtml(e, follow, td); $('crash-follow').querySelector(`[data-v="${b.dataset.v}"]`)?.focus({ preventScroll: true }); }
-    const { rows, entries } = await loadRows(); htData = { days: await scoredDays(overviewDays(rows, td), rows, entries), rows }; drawHomeTrend();
+    const { rows, entries } = await loadRows(); htData = { days: await scoredDays(overviewDays(rows, td), rows), rows }; drawHomeTrend();
   } catch (err) { showError(err); }
 });
 // Graph auf der Startseite (Befinden oder HRV, die Wahl bleibt gespeichert): Wischen wechselt, Antippen oder Pfeiltasten wählen den Tag
 /** Belastung je Tag als Zahl von 0 bis 100; ohne genug Puls der Uhr bleiben die Punkte. all: alle Tage statt der letzten 4 Wochen */
-async function scoredDays(days, rows, entries, all = false) {
+async function scoredDays(days, rows, all = false) {
   if (!days.length) return days;
   const td = today(), from = all ? days[0].date : addDays(td, -27);
   try {
     const [pulse, watch] = await Promise.all([garmin.pulseDays(addDays(from, -daycurve.REACH), td), garmin.allDays()]); if (!pulse.size) return days;
-    const bad = new Set(rows.filter((r) => r.kind === 'day' && (r.einbruch === 1 || r.infekt === 1)).map((r) => r.datum));
-    return withScores(days, dayScores({ pulse, watch, acts: actsOf(entries), bad, today: td, from, dayOf: (e) => dateKey(new Date(e.datetime)) }));
+    return withScores(days, dayScores({ pulse, watch, bad: offDays(rows), today: td, from }));
   } catch (e) { console.warn(e); return days; }
 }
 let ht = null, htData = null; // { t, sel, width }; { days, rows }
@@ -1917,7 +1916,7 @@ function openFromList(e) {
   go(li.dataset.kind === 'rec' ? 'result' : 'entry', li.dataset.id);
 }
 $('recent').onclick = openFromList;
-$('history').onclick = (e) => (e.target.closest('#sit-start') ? startSit().catch(showError) : openFromList(e));
+$('history').onclick = (e) => (e.target.closest('#to-sit') ? $('scr-sit')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) : e.target.closest('#sit-start') ? startSit().catch(showError) : openFromList(e));
 
 // ---------- Ergebnis / Einzelansicht
 async function loadRows() {
@@ -2305,7 +2304,7 @@ async function renderHistory() {
     const extra = screen.days.length ? pulseHtml(phonepulse.phonePulse((await phoneDays(screen, entries)).filter((d) => d.date >= from)), { width }) + sitHtml(sit, phonepulse.sitSummary(sit)) : '';
     const o = screenHistoryHtml(screen, { range, width, today: today(), diary: overviewDays(rows, today()), extra }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return;
   }
-  if (S.histTab === 'ueberblick') { const watch = await garmin.allDays().catch(() => []); renderOverview(await scoredDays(overviewDays(rows, today(), { events: eventsOf(entries) }), rows, entries, true), width, watch); return; }
+  if (S.histTab === 'ueberblick') { const watch = await garmin.allDays().catch(() => []); renderOverview(await scoredDays(overviewDays(rows, today(), { events: eventsOf(entries) }), rows, true), width, watch); return; }
   const range = S.histRange ?? '91';
   const out = S.histTab === 'extraschlaege' ? extraBeatsHtml(extraBeats(rows, analyses, { range, today: today() }), { range, width }) : historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range, width, weeks: weeksOf(entries), events: eventsOf(entries) });
   $('hist-filter').innerHTML = out.filter;
@@ -2680,6 +2679,7 @@ $('value').addEventListener('click', async (e) => {
 let dc = null, dcDay = null; // dc: Daten des gezeigten Tages und offenes Formular; dcDay: gewählter Tag, null = heute
 /** Zusätzlich zur Auswahl im Tagebuch: Anstrengendes, das man am Puls nicht sieht oder leicht vergisst. Beim ersten Benutzen kommt es ins Tagebuch */
 const CURVE_ACTS = { Telefonat: 'k', Duschen: 'p', Aufregung: 'k', 'Lärm und Reize': 'k' };
+const curveMind = (n) => ['k', 'b'].includes(actCat(n) ?? CURVE_ACTS[n]); // „beides“ zählt auch hier: Den Körper sieht man am Puls, den Kopf nicht
 const curveBody = (n) => ['p', 'b'].includes(actCat(n) ?? CURVE_ACTS[n]);
 let curveSeq = 0;
 /** → false, wenn inzwischen ein anderer Tag geladen wird */
@@ -2687,15 +2687,16 @@ async function loadCurve(rows, entries) {
   const my = ++curveSeq;
   const day = dcDay && dcDay <= today() ? dcDay : today(), same = dc?.day === day;
   const [raw, watch] = await Promise.all([garmin.pulseDays(...daycurve.loadSpan(day)), garmin.allDays()]);
-  const days = new Map([...raw].map(([k, v]) => [k, daycurve.slotsOf(v, k)])), bad = new Set(rows.filter((r) => r.kind === 'day' && (r.einbruch === 1 || r.infekt === 1)).map((r) => r.datum));
+  const days = new Map([...raw].map(([k, v]) => [k, daycurve.slotsOf(v, k)])), bad = offDays(rows), normal = (k) => k !== today() && !bad.has(k);
   const own = days.get(day) || daycurve.slotsOf([], day), byDay = new Map(watch.map((w) => [w.date, w])), at = (k) => byDay.get(k), awakeAt = (k) => daycurve.awakeOf(k, at(k), at(addDays(k, 1)));
-  const awake = awakeAt(day), ref = daycurve.usualOf(days, day, (k) => k === today() || bad.has(k), awakeAt), usual = ref.n < daycurve.REF_MIN ? daycurve.ownUsual(own.v, awake, ref.n) : ref, all = actsOf(entries), acts = all.filter((e) => dateKey(new Date(e.datetime)) === day), sections = daycurve.sections(own.v, usual, awake);
+  const awake = awakeAt(day), ref = daycurve.usualOf(days, day, (k) => !normal(k), awakeAt), usual = ref.n < daycurve.REF_MIN ? daycurve.ownUsual(own.v, awake, ref.n) : ref, all = actsOf(entries), acts = all.filter((e) => dateKey(new Date(e.datetime)) === day), sections = daycurve.sections(own.v, usual, awake);
   const gone = [...lst(S.diaryHidden, 'act'), ...lst(S.diaryRemoved, 'act')], base = [...new Set([...DIARY_ACTIVITIES, ...S.customActivities, ...Object.keys(CURVE_ACTS)])].filter((n) => !gone.includes(n) && actCat(n) !== 'n');
   const actsOn = new Map(); for (const e of all) { const k = dateKey(new Date(e.datetime)); actsOn.set(k, [...(actsOn.get(k) || []), e]); }
   const next = { day, today: today(), v: own.v, last: own.last, usual, awake, acts, sections, asks: daycurve.openSections(sections, acts), names: daycurve.rankNames(base, all.filter((e) => e.act_strength), rows.filter((r) => r.kind === 'day')), body: curveBody, days: raw.size,
     watch: (at(day)?.activities || []).filter((a) => /^\d\d:\d\d/.test(a.time)).map((a) => ({ from: Number(a.time.slice(0, 2)) * 60 + Number(a.time.slice(3)), min: (a.duration_s || 0) / 60, type: a.type })),
     phone: await phoneStrip(day),
-    load: dayLoad(new Map([...days].map(([k, s]) => [k, { ...s, awake: awakeAt(k), acts: actsOn.get(k) || [] }])), day, { normal: (k) => k !== today() && !bad.has(k), end: day === today() && own.last !== null ? Math.floor(daycurve.minuteOf(own.last) / daycurve.SLOT) + 1 : undefined }),
+    load: dayLoad(new Map([...days].map(([k, s]) => [k, { ...s, awake: awakeAt(k) }])), day, { normal, end: day === today() && own.last !== null ? Math.floor(daycurve.minuteOf(own.last) / daycurve.SLOT) + 1 : undefined }),
+    mind: mindLoad(actsOn, day, { mind: curveMind, normal }),
     measure: (from, min) => daycurve.measure(own.v, usual, from, min), canSync: !!window.ekgNative && !!(await garmin.status()).key, };
   if (my !== curveSeq) return false;
   dc = { ...next, form: same ? dc.form : null };
@@ -2746,7 +2747,7 @@ async function syncRecActs(d) {
   return loadRows();
 }
 /** Startseite zum gewählten Tag neu aufbauen; ein offenes Formular bleibt, wie es ist */
-async function renderDay() { const { rows, entries } = await syncRecActs(await loadRows()); htData = { days: await scoredDays(overviewDays(rows, today()), rows, entries), rows }; drawHomeTrend(); if (!(await loadCurve(rows, entries))) return; drawCurve(); await drawNight(rows); }
+async function renderDay() { const { rows, entries } = await syncRecActs(await loadRows()); htData = { days: await scoredDays(overviewDays(rows, today()), rows), rows }; drawHomeTrend(); if (!(await loadCurve(rows, entries))) return; drawCurve(); await drawNight(rows); }
 /** Aktivität speichern (e) oder löschen (null) und die Stufe im Tagebuch nachführen */
 async function putAct(id, e) {
   dc.form = null; // sofort, damit ein zweiter Tipp nicht doppelt speichert
