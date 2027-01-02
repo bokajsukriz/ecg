@@ -123,7 +123,7 @@ public class AppTest {
         assertTrue(a.getSharedPreferences("tresor", 0).getAll().isEmpty());
     }
     private android.app.job.JobInfo job() { return ((android.app.job.JobScheduler) a.getSystemService("jobscheduler")).getPendingJob(PulseJob.ID); }
-    private static long at(int day, int h, int m) { Calendar c = Calendar.getInstance(); c.add(Calendar.DATE, day); c.set(Calendar.HOUR_OF_DAY, h); c.set(Calendar.MINUTE, m); c.set(Calendar.SECOND, 0); return c.getTimeInMillis(); }
+    private static long at(int day, int h, int m) { Calendar c = Calendar.getInstance(); c.add(Calendar.DATE, day); c.set(Calendar.HOUR_OF_DAY, h); c.set(Calendar.MINUTE, m); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0); return c.getTimeInMillis(); }
     private void run(long now) throws Exception { PulseJob.work(a, new Garmin(MainActivity.garminBase, new Vault(a)), now); }
     private void hour() throws Exception { run(at(0, 12, 0)); }
     private JSONArray order(boolean on, String day, int used, int most) throws Exception { return call("garmin.auto.set", "on", on, "day", day, "used", used, "most", most); }
