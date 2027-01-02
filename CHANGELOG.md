@@ -2,8 +2,11 @@
 
 ## Unveröffentlicht
 
+### Puls-Abruf im Hintergrund repariert (App 3.46.1)
+- Android 14 und neuer lehnte den Abruf ab, und beim Start erschien „ACCESS_NETWORK_STATE required …“. Es fehlte die Erlaubnis „Netzwerkstatus ansehen“, die Android bei der Installation ohne Nachfrage erteilt.
+
 ### Pulskurve aktualisiert sich von selbst (App 3.46.0)
-- **Im Hintergrund:** Die Android-App holt den Puls des Tages tagsüber etwa alle 30 Minuten, von 23 bis 9 Uhr alle 2 bis 3 Stunden, auch wenn sie geschlossen ist. Es gibt keinen Dauerhinweis und keine neue Erlaubnis. Bei niedrigem Akku oder ohne Internet fällt der Abruf aus, und liegt das Handy lange unbenutzt, verschiebt Android ihn.
+- **Im Hintergrund:** Die Android-App holt den Puls des Tages tagsüber etwa alle 30 Minuten, von 23 bis 9 Uhr alle 2 bis 3 Stunden, auch wenn sie geschlossen ist. Es gibt keinen Dauerhinweis. Bei niedrigem Akku oder ohne Internet fällt der Abruf aus, und liegt das Handy lange unbenutzt, verschiebt Android ihn.
 - **Bei offener App:** Beim Öffnen und danach alle 15 Minuten kommt der Puls frisch von Garmin, nie während einer Messung oder Übung.
 - Alle Abfragen zählen zum Tageslimit. Selbsttätige Pulsabrufe hören bei 85 % davon auf. Ausschalten geht unter „Mehr → Garmin“.
 

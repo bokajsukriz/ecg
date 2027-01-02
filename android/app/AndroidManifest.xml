@@ -3,6 +3,8 @@
   <!-- versionCode und versionName setzt build.sh aus APP_VERSION (docs/recfiles.js) -->
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
   <uses-permission android:name="android.permission.INTERNET"/>
+  <!-- Ab Android 14 Pflicht für Aufträge, die Internet brauchen (PulseJob.java); erteilt Android ohne Nachfrage -->
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
   <!-- Eigene Updates installieren (Updater.java) -->
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
