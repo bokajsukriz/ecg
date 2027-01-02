@@ -15,8 +15,8 @@ import { setStartMark } from './charts.js';
 import { overviewDays, overviewCalc, compareStates, withWatch, withScores } from './overview.js';
 import { overviewHtml, timelineSvg, timelineGeom, dayHtml, spanFor, defaultDay, homeTrend, HOME_TABS, homeTrendDay, homeTrendGeom, homeTrendSvg, homeTrendKey, homeTrendHtml } from './overviewview.js';
 import { extraBeats, extraBeatsHtml } from './extrabeats.js';
-import { followHtml, readState, eventsHtml, readEvent, eventDraft, weekFormHtml, readWeek } from './surveyview.js';
-import { crashFollow, dayState, eveningDone, Q_FIELDS, qAnswered, eventsOf, weeksOf, actsOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel, estAfterEdit, withoutEst } from './survey.js';
+import { followHtml, readState, morningHtml, readHead, eventsHtml, readEvent, eventDraft, weekFormHtml, readWeek } from './surveyview.js';
+import { crashFollow, dayState, headAsk, HEAD_F, eveningDone, Q_FIELDS, qAnswered, eventsOf, weeksOf, actsOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel, estAfterEdit, withoutEst } from './survey.js';
 import { fillAt, breathSetupHtml, paceHtml, paceNumber, clampPace, dotAt, waveLoop, SIGH, SLOW } from './breathview.js';
 import { BREATH, BREATH_WORD, RESONANCE, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS, wholeCycles } from './breath.js';
 import { RES, resonancePlan, testState } from './resonance.js';
@@ -34,6 +34,11 @@ import * as phonepulse from './phonepulse.js';
 import * as calls from './calls.js';
 import * as recacts from './recacts.js';
 import { VALUES, valueHtml } from './detailview.js';
+import { setAreas, areaWeek, withAreas } from './areas.js';
+import { preCrash, withTalk } from './precrash.js';
+import { areasHtml, preCrashHtml } from './precrashview.js';
+import * as computertime from './computertime.js';
+import { computerHtml, computerMoreHtml } from './computerview.js';
 import { screenHistoryHtml, screenGauges, screenMoreHtml, pulseHtml, sitHtml } from './screenview.js';
 import { buildReport, reportName } from './report.js';
 import { liveVals, rmssdVals, livePast, pastText } from './kpi.js';
@@ -64,7 +69,7 @@ let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
 const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
   mode: 'morgen', morningStand: false, hrLimit: null, age: null,
   sound: true, histTab: 'ueberblick', ovSpan: 14, homeTrend: 'befinden', histLage: '', histSummaries: true, histRange: '91',
-  customSymptoms: [], customActivities: [], actCat: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true, breathDur: 10, actKind: 'spaziergang', ekgMin: 5, ekgPosture: 'liegend',
+  customSymptoms: [], customActivities: [], actCat: {}, actArea: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true, breathDur: 10, actKind: 'spaziergang', ekgMin: 5, ekgPosture: 'liegend',
   breathPace: SLOW.start, breathSlow: null, resTest: null, resShow: null }; // Tempo der Atemübung ('seufzen' oder p + Atemzüge pro Minute); zuletzt gewähltes langsames Tempo; laufender Resonanztest; Test, dessen Ergebnis vorzeitig gezeigt wird
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
@@ -1823,6 +1828,7 @@ async function renderHome() {
 async function drawAsks(metas, entries) {
   const now = new Date(), td = today(), asks = [], wk = surveyWeek(td);
   const te = await dayEntry(td), follow = crashFollow(entries, td); // nach einem Einbruch jeden Tag nach dem Verlauf fragen, bis „Ende“ gewählt ist
+  $('head-ask').hidden = !headAsk(te, now.getHours()) || !(metas.length + entries.length); $('head-ask').innerHTML = $('head-ask').hidden ? '' : morningHtml(te);
   $('crash-follow').hidden = !follow || dayState(te) !== null; $('crash-follow').innerHTML = $('crash-follow').hidden ? '' : followHtml(te, follow, td);
   if (now.getHours() >= 17 && !eveningDone(te)) asks.push(`<button type="button" class="link" data-go="diary">Abendabfrage ausfüllen</button>`);
   if ([0, 1, 2].includes(now.getDay()) && entries.some((e) => e.kind === 'day' && !e.deleted_at && qAnswered(e)) && !weeksOf(entries).some((w) => w.week_start === wk)) asks.push(`<button type="button" class="link" data-week="${wk}">Wochenfragebogen ausfüllen</button>`);
@@ -1842,6 +1848,13 @@ async function drawBackupHint(hasData = true) {
   $('backup-hint').textContent = st === 'none' ? 'Noch kein Backup-Ordner: unter „Mehr → Sichern“ einmal wählen, dann sichert die App automatisch.'
     : st === 'prompt' ? 'Der Backup-Ordner braucht wieder deine Erlaubnis: unter „Mehr → Sichern“ auf „Jetzt sichern“ tippen.' : 'Automatisches Sichern ist aus.';
 }
+// Kopf am Morgen: ein Tipp, ein zweiter nimmt ihn zurück. Die Karte bleibt bis zum nächsten Öffnen der Startseite stehen
+$('head-ask').addEventListener('click', async (ev) => {
+  const b = ev.target.closest('[data-q]'); if (!b) return;
+  const on = b.getAttribute('aria-checked') !== 'true', td = today();
+  for (const x of b.parentElement.children) x.setAttribute('aria-checked', String(x === b && on));
+  try { await putDay(td, await dayEntry(td), readHead($('head-ask'))); scheduleBackup(); } catch (err) { showError(err); }
+});
 $('crash-follow').addEventListener('click', async (ev) => {
   const b = ev.target.closest('[data-q]'); if (!b) return;
   const on = b.getAttribute('aria-checked') !== 'true', td = today(); // zweiter Tipp nimmt die Antwort zurück
@@ -2084,7 +2097,7 @@ async function renderDiary(key, { copyFrom = null } = {}) {
 async function putDay(key, prev, v) {
   const e = { ...(prev || {}), ...v }, has = (x) => x !== null && x !== undefined && x !== '';
   if (!qAnswered(e)) e.q_time = null;
-  const empty = !qAnswered(e) && !e.q_short && !['wellbeing_0_10', 'garmin_night_hrv_ms', 'steps', 'garmin_stress', 'note', 'symptoms', 'activities'].some((f) => has(e[f]));
+  const empty = !qAnswered(e) && !e.q_short && ![HEAD_F, 'wellbeing_0_10', 'garmin_night_hrv_ms', 'steps', 'garmin_stress', 'note', 'symptoms', 'activities'].some((f) => has(e[f]));
   if (empty) { if (prev) await store.deleteEntryForever(prev.entry_id); return; }
   const [y, m, d] = key.split('-').map(Number);
   await store.putEntry({
@@ -2179,8 +2192,10 @@ $('diary').addEventListener('click', async (e) => {
   const li = e.target.closest('li[data-id]');
   if (li) { await flushDiary(); go('result', li.dataset.id); }
 });
-$('diary').addEventListener('input', (e) => { const d = e.target.dataset; if (!e.target.closest('#ev-form') && !d.new && d.newCat === undefined && d.catSel === undefined) queueDiarySave(); });
+$('diary').addEventListener('input', (e) => { const d = e.target.dataset; if (!e.target.closest('#ev-form') && !d.new && d.newCat === undefined && d.catSel === undefined && d.areaSel === undefined) queueDiarySave(); });
 $('diary').addEventListener('change', async (e) => {
+  const area = e.target.dataset.areaSel;
+  if (area !== undefined) { S.actArea = { ...S.actArea, [area]: e.target.value }; setAreas(S.actArea); await store.setSetting('actArea', S.actArea); scheduleBackup(); return; }
   const name = e.target.dataset.catSel;
   if (name === undefined || !e.target.value) return;
   S.actCat = { ...S.actCat, [name]: e.target.value }; setActCats(S.actCat); await store.setSetting('actCat', S.actCat);
@@ -2303,23 +2318,32 @@ async function renderHistory() {
   if (S.histTab === 'bildschirm' && window.ekgNative) {
     const screen = await screentime.load(), range = S.histRange ?? '91', from = range ? addDays(today(), 1 - Number(range)) : '', sit = sitList(metas, analyses, screen);
     const extra = screen.days.length ? pulseHtml(phonepulse.phonePulse((await phoneDays(screen, entries)).filter((d) => d.date >= from)), { width }) + sitHtml(sit, phonepulse.sitSummary(sit)) : '';
-    const o = screenHistoryHtml(screen, { range, width, today: today(), diary: overviewDays(rows, today()), extra }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body; return;
+    const o = screenHistoryHtml(screen, { range, width, today: today(), diary: overviewDays(rows, today()), extra }), pc = computerHtml(await computertime.load(), { range, width, today: today() }); $('hist-filter').innerHTML = o.filter; $('history').innerHTML = o.body + pc; return;
   }
-  if (S.histTab === 'ueberblick') { const watch = await garmin.allDays().catch(() => []); renderOverview(await scoredDays(overviewDays(rows, today(), { events: eventsOf(entries) }), rows, entries, true), width, watch); return; }
+  if (S.histTab === 'ueberblick') { const watch = await garmin.allDays().catch(() => []); renderOverview(await scoredDays(overviewDays(rows, today(), { events: eventsOf(entries) }), rows, entries, true), width, watch, await preHtml(rows, entries)); return; }
   const range = S.histRange ?? '91';
   const out = S.histTab === 'extraschlaege' ? extraBeatsHtml(extraBeats(rows, analyses, { range, today: today() }), { range, width }) : historyTabHtml(S.histTab, rows, { lage: S.histLage, includeSummaries: S.histSummaries, range, width, weeks: weeksOf(entries), events: eventsOf(entries) });
   $('hist-filter').innerHTML = out.filter;
   $('history').innerHTML = out.body;
 }
+/** Karten „Denken, Kontakt, Aufregung“ und „Die zwei Tage davor“ */
+async function preHtml(rows, entries) {
+  const days = overviewDays(rows, today()); if (!days.length) return '';
+  const [screen, pc] = await Promise.all([screentime.load().catch(() => null), computertime.load().catch(() => [])]);
+  const talk = actsOf(entries).filter((e) => e.act_name === calls.CALL_NAME).map((e) => ({ date: dateKey(new Date(e.datetime)), min: e.act_min }));
+  let d = withTalk(computertime.withComputer(withAreas(days), pc), talk);
+  if (screen?.days.length) d = screentime.withScreen(d, screentime.perDay(screen.days, (p) => screentime.isSkipped(p, screen.skip)));
+  return areasHtml(areaWeek(days)) + preCrashHtml(preCrash(d.map((x) => ({ ...x, tired: x.est?.has('erschoepfung') ? null : x.q?.[0] ?? null }))));
+}
 // Überblick: gewählter Tag und Zeitraum; Antippen oder Pfeiltasten wechseln den Tag, ohne die Seite neu aufzubauen
 let ov = null; // { days, calc, sel, width, date }
-function renderOverview(list, width, watch) {
+function renderOverview(list, width, watch, extra) {
   const days = withWatch(list, watch), calc = overviewCalc(days, { heavy: pv('overview.load_threshold') });
   const old = ov?.date ? days.findIndex((d) => d.date === ov.date) : -1;
   ov = { days, calc, width, date: ov?.date ?? null, sel: old >= 0 ? old : defaultDay(days) };
   if (days.length) ov.sel = Math.max(days.length - ovSpan(), ov.sel);
   $('hist-filter').innerHTML = '';
-  $('history').innerHTML = overviewHtml(days, calc, { width, span: S.ovSpan, sel: ov.sel });
+  $('history').innerHTML = overviewHtml(days, calc, { width, span: S.ovSpan, sel: ov.sel, extra });
 }
 const ovSpan = () => spanFor(ov.days, S.ovSpan).n;
 function pickDay(i, focus) {
@@ -2457,6 +2481,7 @@ async function startImport(files, { firstStart = false } = {}) {
   const dupR = pv.recordings.length - pv.newRecordings.length, dupE = pv.entries.length - pv.newEntries.length;
   const gDays = new Set(pv.garmin.flatMap((g) => g.days.map((d) => d.date))).size;
   const sDays = new Set(pv.screen.flatMap((s) => s.days.map((d) => d.date))).size;
+  const pDays = new Set(pv.computer.flat().map((d) => d.date)).size;
   let replaceBox = '', lost = '';
   if (!firstStart && pv.containers) {
     const ids = new Set(pv.recordings.map((r) => r.study_id)), eids = new Set(pv.entries.map((e) => e.entry_id));
@@ -2474,13 +2499,14 @@ async function startImport(files, { firstStart = false } = {}) {
     <tr><td>Einträge ohne Rohdaten</td><td class=n>${pv.entries.length}</td><td>davon neu ${pv.newEntries.length}${dupE ? `, ${dupE} schon vorhanden` : ''}</td></tr>
     <tr><td>Zeitraum</td><td colspan=2>${range}</td></tr>
     ${gDays ? `<tr><td>Garmin-Daten</td><td class=n>${gDays}</td><td>Tage${window.ekgNative ? '' : ', hier nur aufbewahrt'}</td></tr>` : ''}
-    ${sDays ? `<tr><td>Bildschirmzeit</td><td class=n>${sDays}</td><td>Tage${window.ekgNative ? '' : ', hier nur aufbewahrt'}</td></tr>` : ''}</table>
+    ${sDays ? `<tr><td>Bildschirmzeit</td><td class=n>${sDays}</td><td>Tage${window.ekgNative ? '' : ', hier nur aufbewahrt'}</td></tr>` : ''}
+    ${pDays ? `<tr><td>Computerzeit</td><td class=n>${pDays}</td><td>Tage</td></tr>` : ''}</table>
     ${pv.errors.length ? `<p class="warn">Probleme (diese Teile werden nicht übernommen):</p><ul class="small">${pv.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
     ${mergeBox(pv.merges)}
     ${!firstStart && Object.keys(pv.fill).length ? `<p class="small">Einstellungen der App: ${fillText(pv.fill)}. Was hier schon eingestellt ist, bleibt.</p>` : ''}
     ${pv.gone.length ? `<label class="check"><input id="import-back" type="checkbox"> <span>${pv.gone.length === 1 ? 'Ein Eintrag wurde' : `${pv.gone.length} Einträge wurden`} hier endgültig gelöscht und ${pv.gone.length === 1 ? 'bleibt' : 'bleiben'} weg. Mit Häkchen zurückholen.</span></label>` : ''}
     <p class="small muted">${pv.merges.length ? 'Alles andere bleibt, wie es ist.' : 'Vorhandenes bleibt, wie es ist.'} Nach dem Import werden alle neuen Aufnahmen ausgewertet.</p>
-    <div class="btns"><button id="import-go"${pv.newRecordings.length + pv.newEntries.length + pv.merges.length + pv.garmin.length + pv.screen.length + pv.gone.length + Object.keys(pv.fill).length ? '' : ' disabled'}>${pv.garmin.length || pv.screen.length ? 'Alles importieren' : 'Aufnahmen und Einträge importieren'}</button><button id="import-cancel" class="secondary">Abbrechen</button></div>
+    <div class="btns"><button id="import-go"${pv.newRecordings.length + pv.newEntries.length + pv.merges.length + pv.garmin.length + pv.screen.length + pv.computer.length + pv.gone.length + Object.keys(pv.fill).length ? '' : ' disabled'}>${pv.garmin.length || pv.screen.length || pv.computer.length ? 'Alles importieren' : 'Aufnahmen und Einträge importieren'}</button><button id="import-cancel" class="secondary">Abbrechen</button></div>
     ${replaceBox}
     <div id="import-prefs"></div>`;
   // auf einer anderen Seite: Anzeige führt zurück zur Vorschau
@@ -2534,7 +2560,7 @@ async function startImport(files, { firstStart = false } = {}) {
     await loadSettings(); scheduleBackup();
     if (window.ekgNative) syncWarn().catch((e) => console.warn(e));
     const ask = again && pv.prefs && prefs.diffSettings(P, prefs.mergeSettings(P, pv.prefs)).length ? '<div id="import-prefs"></div>' : '';
-    const done = `<p>${res.recordings} Aufnahmen und ${res.entries} Einträge übernommen${res.merged ? `, ${res.merged} schon vorhandene abgeglichen` : ''}.${res.garminError ? ` <span class="warn">Garmin-Daten nicht übernommen: ${esc(res.garminError)}</span>` : ''}${res.screenError ? ` <span class="warn">Bildschirmzeit nicht übernommen: ${esc(res.screenError)}</span>` : ''}`;
+    const done = `<p>${res.recordings} Aufnahmen und ${res.entries} Einträge übernommen${res.merged ? `, ${res.merged} schon vorhandene abgeglichen` : ''}.${res.garminError ? ` <span class="warn">Garmin-Daten nicht übernommen: ${esc(res.garminError)}</span>` : ''}${res.screenError ? ` <span class="warn">Bildschirmzeit nicht übernommen: ${esc(res.screenError)}</span>` : ''}${res.computerError ? ` <span class="warn">Computerzeit nicht übernommen: ${esc(res.computerError)}</span>` : ''}`;
     if (current()) {
       step(null);
       body.innerHTML = `${done} Auswertung läuft …</p><p class="small muted">Du kannst die App währenddessen weiter benutzen; der Fortschritt bleibt unten rechts zu sehen. Wird die App geschlossen, geht es beim nächsten Öffnen von selbst weiter.</p>${ask}`;
@@ -2559,6 +2585,7 @@ async function renderMore() {
   drawGarmin().catch(showError);
   drawScreen().catch(showError);
   drawCalls().catch(showError);
+  drawComputer().catch(showError);
   showTheme();
   $('set-settle').value = S.settle; $('set-blind').checked = !!S.blind; $('set-autobackup').checked = !!S.autoBackup;
   const ds = await backup.dirState();
@@ -2927,8 +2954,8 @@ async function drawScreen() {
 let warnQuiet = 0; // während des Handy-Vergleichs: bis wann sie schweigt (ms)
 async function syncWarn() {
   if (!window.ekgNative) return;
-  const [screen, warn, min] = await Promise.all([store.getSetting('screenTime', false), store.getSetting('warn', false), store.getSetting('warnMin', screentime.WARN_MIN)]);
-  await screentime.warnSet(screen && warn, min, warnQuiet);
+  const [screen, warn, min, talks] = await Promise.all([store.getSetting('screenTime', false), store.getSetting('warn', false), store.getSetting('warnMin', screentime.WARN_MIN), store.getSetting('calls', false)]);
+  await screentime.warnSet(screen && warn, min, warnQuiet, talks);
 }
 /** Neue Zeiten holen: beim Öffnen und Zurückkehren, nie während einer Messung */
 let screenBusy = false;
@@ -2970,8 +2997,8 @@ $('screen-more').addEventListener('change', async (e) => {
 // ---------- Telefonate aus der Anrufliste (nur in der Android-App, nur wenn eingeschaltet)
 async function drawCalls() {
   if (!window.ekgNative) return;
-  const [on, ok, all] = await Promise.all([store.getSetting('calls', false), calls.granted(), store.allEntries()]), own = actsOf(all).filter(calls.isCall);
-  $('calls-more').innerHTML = calls.callsMoreHtml(on, ok, own.length, own.filter(calls.isOpen).length);
+  const [on, ok, all, talks] = await Promise.all([store.getSetting('calls', false), calls.granted(), store.allEntries(), calls.fetchTalks()]), own = actsOf(all).filter(calls.isCall);
+  $('calls-more').innerHTML = calls.callsMoreHtml(on, ok, own.length, own.filter(calls.isOpen).length, talks.alone);
   todo('calls', on && !ok ? 'Freigabe fehlt' : '');
 }
 /** Neue Telefonate eintragen: beim Öffnen und Zurückkehren, nie während einer Messung → Zahl der neuen */
@@ -2981,11 +3008,9 @@ async function autoCalls() {
   callsBusy = true;
   try {
     let n = 0;
-    if (await calls.granted()) {
-      const list = await calls.fetchCalls(), add = calls.planCalls(list, await store.allEntries(), await store.getSetting('callsGone', []));
-      for (const e of add) await store.putEntry(e);
-      n = add.length;
-    }
+    const put = async (plan, list) => { const add = plan(list, await store.allEntries(), await store.getSetting('callsGone', [])); for (const e of add) await store.putEntry(e); n += add.length; };
+    if (await calls.granted()) await put(calls.planCalls, await calls.fetchCalls());
+    await put(calls.planTalks, (await calls.fetchTalks()).list); // danach: Was in der Anrufliste steht, geht vor
     if (n) { scheduleBackup(); if (viewOpen('home') && !dc?.form) await renderDay(); } // Eingaben im offenen Formular nicht verlieren
     if (viewOpen('more')) await drawCalls();
     return n;
@@ -2995,17 +3020,29 @@ if (window.ekgNative) document.addEventListener('visibilitychange', () => { if (
 $('calls-more').addEventListener('click', async (e) => {
   const act = e.target.closest('[data-calls]')?.dataset.calls; if (!act) return;
   try {
-    if (act === 'on') { await store.setSetting('calls', true); if (await calls.ask()) { const n = await autoCalls(); if (n) toast(`${n} ${n === 1 ? 'Telefonat' : 'Telefonate'} eingetragen.`); } }
-    if (act === 'off') await store.setSetting('calls', false);
+    if (act === 'on') { await store.setSetting('calls', true); await syncWarn(); await calls.ask(); const n = await autoCalls(); if (n) toast(`${n} ${n === 1 ? 'Telefonat' : 'Telefonate'} eingetragen.`); }
+    if (act === 'off') { await store.setSetting('calls', false); await syncWarn(); }
     if (act === 'info') { await screentime.openAccess(true); return; }
     if (act === 'wipe') {
       if (!confirm('Automatisch eingetragene Telefonate ohne Stufe löschen und ausschalten?\n\nBewertete Telefonate bleiben, ebenso die Anrufliste von Android.')) return;
-      await store.setSetting('calls', false);
+      await store.setSetting('calls', false); await syncWarn(); await calls.forgetTalks();
       for (const x of actsOf(await store.allEntries()).filter(calls.isOpen)) await store.deleteEntryForever(x.entry_id);
       scheduleBackup();
     }
     await drawCalls();
   } catch (x) { showError(x); }
+});
+
+// ---------- Computerzeit: Datei aus ActivityWatch, von Hand ausgewählt
+async function drawComputer() { $('computer-more').innerHTML = computerMoreHtml(await computertime.load()); }
+$('computer-more').addEventListener('change', async (e) => {
+  const file = e.target.id === 'pc-file' && e.target.files[0]; if (!file) return;
+  const st = $('computer-status'); st.textContent = 'Datei wird gelesen …';
+  try { const days = computertime.parseActivityWatch(await file.text()); await computertime.merge(days); scheduleBackup(); await drawComputer(); st.textContent = `${days.length} ${days.length === 1 ? 'Tag' : 'Tage'} eingelesen.`; } catch (x) { st.textContent = `Nicht eingelesen: ${x.message}`; } finally { e.target.value = ''; }
+});
+$('computer-more').addEventListener('click', async (e) => {
+  if (!e.target.closest('[data-pc="wipe"]') || !confirm('Gespeicherte Computerzeit löschen?\n\nWas ActivityWatch auf dem Computer aufzeichnet, bleibt davon unberührt.')) return;
+  try { await computertime.wipe(); scheduleBackup(); await drawComputer(); $('computer-status').textContent = 'Gelöscht.'; } catch (x) { showError(x); }
 });
 
 // Apps an- und abwählen: wirkt sofort und auf alle gespeicherten Tage
@@ -3267,8 +3304,8 @@ async function kiData(share) {
   const st = $('ki-status'), btns = [$('ki-save'), $('ki-share')], on = (id) => $(id).checked; for (const b of btns) b.disabled = true;
   try {
     st.textContent = 'Datei wird erstellt …';
-    const days = +$('ki-days').value, [{ rows, entries }, watch, screen, pulse] = await Promise.all([loadRows(), garmin.allDays(), screentime.load(), garmin.pulseDays(addDays(today(), -days - daycurve.REACH), today())]);
-    const r = kiExport({ rows, entries, watch, screen, pulse, phone: await phoneDays(screen, entries) }, { today: today(), days, notes: on('ki-notes'), names: on('ki-names'), apps: on('ki-apps'), dates: on('ki-dates'), about: $('ki-about').value, since: $('ki-since').value });
+    const days = +$('ki-days').value, [{ rows, entries }, watch, screen, pulse, computer] = await Promise.all([loadRows(), garmin.allDays(), screentime.load(), garmin.pulseDays(addDays(today(), -days - daycurve.REACH), today()), computertime.load()]);
+    const r = kiExport({ rows, entries, watch, screen, pulse, computer, phone: await phoneDays(screen, entries) }, { today: today(), days, notes: on('ki-notes'), names: on('ki-names'), apps: on('ki-apps'), dates: on('ki-dates'), about: $('ki-about').value, since: $('ki-since').value });
     if (!r.days) { st.textContent = 'In diesem Zeitraum ist noch nichts gespeichert.'; return; }
     const blob = new Blob([r.text], { type: 'text/plain' });
     st.textContent = `${r.days} ${r.days === 1 ? 'Tag' : 'Tage'}, ${fmt(blob.size / 1024)} KB.${r.tooBig ? ' Das ist für einen Chat vielleicht zu lang: Wähle dann einen kürzeren Zeitraum.' : ''}`;
@@ -3304,7 +3341,7 @@ $('wipe').onclick = async () => {
     `Letztes Backup im Backup-Ordner: ${last ? new Date(last).toLocaleString('de-DE') : 'keines bekannt'}. Backup-Dateien bleiben erhalten.`)) return;
   if (!confirm('Wirklich endgültig löschen? Ohne Backup sind die Messungen verloren.')) return;
   cancelBackup(); analyzer.cancel();
-  try { await store.wipeAll(); await garmin.wipe(); await screentime.wipe(); if (window.ekgNative) { await garmin.forget(); await syncWarn(); } } catch (e) { banner('Nicht gelöscht: ' + backup.errText(e)); return; }
+  try { await store.wipeAll(); await garmin.wipe(); await screentime.wipe(); await computertime.wipe(); if (window.ekgNative) { await garmin.forget(); await calls.forgetTalks(); await syncWarn(); } } catch (e) { banner('Nicht gelöscht: ' + backup.errText(e)); return; }
   location.replace(location.pathname + location.search); // frisch starten, nichts Altes bleibt im Speicher der Seite
 };
 
@@ -3341,7 +3378,7 @@ async function purgeTrash() {
 // ---------- Start
 async function loadSettings() {
   Object.assign(S, DEFAULTS, Object.fromEntries(Object.entries(await store.allSettings()).filter(([k]) => k in DEFAULTS)));
-  setActCats(S.actCat); setPace();
+  setActCats(S.actCat); setAreas(S.actArea); setPace();
   await loadPrefs();
 }
 async function loadPrefs() {

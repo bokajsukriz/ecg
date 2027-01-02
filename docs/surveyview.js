@@ -2,7 +2,7 @@
 // Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc(). Keine Farben für gut oder schlecht.
 import { icon, Q_ICON } from './icons.js';
 import { esc, fmt } from './analysis/format.js';
-import { Q_STATE, STATE_LABEL, STATE_HELP, dayState, stateFields, stateOptions, Q_ITEMS, Q_YESNO, LOADS, Q_NUM_FIELDS, W_ITEMS, W_QUESTION, W_NOTE, NA, EV_TYPES, EV_STRENGTH, EV_WORSE, evTypes, evOpen, weekLabel, wText, addDays, dayOf } from './survey.js';
+import { HEAD_F, HEAD_LEVELS, Q_STATE, STATE_LABEL, STATE_HELP, dayState, stateFields, stateOptions, Q_ITEMS, Q_YESNO, LOADS, Q_NUM_FIELDS, W_ITEMS, W_QUESTION, W_NOTE, NA, EV_TYPES, EV_STRENGTH, EV_WORSE, evTypes, evOpen, weekLabel, wText, addDays, dayOf } from './survey.js';
 import { compareFrom, startNote } from './start.js';
 import { compareStart, weekSeries, lastWeek, compareWeeks, trendWeeks, surveyChanges, evalEvents, eventSummary, ONSET } from './weekly.js';
 
@@ -22,6 +22,10 @@ export function readState(el) {
 }
 /** Nachfrage auf der Startseite: bewusst ohne Erklärtext */
 export const followHtml = (e, follow, day) => `<h2 id="ql-state" class="ih">${icon(Q_ICON.q_crash)}<span>${followTitle(follow, day)}</span></h2>${stateHtml(e, follow)}`;
+/** Kopf am Morgen, auf der Startseite und im Tagebuch */
+export const headSeg = (e) => `<div class="seg" role="radiogroup" aria-labelledby="ql-head">${pick('q', HEAD_F, HEAD_LEVELS, e?.[HEAD_F])}</div>`;
+export const morningHtml = (e) => `<h2 id="ql-head" class="ih">${icon('brain')}<span>Kopf heute Morgen</span></h2>${headSeg(e)}`;
+export const readHead = (el) => { const v = el.querySelector(`[data-q="${HEAD_F}"][aria-checked="true"]`)?.dataset.v; return { [HEAD_F]: v ? Number(v) : null }; };
 /** e: Tageseintrag oder null. Nichts ist vorausgefüllt; ein zweiter Tipp nimmt die Antwort zurück */
 export function eveningHtml(e, { follow = null, day = dayOf(Date.now()) } = {}) {
   const short = Number(e?.q_short) === 1;

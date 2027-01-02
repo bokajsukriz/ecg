@@ -2,6 +2,14 @@
 
 ## Unveröffentlicht
 
+### Weitere Datenquellen für geistige Anstrengung (App 3.46.0)
+- **Messenger- und Videoanrufe:** Anrufe ab 5 Minuten werden eingetragen, wenn „Telefonate“ eingeschaltet ist. Das gilt ab dem Einschalten und nicht rückwirkend. Die Android-App erkennt sie am Tonmodus und merkt sich nur Beginn und Ende, keine App und keinen Namen. Eine zusätzliche Erlaubnis braucht es nicht. Ab Android 12 läuft das auch ohne Handyzeit-Warnung, dann mit einem stillen Hinweis. Was schon aus der Anrufliste kommt, wird nicht doppelt eingetragen.
+- **Kopf am Morgen:** Zwischen 4 und 13 Uhr genügt ein Tipp auf der Startseite (klar, mittel, schlecht). Nachtragen geht im Tagebuch.
+- **Computerzeit aus ActivityWatch:** Die Datei wird unter „Mehr → Computerzeit“ eingelesen. Übernommen werden nur Beginn und Dauer. Programme, Fenstertitel und Internetseiten werden verworfen. Im Reiter „Bildschirm“ gibt es dafür eine Karte.
+- **Denken, Kontakt, Aufregung:** Eine neue Karte im Überblick zeigt die geistige Anstrengung getrennt. Die Zuordnung je Aktivität änderst du im Tagebuch über den Stift.
+- **Die zwei Tage davor:** Eine neue Karte im Überblick vergleicht die zwei Tage vor jedem Einbruch mit bis zu 4 normalen Tagen im Abstand von höchstens 28 Tagen, gleicher Wochentag zuerst. Einbrüche mit Infekt sind ausgenommen. Unter 10 Einbrüchen steht jeder einzeln, bei 10 bis 19 ist der Vergleich vorläufig, ab 20 macht die Karte eine Aussage. Sie zeigt einen Zusammenhang, keine Ursache.
+- Alles Neue steht im Vollbackup und kommt beim Einspielen zurück. Die Datei für die KI-Auswertung enthält es ebenfalls.
+
 ### Große Fehlerdurchsicht (App 3.46.0)
 - **Handyzeit-Warnung:** „Verstanden“ zählt nach einer halben Sekunde (vorher 1,5) und der erste Tipp genügt. Bis dahin ist der Knopf sichtbar blass. Die Warnung übersteht einen Neustart des Dienstes.
 - **Backup:** Die alte Datei geht erst weg, wenn die neue vollständig geschrieben ist. Eine unlesbare Messung verhindert das Backup nicht mehr, sondern wird genannt; das letzte vollständige Backup bleibt dann als `hrv-backup_alt_…` liegen. Klappt ein Backup nicht oder fehlt etwas, steht das auf der Startseite.

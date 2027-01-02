@@ -10,8 +10,9 @@
 - `Garmin`, `Vault`: Abruf bei Garmin, verschlüsselter Schlüssel.
 - `Usage`: Bildschirmzeit aus den Nutzungsdaten von Android (`docs/screentime.js`, `docs/screenview.js`; Unterseiten zur Startseite: `docs/detail.js`, `docs/detailview.js`).
 - `Pause`, `PauseView`: Warnung nach langer Handyzeit am Stück, mit „Über anderen Apps einblenden“ als Fenster über dem ganzen Bildschirm, sonst als Hinweis. Seit Android 15 ist auch diese Freigabe außerhalb eines Stores eine „eingeschränkte Einstellung“. Solange die Warnung offen ist, sieht der Dienst jede Sekunde nach, ob sie gerade im Weg wäre. Vordergrunddienst (`specialUse`) in eigenem Prozess ohne WebView, startet nach Neustart und Update von selbst wieder. Sieht nur bei eingeschaltetem Bildschirm nach und erst, wenn die Grenze frühestens erreicht sein kann; kein Wakelock.
+  Ist „Telefonate“ eingeschaltet, merkt sich der Dienst auch Messenger- und Videoanrufe (`gespraeche.json`). Ab Android 12 läuft er dafür auch ohne Warnung, mit stillem Hinweis. `pause.set` hat dafür das Feld `talks`.
 - `Signal`: Ton und Vibration zu festen Zeiten im Handy-Vergleich (`docs/phonepulse.js`), auch wenn eine andere App offen ist. Läuft nur während der Messung.
-- `Calls`: Beginn und Dauer geführter Gespräche aus der Anrufliste (`docs/calls.js` macht daraus Aktivitäten der Tageskurve).
+- `Calls`: Beginn und Dauer geführter Gespräche aus der Anrufliste (`docs/calls.js` macht daraus Aktivitäten der Tageskurve). Die Brücke `calls.talks` gibt die gemerkten Messenger-Anrufe als `{ alone, list }` zurück (`alone`: geht auch ohne Warnung, `list`: Beginn und Ende in ms). `calls.forget` löscht sie.
 - `docs/garmin.js` (Abrufplan, Ordnen, eigene Datenbank, Tagebuch), `docs/garminview.js` (Anzeige).
 
 ## Schutz
@@ -19,7 +20,7 @@
 - Der Garmin-Schlüssel wird in einem Android-Dialog eingegeben (keine Bildschirmfotos), mit AES-256-GCM verschlüsselt abgelegt; der Schlüssel dafür liegt im Android-Schlüsselspeicher. Der Web-Teil bekommt ihn nie zu sehen.
 - Konto- und Ortsangaben entfernt `Garmin.java`, bevor eine Antwort weitergeht. Keine Protokolle.
 - `Usage.java` liest nur nach dem Einschalten und mit „Nutzungsdatenzugriff“. An den Web-Teil gehen Zeiträume mit entsperrtem Bildschirm und die App, die dabei vorn war (nötig, um Apps auszunehmen); `<queries>` im Manifest dient nur ihren Namen. Beides bleibt auf dem Gerät und im Vollbackup. Android 14 löscht die Ereignisse nach 10 Tagen (`UsageStatsDatabase.prune`). Seit Android 15 ist dieser Zugriff für Apps außerhalb eines Stores eine „eingeschränkte Einstellung“.
-- `Pause.java` liest dieselben Ereignisse nur im Speicher. Abgelegt wird nur die Einstellung (`pause.json`: an/aus, Minuten, ausgenommene Apps). Gespräche erkennt es am Tonmodus, ohne Erlaubnis und ohne zu wissen, mit wem.
+- `Pause.java` liest dieselben Ereignisse nur im Speicher. Abgelegt werden die Einstellung (`pause.json`: an/aus, Minuten, ausgenommene Apps, Ruhe bis, `talks`), der Stand der Warnung (`pause-stand.json`) und, wenn `talks` an ist, `gespraeche.json`: höchstens 500 Messenger- und Videoanrufe, nur Beginn und Ende. Gespräche erkennt es am Tonmodus, ohne Erlaubnis und ohne zu wissen, mit welcher App oder mit wem.
 - `Calls.java` braucht `READ_CALL_LOG`, erfragt erst nach dem Einschalten. Abgefragt werden nur die Spalten Beginn und Dauer; beides bleibt auf dem Gerät und im Vollbackup. Laut AOSP-Quelltext (`EnhancedConfirmationService`, Stand Android 15/16) ist diese Erlaubnis anders als der Nutzungsdatenzugriff keine „eingeschränkte Einstellung“; Hersteller können abweichen.
 - Android-Backup und Geräteumzug sind ausgeschaltet. Garmin-Daten liegen in einer eigenen Datenbank und kommen ins Vollbackup (`garmin.json`), nicht ins Chat-Paket. Der Garmin-Schlüssel kommt in keine Datei.
 - `Updater.java` installiert nur Dateien mit demselben Paketnamen, derselben Signatur und höherer Versionsnummer. Das GitHub-Konto allein genügt nicht, um der App etwas unterzuschieben.

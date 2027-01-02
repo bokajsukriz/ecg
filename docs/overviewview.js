@@ -288,7 +288,7 @@ const howHtml = (calc) => `<details class="fold"><summary>So wird gerechnet</sum
   <p class="small"><b>Morgens:</b> je Tag die erste Morgenmessung oder Ruhemessung am Morgen, nur in der Lage, in der du am häufigsten misst; ohne unsichere Messungen und ohne Messungen nach Essen oder Koffein.</p>
   <p class="small"><b>Unbekannt:</b> Ein Tag ohne Eintrag zählt nie als beschwerdefrei und nie als 0.</p></details>`;
 
-export function overviewHtml(days, calc, { width = 360, span = 14, sel = days.length - 1 } = {}) {
+export function overviewHtml(days, calc, { width = 360, span = 14, sel = days.length - 1, extra = '' } = {}) {
   if (!days.length) return '<div class="card"><p class="muted">Noch nichts für den Überblick. Er füllt sich mit Tagebuch, Abendabfrage, Uhrwerten und Morgenmessungen. Deine Messungen findest du in den anderen Reitern.</p></div>';
   const { h, p } = headline(days, calc), sp = spanFor(days, span), svg = timelineSvg(days, calc, { width, span: sp.n, sel }), spans = spansFor(days.length);
   return `<div class="card"><h2 class="ov-h" id="ov-finding">${h}</h2>${p ? `<p>${p}</p>` : ''}${tilesHtml(days, calc)}
@@ -297,7 +297,7 @@ export function overviewHtml(days, calc, { width = 360, span = 14, sel = days.le
       <div class="ov-key"><span><i class="crash"></i>Einbruch</span>${stateKey(days)}<span><i class="hatch"></i>unbekannt</span>${anyEst(days) ? '<span><i class="est"></i>nachgetragen, geschätzt</span>' : ''}<span><i class="grad"></i>Beschwerden 0 bis 10</span>${days.some((d) => d.lv) ? '<span><i class="old"></i>frühere Stufen leicht bis schwer</span>' : ''}<span><i class="heavy"></i>Belastung ${heavyText(calc)}</span><span><i class="night"></i>Garmin, nachts</span><span><i class="morn"></i>Brustgurt, morgens</span>${calc.night.lo != null ? `<span><i class="band${calc.night.prelim ? ' prelim' : ''}"></i>${calc.night.prelim ? 'vorläufiger' : 'üblicher'} Bereich nachts</span>` : ''}</div>
       <svg id="ov-big" class="ov-svg ovs" tabindex="0" role="img" aria-label="Befinden, Beschwerden, Belastung, HRV und Morgenpuls je Tag. Mit den Pfeiltasten den Tag wechseln." viewBox="0 0 ${width} ${svg.height}">${svg.inner}</svg>
       <div id="ov-day" aria-live="polite">${dayHtml(days, sel, sp.n)}</div></div>
-    ${statesHtml(days)}${afterHtml(days, calc, width)}${needHtml(calc)}<div class="card">${tableHtml(days)}${howHtml(calc)}</div>`;
+    ${statesHtml(days)}${afterHtml(days, calc, width)}${extra}${needHtml(calc)}<div class="card">${tableHtml(days)}${howHtml(calc)}</div>`;
 }
 
 // ------------------------------------------------------------------ Startseite: zwei Graphen, einer davon sichtbar

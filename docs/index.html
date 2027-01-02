@@ -60,6 +60,7 @@
   <section data-view="home" hidden>
     <div id="day-head"></div>
     <div id="home-today">
+    <div class="card" id="head-ask" hidden></div>
     <div class="card" id="crash-follow" hidden></div>
     <p id="ask-hint" class="ask" hidden></p>
     <div class="card" id="app-update" hidden>
@@ -303,6 +304,11 @@
     <details class="card fold-card native-only">
       <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#phone"/></svg>Telefonate</h2><span id="todo-calls" class="todo" hidden></span></summary>
       <div id="calls-more"></div>
+    </details>
+    <details class="card fold-card">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#laptop"/></svg>Computerzeit</h2></summary>
+      <div id="computer-more"></div>
+      <p id="computer-status" class="small" role="status"></p>
     </details>
     <details class="card fold-card">
       <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#chat-circle-text"/></svg>Für Rückfragen im Chat</h2></summary>

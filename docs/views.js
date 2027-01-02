@@ -15,7 +15,8 @@ import { SNIP_MAX } from './analysis/beatcheck.js';
 import { ekgResultHtml } from './ekgresult.js';
 import { hrvStart, startNote } from './start.js';
 import { restKpis, pastText, metricCls, USUAL_NOTE, SI_NOTE, MORE_NOTE } from './kpi.js';
-import { eveningHtml, readEvening, eventsHtml, weekLinkHtml, weeklyHtml } from './surveyview.js';
+import { AREAS, areaOf } from './areas.js';
+import { eveningHtml, readEvening, headSeg, readHead, eventsHtml, weekLinkHtml, weeklyHtml } from './surveyview.js';
 import { dayOf } from './survey.js';
 import { overviewDays, compareStates } from './overview.js';
 import { STAND_SYMPTOMS } from './analysis/stehtest.js';
@@ -492,7 +493,7 @@ const editBtn = (edit) => edit
 const editList = (kind, names, hidden) => `<ul class="ed-list">${names.map((n) => {
   const h = hidden.includes(n), c = actCat(n);
   return `<li class="ed-row${h ? ' off' : ''}"><span class="ed-name">${esc(n).replaceAll('/', '/<wbr>')}</span>
-    ${kind === 'act' ? `<select data-cat-sel="${esc(n)}" aria-label="Art von ${esc(n)}">${c == null ? '<option value="" selected>Art …</option>' : ''}${CAT_OPTS.map(([v, l]) => `<option value="${v}"${c === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` : ''}
+    ${kind === 'act' ? `<span class="ed-sel"><select data-cat-sel="${esc(n)}" aria-label="Art von ${esc(n)}">${c == null ? '<option value="" selected>Art …</option>' : ''}${CAT_OPTS.map(([v, l]) => `<option value="${v}"${c === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${areaOf(n) ? `<select data-area-sel="${esc(n)}" aria-label="Geistiger Bereich von ${esc(n)}">${AREAS.map(([v, l]) => `<option value="${v}"${areaOf(n) === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` : ''}</span>` : ''}
     <button type="button" class="icon-btn" data-hide-kind="${kind}" data-name="${esc(n)}" aria-pressed="${h}" aria-label="${esc(n)} ${h ? 'einblenden' : 'ausblenden'}" title="${h ? 'ausgeblendet – antippen zum Einblenden' : 'ausblenden'}">${h ? SVG_EYE_OFF : SVG_EYE}</button>
     <button type="button" class="icon-btn del" data-del-kind="${kind}" data-name="${esc(n)}" aria-label="${esc(n)} löschen" title="löschen">${SVG_TRASH}</button></li>`;
 }).join('')}</ul>`;
@@ -517,6 +518,7 @@ export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = fals
   const wb = e?.wellbeing_0_10;
   const chipsAct = levelChips('act', actNames, act), chipsSym = levelChips('sym', symNames, sym);
   return `${estNote(e)}
+    ${sec(`${icon('brain')}<span id="ql-head">Kopf am Morgen</span>`, '', headSeg(e))}
     ${sec(`${icon('moon-stars')}Abendabfrage`, '', eveningHtml(e, { follow, day }))}
     ${sec(`${icon('lightning')}Fordernde Belastung`, '', `<div id="ev-box">${eventsHtml(events, day, evEdit)}</div>`)}
     ${week ? sec(`${icon('calendar-dots')}Wochenfragebogen`, '', weekLinkHtml(week.monday, week.entry)) : ''}
@@ -548,7 +550,7 @@ export function readDiary(el) {
     steps: st === '' || !(Number(st) >= 0) ? null : Math.round(Number(st)),
     garmin_stress: gs === '' || !(Number(gs) >= 0 && Number(gs) <= 100) ? null : Math.round(Number(gs)),
     note: el.querySelector('[data-d="note"]').value.trim() || null,
-    symptoms: lv('sym'), activities: lv('act'), ...readEvening(el),
+    symptoms: lv('sym'), activities: lv('act'), ...readEvening(el), ...readHead(el),
   };
 }
 

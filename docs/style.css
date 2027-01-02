@@ -327,6 +327,7 @@ dialog.stop-dialog h2 { margin-top: 0; }
 .ed-row:last-child { border-bottom: 0; }
 .ed-name { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .ed-row select { flex: 0 1 6.5rem; min-width: 0; padding: 6px 4px; font-size: .85rem; }
+.ed-sel { display: flex; flex-direction: column; gap: 4px; flex: 0 1 7rem; min-width: 0; } .ed-sel select { flex: none; width: 100%; }
 .ed-row.off .ed-name, .ed-row.off select { opacity: .45; }
 .ed-row.off .ed-name { text-decoration: line-through; }
 .icon-btn { background: transparent; color: var(--fg); border: 1px solid transparent; padding: 0; width: 40px; height: 40px; border-radius: 8px; flex: none; }
