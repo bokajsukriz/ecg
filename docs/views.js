@@ -7,10 +7,11 @@ import { standChart, hrChart, spectrumChart, poincareChart, medianChart, ecgStri
 import { unsureRow, counted, normalRange, pastValues, normalRangeText, mean7, refUsable, CONTEXTS, isWalkRow, walkRows, walkRoutes, rowMode, modeLabel, isRestProtocol, restMeanFor, dayHintFor, withStandRef, ACTIVITIES, parseLevels, levelsString, LEVELS, actCat, exertionOf, CAT_ICON, CAT_LABEL, stepsShade, stepsMax } from './history.js';
 import { BREATH } from './breath.js';
 import { blockCard } from './resonanceview.js';
+import { breathResultHtml } from './breathresult.js';
 import { sitCard } from './screenview.js';
 import { HUB_NOTE, POTS_HINT, repeatsTile } from './analysis/auswertung.js';
 import { WALK_SAFE_PCT, REC_STANDING_MSG } from './analysis/walk.js';
-import { RHYTHM_MSG } from './analysis/rhythm.js';
+import { RHYTHM_MSG, heartPauseMsg } from './analysis/rhythm.js';
 import { SNIP_MAX } from './analysis/beatcheck.js';
 import { ekgResultHtml } from './ekgresult.js';
 import { hrvStart, startNote } from './start.js';
@@ -73,6 +74,7 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
   const nr = breathing || offen ? null : normalRange(rows, cur);
   const wk = pastLine(rows, a, meta);
   if (!breathing) return restResultHtml({ a, meta, rows, head: head + (a.vergleich ? sitCard(a.vergleich) : ''), backupInfo, cur, offen, nr });
+  if (a.paced && !a.resonanz) return breathResult({ a, meta, rows, cur, backupInfo });
   const tiles = [tile('Puls', fmt(td.puls), 'Schläge/min', wk('puls', td.puls)), tile('RMSSD', fmt(td.rmssd), 'ms, bereinigt', wk('rmssd', td.rmssd, { log: true })),
     tile('Atmung', fmt(r.atmung_min, 1), `Züge/min${BREATH[r.atemuebung]?.phases ? ', Vorgabe ' + (60 / BREATH[r.atemuebung].phases.reduce((x, p) => x + p.s, 0)).toFixed(1).replace('.', ',') : ''}`, wk('atmung_min', r.atmung_min, { dec: 1 })),
     ...(a.hub ? [tile('Puls-Hub im Takt', fmt(a.hub.during, 1), '/min je Atemzug, Median', wk('puls_hub_takt', a.hub.during, { dec: 1 })), tile('Puls-Hub vorher', fmt(a.hub.before, 1), '/min, ohne Takt', wk('puls_hub_vorher', a.hub.before, { dec: 1 }))]
@@ -92,20 +94,27 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
     ${detailsCard(a)}`;
 }
 
+/** Sätze, die auf der Seite der Atemübung schon in Worten oder Zahlen stehen */
+const BREATH_REPEATS = [/^Kein typisches Extraschlag-Muster/, /^RMSSD \d/, /^Atmung etwa /, /^Im Atemtakt schwankt/, /^Puls-Hub im Takt/];
+function breathResult({ a, meta, rows, cur, backupInfo }) {
+  const pause = heartPauseMsg(a.pauses || []), L = a.hub.inhale_s + a.hub.exhale_s, kind = a.row.atemuebung === 'seufzen' ? 'Seufzen' : `${fmt(60 / L, Number.isInteger(60 / L) ? 0 : 1)} pro Minute`;
+  const info = [esc(new Date(meta.started).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })), fmtDur(meta.duration || 0), kind, meta.demo ? 'Demo' : '', meta.status === 'stopped' ? 'vorzeitig beendet' : meta.status === 'interrupted' ? 'unterbrochen' : ''].filter(Boolean).join(' · ');
+  const notes = [...a.msgs, ...(a.notes || [])].filter((m) => m !== pause && m !== HUB_NOTE && !BREATH_REPEATS.some((re) => re.test(m)));
+  return breathResultHtml({ a, info, past: pastValues(rows, cur, 'puls_hub_takt'), warn: pause ? [pause] : [], notes, details: detailFolds(a) + beatStrips(a, 'h3'), share: backupLine(backupInfo) + actions(meta, true) }) + ctxCard(meta);
+}
+
 /** Grafiken und Zusatzwerte, jeweils eingeklappt */
-function detailsCard(a, extra = '') {
+const detailsCard = (a, extra = '') => `<div class="card details-card"><h2>Details</h2>${detailFolds(a)}${extra}</div>`;
+function detailFolds(a) {
   const r = a.row, td = a.td;
   const fold = (title, sub, body) => `<details class="fold"><summary><b>${title}</b>${sub ? ` <span class="small muted">${sub}</span>` : ''}</summary>${body}</details>`;
-  return `<div class="card details-card"><h2>Details</h2>
-    ${fold('Puls während der Messung', 'Extraschläge und Korrekturen', `${hrChart({ t: a.plot.hr.t, hr: a.plot.hr.hr, marks: beatMarks(a), standAt: a.stand_at, settle: a.window[0] })}
+  return `${fold('Puls während der Messung', 'Extraschläge und Korrekturen', `${hrChart({ t: a.plot.hr.t, hr: a.plot.hr.hr, marks: beatMarks(a), standAt: a.stand_at, settle: a.window[0] })}
       <p class="tc-legend"><span><i class="k-ecto"></i>Extraschlag</span><span><i class="k-err"></i>Erkennungsfehler (korrigiert)</span>${a.beats?.unclear.length ? '<span><i class="k-unk"></i>unklarer Abstand</span>' : ''}</p>`)}
     ${fold('Spektrum', `LF/HF ${fmt(a.fd.lf_hf, 2)}`, `${spectrumChart({ f: a.plot.spec.f, p: a.plot.spec.p, breath: r.atmung_min })}
       <p class="small muted">LF ${fmt(a.fd.lf)} ms² · HF ${fmt(a.fd.hf)} ms² · LF/HF ${fmt(a.fd.lf_hf, 2)}${r.frequenz_unsicher ? ' (unsicher, siehe Hinweise)' : ''}${a.fd.atmung_langsam ? ' (bei Atmung unter 9/min nicht angezeigt)' : ''}</p>`)}
     ${fold('Poincaré-Diagramm', `SD1 ${fmt(td.sd1)} ms · SD2 ${fmt(td.sd2)} ms`, poincareChart({ rr: a.plot.poinc, sd1: td.sd1, sd2: td.sd2 }))}
     ${a.ecg ? fold('Medianschlag', `QRS ≈ ${fmt(Math.round(a.ecg.qrs_ms / 5) * 5)} ms`, `${medianChart({ t: a.ecg.median_t, v: a.ecg.median, qrsOn: a.ecg.qrs_on, qrsOff: a.ecg.qrs_off, pVisible: a.ecg.p_visible, pMs: a.ecg.p_ms, pAmp: a.ecg.p_amp })}
-        <p class="small muted">${a.ecg.p_visible ? 'P-Welle sichtbar' : `${r.extraschlaege ? 'Mit Extraschlägen' : 'Ohne Extraschläge'}; P-Welle zu klein für eine sichere Erkennung (je nach Gurtlage und Haltung, im Liegen oft)`} · QRS ≈ ${fmt(Math.round(a.ecg.qrs_ms / 5) * 5)} ms (grobe Schätzung, kann eine Verbreiterung übersehen)</p>`) : '<p class="small muted">Kein EKG in dieser Aufnahme.</p>'}
-    ${extra}
-  </div>`;
+        <p class="small muted">${a.ecg.p_visible ? 'P-Welle sichtbar' : `${r.extraschlaege ? 'Mit Extraschlägen' : 'Ohne Extraschläge'}; P-Welle zu klein für eine sichere Erkennung (je nach Gurtlage und Haltung, im Liegen oft)`} · QRS ≈ ${fmt(Math.round(a.ecg.qrs_ms / 5) * 5)} ms (grobe Schätzung, kann eine Verbreiterung übersehen)</p>`) : '<p class="small muted">Kein EKG in dieser Aufnahme.</p>'}`;
 }
 
 /** Ruhe, Morgen, Stehtest, offene Messung: Kacheln mit Verlauf, Stehtest-Karte, Hinweise, Details eingeklappt */

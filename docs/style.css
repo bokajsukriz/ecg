@@ -683,3 +683,18 @@ body:has(.dc-sheet) { overflow: hidden; } .dc-dim { position: fixed; inset: 0; z
 .dim-note { position: absolute; left: 24px; right: 24px; top: 74%; margin: 0; text-align: center; color: #b5aca4; }
 .dim-off { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: 8px; width: 56px; height: 56px; padding: 0; background: transparent; color: #6e625f; font-size: 2rem; font-weight: 400; line-height: 1; }
 #view-btns { flex-wrap: wrap; } #dim-on, #pr-dim { white-space: nowrap; }
+/* Ergebnis der Atemübung (breathresult.js) */
+.br-head { margin: 4px 6px 14px; } .br-head h1 { margin: 12px 0 2px; font-size: 1.9rem; font-weight: 900; line-height: 1.1; } .br-head p { margin: 0; color: var(--mut); font-size: .92rem; }
+.br-say { background: var(--soft); border-radius: 24px; padding: 18px; margin: 12px 0; } .br-say.na { background: color-mix(in srgb, var(--t-lilac) 50%, var(--card)); }
+.br-say h2 { font-size: 1.65rem; line-height: 1.14; font-weight: 900; margin: 0 0 8px; text-wrap: balance; } .br-say > p { margin: 0; font-size: 1.05rem; line-height: 1.35; }
+.br-dots { display: block; width: 100%; max-width: 420px; height: auto; margin: 16px 0 4px; } .br-dots .on { fill: var(--fg); } .br-dots .off { fill: none; stroke: var(--mut); stroke-width: 1.6; } .br-dots .na { fill: var(--mut); }
+.br-dots text, .br-wave text { font: 600 12.5px Nunito, system-ui, sans-serif; fill: var(--mut); } .br-wave text { text-anchor: middle; }
+.br-say > .br-key { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: .85rem; color: var(--mut); } .br-key span { display: inline-flex; align-items: center; gap: 6px; } .br-key i { width: 11px; height: 11px; border-radius: 50%; }
+.br-key .on { background: var(--fg); } .br-key .off { box-shadow: inset 0 0 0 1.6px var(--mut); } .br-key .na { width: 4px; height: 4px; background: var(--mut); }
+.br-tip { display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: 18px; padding: 13px 14px; margin-top: 16px; } .br-tip .pi { flex: none; width: 30px; height: 30px; color: var(--btn); }
+.br-tip p { margin: 0; } .br-tip small { display: block; color: var(--mut); font-weight: 700; font-size: .87rem; } .br-tip b { font-size: 1.08rem; line-height: 1.25; }
+.br-pulse h2, .br-hub h2 { margin: 0 0 8px; font-size: 1.05rem; } .br-pp { display: flex; align-items: flex-end; gap: 12px; } .br-pp small, .br-hub small { display: block; font-size: .87rem; line-height: 1.25; color: var(--mut); }
+.br-pp b, .br-hub p > b { font-size: 2.6rem; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; } .br-pp i { font-style: normal; font-size: 1.7rem; line-height: 1.4; color: var(--mut); } .br-pp p { margin: 0 0 2px 6px; font-size: .9rem; line-height: 1.3; color: var(--mut); }
+.br-hub > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .br-hub p { margin: 0; } .br-hub > p { margin-top: 8px; }
+.br-wave { width: 165px; flex: none; } .br-wave rect { fill: var(--t-mint); } .br-wave path { fill: none; stroke: #d9571c; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; } @media (prefers-color-scheme: dark) { .br-wave path { stroke: var(--btn); } }
+.br-more { padding-top: 2px; padding-bottom: 2px; } .br-more > details:first-child { border-top: 0; } .br-row { margin: 0 0 14px; } .br-row p { margin: 0; font-size: .92rem; line-height: 1.35; color: var(--mut); } .br-row p:first-child { display: flex; justify-content: space-between; gap: 10px; font-size: 1rem; color: var(--fg); }

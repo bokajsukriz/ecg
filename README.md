@@ -126,7 +126,7 @@ Mittel + max(5, 2·SD) und Nacht-HRV unter der eingestellten Untergrenze. Liegt 
 ein Hinweis zur ärztlichen Abklärung in Karte und Bericht. Messungen mit fester Dauer enden mit drei Tönen und
 Vibration (abschaltbar). Darunter Details (Puls mit markierten
 Extraschlägen, Spektrum mit Atemfrequenz, Poincaré-Diagramm, Medianschlag) und ein eigenständiger HTML-Bericht.
-Atemübung: Puls, RMSSD, Atmung gegen Vorgabe, Puls-Hub im Takt und vorher (Median je Atemzyklus) und Kopplung Herz–Atmung; nicht mit Ruhewerten vergleichen, weil langsames Atmen die Schwankung ins LF-Band verschiebt und RMSSD erhöht.
+Atemübung: oben, bei wie vielen Atemzügen der Puls dem Takt folgte (ein Punkt je Atemzug, `docs/paced.js`), und ein Tipp; darunter Puls vorher und während sowie der Puls-Hub. Atemtempo, RMSSD und Kopplung sind eingeklappt und erklärt; nicht mit Ruhewerten vergleichen, weil langsames Atmen die Schwankung ins LF-Band verschiebt und RMSSD erhöht.
 
 Beim **Spaziergang** eine eigene Karte (Gehdauer, Puls im Hauptabschnitt, Spitze, Zeit über der Grenze, DFA-α1-Median,
 nach „2 min stehen“ auch Erholung 1 min), Pulsverlauf mit Grenzlinie und markierter Erholung, darunter α1 je 2-min-Fenster mit Linie bei

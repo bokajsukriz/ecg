@@ -36,7 +36,7 @@ test('Mit Gurt: am Ende bleibt es dunkel, das X zeigt das Ergebnis', async ({ pa
   await page.click('#dim-on'); await expect(page.locator('#dim-note')).toHaveText('Fertig', { timeout: 60000 });
   await expect(page.locator('#dim .dim-l')).toHaveCount(0); await pic(page, 'fertig');
   await expect(page.locator('[data-view="result"]')).not.toHaveAttribute('hidden', /.*/, { timeout: 30000 });
-  await page.click('#dim-off'); await expect(page.locator('#result .tiles').first()).toBeVisible({ timeout: 30000 });
+  await page.click('#dim-off'); await expect(page.locator('#br-say').first()).toBeVisible({ timeout: 30000 });
 });
 
 test('Ohne Gurt: Atemkurve; Zurück lässt die Übung laufen', async ({ page }) => {

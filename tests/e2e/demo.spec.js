@@ -210,9 +210,14 @@ test('Atemübung zyklisches Seufzen: 1 min Ausgangswert ohne Takt, dann Taktgebe
   await expect(page.locator('#lv-rmssd60')).toHaveText(/^letzte 60 s: \d+ ms$/);
   await expect(page.locator('#lv-rmssd-c svg')).toBeVisible();
   await page.waitForTimeout(1500); await page.screenshot({ path: 'test-results/live-atemuebung.png', fullPage: true });
-  await expect(page.locator('[data-view="result"] .tiles')).toBeVisible({ timeout: 60000 });
-  await expect(page.locator('#result')).toContainText('Puls-Hub im Takt');
-  await expect(page.locator('#result')).toContainText('Nicht mit Ruhewerten vergleichen; langsames Atmen verschiebt die Schwankung ins LF-Band und erhöht RMSSD.');
+  // Ergebnis: eine Aussage mit einem Punkt je Atemzug, ein Tipp, Puls vorher und während; der Rest ist eingeklappt
+  await expect(page.locator('#br-say h2')).toHaveText('Gut im Takt', { timeout: 60000 });
+  expect([33, 34]).toContain(await page.locator('.br-dots circle').count()); // 34 Atemzüge; im Zeitraffer fehlt am Ende manchmal einer
+  await expect(page.locator('.br-tip')).toContainText('Genau so weitermachen.');
+  await expect(page.locator('.br-pulse')).toContainText(/vorher\d+.*während\d+/);
+  await expect(page.locator('#result [data-act="report"]')).toBeHidden();
+  await page.click('#br-share summary'); await expect(page.locator('#result [data-act="report"]')).toBeVisible();
+  await page.click('#br-values summary'); await expect(page.locator('#br-values')).toContainText('Steigt beim langsamen Atmen von selbst');
   const [m] = await metas(page);
   expect(m.mode).toBe('atemuebung');
   expect(m.breathing).toBe('seufzen');
