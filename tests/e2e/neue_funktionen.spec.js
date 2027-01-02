@@ -44,7 +44,8 @@ const seed = (page) => page.evaluate(async () => {
 test('Android-App: fehlender Ruhe- und Nachtpuls kommt aus den Verläufen', async ({ page }) => {
   await page.addInitScript(fake); await page.reload(); await seed(page); await page.reload();
   const g = page.locator('#garmin-night'); await expect(g.locator('[data-go="value/rhr"]')).toHaveAttribute('aria-label', /^Ruhepuls 59 /); await expect(g.locator('[data-go="value/sleep_hr"]')).toHaveAttribute('aria-label', /^Nachtpuls 62 /); await expect(g).not.toContainText('Body Battery');
-  await g.scrollIntoViewIfNeeded(); await pic(page, 'tachos'); await fits(page);
+  await expect.poll(async () => (await all(page, 'day')).filter((e) => e.garmin_night_hrv_ms != null).length).toBe(41); await page.reload(); // Nacht-HRV steht erst nach dem Übertrag ins Tagebuch mit Bereich da
+  await expect(g.locator('.gz').first()).toHaveAttribute('aria-label', /^Nacht-HRV 44 ms, .*üblich/); await pic(page, 'tachos'); await fits(page);
   await page.setViewportSize({ width: 320, height: 700 }); await fits(page); await pic(page, 'tachos-320');
 });
 
