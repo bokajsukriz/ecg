@@ -38,7 +38,7 @@ test('EKG aufzeichnen: Extraschläge, Serie und Pause live und im Ergebnis', asy
   await page.emulateMedia({ colorScheme: 'dark' }); await page.screenshot({ path: 'test-results/ekg-ergebnis-dunkel.png', fullPage: true }); await page.emulateMedia({ colorScheme: 'light' });
 
   // Zeitleiste antippen: springt im ganzen EKG an diese Stelle
-  const box = await page.locator('#ekg-line').boundingBox(); await page.mouse.click(box.x + box.width / 2, box.y + 30);
+  const box = await page.locator('#ekg-line').boundingBox(); await page.click('#ekg-line', { position: { x: box.width / 2, y: 30 } });
   await expect(page.locator('.ekg-row.sel .eg-l')).toBeVisible(); expect(await page.locator('.ekg-row').count()).toBe(Math.ceil(a.ekg.dur / 6));
   const k = Number(await page.locator('.ekg-row.sel').getAttribute('data-row')); expect(Math.abs(k * 6 - a.ekg.dur / 2)).toBeLessThan(20);
   await page.screenshot({ path: 'test-results/ekg-ganz.png' });

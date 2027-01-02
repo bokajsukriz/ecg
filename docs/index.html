@@ -19,9 +19,10 @@
 </head>
 <body>
 <div class="sunrise" aria-hidden="true"></div>
-<!-- Einblendungen über der Seite: Meldungen verschwinden von selbst, Fehler bleiben bis zum Schließen -->
+<!-- Fehler stehen oben und schieben die Seite nach unten, bis man sie schließt. Meldungen erscheinen unten und verschwinden von selbst -->
 <div class="toasts">
-  <div id="banner" class="banner" role="alert" hidden><span id="banner-text"></span><button id="banner-close" aria-label="Meldung schließen">×</button></div>
+  <div id="banner" class="banner" role="alert" hidden><span id="banner-text"></span><button id="banner-go" class="secondary" hidden></button><button id="banner-close" aria-label="Meldung schließen">×</button></div>
+  <div id="unsaved" class="banner" role="alert" hidden><span id="unsaved-text"></span><button id="unsaved-go">Erneut speichern</button></div>
   <div id="toast" class="toast" role="status" hidden></div>
 </div>
 <header class="menu">
@@ -96,6 +97,7 @@
   <!-- Resonanztest: Fortschritt und Ergebnis -->
   <section data-view="resonance" hidden>
     <div class="mhead"><h1 class="page">Resonanztest</h1><button id="res-close" class="sound" aria-label="Zurück"><svg class="pi" aria-hidden="true"><use href="icons.svg#x"/></svg></button></div>
+    <p id="res-msg" class="center" role="status" hidden></p>
     <div id="res-body"></div>
   </section>
 
@@ -138,6 +140,7 @@
     <div id="ms-box" class="measure">
       <div class="mhead"><h1 id="ms-title" class="page">Messung</h1><button id="sound-toggle" class="sound" role="switch"></button><button id="mark" class="sound" aria-label="Markierung setzen"><svg class="pi" aria-hidden="true"><use href="icons.svg#flag"/></svg></button></div>
       <div id="alert" role="alert" class="alert" hidden></div>
+      <button id="ms-reconnect" class="secondary" hidden>Neu verbinden</button>
       <div id="time-slot"><div id="time-tile" class="mt m-time"><span id="phase" class="mt-k">–</span><b id="countdown" class="mt-v">–</b><progress id="progress" max="1" value="0"></progress></div></div>
       <button id="skip-settle" class="secondary" hidden>Einschwingen überspringen</button>
     <div id="stand-safe" class="stand-safe" hidden>

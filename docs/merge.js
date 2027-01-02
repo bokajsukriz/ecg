@@ -4,7 +4,7 @@ import { parseLevels, levelsString, LEVELS } from './history.js';
 import { Q_STATE, Q_ITEMS, Q_YESNO, LOADS, W_ITEMS, W_FIELDS, EV_WORSE, EV_STRENGTH, EV_TYPES, evTypes, wText, dayOf, estFields, estMark, estUnclear, isEstimated, EST_PART } from './survey.js';
 
 const LEVEL_LISTS = ['symptoms', 'activities']; // „Schwindel:2; Haushalt:1“: jeder Punkt zählt einzeln
-const SKIP = new Set(['entry_id', 'kind', 'source', 'quality', 'imported', 'duplicate', 'deleted_at', 'created', 'week_start', 'q_time', 'answered_at', 'est']);
+const SKIP = new Set(['entry_id', 'kind', 'source', 'quality', 'imported', 'duplicate', 'deleted_at', 'created', 'week_start', 'q_time', 'answered_at', 'est', 'garmin_auto']);
 const LABELS = {
   note: 'Notiz', wellbeing_0_10: 'Befinden', garmin_night_hrv_ms: 'Nacht-HRV', steps: 'Schritte', garmin_stress: 'Stress', q_short: 'Schlechter Tag', q_load: 'Belastung',
   datetime: 'Beginn', ev_duration_min: 'Dauer (min)', ev_types: 'Art', ev_strength: 'Stärke', ev_worse: 'Verschlechterung', ev_worse_at: 'Schlechter ab', ev_recovered_at: 'Wieder wie vorher',
@@ -57,6 +57,8 @@ export function mergeEntry(old, inc, { overwrite = true } = {}) {
       if (/^[qw]_/.test(k)) survey = true;
     }
   }
+  // Von Garmin eingetragene Werte: Herkunft mitnehmen, wo jetzt der Wert aus dem Backup steht
+  for (const [k, v] of Object.entries(inc.garmin_auto || {})) if (old.garmin_auto?.[k] == null && norm(k, entry[k]) === norm(k, inc[k])) entry.garmin_auto = { ...entry.garmin_auto, [k]: v };
   // Uhrzeit der Abfrage gehört zu den Antworten und wechselt nur mit ihnen
   if (survey) for (const k of ['q_time', 'answered_at']) if (!empty(inc[k])) entry[k] = inc[k];
   if (changes.length && (isEstimated(old) || isEstimated(inc))) Object.assign(entry, estUnclear(old) || estUnclear(inc) ? { quality: EST_PART, est: null } : estMark(entry, est));

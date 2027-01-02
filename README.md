@@ -16,7 +16,7 @@ Testdaten (siehe „Datenschutz im Repository“).
 **Erster Start:** „Backup einspielen“ (ZIP im Format `hrv-backup` aus `IMPORT_FORMAT.md`, einzelne
 Aufnahme-ZIPs oder `summaries.csv`; Mehrfachauswahl) oder „Leer starten“. Vor dem Import zeigt die App, was neu
 ist und was schon vorhanden ist. Vorhandene Einträge werden Angabe für Angabe abgeglichen (jede Frage, Beschwerde, Aktivität, Notiz einzeln): Die Vorschau
-zeigt „bisher → neu“, das Backup überschreibt Abweichendes oder ergänzt ohne Häkchen nur Leeres. Leere Felder im Backup löschen nichts.
+zeigt „bisher → neu“, das Backup überschreibt Abweichendes oder ergänzt ohne Häkchen nur Leeres. Leere Felder im Backup löschen nichts. Endgültig Gelöschtes bleibt auch nach einem Import weg, außer man holt es mit dem Häkchen zurück.
 
 **Messen:** Messmodus antippen, Ruhe startet sofort, Morgen, Aktivität, Atemübung und EKG nach einer Rückfrage. Beim
 ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt direkt.
@@ -55,7 +55,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
   dort ist die Kachel ohne Tippen sichtbar (abschaltbar).
 - **Zeitbasis ist die Gurtzeit:** Dauern und Markierungen richten sich nach den Daten des Gurts, nicht nach dem
   Timer der Seite, den Android im Hintergrund drosselt. Ausnahme: Der Takt der Atemübung (Gongs, Tempowechsel, Ende) läuft gleichmäßig nach der Uhr des Handys. Geschätzte Markierungen werden als unsicher vermerkt.
-- Hinweise bei Kontaktverlust, Verbindungsabbruch, stummem Gurt (verbunden, aber keine Daten; die App startet ihn selbst neu) und wenn die App in den Hintergrund geht (wird in der Aufnahme vermerkt).
+- Hinweise bei Kontaktverlust, Verbindungsabbruch, stummem Gurt (verbunden, aber keine Daten; die App startet ihn selbst neu) und wenn die App in den Hintergrund geht (wird in der Aufnahme vermerkt). Reißt die Verbindung während der Messung ab, versucht es die App ohne Ende weiter; „Neu verbinden“ versucht es sofort.
 - **Start:** Ruhe beginnt mit einem Tipp. Morgen (nur liegen oder mit Stehtest), Aktivität (Spaziergang oder offene Messung) und Atemübung (5 oder 10 Minuten, mit oder ohne Gurt) fragen vorher einmal nach.
   Der Bluetooth-Knopf neben dem Lautsprecher zeigt, ob der Gurt verbunden ist, und verbindet oder trennt ihn.
 - **Live auf „Messen“:** „Live“ verbindet den Gurt und zeigt Puls, RMSSD, α1 und Stressindex gleichzeitig, jeder mit kleiner Kurve auf gemeinsamer Zeitachse. Antippen macht eine Kurve groß, weiteres Antippen wechselt den Zeitraum (5 min, 15 min, alles) und macht sie wieder klein. Die Messungen starten darunter.
@@ -181,8 +181,10 @@ Stufen-Raster, die Heatmap „Empfundene Anstrengung (grob)“ (kognitiv, körpe
 - **Automatisches Vollbackup:** Unter „Mehr → Sichern“ einmal einen **Backup-Ordner** wählen (z. B. einen
   synchronisierten Ordner). Danach schreibt die App alle 3 Tage, sofern es Neues gibt, still ein vollständiges
   Backup in immer dieselbe Datei `hrv-backup.zip` – sie wächst mit. Sie muss dafür geöffnet sein. Liegen die Daten noch nicht im geschützten Speicher
-  (siehe unten), sichert sie nach jeder Messung und nach Änderungen höchstens alle 10 Minuten. Fragt der Browser nach einem
-  Neustart wieder nach der Erlaubnis, genügt ein Tipp auf „Jetzt sichern“.
+  (siehe unten), sichert sie nach jeder Messung und nach Änderungen (auch Import, Löschen, Wiederherstellen und Einstellungen) höchstens alle 10 Minuten. Fragt der Browser nach einem
+  Neustart wieder nach der Erlaubnis, genügt ein Tipp auf „Jetzt sichern“. Eine unlesbare Messung wird übersprungen und genannt; das letzte vollständige Backup
+  bleibt dann als `hrv-backup_alt_<Datum>.zip` liegen. Überschreibt eine andere Installation (Web-App, zweites Handy) `hrv-backup.zip` im selben Ordner,
+  bekommt das eigene Backup künftig den Namen `hrv-backup_xxxx.zip`.
 - **Vollbackup teilen** unter „Mehr → Sichern“ schickt die Datei z. B. an Google Drive (Teilen braucht immer einen Tipp).
 - **Geschützter Speicher:** In Chrome ab 122 liegen die Daten in einem dauerhaften Storage Bucket (`ekg-daten`), den Chrome bei vollem Handy
   stehen lässt. Der Umzug läuft beim Start von selbst, sobald Chrome dauerhaften Speicher zusagt (App installieren hilft) und kein anderes Fenster

@@ -26,6 +26,7 @@ function fakeAndroid() {
     'file.write': ({ h: x, v }) => { outs[x].parts.push(un(v)); return null; },
     'file.close': async ({ h: x }) => { const { t, parts } = outs[x]; const u = new Uint8Array(await new Blob(parts).arrayBuffer()); ({ dir: A.dir, share: A.shared, save: A.saved })[t.kind][t.name] = u; return null; },
     'file.granted': () => A.granted, 'file.exists': ({ name }) => name in A.dir,
+    'file.info': ({ name }) => (A.dir[name] ? { size: A.dir[name].length, lastModified: 1767225600000 } : null),
     'file.remove': ({ name }) => { delete A.dir[name]; return null; },
     'file.read': ({ name }) => { ins[++h] = [A.dir[name]]; return { h, lastModified: 1767225600000, type: 'application/zip' }; },
     'file.next': ({ h: x }) => { const b = ins[x].shift(); return b ? b64(b) : ''; },
@@ -552,4 +553,16 @@ test('Anstrengung des Tages: Zahl, Vergleich bis zur selben Uhrzeit, Bewertung z
   await expect(page.locator('#ht-svg')).toBeVisible(); // gefüllt wird die Seite schon, bevor sie sichtbar ist
   await page.locator('#ht-svg').press('ArrowLeft'); await expect(page.locator('#ht-key')).not.toContainText('bisher'); await expect(page.locator('#ht-key')).toContainText('von 100');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('Gefundenes Update steht nach dem Neustart gleich wieder da; eine Suche ohne Netz zählt nicht', async ({ page }) => {
+  await page.evaluate(async () => { const { store } = window.__ekg; await store.setSetting('updateFound', { version: '99.1.0', notes: 'Erfundene Neuerung' }); await store.setSetting('updateTried', Date.now()); });
+  await page.reload(); await expect(page.locator('#app-update')).toBeVisible(); await expect(page.locator('#app-update-v')).toHaveText('99.1.0');
+  expect(await A(page, () => window.__android.checks || 0)).toBe(0);
+});
+
+test('Tage schnell zurückblättern: jeder Tipp zählt, der letzte Tag bleibt stehen', async ({ page }) => {
+  await page.evaluate(() => { const b = document.querySelector('#day-head [data-dc="prev"]'); b.click(); b.click(); b.click(); });
+  const want = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 3); return d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' }); });
+  await expect(page.locator('#day-head')).toContainText(want); await page.waitForTimeout(500); await expect(page.locator('#day-head')).toContainText(want);
 });

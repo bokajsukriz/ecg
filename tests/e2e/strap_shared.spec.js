@@ -94,3 +94,17 @@ test('Live: verstummter Gurt wird nicht als verbunden gezeigt; hilft der Neustar
   await expect(page.locator('#lv-status')).toHaveText('Verbunden');
   expect(await strap(page, () => window.__strap.connects)).toBe(2);
 });
+
+test('Seite beim Verbinden verlassen: Die Messung startet nicht mehr', async ({ page }) => {
+  await strap(page, () => { const F = window.__strap; F.drop(); const d = navigator.bluetooth.requestDevice; navigator.bluetooth.requestDevice = async () => { await new Promise((r) => setTimeout(r, 1500)); return d(); }; F.reachable = true; window.__langsam = true; });
+  await page.evaluate(() => { const g = window.__ekg.dev.device.gatt, c = g.connect; g.connect = async () => { await new Promise((r) => setTimeout(r, 1500)); return c.call(g); }; });
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]'); await page.click('nav [data-go="diary"]');
+  await expect(page.locator('#toast')).toContainText('Nicht gestartet', { timeout: 12000 }); expect(await page.evaluate(() => window.__ekg.rec)).toBeNull(); await expect(page.locator('[data-view="diary"]')).toBeVisible();
+});
+
+test('Gurt während der Messung weg: „Neu verbinden“ holt ihn sofort zurück', async ({ page }) => {
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="ruhe"]'); await expect.poll(() => beats(page), { timeout: 15000 }).toBeGreaterThan(1);
+  await expect(page.locator('#ms-reconnect')).toBeHidden(); await strap(page, () => { window.__strap.reachable = false; window.__strap.drop(); });
+  await expect(page.locator('#ms-reconnect')).toBeVisible(); await page.screenshot({ path: 'test-results/neu-verbinden.png' }); await page.waitForTimeout(3500); await strap(page, () => { window.__strap.reachable = true; });
+  await page.click('#ms-reconnect'); await expect(page.locator('#ms-reconnect')).toBeHidden({ timeout: 2500 }); await expect(page.locator('#alert')).toBeHidden();
+});

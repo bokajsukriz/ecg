@@ -77,6 +77,12 @@ function eventForm(e, day) {
     <p class="warn small" id="ev-err" role="alert" hidden></p>
     <div class="btns"><button type="button" id="ev-save">Speichern</button><button type="button" id="ev-cancel" class="secondary">Abbrechen</button>${e.entry_id ? '<button type="button" id="ev-del" class="secondary">Löschen</button>' : ''}</div></div>`;
 }
+/** Was gerade im Formular steht, auch unvollständig: zum Weiterschreiben nach dem Neuzeichnen */
+export function eventDraft(el) {
+  const v = (id) => el.querySelector('#' + id).value, sel = (f) => el.querySelector(`[data-evs="${f}"][aria-checked="true"]`)?.dataset.v ?? null, iso = (s) => (Number.isFinite(Date.parse(s)) ? new Date(s).toISOString() : null);
+  return { datetime: iso(v('ev-start')), ev_duration_min: v('ev-dur') || null, ev_types: [...el.querySelectorAll('[data-ev-type][aria-pressed="true"]')].map((b) => b.dataset.evType).join('; '), ev_strength: Number(sel('ev_strength')) || null,
+    ev_worse: sel('ev_worse') || 'offen', ev_worse_at: iso(v('ev-worse-at')), ev_recovered_at: iso(v('ev-rec-at')), note: v('ev-note') };
+}
 /** Formular lesen → { error } oder { fields } */
 export function readEvent(el) {
   const v = (id) => el.querySelector('#' + id).value, sel = (f) => el.querySelector(`[data-evs="${f}"][aria-checked="true"]`)?.dataset.v ?? null;

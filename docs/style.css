@@ -478,12 +478,19 @@ progress::-webkit-progress-bar { background: var(--soft); } progress::-webkit-pr
 .sound { flex: none; display: grid; place-items: center; width: 62px; min-height: 56px; padding: 0; border-radius: 18px; background: var(--soft); color: var(--mut); }
 .sound .pi { width: 28px; height: 28px; } .sound[aria-checked="true"] { color: var(--fg); }
 /* Einblendungen: oben, damit sie weder Menü noch Startknopf verdecken */
-.toasts { position: fixed; z-index: 60; top: calc(10px + env(safe-area-inset-top)); left: 12px; right: 12px; max-width: 560px; margin: 0 auto; display: grid; gap: 8px; pointer-events: none; }
+/* Fehler stehen im Fluss der Seite, damit sie keinen Knopf verdecken, und bleiben beim Rollen oben sichtbar */
+.toasts { position: sticky; z-index: 60; top: calc(8px + env(safe-area-inset-top)); max-width: 560px; margin: 0 auto; padding: 0 12px; display: grid; pointer-events: none; }
+.toasts > .banner { margin: 8px 0 0; }
+#unsaved { flex-wrap: wrap; justify-content: flex-end; padding: 10px 12px 10px 16px; } #unsaved span { flex: 1 1 100%; }
+/* Meldungen liegen über dem Menü; Tippen geht durch sie hindurch */
+.toasts > .toast { pointer-events: none; position: fixed; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); max-width: 536px; margin: 0 auto; }
+body:has(header.menu):not([data-page="measure"], [data-page="practice"], [data-page="welcome"]) .toasts > .toast { bottom: calc(86px + env(safe-area-inset-bottom)); }
+body:has(.job:not([hidden])) .toasts > .toast { margin-bottom: 60px; }
 .toasts > * { pointer-events: auto; box-shadow: 0 8px 24px rgb(58 27 69 / .28); overflow-wrap: anywhere; } .toasts > [hidden] { display: none; }
 .toast { background: var(--acc); color: var(--on-acc); border-radius: 18px; padding: 14px 18px; font-weight: 700; animation: toast-in .2s ease-out; }
 .toasts .banner { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; } .toasts .banner span { flex: 1; }
 #banner-close { flex: none; width: 48px; min-height: 48px; padding: 0; background: transparent; color: inherit; font-size: 1.6rem; line-height: 1; }
-@keyframes toast-in { from { opacity: 0; transform: translateY(-12px); } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 /* Feste Farbe je Messwert in allen Ansichten: --m Fläche, --ms Kurve und Punkte (Klasse aus metricCls in kpi.js) */
 :root { --hr: #ffd6c2; --hr-s: #cf4a17; --rm: #e6dafb; --rm-s: #6d47cf; --al: #ccf0dd; --al-s: #177a50; --si: #ffe08a; --si-s: #8d6000; --hub: #ffd9ea; --hub-s: #bb2f78; --ecg: #cfe8ff; --ecg-s: #1f68b4;

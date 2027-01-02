@@ -41,7 +41,7 @@ Ein Container darf auch nur `settings.json` enthalten (reiner Einstellungs-Expor
 ```
 
 `garmin` (ab 3.13, Datei `garmin.json`), `settings`, `app_settings` (ab 2.2) und `synthetic` (true bei Testdaten) sind optional. Backups älterer
-Versionen ohne diese Schlüssel bleiben gültig.
+Versionen ohne diese Schlüssel bleiben gültig. Optional ist auch `skipped` (ab 3.46): Liste der nicht lesbaren und deshalb nicht gesicherten Messungen mit `study_id`, `study_datetime` und `error`.
 
 ## garmin.json (`garmin-daten`, Version 1, optional)
 
@@ -158,6 +158,7 @@ Fehlende Spalten gelten ebenfalls als unbekannt (ältere Dateien haben z. B. die
 | `mode`, `counts` | nachgetragene Messung: Art (`ruhe`, `morgen`); `counts` = 1: zählt wie eine eigene Messung für Bezug und Mittel; neu, hinten angehängt |
 | `est` | Tagebuch: aus der Akte nachgetragene, geschätzte Felder, Namen mit `; ` getrennt; `quality` ist dann „nachgetragen, geschätzt“ oder „teils nachgetragen, geschätzt“; neu, hinten angehängt |
 | `symptoms`, `activities` | Tagebuch: `Name:Stufe` mit `; ` getrennt, Stufe 1 = leicht, 2 = mittel, 3 = stark (z. B. `Schwindel:2; Haushalt:1`) |
+| `garmin_auto` | Tagebuch: von Garmin übernommene Werte als JSON, z. B. `{"steps":3000}`; neu, hinten angehängt |
 
 Benannte Abschnitte der Tageskurve (ab 3.34) sind Zeilen mit `entry_kind` = `act`: `datetime` (Beginn), `act_name`, `act_min` (Dauer in Minuten) und `act_strength` (1 = leicht, 2 = mittel, 3 = schwer); ohne Name und Stufe heißt „weiß ich nicht mehr“. Automatisch eingetragene Telefonate (ab 3.40) haben eine `entry_id`, die mit `act-anruf-` beginnt, und bis zur Bewertung kein `act_strength`. Dasselbe gilt für selbst gemessene Aktivitäten (ab 3.41) mit `act-messung-` und der Kennung der Messung und für Aktivitäten der Garmin-Uhr mit `act-uhr-`; „Offene Messung“ oder „Aktivität laut Uhr“ als `act_name` heißt: noch nicht benannt.
 
@@ -170,7 +171,8 @@ Benannte Abschnitte der Tageskurve (ab 3.34) sind Zeilen mit `entry_kind` = `act
 5. Einträge ohne Rohdaten im Verlauf sichtbar, aber anders markiert (z. B. hohler Punkt mit Herkunft
    und Qualität im Tooltip) und standardmäßig nicht im persönlichen Normalbereich mitgerechnet.
 6. Das Vollbackup der App erzeugt genau dieses Format; Export → Import muss verlustfrei sein.
-7. Einstellungen werden getrennt von Aufnahmen bestätigt; die Vorschau zeigt jede Änderung alt → neu.
+7. App-Einstellungen: Beim ersten Start werden alle übernommen, später fehlende ergänzt und eigene Listen vereint. Persönliche Einstellungen werden weiter getrennt von Aufnahmen bestätigt; die Vorschau zeigt jede Änderung alt → neu.
+8. Endgültig Gelöschtes auslassen, außer es ist ausdrücklich gewünscht.
 
 ## Testdaten zur Tageskurve (`tageskurve-test`, Version 1)
 

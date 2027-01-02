@@ -40,19 +40,35 @@ const min = (a, b) => (a < b ? a : b), max = (a, b) => (a > b ? a : b);
 
 /**
  * Was ist noch abzurufen? state[name] = { a, b, goal }: lückenlos vorhanden von a bis b, erster Abruf reicht bis goal zurück.
- * Zuerst Neues (ab dem Vortag des letzten Abrufs: der war noch nicht zu Ende), dann schrittweise Älteres.
+ * Zuerst Neues: Übersichten über 28 Tage noch einmal für die letzten RECHECK Tage, weil die Uhr manches erst später überträgt (kostet keine weitere Abfrage),
+ * Abfragen für einzelne Tage ab dem Vortag des letzten Abrufs: der war noch nicht zu Ende. Dann lückenhafte Tage (gaps, siehe gapsOf), dann schrittweise Älteres.
  */
-export function plan(state, today) {
+export const RECHECK = 14, GAP_DAYS = 7;
+export function plan(state, today, gaps = []) {
   const fresh = [], old = [];
   for (const { name, step, depth, daily } of QUERIES) {
     let { a, b, goal } = state[name] || {}; // depth 1: nur der heutige Stand zählt, einmal am Tag
     if (!b || depth === 1) { goal = addDay(today, 1 - depth); const from = max(goal, addDay(today, 1 - step)); if (depth > 1 || b !== today) fresh.push({ name, from, to: today }); a = from; }
-    else if (!daily || b !== today) for (let f = addDay(min(b, today), -1); f <= today; f = addDay(f, step)) fresh.push({ name, from: f, to: min(today, addDay(f, step - 1)) });
+    else if (!daily || b !== today) for (let f = step === 1 ? addDay(min(b, today), -1) : max(min(a, addDay(min(b, today), -1)), addDay(min(b, today), -RECHECK)); f <= today; f = addDay(f, step)) fresh.push({ name, from: f, to: min(today, addDay(f, step - 1)) });
     if (depth > 1) for (let t = addDay(a, -1); t >= goal; t = addDay(t, -step)) old.push({ name, from: max(goal, addDay(t, 1 - step)), to: t });
   }
   // Älteres: zuerst der Puls (die Tageskurve braucht Vergleichstage), dann reihum, damit alle Werte gleich weit zurück da sind, wenn unterbrochen wird
   const day = (x) => (x.name === 'puls-tag' ? -1000 : 0) + (Date.parse(today) - Date.parse(x.to)) / (QUERIES.find((q) => q.name === x.name).step === 1 ? DAY / 9 : DAY);
-  return [...fresh, ...old.sort((x, y) => day(x) - day(y)).map((j) => ({ ...j, old: true }))];
+  const again = gaps.filter((g) => !fresh.some((x) => x.name === g.name && x.from === g.day)).map((g) => ({ name: g.name, from: g.day, to: g.day, old: true }));
+  return [...fresh, ...again, ...old.sort((x, y) => day(x) - day(y)).map((j) => ({ ...j, old: true }))];
+}
+/**
+ * Tage vor gestern, die beim Abruf noch leer oder nicht vollständig waren (Uhr nicht rechtzeitig verbunden): einmal am Tag noch einmal fragen.
+ * raw: Map „Name|Tag“ → Antwort. Puls gilt als vollständig, wenn er bis mindestens 22 Uhr reicht.
+ */
+export function gapsOf(raw, state, today) {
+  const out = [];
+  for (let n = 2; n <= GAP_DAYS; n++) for (const { name } of QUERIES.filter((q) => q.step === 1 && q.depth > 1)) {
+    const day = addDay(today, -n), s = state[name], j = raw.get(`${name}|${day}`); if (!s || day < s.a || day > s.b) continue;
+    const last = name === 'puls-tag' && Array.isArray(j?.heartRateValues) ? j.heartRateValues.findLast((v) => v?.[1] > 0)?.[0] : null;
+    if (j == null || (name === 'puls-tag' ? !(last >= new Date(`${day}T22:00`).getTime()) : name === 'schlaf-nacht' ? !!j.dailySleepDTO && !j.dailySleepDTO.sleepTimeSeconds : false)) out.push({ name, day });
+  }
+  return out;
 }
 /** Stand nach einer gelungenen Abfrage */
 export function advance(state, { name, from, to }, today) {
@@ -139,6 +155,12 @@ export const pulseDays = (a, b) => tx(['raw'], 'readonly', async (s) => {
   const r = IDBKeyRange.bound(`puls-tag|${a}`, `puls-tag|${b}`), [keys, all] = await Promise.all([rq(s('raw').getAllKeys(r)), rq(s('raw').getAll(r))]);
   return new Map(keys.map((k, i) => [k.split('|')[1], all[i].json?.heartRateValues]).filter(([, v]) => Array.isArray(v)));
 });
+/** Antworten für einzelne Tage aus der letzten Woche: Map „Name|Tag“ → Antwort */
+const lately = (today) => tx(['raw'], 'readonly', async (s) => {
+  const names = QUERIES.filter((q) => q.step === 1 && q.depth > 1), out = new Map();
+  for (const { name } of names) { const r = IDBKeyRange.bound(`${name}|${addDay(today, -GAP_DAYS)}`, `${name}|${today}`), [keys, all] = await Promise.all([rq(s('raw').getAllKeys(r)), rq(s('raw').getAll(r))]); keys.forEach((k, i) => out.set(k, all[i].json)); }
+  return out;
+});
 export const info = () => tx(['meta'], 'readonly', async (s) => (await rq(s('meta').get('info'))) || {});
 const setInfo = (v) => tx(['meta'], 'readwrite', async (s) => { const m = s('meta'); m.put({ ...((await rq(m.get('info'))) || {}), ...v }, 'info'); });
 export async function wipe() { await stop(); await tx(['days', 'raw', 'meta'], 'readwrite', async (s) => { for (const n of ['days', 'raw', 'meta']) s(n).clear(); }); }
@@ -216,8 +238,9 @@ export function sync(today, progress = () => {}, pause = N().pause ?? PAUSE_MS, 
   cancel = false;
   running = (async () => {
     const state = (await tx(['meta'], 'readonly', (s) => rq(s('meta').get('state')))) || {}, bad = new Map();
-    const before = await info(), u = before.used, used = u?.day === today ? u.n : 0, most = dayLimit(before), keep = min(RESERVE, Math.floor(most / 4)), jobs = plan(state, today).filter((j) => !only || (j.name === only && !j.old && (j.to === today || state[only]?.b !== today)));
+    const before = await info(), u = before.used, used = u?.day === today ? u.n : 0, most = dayLimit(before), keep = min(RESERVE, Math.floor(most / 4)), gaps = only || before.gaps === today ? [] : gapsOf(await lately(today), state, today), jobs = plan(state, today, gaps).filter((j) => !only || (j.name === only && !j.old && (j.to === today || state[only]?.b !== today)));
     if (u && u.day !== today && u.n < BLOCKED && u.n > (before.best || 0)) await setInfo({ best: before.best = u.n }); // gestern ohne Sperre so weit gekommen
+    if (gaps.length) await setInfo({ gaps: today });
     let done = 0, sent = 0, end = null, later = 0;
     for (const [i, job] of jobs.entries()) {
       if (cancel) { end = { code: 'abbruch', text: 'Abruf angehalten.' }; break; }

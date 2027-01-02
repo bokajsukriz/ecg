@@ -2,6 +2,17 @@
 
 ## Unveröffentlicht
 
+### Große Fehlerdurchsicht (App 3.46.0)
+- **Handyzeit-Warnung:** „Verstanden“ zählt nach einer halben Sekunde (vorher 1,5) und der erste Tipp genügt. Bis dahin ist der Knopf sichtbar blass. Die Warnung übersteht einen Neustart des Dienstes.
+- **Backup:** Die alte Datei geht erst weg, wenn die neue vollständig geschrieben ist. Eine unlesbare Messung verhindert das Backup nicht mehr, sondern wird genannt; das letzte vollständige Backup bleibt dann als `hrv-backup_alt_…` liegen. Klappt ein Backup nicht oder fehlt etwas, steht das auf der Startseite.
+- Schreibt noch jemand in denselben Ordner (Web-App, zweites Handy), bekommt das eigene Backup einen eigenen Namen (`hrv-backup_xxxx.zip`), statt das andere zu ersetzen.
+- Auch Import, Löschen, Wiederherstellen und jede Einstellung lösen ein Backup aus. Welche Tagebuchwerte von Garmin stammen, steht jetzt mit darin.
+- **Wiederherstellen:** Beim ersten Start kommen auch Pulsgrenze, Alter und die übrigen persönlichen Einstellungen mit. Später werden fehlende Einstellungen und eigene Listen ergänzt, Eingestelltes bleibt. Endgültig Gelöschtes bleibt nach einem Import weg, außer man holt es mit dem Häkchen zurück.
+- **Messung:** Reißt die Verbindung ab, versucht es die App während der Messung ohne Ende weiter, dazu gibt es „Neu verbinden“. Nicht gespeicherte Daten bleiben erhalten, „Erneut speichern“ holt es nach. Eine unterbrochene Messung wird beim nächsten Öffnen gemeldet. Wer beim Verbinden die Seite verlässt, startet nichts mehr. Warum es nicht losging, bleibt stehen.
+- **Tagebuch:** Ein schneller Wechsel verliert nichts mehr, und über Mitternacht landet alles am richtigen Tag. „Vom Vortag übernehmen“ ergänzt statt zu ersetzen. Angefangene Belastungen und Wochenfragebögen bleiben erhalten.
+- **Garmin:** Die Übersichten der letzten 14 Tage kommen bei jedem Abruf neu, lückenhafte Tagesverläufe der letzten Woche einmal am Tag. So fehlt nichts, wenn die Uhr erst später überträgt.
+- **Bedienung:** Ein zweiter schneller Tipp speichert nichts doppelt. Fehlermeldungen schieben die Seite nach unten, statt Knöpfe zu verdecken, kurze Meldungen stehen unten. Die geöffnete Messung bleibt offen. Abendabfrage und gefundene Updates werden ohne Umweg angezeigt. Die Startseite rechnet schneller.
+
 ### Belastung aller Tage auf gleicher Grundlage (App 3.46.0)
 - „Belastung“ in der Kurve auf der Startseite und im Überblick ist jetzt die Zahl der „Anstrengung des Tages“ (0 bis 100, 50 = üblicher Tag), auch für frühere Tage. Vorher waren es die addierten Stufen der Einträge: Wer mehr eintrug, hatte scheinbar mehr Belastung.
 - Das gilt ab 7 Tagen mit Uhrpuls. Davor und ohne Garmin bleiben die Punkte. Tage ohne Puls oder mit großen Lücken sind unbekannt. Heute steht als „bisher“ da.
