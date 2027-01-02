@@ -10,6 +10,9 @@
 - **Die zwei Tage davor:** Eine neue Karte im Überblick vergleicht die zwei Tage vor jedem Einbruch mit bis zu 4 normalen Tagen im Abstand von höchstens 28 Tagen, gleicher Wochentag zuerst. Einbrüche mit Infekt sind ausgenommen. Unter 10 Einbrüchen steht jeder einzeln, bei 10 bis 19 ist der Vergleich vorläufig, ab 20 macht die Karte eine Aussage. Sie zeigt einen Zusammenhang, keine Ursache.
 - Alles Neue steht im Vollbackup und kommt beim Einspielen zurück. Die Datei für die KI-Auswertung enthält es ebenfalls.
 
+### Atemübungen: ein gemeinsamer Durchschnitt (App 3.46.0)
+- Der Durchschnitt (Ø) auf der Ergebnisseite, im Bericht und während der Übung zählt jetzt alle früheren Atemübungen zusammen, gleich in welchem Tempo. Vorher gab es einen je Tempo. Der Resonanztest bleibt für sich, der Verlauf zeigt die Übungen weiter einzeln.
+
 ### Berechnungen fachlich geprüft (App 3.46.0, Auswertung 3.12.0)
 - **Startseite:** Die Zahl heißt jetzt „Puls im Vergleich zu sonst“ und kommt nur noch vom Puls. Körperliche Einträge zählen nicht mehr doppelt, Kopfarbeit und Gefühle stehen darunter als eigene Zeit mit ihren Stufen. Einträge über Mitternacht werden auf beide Tage verteilt.
 - **Überblick:** Belastung ist dieselbe Zahl. Die Sätze über die Belastung in den Tagen vor einem Einbruch entfallen, weil sie auf der Zahl der Einträge beruhten.
