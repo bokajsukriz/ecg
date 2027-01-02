@@ -73,7 +73,8 @@ export function measure(v, usual, from, min) {
 }
 
 // ---------------------------------------------------------------- Benannte Aktivitäten (Einträge der Art „act“, survey.js)
-export const actFrom = (e) => minuteOf(Date.parse(e.datetime));
+const fromOf = new WeakMap(); // die Uhrzeit in Ortszeit zu bestimmen ist teuer und wird je Eintrag hundertfach gebraucht
+export function actFrom(e) { let m = fromOf.get(e); if (m === undefined) fromOf.set(e, m = minuteOf(Date.parse(e.datetime))); return m; }
 /** Noch nicht benannte Abschnitte, höchstens ASK_MAX, in zeitlicher Folge. Beantwortet (auch mit „weiß nicht“) ist einer, wenn Einträge ihn zur Hälfte abdecken */
 export function openSections(list, acts) {
   const cover = (s) => { let n = 0; for (let m = s.from; m < s.to; m += SLOT) if (acts.some((e) => actFrom(e) < m + SLOT && actFrom(e) + (e.act_min || 0) > m)) n += SLOT; return n; };

@@ -1,5 +1,5 @@
 // Zwei Verbindungsobjekte am selben Gurt (z. B. Zeitüberschreitung beim Verbinden, dann zweiter Tipp) dürfen Daten nicht doppelt liefern.
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { PolarH10, activePolar } from '../../docs/ble.js';
 
 class Char extends EventTarget {
@@ -86,5 +86,30 @@ describe('Gurt nach Nutzung in einer anderen App', () => {
     await expect(d.connect(device, 20)).rejects.toThrow('Zeitüberschreitung');
     expect(released).toBeGreaterThan(0);
     expect(activePolar()).toBe(null);
+  });
+});
+
+describe('Verbindung verloren', () => {
+  const base = { ecg() {}, hr() {}, battery() {}, connected() {} };
+  async function lost(handlers) { // verbindet und lässt danach jeden Versuch scheitern
+    const f = fakeDevice(), log = { status: [], back: 0, tries: 0 }, d = new PolarH10({ ...base, ...handlers, status: (t) => log.status.push(t), reconnected: () => log.back++ });
+    await d.connect(f.device);
+    const ok = f.device.gatt.connect; f.device.gatt.connect = async () => { log.tries++; throw new Error('weg'); };
+    vi.useFakeTimers(); f.device.dispatchEvent(new Event('gattserverdisconnected'));
+    return { d, log, heal: () => { f.device.gatt.connect = ok; } };
+  }
+  it('ohne Messung nach 20 Versuchen Schluss, während einer Messung ohne Ende', async () => {
+    try {
+      const a = await lost({}); await vi.advanceTimersByTimeAsync(300000); expect(a.log.tries).toBe(20); expect(a.log.status.at(-1)).toBe('Verbindung verloren.');
+      a.heal(); a.d.retry(); await vi.advanceTimersByTimeAsync(3000); expect(a.log.back).toBe(1); a.d.abandon(); vi.useRealTimers();
+      const b = await lost({ measuring: () => true }); await vi.advanceTimersByTimeAsync(600000); expect(b.log.tries).toBeGreaterThan(25);
+      b.heal(); b.d.retry(); await vi.advanceTimersByTimeAsync(500); expect(b.log.back).toBe(1); b.d.abandon(); // „Neu verbinden“ wartet nicht auf den nächsten Versuch
+    } finally { vi.useRealTimers(); }
+  });
+  it('fehlgeschlagener Befehl bekommt nicht die Antwort auf den nächsten', async () => {
+    const { device, cp } = fakeDevice(), d = new PolarH10({ ...base, status() {} }); await d.connect(device);
+    const write = cp.writeValueWithResponse; cp.writeValueWithResponse = async () => { throw new Error('belegt'); };
+    await expect(d._cmd(new Uint8Array([2, 0]))).rejects.toThrow('belegt'); expect(d._cpWaiters).toHaveLength(0);
+    cp.writeValueWithResponse = write; expect(await d._cmd(new Uint8Array([2, 0]))).toBe(0); d.abandon();
   });
 });

@@ -21,9 +21,14 @@ describe('Tacho', () => {
   it('weniger als üblich bleibt grün, wenn es kein Hinweis sein soll', () => {
     const h = tile(20, { less: 'weniger als üblich' }); expect(h).not.toContain('gz-out'); expect(h).toContain('weniger als üblich'); expect(h.match(/z-ok/g)).toHaveLength(2);
   });
-  it('Schlaf ist nach oben offen, zu kurz bleibt rot; Balken der Unterseite ebenso', () => {
-    const sl = { lo: 6.5, hi: 7.5, n: 30 }, g = (h) => nightGauges({ sleep_s: h * 3600 }, { sleep_h: sl });
-    expect(g(12)).not.toContain('gz-out'); expect(g(12)).toContain('mehr als üblich'); expect(g(12).match(/z-ok/g)).toHaveLength(2); expect(g(5)).toContain('gz-out');
+  it('Startseite: beide Pulswerte immer, fehlende ausgegraut, ohne Schlafdauer und Body Battery', () => {
+    const h = nightGauges({ sleep_s: 25200, hrv: 50, sleep_hr: null, rhr: 61, bb_max: 70, sleep_score: 80 }, {});
+    expect(h).toContain('aria-label="Nachtpuls –, keine Werte"'); expect(h).toContain('Ruhepuls 61 /min'); expect(h).not.toMatch(/Body Battery|"Schlaf /);
+    expect([...h.matchAll(/aria-label="(\S+)/g)].map((m) => m[1])).toEqual(['Nacht-HRV', 'Nachtpuls', 'Ruhepuls', 'Schlafwert']);
+    expect(nightGauges({ steps: 100 }, {})).toBe('');
+  });
+  it('Schlaf ist auf der Unterseite nach oben offen, zu kurz bleibt rot', () => {
+    const sl = { lo: 6.5, hi: 7.5, n: 30 };
     const r = (x, o) => rangeTile({ k: 'Schlaf', v: x, x, base: sl, range: '', opt: { step: 1 / 60 }, ...o });
     expect(r(12, { more: 'mehr als üblich' })).not.toContain('rt-out'); expect(r(5, { more: 'mehr als üblich' })).toContain('rt-out'); expect(r(12)).toContain('rt-out');
   });

@@ -26,6 +26,7 @@ function fakeAndroid() {
     'file.write': ({ h: x, v }) => { outs[x].parts.push(un(v)); return null; },
     'file.close': async ({ h: x }) => { const { t, parts } = outs[x]; const u = new Uint8Array(await new Blob(parts).arrayBuffer()); ({ dir: A.dir, share: A.shared, save: A.saved })[t.kind][t.name] = u; return null; },
     'file.granted': () => A.granted, 'file.exists': ({ name }) => name in A.dir,
+    'file.info': ({ name }) => (A.dir[name] ? { size: A.dir[name].length, lastModified: 1767225600000 } : null),
     'file.remove': ({ name }) => { delete A.dir[name]; return null; },
     'file.read': ({ name }) => { ins[++h] = [A.dir[name]]; return { h, lastModified: 1767225600000, type: 'application/zip' }; },
     'file.next': ({ h: x }) => { const b = ins[x].shift(); return b ? b64(b) : ''; },
@@ -33,6 +34,7 @@ function fakeAndroid() {
     'garmin.status': () => ({ key: !!A.key, since: A.key ? 1767225600000 : null }),
     'garmin.key': () => { if (A.keyFails) fail('schluessel', 'Garmin hat den Schlüssel abgelehnt.'); A.key = true; return null; },
     'garmin.forget': () => { A.key = false; return null; },
+    'garmin.auto.set': (o) => { A.auto = o; return null; }, 'garmin.auto.found': () => A.found || null, 'garmin.auto.got': ({ rev }) => { if (A.found?.rev === rev) A.found = null; return null; }, 'garmin.auto.drop': () => { A.found = null; return null; },
     'garmin.get': ({ name, from, to }) => {
       A.asked = (A.asked || 0) + 1;
       if (A.expired) fail('schluessel', 'Garmin hat den Schlüssel abgelehnt. Abgelaufen?');
@@ -50,7 +52,7 @@ function fakeAndroid() {
     'file.share': (a) => { A.share = a; return null; },
     'usage.status': () => ({ supported: true, granted: !!A.usage }), 'usage.open': ({ info }) => { A.opened = info ? 'info' : 'access'; return null; },
     'pause.status': () => ({ notes: !!A.notes, over: !!A.over }), 'pause.ask': () => { A.notes ||= A.allowNotes; return { notes: !!A.notes, over: !!A.over }; }, 'pause.over': () => { A.opened = 'over'; return null; }, 'pause.open': () => { A.opened = 'notes'; return null; }, 'pause.set': (o) => { A.pause = o; return null; },
-    'calls.status': () => !!A.calls, 'calls.ask': () => { if (A.allow) A.calls = A.allow; return !!A.calls; }, 'calls.get': ({ min }) => A.calls.filter(([, s]) => s >= min),
+    'calls.status': () => !!A.calls, 'calls.ask': () => { if (A.allow) A.calls = A.allow; return !!A.calls; }, 'calls.get': ({ min }) => A.calls.filter(([, s]) => s >= min), 'calls.talks': () => ({ alone: true, list: A.talks || [] }), 'calls.forget': () => { A.talks = []; return null; },
     'usage.get': ({ from }) => { A.usageFrom = from; return A.usage(from); },
   };
   window.EkgNative = { call(id, method, args) {
@@ -295,7 +297,7 @@ test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, lösc
   await card.getByText('Warnung einschalten').click(); await expect(card).toContainText('noch keine Benachrichtigungen'); await pic('warnung-erlaubnis');
   await card.locator('[data-screen="warn-open"]').click(); await expect.poll(() => A(page, () => window.__android.opened)).toBe('notes');
   await A(page, () => { window.__android.allowNotes = true; }); await card.getByText('Erlauben', { exact: true }).click(); await expect(card.locator('#warn-min')).toHaveValue('10'); await pic('warnung-an');
-  expect(await pause()).toEqual({ on: true, min: 10, quiet: 0, skip: { 'com.getsomeheadspace.android': true, 'de.sevenmind.android': true } });
+  expect(await pause()).toEqual({ on: true, min: 10, quiet: 0, talks: false, skip: { 'com.getsomeheadspace.android': true, 'de.sevenmind.android': true } });
   // Ganzer Bildschirm: erst mit der Freigabe, davor mit Anleitung
   await expect(card).toContainText('nur ein kleiner Hinweis oben'); await card.locator('[data-screen="warn-over"]').click(); await expect.poll(() => A(page, () => window.__android.opened)).toBe('over');
   await A(page, () => { window.__android.over = true; document.dispatchEvent(new Event('visibilitychange')); }); await expect(card).not.toContainText('nur ein kleiner Hinweis'); await pic('warnung-voll');
@@ -400,6 +402,17 @@ test('Telefonate: einschalten, erlauben, eintragen, Stufe antippen, gelöschte b
   await back(); await page.waitForTimeout(300); expect(await acts()).toHaveLength(1);
 });
 
+test('Messenger-Anrufe: auch ohne Anrufliste, nicht doppelt, gelöscht beim Ausschalten', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-03-20T19:00:00')); page.on('dialog', (d) => d.accept());
+  await page.evaluate(() => { const t = new Date('2026-03-20T14:00').getTime(), m = 60000; window.__t = t; window.__android.talks = [[t, t + 20 * m], [t + 60 * m, t + 63 * m], [t + 120 * m, t + 130 * m]]; location.hash = 'more'; });
+  const card = page.locator('#calls-more'), acts = () => page.evaluate(async () => (await window.__ekg.store.allEntries()).filter((e) => e.kind === 'act').map((e) => [e.act_min, e.source]).sort());
+  await auf(page, '#calls-more'); await card.getByText('Einschalten').click(); await expect(card).toContainText('2 Telefonate sind eingetragen'); await expect(card).toContainText('auch ohne diese Erlaubnis');
+  expect(await A(page, () => [window.__android.pause.on, window.__android.pause.talks])).toEqual([false, true]);
+  await A(page, () => { window.__android.allow = [[window.__t + 240 * 60000, 600]]; window.__android.talks.push([window.__t + 240 * 60000, window.__t + 250 * 60000]); }); await card.getByText('Erlauben', { exact: true }).click();
+  await expect(card).toContainText('3 Telefonate sind eingetragen'); expect(await acts()).toEqual([[10, 'Android (Anrufliste)'], [10, 'Android (Messenger- oder Videoanruf)'], [20, 'Android (Messenger- oder Videoanruf)']]);
+  await card.getByText('Unbewertete löschen').click(); await expect(card).toContainText('Einschalten'); expect(await acts()).toEqual([]); expect(await A(page, () => [window.__android.pause.talks, window.__android.talks.length])).toEqual([false, 0]);
+});
+
 test('Gemessene und Garmin-Aktivitäten: stehen von selbst im Tag, bewerten, benennen, gelöschte bleiben weg', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await page.clock.setFixedTime(new Date('2026-03-20T19:00:00'));
   await page.evaluate(async () => { // erfundene Werte: Spaziergang mit Stehen danach, offene Messung, Spaziergang von gestern
@@ -453,6 +466,33 @@ test('Garmin-Tageslimit: der große Abruf lässt „Puls aktualisieren“ etwas 
   expect(r).toEqual({ out: [144, 145, 150, 150, 153], one: null, full: 'app', next: 3, blocked: 'Sperre', after: 'garmin' });
 });
 
+test('Puls kommt von selbst: aus dem Hintergrund sofort, dann frisch von Garmin, alles im Tageslimit', async ({ page }) => {
+  const visible = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.evaluate(async () => {
+    const A = window.__android, g = await import('./garmin.js'), { timeAt } = await import('./daycurve.js');
+    const d = new Date(), T = window.__T = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    await g.mergeBackup({ days: [], raw: [], state: {}, info: { at: Date.now(), tried: Date.now(), used: { day: T, n: 10 } } }); // großer Abruf ist nicht fällig
+    A.key = true; A.real = window.ekgNative.call; A.pulses = 0;
+    window.ekgNative.call = (m, a) => (m === 'garmin.get' ? (A.pulses++, A.name = a.name, Promise.resolve(JSON.stringify({ heartRateValues: [[timeAt(a.to, 0), 61]] }))) : A.real(m, a));
+    A.found = { rev: 5, day: T, n: 3, at: Date.now() - 60000, json: JSON.stringify({ heartRateValues: Array.from({ length: 30 }, (_, i) => [timeAt(T, i * 2), 60]) }) };
+  });
+  await visible();
+  await expect(page.locator('#dc-svg')).toBeVisible(); // ohne Tipp gezeichnet
+  await expect.poll(() => A(page, () => window.__android.auto)).toEqual({ on: true, day: await A(page, () => window.__T), used: 13, most: 127 });
+  expect(await A(page, () => [window.__android.found, window.__android.pulses])).toEqual([null, 0]); // erst eine Minute alt: keine Abfrage
+  await page.evaluate(async () => { const db = await new Promise((r) => { const o = indexedDB.open('ekg-garmin-daten'); o.onsuccess = () => r(o.result); });
+    await new Promise((r) => { const t = db.transaction('raw', 'readwrite'), s = t.objectStore('raw'), k = `puls-tag|${window.__T}`; s.get(k).onsuccess = (e) => s.put({ ...e.target.result, at: Date.now() - 20 * 60000 }, k); t.oncomplete = r; }); });
+  await visible();
+  await expect.poll(() => A(page, () => window.__android.pulses)).toBeGreaterThan(0); expect(await A(page, () => window.__android.name)).toBe('puls-tag');
+  const n = await A(page, () => window.__android.pulses); await expect.poll(() => A(page, () => window.__android.auto.used)).toBe(13 + n);
+  await visible(); await page.waitForTimeout(300); expect(await A(page, () => window.__android.pulses)).toBe(n); // eben geholt
+  const r = await page.evaluate(async () => { const g = await import('./garmin.js'), T = window.__T; window.__android.found = { rev: 7, day: T, n: 1, blocked: true }; const fresh = await g.collect(T); return [fresh, (await g.info()).used.n, await g.pulseDue(T, Date.now() + 3600000), (await g.sync(T, () => {}, 0, 'puls-tag')).limit]; });
+  expect(r).toEqual([false, 999, false, 'garmin']); // Sperre im Hintergrund gilt überall
+  await page.evaluate(() => { location.hash = 'more'; }); await auf(page, '#garmin-more'); await expect(page.locator('#garmin-more')).toContainText('tagsüber etwa alle 30 Minuten');
+  await page.click('[data-garmin="auto"]'); await expect(page.locator('#garmin-more')).toContainText('nur bei geöffneter App'); expect(await A(page, () => window.__android.auto.on)).toBe(false);
+  await page.evaluate(async () => { await (await import('./garmin.js')).wipe(); }); expect(await page.evaluate(async () => (await (await import('./garmin.js')).info()).auto)).toBe(false);
+});
+
 test('Garmin sperrt nach 60 Abfragen: Zahl merken, künftig darunter bleiben, unter „Mehr“ zeigen und vergessen', async ({ page }) => {
   const r = await page.evaluate(async () => {
     window.__android.key = true; const real = window.ekgNative.call, { sync, exportBackup } = await import('./garmin.js'); let n = 0;
@@ -486,7 +526,7 @@ test('Handyzeit und Puls: Streifen unter der Kurve, Puls am Handy, Vergleich im 
   await pics(page.locator('#dc-card'), 'handy-streifen');
   // Verlauf
   await page.click('nav [data-go="history"]'); await page.click('[data-tab="bildschirm"]');
-  const pulse = page.locator('#scr-pulse'); await expect(pulse).toContainText(/Am Handy im Mittel [34] Schläge höher/); await expect(pulse).toContainText('Aus 10 Tagen mit 30 Handyphasen'); await expect(pulse.locator('.pp-dot')).toHaveCount(10);
+  const pulse = page.locator('#scr-pulse'); await expect(pulse).toContainText('Ob dich das Handy anstrengt, zeigt das nicht'); await pulse.locator('#to-sit').click(); await expect(page.locator('#scr-sit')).toBeInViewport(); await expect(pulse).toContainText('Aus 10 Tagen mit 30 Handyphasen'); await expect(pulse.locator('.pp-dot')).toHaveCount(10);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await pics(pulse, 'puls-am-handy');
   // Vergleich im Sitzen, auf Sekunden verkürzt: zählt deshalb nicht, der Ablauf ist derselbe
@@ -522,7 +562,7 @@ test('Handyzeit und Puls: Streifen unter der Kurve, Puls am Handy, Vergleich im 
   await page.click('[data-tab="ruhe"]'); await expect(page.locator('#history')).toContainText('Handy-Vergleich');
 });
 
-test('Anstrengung des Tages: Zahl, Vergleich bis zur selben Uhrzeit, Bewertung zählt mit, früherer Tag', async ({ page }) => {
+test('Puls im Vergleich zu sonst: Zahl, Vergleich bis zur selben Uhrzeit, Kopfarbeit zählt getrennt, früherer Tag', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await page.clock.setFixedTime(new Date('2026-03-20T19:00:00'));
   await page.evaluate(async () => { // erfundene Werte: 12 Vergleichstage, 4 davon mit Bewertung, heute bis 18:38
     window.__android.key = true;
@@ -537,10 +577,32 @@ test('Anstrengung des Tages: Zahl, Vergleich bis zur selben Uhrzeit, Bewertung z
     await mergeBackup({ days, raw, state: {}, info: {} }); location.hash = 'more';
   });
   await page.click('nav [data-go="home"]'); const l = page.locator('#day-load'), score = async () => Number(await l.locator('.dl-n b').textContent());
-  await expect(l).toContainText('Anstrengung bisher'); await expect(l).toContainText('sonst bis jetzt'); const before = await score();
-  await page.locator('#dc-list .dc-row').first().click(); await page.locator('#dc-form [data-dc-str="3"]').click(); await page.locator('#dc-form [data-dc="save"]').click(); await expect.poll(score).toBeGreaterThan(before);
-  await expect(l).toContainText('mehr als sonst'); await expect(l).toContainText('Am meisten gezählt: Telefonat'); await expect(l.locator('svg.dl-bar')).toHaveAttribute('aria-label', /von 100, .*mehr als sonst, Stand 18:38 Uhr/);
+  await expect(l).toContainText('Puls bisher, verglichen mit sonst'); await expect(l).toContainText('sonst bis jetzt'); const before = await score();
+  await page.locator('#dc-list .dc-row').first().click(); await page.locator('#dc-form [data-dc-str="3"]').click(); await page.locator('#dc-form [data-dc="save"]').click(); 
+  const mind = page.locator('#day-mind'); await expect(mind).toContainText('1 h schwer'); expect(await score()).toBe(before);
+  await expect(l).toContainText('mehr als sonst'); await expect(mind).toContainText('Kopf und Gefühle, zählt extra'); await expect(l.locator('svg.dl-bar')).toHaveAttribute('aria-label', /von 100, .*mehr als sonst, Stand 18:38 Uhr/);
   if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await page.locator('#dc-card').screenshot({ path: `${process.env.BILDER}/load-${scheme}.png` }); }
-  await page.click('[data-dc="prev"]'); await expect(l).toContainText('Anstrengung des Tages'); expect(Math.abs((await score()) - 50)).toBeLessThan(12);
+  const now = await score();
+  await page.click('[data-dc="prev"]'); await expect(l).toContainText('Puls im Vergleich zu sonst'); expect(Math.abs((await score()) - 50)).toBeLessThan(12);
+  // dieselbe Zahl in der Kurve darunter und im Überblick, auch wenn an einem Tag viel eingetragen ist
+  await page.evaluate(async () => { const { addDays } = await import('./survey.js'); for (let a = 0; a < 10; a++) { const k = addDays('2026-03-20', -a); await window.__ekg.store.putEntry({ entry_id: 'day-' + k, kind: 'day', datetime: k + 'T12:00:00', wellbeing_0_10: 4 + (a % 3), activities: a ? 'Einkaufen:1' : 'Einkaufen:3; Haushalt:3; Kochen:3', q_crash: 0 }); } });
+  await page.click('nav [data-go="history"]'); await expect(page.locator('.ov-key')).toContainText('Belastung ab 60 von 100'); await expect(page.locator('.ov-tile', { hasText: 'Belastung' })).toContainText(`${now} von 100`); await expect(page.locator('#history')).not.toContainText('Punkte');
+  if (process.env.BILDER) await page.screenshot({ path: `${process.env.BILDER}/ueberblick.png` });
+  await page.click('nav [data-go="home"]'); await expect(page.locator('#ht-key')).toContainText(`${now}von 100, bisher`);
+  if (process.env.BILDER) await page.locator('#home-trend').screenshot({ path: `${process.env.BILDER}/trend.png` });
+  await expect(page.locator('#ht-svg')).toBeVisible(); // gefüllt wird die Seite schon, bevor sie sichtbar ist
+  await page.locator('#ht-svg').press('ArrowLeft'); await expect(page.locator('#ht-key')).not.toContainText('bisher'); await expect(page.locator('#ht-key')).toContainText('von 100');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('Gefundenes Update steht nach dem Neustart gleich wieder da; eine Suche ohne Netz zählt nicht', async ({ page }) => {
+  await page.evaluate(async () => { const { store } = window.__ekg; await store.setSetting('updateFound', { version: '99.1.0', notes: 'Erfundene Neuerung' }); await store.setSetting('updateTried', Date.now()); });
+  await page.reload(); await expect(page.locator('#app-update')).toBeVisible(); await expect(page.locator('#app-update-v')).toHaveText('99.1.0');
+  expect(await A(page, () => window.__android.checks || 0)).toBe(0);
+});
+
+test('Tage schnell zurückblättern: jeder Tipp zählt, der letzte Tag bleibt stehen', async ({ page }) => {
+  await page.evaluate(() => { const b = document.querySelector('#day-head [data-dc="prev"]'); b.click(); b.click(); b.click(); });
+  const want = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 3); return d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' }); });
+  await expect(page.locator('#day-head')).toContainText(want); await page.waitForTimeout(500); await expect(page.locator('#day-head')).toContainText(want);
 });

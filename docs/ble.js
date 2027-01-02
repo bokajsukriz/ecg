@@ -257,7 +257,7 @@ export class PolarH10 {
       const t = setTimeout(() => { this._cpWaiters = this._cpWaiters.filter((x) => x !== w); reject(new Error('Keine Antwort vom Gurt')); }, 5000);
       w.resolve = (e) => { clearTimeout(t); resolve(e); };
       const write = this.cp.writeValueWithResponse ? this.cp.writeValueWithResponse(bytes) : this.cp.writeValue(bytes);
-      write.catch((e) => { clearTimeout(t); reject(e); });
+      write.catch((e) => { clearTimeout(t); this._cpWaiters = this._cpWaiters.filter((x) => x !== w); reject(e); }); // sonst bekäme dieser Auftrag die Antwort auf den nächsten
     });
   }
 
@@ -265,15 +265,33 @@ export class PolarH10 {
     if (ACTIVE !== this || !this._ready) return; // während des Aufbaus meldet _setup() den Fehler selbst
     this._ready = false;
     this.h.disconnected?.();
-    let attempt = 0;
-    while (this.wantConnected && attempt < 20) {
-      attempt++;
-      this.h.status?.(`Verbindung verloren – neuer Versuch ${attempt} …`);
-      await new Promise((r) => setTimeout(r, Math.min(1000 * attempt, 5000)));
-      if (!this.wantConnected || ACTIVE !== this) return;
-      try { await withTimeout(this._setup(), 35000); this.h.reconnected?.(); return; } catch (e) { if (ACTIVE === this) try { this.device.gatt.disconnect(); } catch { /* weiter versuchen */ } }
-    }
-    if (this.wantConnected) this.h.status?.('Verbindung verloren.');
+    await this._reconnect();
+  }
+  /** Neu verbinden: 20 Versuche, während einer Messung (h.measuring) ohne Ende, dann alle 30 s */
+  async _reconnect() {
+    if (this._retrying) return;
+    this._retrying = true;
+    try {
+      let attempt = 0;
+      while (this.wantConnected && (attempt < 20 || this.h.measuring?.())) {
+        attempt++;
+        this.h.status?.(`Verbindung verloren – neuer Versuch ${attempt} …`);
+        await new Promise((r) => { const t = setTimeout(r, attempt > 20 ? 30000 : Math.min(1000 * attempt, 5000)); this._now = () => { clearTimeout(t); r(); }; });
+        this._now = null;
+        if (!this.wantConnected || ACTIVE !== this) return;
+        try { await withTimeout(this._setup(), 35000); this.h.reconnected?.(); return; } catch (e) { if (ACTIVE === this) try { this.device.gatt.disconnect(); } catch { /* weiter versuchen */ } }
+      }
+      if (this.wantConnected) this.h.status?.('Verbindung verloren.');
+    } finally { this._retrying = false; }
+  }
+  /** Sofort neu verbinden statt auf den nächsten Versuch zu warten (Knopf „Neu verbinden“, App wieder im Vordergrund) */
+  retry() {
+    if (!this.wantConnected || ACTIVE !== this) return;
+    if (!this._ready) { if (this._retrying) this._now?.(); else this._reconnect(); return; }
+    if (this.silentMs() < STALL_MS) return;
+    try { this.device.gatt.disconnect(); } catch { /* egal */ }
+    this._onDisconnect().catch(() => {}); // falls der Browser das Trennen nicht meldet
+    this._now?.();
   }
 
   async disconnect() {

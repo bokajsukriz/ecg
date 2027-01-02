@@ -48,16 +48,12 @@ export const RANGE_NOTE = 'Üblich: deine normalen Tage der letzten 90 Tage, ohn
 
 /** Schlaf ist nach oben offen: Mehr als üblich ist nie auffällig */
 export const SLEEP_MORE = 'mehr als üblich';
-/** Tachos der Nacht für die Startseite (base: Baseline und Korridor je Wert); leer, solange es für den Tag keine Nachtwerte gibt. link: Unterseiten öffnen */
+/** Tachos der Nacht für die Startseite, ohne Schlafdauer und Body Battery: Die stehen unter „Verlauf → Garmin“ (base: Baseline und Korridor je Wert); leer, solange es für den Tag keine Nachtwerte gibt. link: Unterseiten öffnen */
 export function nightGauges(d, base = {}, link = true) {
-  if (!d || (d.sleep_s == null && d.hrv == null)) return '';
-  const go = (key) => (link ? key : '');
-  const num = (k, key, u) => (d[key] == null ? '' : gaugeTile({ k, v: fmt(d[key]), u, x: d[key], base: base[key], range: `${fmt(base[key]?.lo)}–${fmt(base[key]?.hi)}`, opt: { min: 2 }, go: go(key === 'hrv' ? 'night' : key) }));
-  const sl = base.sleep_h;
-  return [
-    d.sleep_s != null ? gaugeTile({ k: 'Schlaf', v: hm(d.sleep_s), u: 'h', x: d.sleep_s / 3600, base: sl, range: sl?.lo == null ? '' : `${hm(sl.lo * 3600)}–${hm(sl.hi * 3600)}`, opt: { step: 1 / 60, min: 0.25 }, more: SLEEP_MORE, go: go('sleep_h') }) : '',
-    num('Nacht-HRV', 'hrv', 'ms'), num('Nachtpuls', 'sleep_hr', '/min'), num('Ruhepuls', 'rhr', '/min'), num('Body Battery', 'bb_max', ''), num('Schlafwert', 'sleep_score', ''),
-  ].join('');
+  if (!d || (d.sleep_s == null && d.hrv == null && d.sleep_hr == null)) return '';
+  const go = (key) => (link ? key : ''), always = ['sleep_hr', 'rhr']; // beide Pulswerte stehen immer da, ohne Wert ausgegraut
+  const num = (k, key, u) => (d[key] == null && !always.includes(key) ? '' : gaugeTile({ k, v: d[key] == null ? '–' : fmt(d[key]), u: d[key] == null ? '' : u, x: d[key], base: base[key], range: `${fmt(base[key]?.lo)}–${fmt(base[key]?.hi)}`, opt: { min: 2 }, go: go(key === 'hrv' ? 'night' : key) }));
+  return [num('Nacht-HRV', 'hrv', 'ms'), num('Nachtpuls', 'sleep_hr', '/min'), num('Ruhepuls', 'rhr', '/min'), num('Schlafwert', 'sleep_score', '')].join('');
 }
 /** Streifen auf der Startseite: night und screen sind Tachos oder leer. Ohne Überschrift, die Tachos sind beschriftet. short: Zahl der normalen Tage, solange der Bereich noch entsteht */
 export function stripHtml(night, screen, { short = null } = {}) {
@@ -121,8 +117,9 @@ export function garminMoreHtml({ key, since }, info, days, busy) {
     ${info.cap ? `<p class="small">Garmin hat am ${new Date(info.cap.day + 'T12:00:00').toLocaleDateString('de-DE')} nach ${info.cap.n} Abfragen gesperrt. Die App hört jetzt bei ${dayLimit(info)} am Tag auf. <button type="button" class="link" data-garmin="unlimit">Vergessen</button></p>` : ''}
     <p id="garmin-status" class="small" role="status"></p>
     <div class="btns"><button type="button" data-garmin="sync">${busy ? 'Anhalten' : 'Jetzt abrufen'}</button><button type="button" class="secondary" data-garmin="key">Neuen Schlüssel eingeben</button></div>
+    <p class="small">${info.auto === false ? 'Der Puls wird nur bei geöffneter App geholt.' : 'Der Puls des Tages kommt im Hintergrund, tagsüber etwa alle 30 Minuten, von 23 bis 9 Uhr alle 2 bis 3 Stunden. Liegt das Handy lange unbenutzt, verschiebt Android das.'} <button type="button" class="link" data-garmin="auto">${info.auto === false ? 'Im Hintergrund holen' : 'Ausschalten'}</button></p>
     <div class="btns"><button type="button" class="secondary" data-garmin="forget">Verbindung trennen</button><button type="button" class="secondary" data-garmin="wipe">Garmin-Daten löschen</button></div>
     <details><summary>Test: Verläufe über den Tag</summary><p class="small">Prüft, ob Garmin Stress und Puls minutengenau herausgibt. Der Bericht enthält nur Anzahl und Abstand der Punkte, keine Messwerte.</p>
       <div class="btns"><button type="button" class="secondary" data-garmin="probe">Test starten</button></div><pre id="garmin-probe" class="small"></pre></details>
-    <p class="small muted">Beim Öffnen holt die App neue Werte von selbst, höchstens alle 5 Stunden. Schritte, Stress und Nacht-HRV kommen ins Tagebuch; was du dort selbst eingetragen hast, bleibt. Ort und Kontodaten werden schon beim Abruf entfernt. Alle geladenen Werte sind im Vollbackup, der Schlüssel nicht: Auf einem neuen Handy gibst du ihn neu ein.</p>`;
+    <p class="small muted">Beim Öffnen holt die App neue Werte von selbst, höchstens alle 5 Stunden, den Puls des Tages alle 15 Minuten, solange sie offen ist. Schritte, Stress und Nacht-HRV kommen ins Tagebuch; was du dort selbst eingetragen hast, bleibt. Ort und Kontodaten werden schon beim Abruf entfernt. Alle geladenen Werte sind im Vollbackup, der Schlüssel nicht: Auf einem neuen Handy gibst du ihn neu ein.</p>`;
 }

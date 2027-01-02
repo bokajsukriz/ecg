@@ -16,6 +16,6 @@
     <plugins>
       <plugin><artifactId>maven-compiler-plugin</artifactId><version>3.13.0</version></plugin>
       <plugin><artifactId>maven-surefire-plugin</artifactId><version>3.5.2</version>
-        <configuration><systemPropertyVariables><robolectric.dependency.repo.url>https://maven-central.storage-download.googleapis.com/maven2</robolectric.dependency.repo.url></systemPropertyVariables></configuration></plugin>
+        <configuration><argLine>--add-opens java.base/java.io=ALL-UNNAMED</argLine><systemPropertyVariables><robolectric.dependency.repo.url>https://maven-central.storage-download.googleapis.com/maven2</robolectric.dependency.repo.url></systemPropertyVariables></configuration></plugin>
     </plugins></build>
 </project>

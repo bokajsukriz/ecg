@@ -275,6 +275,15 @@ describe('Backup in Ordner schreiben (File System Access, Attrappe)', () => {
     const r = await writeFileToDir(d, 'y', 'a.zip');
     expect(r).toMatchObject({ ok: true, recreated: true }); expect(d.files.get('a.zip').data).toBe('y');
   });
+  it('alte Datei geht erst weg, wenn die neue vollständig daneben liegt; in der Android-App gar nicht von hier aus', async () => {
+    const { writeFileToDir } = await import('../../docs/backup.js');
+    const d = fakeDir(); d.files.set('a.zip', { locked: true, data: 'alt' });
+    const orig = d.getFileHandle.bind(d); // Speicher voll: auch die vorläufige Datei lässt sich nicht schreiben
+    d.getFileHandle = async (n, o) => { if (n.startsWith('neu_')) throw Object.assign(new Error('voll'), { name: 'QuotaExceededError' }); return orig(n, o); };
+    expect((await writeFileToDir(d, 'y', 'a.zip')).ok).toBe(false); expect(d.files.get('a.zip').data).toBe('alt'); expect(d.log).not.toContain('remove');
+    const n = Object.assign(fakeDir(), { ekgDir: true }); n.files.set('a.zip', { locked: true, data: 'alt' });
+    expect((await writeFileToDir(n, 'y', 'a.zip')).ok).toBe(false); expect(n.files.get('a.zip').data).toBe('alt');
+  });
   it('meldet den Fehler mit Namen statt ihn zu verschlucken', async () => {
     const { writeFileToDir } = await import('../../docs/backup.js');
     const d = { async getFileHandle() { throw Object.assign(new Error('Zugriff verweigert'), { name: 'NotAllowedError' }); }, async removeEntry() { throw Object.assign(new Error('x'), { name: 'NotAllowedError' }); } };

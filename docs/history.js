@@ -222,7 +222,7 @@ export function normalRangeText(nr) {
 export const DAY_HINT = {
   0: 'Puls und RMSSD zeigen heute nichts Auffälliges im Vergleich zu deinen bisherigen Werten. Das heißt nicht, dass der Tag belastbar ist. Dein Befinden zählt mehr.',
   night: 'Die Nacht-HRV liegt nicht unter deiner Untergrenze. Das heißt nicht, dass der Tag belastbar ist. Dein Befinden zählt mehr.',
-  odd: (n) => `Ungewöhnlicher Wert (${n}). Das ist nicht automatisch gut und kommt auch zufällig vor. Bleibt es so oder kommen Schwindel, Ohnmacht oder ein unregelmäßiger Puls dazu: ärztlich abklären.`,
+  odd: (n) => `Ungewöhnlicher Wert (${n}). Das ist nicht automatisch gut und kommt auch zufällig vor. Bleibt es so, ärztlich abklären.`,
   low: 'Dein Puls ist niedriger als sonst. Das kommt auch zufällig vor und ist nicht automatisch ein gutes Zeichen; achte heute darauf, wie es dir geht.',
   1: (n) => `Ein Wert liegt außerhalb deines üblichen Bereichs (${n}). Das kommt auch zufällig vor; achte heute darauf, wie es dir geht.`,
   2: (n) => `Mehrere Werte liegen außerhalb deines üblichen Bereichs (${n}). Ein einzelner Morgen sagt wenig; wenn du dich auch so fühlst, plane den Tag eher ruhig.`,
@@ -287,8 +287,8 @@ export function mean7(rows, key, { log = false, all = false } = {}) {
     return { time: r.time, v: back(w.reduce((a, b) => a + b, 0) / w.length) };
   });
 }
-/** Vergleichsgruppe: Morgen, Ruhe (liegend/sitzend), Ruhe im Stehen, Gehen, übrige Aktivitäten, Atemübung je Muster (Gehen hat andere Kennzahlen als die übrigen) */
-const groupOf = (r) => { const m = rowMode(r); return isWalkRow(r) ? 'gehen' : m === 'atemuebung' ? `${m}:${r.atemuebung || ''}` : m === 'ruhe' && r.lage === 'stehend' ? 'ruhe:stehend' : m; };
+/** Vergleichsgruppe: Morgen, Ruhe (liegend/sitzend), Ruhe im Stehen, Gehen, übrige Aktivitäten, alle Atemübungen gemeinsam (gleich in welchem Tempo), Resonanztest (Gehen hat andere Kennzahlen als die übrigen) */
+const groupOf = (r) => { const m = rowMode(r); return isWalkRow(r) ? 'gehen' : m === 'atemuebung' && r.atemuebung === 'resonanz' ? 'resonanz' : m === 'ruhe' && r.lage === 'stehend' ? 'ruhe:stehend' : m; };
 /**
  * Alle früheren Werte einer Spalte aus derselben Vergleichsgruppe, unabhängig von Alter und Tageszeit, nach Zeit sortiert:
  * Aufnahmen und mitzählende Einträge, ohne Demo und unsichere Messungen, die Messung selbst ausgenommen. Gibt Zahlen zurück.

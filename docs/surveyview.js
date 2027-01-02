@@ -2,7 +2,7 @@
 // Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc(). Keine Farben für gut oder schlecht.
 import { icon, Q_ICON } from './icons.js';
 import { esc, fmt } from './analysis/format.js';
-import { Q_STATE, STATE_LABEL, STATE_HELP, dayState, stateFields, stateOptions, Q_ITEMS, Q_YESNO, LOADS, Q_NUM_FIELDS, W_ITEMS, W_QUESTION, W_NOTE, NA, EV_TYPES, EV_STRENGTH, EV_WORSE, evTypes, evOpen, weekLabel, wText, addDays, dayOf } from './survey.js';
+import { HEAD_F, HEAD_LEVELS, Q_STATE, STATE_LABEL, STATE_HELP, dayState, stateFields, stateOptions, Q_ITEMS, Q_YESNO, LOADS, Q_NUM_FIELDS, W_ITEMS, W_QUESTION, W_NOTE, NA, EV_TYPES, EV_STRENGTH, EV_WORSE, evTypes, evOpen, weekLabel, wText, addDays, dayOf } from './survey.js';
 import { compareFrom, startNote } from './start.js';
 import { compareStart, weekSeries, lastWeek, compareWeeks, trendWeeks, surveyChanges, evalEvents, eventSummary, ONSET } from './weekly.js';
 
@@ -22,6 +22,10 @@ export function readState(el) {
 }
 /** Nachfrage auf der Startseite: bewusst ohne Erklärtext */
 export const followHtml = (e, follow, day) => `<h2 id="ql-state" class="ih">${icon(Q_ICON.q_crash)}<span>${followTitle(follow, day)}</span></h2>${stateHtml(e, follow)}`;
+/** Kopf am Morgen, auf der Startseite und im Tagebuch */
+export const headSeg = (e) => `<div class="seg" role="radiogroup" aria-labelledby="ql-head">${pick('q', HEAD_F, HEAD_LEVELS, e?.[HEAD_F])}</div>`;
+export const morningHtml = (e) => `<h2 id="ql-head" class="ih">${icon('brain')}<span>Kopf heute Morgen</span></h2>${headSeg(e)}`;
+export const readHead = (el) => { const v = el.querySelector(`[data-q="${HEAD_F}"][aria-checked="true"]`)?.dataset.v; return { [HEAD_F]: v ? Number(v) : null }; };
 /** e: Tageseintrag oder null. Nichts ist vorausgefüllt; ein zweiter Tipp nimmt die Antwort zurück */
 export function eveningHtml(e, { follow = null, day = dayOf(Date.now()) } = {}) {
   const short = Number(e?.q_short) === 1;
@@ -76,6 +80,12 @@ function eventForm(e, day) {
     <label>Notiz<input id="ev-note" maxlength="200" value="${esc(e.note ?? '')}"></label>
     <p class="warn small" id="ev-err" role="alert" hidden></p>
     <div class="btns"><button type="button" id="ev-save">Speichern</button><button type="button" id="ev-cancel" class="secondary">Abbrechen</button>${e.entry_id ? '<button type="button" id="ev-del" class="secondary">Löschen</button>' : ''}</div></div>`;
+}
+/** Was gerade im Formular steht, auch unvollständig: zum Weiterschreiben nach dem Neuzeichnen */
+export function eventDraft(el) {
+  const v = (id) => el.querySelector('#' + id).value, sel = (f) => el.querySelector(`[data-evs="${f}"][aria-checked="true"]`)?.dataset.v ?? null, iso = (s) => (Number.isFinite(Date.parse(s)) ? new Date(s).toISOString() : null);
+  return { datetime: iso(v('ev-start')), ev_duration_min: v('ev-dur') || null, ev_types: [...el.querySelectorAll('[data-ev-type][aria-pressed="true"]')].map((b) => b.dataset.evType).join('; '), ev_strength: Number(sel('ev_strength')) || null,
+    ev_worse: sel('ev_worse') || 'offen', ev_worse_at: iso(v('ev-worse-at')), ev_recovered_at: iso(v('ev-rec-at')), note: v('ev-note') };
 }
 /** Formular lesen → { error } oder { fields } */
 export function readEvent(el) {
@@ -132,7 +142,7 @@ export function weeklyHtml(rows, weeks, events, today) {
     <details class="fold"><summary><b>Alle Belastungen</b> <span class="small muted">${ev.length}</span></summary><ul class="list">${[...ev].reverse().map((x) => `<li><span>${new Date(x.e.datetime).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${x.e.ev_duration_min ?? '–'} min · ${esc(x.types.map((k) => EV_TYPES[k]).join(', '))}<br>
       <span class="small muted">${esc(x.onset ? ONSET[x.onset] : 'Folge offen')}${Number.isFinite(x.recovery_h) ? ` · Erholung nach ${fmt(x.recovery_h, x.recovery_h < 10 ? 1 : 0)} h` : ''}${x.why && x.onset ? ` · nicht auswertbar: ${esc(x.why)}` : ''}</span></span></li>`).join('')}</ul>
       ${bad.length ? '<p class="small muted">Nicht auswertbare Einträge bleiben erhalten, zählen aber nicht.</p>' : ''}</details></div>` : '';
-  return `<div class="card"><h2>Woche für Woche</h2>${verdict}${main}<p class="small muted">Montag bis Sonntag, in Klammern die Zahl der Tage. ${shown.some((w) => w.est) ? '* enthält nachgetragene, geschätzte Tage; Vergleiche mit diesen Wochen sind unsicher. ' : ''}Eine Woche zählt ab 5 ausgefüllten Tagen. Über das Urteil entscheiden Erschöpfung und Denkprobleme. Keine Diagnose.</p>${vals}</div>
+  return `<div class="card"><h2>Woche für Woche</h2>${verdict}${main}<p class="small muted">Montag bis Sonntag, in Klammern die Zahl der Tage. ${shown.some((w) => w.est) ? '* enthält nachgetragene, geschätzte Tage; Vergleiche mit diesen Wochen sind unsicher. ' : ''}Eine Woche zählt ab 5 ausgefüllten Tagen. Über das Urteil entscheiden Erschöpfung und Denkprobleme.</p>${vals}</div>
     ${surveyCard(weeks)}${evCard}`;
 }
 function surveyCard(weeks) {

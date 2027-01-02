@@ -25,6 +25,7 @@ import org.json.*;
  */
 public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net", HOME = "https://" + HOST + "/"; // von Google für diesen Zweck reserviert
+    static volatile boolean shown; // gerade zu sehen (PulseJob)
     static String garminBase = Garmin.BASE, updateBase = Updater.BASE; // nur Tests ändern das
 
     interface Result { void on(int code, Intent data); }
@@ -32,7 +33,7 @@ public class MainActivity extends Activity {
     private interface Granted { void on(boolean ok); }
 
     WebView web; Signal signal; Strap strap; Files files; Garmin garmin; Updater updater;
-    private final ExecutorService disk = Executors.newSingleThreadExecutor(), net = Executors.newSingleThreadExecutor(), upd = Executors.newSingleThreadExecutor();
+    private final ExecutorService disk = Executors.newSingleThreadExecutor(), net = Executors.newSingleThreadExecutor(), upd = Executors.newSingleThreadExecutor(), quick = Executors.newSingleThreadExecutor();
     private final SparseArray<Result> results = new SparseArray<>(); private final SparseArray<Granted> asks = new SparseArray<>();
     private int codes = 100;
 
@@ -181,7 +182,9 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, codes); return;
             case "pause.open": startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())); r.ok(null); return;
             case "pause.over": startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", getPackageName(), null))); r.ok(null); return;
-            case "pause.set": files(r, new Job() { public void run() throws Exception { Pause.set(MainActivity.this, a); r.ok(null); } }); return; // { on, min, skip, quiet }
+            case "pause.set": files(r, new Job() { public void run() throws Exception { Pause.set(MainActivity.this, a); r.ok(null); } }); return; // { on, min, skip, quiet, talks }
+            case "calls.talks": files(r, new Job() { public void run() throws Exception { r.ok(new JSONObject().put("alone", Pause.TALKS_ALONE).put("list", Pause.talks(MainActivity.this))); } }); return;
+            case "calls.forget": files(r, new Job() { public void run() { Pause.forgetTalks(MainActivity.this); r.ok(null); } }); return;
             case "calls.status": r.ok(has(Calls.PERMISSION)); return;
             case "calls.ask":
                 if (has(Calls.PERMISSION)) { r.ok(true); return; }
@@ -208,6 +211,7 @@ public class MainActivity extends Activity {
                 case "abort": files.abort(a.getInt("h")); r.ok(null); return;
                 case "granted": r.ok(files.granted(a.getString("uri"))); return;
                 case "exists": r.ok(files.exists(a.getString("uri"), a.getString("name"))); return;
+                case "info": r.ok(files.info(a.getString("uri"), a.getString("name"))); return;
                 case "remove": files.remove(a.getString("uri"), a.getString("name")); r.ok(null); return;
                 case "read": r.ok(files.read(a.getString("uri"), a.getString("name"))); return;
                 case "next": r.ok(files.next(a.getInt("h"))); return;
@@ -218,10 +222,14 @@ public class MainActivity extends Activity {
     }
     private void garmin(final String m, final JSONObject a, final Reply r) {
         if (m.equals("key")) { askKey(r); return; }
-        run(net, r, new Job() { public void run() throws Exception {
+        run(m.equals("status") || m.startsWith("auto.") ? quick : net, r, new Job() { public void run() throws Exception {
             switch (m) {
                 case "status": r.ok(garmin.status()); return;
-                case "forget": garmin.forget(); r.ok(null); return;
+                case "forget": PulseJob.forget(MainActivity.this); garmin.forget(); r.ok(null); return;
+                case "auto.set": PulseJob.set(MainActivity.this, a); r.ok(null); return;
+                case "auto.found": r.ok(PulseJob.found(MainActivity.this)); return;
+                case "auto.got": PulseJob.got(MainActivity.this, a.getLong("rev")); r.ok(null); return;
+                case "auto.drop": PulseJob.drop(MainActivity.this); r.ok(null); return;
                 case "probe": r.ok(garmin.probe(a.getString("day"))); return;
                 case "get": r.ok(garmin.get(a.getString("name"), a.getString("from"), a.getString("to"))); return; // JSON als Text
                 default: r.fail("NotSupportedError", "Unbekannter Aufruf " + m);
@@ -292,17 +300,28 @@ public class MainActivity extends Activity {
         requestPermissions(ask.toArray(new String[0]), codes);
     }
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] g) { Granted a = asks.get(code); asks.remove(code); if (a != null) a.on(true); }
-    void forResult(final Intent i, final Result r) {
+    void forResult(Intent i, Result r) { forResult(i, r, 0); }
+    void forResult(final Intent i, final Result r, final int plus) {
         runOnUiThread(new Runnable() { public void run() {
-            results.put(++codes, r);
-            try { startActivityForResult(i, codes); } catch (RuntimeException e) { results.remove(codes); r.on(RESULT_CANCELED, null); }
+            int code = ++codes + plus;
+            results.put(code, r);
+            try { startActivityForResult(i, code); } catch (RuntimeException e) { results.remove(code); r.on(RESULT_CANCELED, null); }
         } });
     }
-    @Override protected void onActivityResult(int code, int result, Intent data) { Result r = results.get(code); results.remove(code); if (r != null) r.on(result, result == RESULT_OK ? data : null); }
+    @Override protected void onActivityResult(int code, int result, Intent data) { Result r = results.get(code); results.remove(code);
+        if (r != null) r.on(result, result == RESULT_OK ? data : null);
+        else if (code >= Files.SAVE && result == RESULT_OK && data != null && data.getData() != null) { // Android hat die App beendet, während „Speichern unter“ offen war: leere Datei nicht als Backup liegen lassen
+            final Uri u = data.getData();
+            disk.execute(new Runnable() { public void run() { files.dropEmpty(u); } });
+            Toast.makeText(this, "Nicht gespeichert, weil die App neu starten musste. Bitte noch einmal speichern.", Toast.LENGTH_LONG).show();
+        }
+    }
 
     @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
+    @Override protected void onStart() { super.onStart(); shown = true; }
+    @Override protected void onStop() { shown = false; super.onStop(); }
     @Override protected void onDestroy() {
-        strap.destroy(); signal.cancel(); disk.shutdown(); net.shutdown(); upd.shutdown();
+        strap.destroy(); signal.cancel(); disk.shutdown(); net.shutdown(); upd.shutdown(); quick.shutdown();
         WebView w = web; web = null;
         w.destroy();
         super.onDestroy();

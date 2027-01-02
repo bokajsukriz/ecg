@@ -99,13 +99,14 @@ describe('Ergebnis-Kacheln (kpi.js)', () => {
     const rows = [cur, rec(1), rec(2), rec(3, { demo: true }), rec(4, { qualitaet_unsicher: 1 }), rec(5, { lage: 'sitzend' }), rec(400), rec(6, { modus: 'ruhe' }), rec(-1), rec(7, { rohdaten: 0 })];
     expect(pastValues(rows, cur, 'rmssd')).toEqual([440, 45, 42, 41]);
   });
-  it('pastValues: Gehen, übrige Aktivitäten und Atemübungen je Muster getrennt; livePast nutzt die Geh-Spalten', () => {
+  it('pastValues: Gehen, übrige Aktivitäten und Atemübungen getrennt, alle Tempi gemeinsam, Resonanztest für sich; livePast nutzt die Geh-Spalten', () => {
     const act = (i, extra) => rec(i, { modus: 'aktivitaet', lage: 'aktiv', protocol: 'aktivitaet', aktivitaet: 'haushalt', ...extra });
     const walk = (i, extra) => act(i, { protocol: 'gehen', lage: 'gehend', aktivitaet: 'spaziergang', puls: 1, gehen_puls_gleichmaessig: 90 + i, gehen_dfa_a1_median: 0.9, ...extra });
     const br = (i, m) => rec(i, { modus: 'atemuebung', protocol: 'uebung', atemuebung: m, puls: 50 + i });
-    const rows = [act(1, { puls: 80 }), act(2, { puls: 90, aktivitaet: 'arztbesuch' }), walk(3), walk(4), br(5, 'a'), br(6, 'b')];
+    const rows = [act(1, { puls: 80 }), act(2, { puls: 90, aktivitaet: 'arztbesuch' }), walk(3), walk(4), br(5, 'a'), br(6, 'b'), br(7, 'resonanz')];
     expect(pastValues(rows, act(0), 'puls')).toEqual([90, 80]);
-    expect(pastValues(rows, br(0, 'a'), 'puls')).toEqual([55]);
+    expect(pastValues(rows, br(0, 'a'), 'puls')).toEqual([56, 55]);
+    expect(pastValues(rows, br(0, 'resonanz'), 'puls')).toEqual([57]);
     expect(livePast(rows, { id: 'x', modus: 'aktivitaet', protocol: 'gehen', time: Infinity })).toMatchObject({ hr: [94, 93], alpha: [0.9, 0.9] });
   });
   it('pastValues: Ruhe im Stehen getrennt von Ruhe im Liegen und Sitzen', () => {

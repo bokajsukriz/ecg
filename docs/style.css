@@ -327,6 +327,7 @@ dialog.stop-dialog h2 { margin-top: 0; }
 .ed-row:last-child { border-bottom: 0; }
 .ed-name { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .ed-row select { flex: 0 1 6.5rem; min-width: 0; padding: 6px 4px; font-size: .85rem; }
+.ed-sel { display: flex; flex-direction: column; gap: 4px; flex: 0 1 7rem; min-width: 0; } .ed-sel select { flex: none; width: 100%; }
 .ed-row.off .ed-name, .ed-row.off select { opacity: .45; }
 .ed-row.off .ed-name { text-decoration: line-through; }
 .icon-btn { background: transparent; color: var(--fg); border: 1px solid transparent; padding: 0; width: 40px; height: 40px; border-radius: 8px; flex: none; }
@@ -478,12 +479,19 @@ progress::-webkit-progress-bar { background: var(--soft); } progress::-webkit-pr
 .sound { flex: none; display: grid; place-items: center; width: 62px; min-height: 56px; padding: 0; border-radius: 18px; background: var(--soft); color: var(--mut); }
 .sound .pi { width: 28px; height: 28px; } .sound[aria-checked="true"] { color: var(--fg); }
 /* Einblendungen: oben, damit sie weder Menü noch Startknopf verdecken */
-.toasts { position: fixed; z-index: 60; top: calc(10px + env(safe-area-inset-top)); left: 12px; right: 12px; max-width: 560px; margin: 0 auto; display: grid; gap: 8px; pointer-events: none; }
+/* Fehler stehen im Fluss der Seite, damit sie keinen Knopf verdecken, und bleiben beim Rollen oben sichtbar */
+.toasts { position: sticky; z-index: 60; top: calc(8px + env(safe-area-inset-top)); max-width: 560px; margin: 0 auto; padding: 0 12px; display: grid; pointer-events: none; }
+.toasts > .banner { margin: 8px 0 0; }
+#unsaved { flex-wrap: wrap; justify-content: flex-end; padding: 10px 12px 10px 16px; } #unsaved span { flex: 1 1 100%; }
+/* Meldungen liegen über dem Menü; Tippen geht durch sie hindurch */
+.toasts > .toast { pointer-events: none; position: fixed; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); max-width: 536px; margin: 0 auto; }
+body:has(header.menu):not([data-page="measure"], [data-page="practice"], [data-page="welcome"]) .toasts > .toast { bottom: calc(86px + env(safe-area-inset-bottom)); }
+body:has(.job:not([hidden])) .toasts > .toast { margin-bottom: 60px; }
 .toasts > * { pointer-events: auto; box-shadow: 0 8px 24px rgb(58 27 69 / .28); overflow-wrap: anywhere; } .toasts > [hidden] { display: none; }
 .toast { background: var(--acc); color: var(--on-acc); border-radius: 18px; padding: 14px 18px; font-weight: 700; animation: toast-in .2s ease-out; }
 .toasts .banner { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; } .toasts .banner span { flex: 1; }
 #banner-close { flex: none; width: 48px; min-height: 48px; padding: 0; background: transparent; color: inherit; font-size: 1.6rem; line-height: 1; }
-@keyframes toast-in { from { opacity: 0; transform: translateY(-12px); } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 /* Feste Farbe je Messwert in allen Ansichten: --m Fläche, --ms Kurve und Punkte (Klasse aus metricCls in kpi.js) */
 :root { --hr: #ffd6c2; --hr-s: #cf4a17; --rm: #e6dafb; --rm-s: #6d47cf; --al: #ccf0dd; --al-s: #177a50; --si: #ffe08a; --si-s: #8d6000; --hub: #ffd9ea; --hub-s: #bb2f78; --ecg: #cfe8ff; --ecg-s: #1f68b4;
@@ -641,7 +649,8 @@ button.big.dc-add { display: flex; align-items: center; justify-content: center;
 .day-head { display: flex; align-items: flex-start; gap: 8px; margin: 22px 0 4px; } .day-head .day-title { flex: 1; min-width: 0; text-align: left; } .day-head h1.page { margin: 0; } .day-head p { margin: 2px 0 0; font-weight: 700; } .day-head .sound { width: 52px; font-size: 1.8rem; line-height: 1; color: var(--fg); }
 .day-head .day-crash { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 12px; border-radius: 99px; background: var(--c-out); color: var(--card); font-size: .9rem; font-weight: 800; }
 /* Tachos: Lage zum üblichen Bereich */
-#garmin-night { padding: 14px 12px; } #garmin-night > p { margin: 8px 4px 0; } .gzs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+#garmin-night { padding: 14px 12px; } #garmin-night > p { margin: 8px 4px 0; } .gzs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .gzs:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#plan-card { padding: 4px 14px; } .pl-after { display: flex; align-items: center; gap: 8px; } .pl-after p { flex: 1; margin: 8px 0; } .pl-after .sound { flex: none; width: 48px; min-height: 48px; } .pl-after + .dc-row { border-top: 1px solid var(--line); } .dc-plan { display: block; width: 100%; min-height: 48px; text-align: center; }
 .gz { display: block; padding: 6px 3px 3px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--fg); text-align: center; font-weight: 500; min-width: 0; } .gz > span { display: block; font-size: .72rem; line-height: 1.35; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.02em; }
 .gz svg { display: block; width: 100%; max-width: 110px; margin: 2px auto 0; } .gz-out { border-color: var(--c-out); box-shadow: inset 0 0 0 1px var(--c-out); } .gz-none { background: transparent; border-style: dashed; } .gz-none .gz-v { fill: var(--mut); } .gz-v { font-size: 17px; font-weight: 900; fill: var(--fg); } .gz-u { font-size: 9px; font-weight: 600; fill: var(--mut); }
 .gz-z { fill: none; stroke-width: 5; stroke: var(--c-grid); } .z-ok { stroke: #2f8f5f; stroke-opacity: .55; } .z-out { stroke: var(--c-out); stroke-opacity: .4; } .gz-p { stroke: var(--card); stroke-width: 2; fill: #2f8f5f; } .gz-out .gz-p { fill: var(--c-out); }
@@ -664,9 +673,9 @@ body:has(.dc-sheet) { overflow: hidden; } .dc-dim { position: fixed; inset: 0; z
 .pp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 6px; } .pp-two > div { border-radius: 18px; padding: 10px 14px; background: var(--soft); } .pp-two > div:first-child { background: var(--phone-bg); }
 .pp-two span { font-size: .85rem; } .pp-two b { display: block; font-size: 2rem; line-height: 1.1; font-weight: 900; font-variant-numeric: tabular-nums; } .pp-two small { font-size: .75rem; } .pp-say { font-size: 1.15rem; font-weight: 800; margin: 8px 0 2px; }
 .pp-dot { fill: var(--phone); stroke: var(--card); stroke-width: 1.5; } .pp-range { fill: var(--phone); opacity: .2; } .pp-mean { stroke: var(--phone); stroke-width: 3; } .pp-zero { stroke: var(--fg); stroke-width: 1.5; }
-/* Anstrengung des Tages */
+/* Puls im Vergleich zu sonst, Kopf und Gefühle */
 .dl { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); } .dl p { margin: 6px 0 0; } .dl .dl-k { margin: 0; color: var(--mut); } .dl .dl-n { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0; } .dl-n b { font-size: 2.4rem; line-height: 1.15; font-weight: 800; } .dl-n small { color: var(--mut); } .dl-n span { margin-left: auto; font-weight: 800; }
-.dl-bar { display: block; width: 100%; height: auto; margin: 4px 0; } .dl-t { fill: var(--soft); } .dl-p { fill: var(--btn); } .dl-f { fill: var(--c-line); } .dl-u { fill: none; stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.dl-bar { display: block; width: 100%; height: auto; margin: 4px 0; } .dl-t { fill: var(--soft); } .dl-p { fill: var(--btn); } .dl-u { fill: none; stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 3 3; }
 /* Abgedunkelte Atemübung: immer schwarz, sanftes Rot, Meldungen in Grau, unabhängig vom hellen oder dunklen Design */
 .dim { position: fixed; inset: 0; z-index: 100; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; }
 .dim-curve { position: absolute; left: 0; right: 0; top: 28%; height: 40%; overflow: hidden; } .dim-curve svg { display: block; }

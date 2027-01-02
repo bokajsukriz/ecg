@@ -16,7 +16,7 @@ Testdaten (siehe „Datenschutz im Repository“).
 **Erster Start:** „Backup einspielen“ (ZIP im Format `hrv-backup` aus `IMPORT_FORMAT.md`, einzelne
 Aufnahme-ZIPs oder `summaries.csv`; Mehrfachauswahl) oder „Leer starten“. Vor dem Import zeigt die App, was neu
 ist und was schon vorhanden ist. Vorhandene Einträge werden Angabe für Angabe abgeglichen (jede Frage, Beschwerde, Aktivität, Notiz einzeln): Die Vorschau
-zeigt „bisher → neu“, das Backup überschreibt Abweichendes oder ergänzt ohne Häkchen nur Leeres. Leere Felder im Backup löschen nichts.
+zeigt „bisher → neu“, das Backup überschreibt Abweichendes oder ergänzt ohne Häkchen nur Leeres. Leere Felder im Backup löschen nichts. Endgültig Gelöschtes bleibt auch nach einem Import weg, außer man holt es mit dem Häkchen zurück.
 
 **Messen:** Messmodus antippen, Ruhe startet sofort, Morgen, Aktivität, Atemübung und EKG nach einer Rückfrage. Beim
 ersten Mal Polar H10 auswählen, danach verbindet die App den gemerkten Gurt direkt.
@@ -55,7 +55,7 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
   dort ist die Kachel ohne Tippen sichtbar (abschaltbar).
 - **Zeitbasis ist die Gurtzeit:** Dauern und Markierungen richten sich nach den Daten des Gurts, nicht nach dem
   Timer der Seite, den Android im Hintergrund drosselt. Ausnahme: Der Takt der Atemübung (Gongs, Tempowechsel, Ende) läuft gleichmäßig nach der Uhr des Handys. Geschätzte Markierungen werden als unsicher vermerkt.
-- Hinweise bei Kontaktverlust, Verbindungsabbruch, stummem Gurt (verbunden, aber keine Daten; die App startet ihn selbst neu) und wenn die App in den Hintergrund geht (wird in der Aufnahme vermerkt).
+- Hinweise bei Kontaktverlust, Verbindungsabbruch, stummem Gurt (verbunden, aber keine Daten; die App startet ihn selbst neu) und wenn die App in den Hintergrund geht (wird in der Aufnahme vermerkt). Reißt die Verbindung während der Messung ab, versucht es die App ohne Ende weiter; „Neu verbinden“ versucht es sofort.
 - **Start:** Ruhe beginnt mit einem Tipp. Morgen (nur liegen oder mit Stehtest), Aktivität (Spaziergang oder offene Messung) und Atemübung (5 oder 10 Minuten, mit oder ohne Gurt) fragen vorher einmal nach.
   Der Bluetooth-Knopf neben dem Lautsprecher zeigt, ob der Gurt verbunden ist, und verbindet oder trennt ihn.
 - **Live auf „Messen“:** „Live“ verbindet den Gurt und zeigt Puls, RMSSD, α1 und Stressindex gleichzeitig, jeder mit kleiner Kurve auf gemeinsamer Zeitachse. Antippen macht eine Kurve groß, weiteres Antippen wechselt den Zeitraum (5 min, 15 min, alles) und macht sie wieder klein. Die Messungen starten darunter.
@@ -82,6 +82,7 @@ als 5 % der Schläge (dreimal hintereinander), erscheint „Gurt prüfen (anfeuc
 Vollbild-Overlay mit Touch-Sperre, der Bildschirm bleibt an und zeigt Puls (groß) und Pulsverlauf der ganzen Aufnahme; Entsperren, Pause und Beenden per 2-s-Druck. Keine Ziele, keine Belohnung für längeres oder schnelleres Gehen.
 
 **Tagebuch:** ein Tag pro Seite, mit Wischen (oder ‹ ›) durch die Tage, um auch vergangene Tage nachzutragen.
+**Kopf am Morgen** (klar, mittel, schlecht) tippt man zwischen 4 und 13 Uhr auf der Startseite an oder trägt es im Tagebuch nach.
 **Abendabfrage** (am besten immer zur gleichen Zeit): Erschöpfung, Denkprobleme, Schwindel, Kopfschmerz, Muskelschmerz und
 Muskelschwäche je 0–10, dazu Dip oder Einbruch, Infekt und Belastung; „Schlechter Tag“ fragt nur die Erschöpfung (und den Verlauf eines laufenden Einbruchs). Unbeantwortet bleibt leer
 und zählt nie als 0. **Dip oder Einbruch:** Ein Dip ist eine kurze Erschöpfung nach zu viel, ein Einbruch ein Crash. Ab dem Tag nach einem Einbruch fragen Startseite und
@@ -90,7 +91,7 @@ war wie vorher; nur was ohnehin anstand. **Wochenfragebogen** (ab Sonntag): acht
 Arbeitstag“, selbst gebaut und nicht geprüft, nur zum Vergleich mit sich selbst.
 
 Befinden 0–10, Aktivitäten und weitere Symptome als Chips mit Stufen (Tippen: leicht → mittel → stark → aus). Der Stift
-öffnet die Liste zum Bearbeiten: Art je Aktivität, ausblenden, löschen, neue anlegen. Garmin-Nacht-HRV, Schritte und Garmin-Stress (Tageswerte von der Uhr, von Hand übertragen) und Notiz. Wird sofort gespeichert; darunter die Messungen des Tages. Auf
+öffnet die Liste zum Bearbeiten: Art je Aktivität, bei geistigen auch der Bereich (Denken, Kontakt, Aufregung), ausblenden, löschen, neue anlegen. Garmin-Nacht-HRV, Schritte und Garmin-Stress (Tageswerte von der Uhr, von Hand übertragen) und Notiz. Wird sofort gespeichert; darunter die Messungen des Tages. Auf
 einem Tag ohne Aktivitäten übernimmt „Aktivitäten vom Vortag übernehmen“ nur diese; Befinden und Beschwerden werden nie kopiert.
 
 **Ruhemessung nachtragen** (Verlauf → Ruhe, oder unter „Mehr → Einstellungen“): Puls und RMSSD ohne Aufnahme von Hand eintragen, später änderbar, z. B. aus Elite HRV.
@@ -110,7 +111,7 @@ Live-Anzeigen. Jedes Feld mit Hilfetext und „Voreinstellung“; die Voreinstel
 Pulsgrenze aus, Bezugswerte leer). Die Seite zeigt, welcher Bezug gerade gilt. Export als `settings.json`,
 Import mit Vergleich alt → neu. Persönliche Werte stehen nur im Browser-Speicher und in Backups.
 
-**Ergebnis:** direkt nach der Messung oben Puls, RMSSD, Stressindex nach Baevsky und PNS-Index mit dem Durchschnitt aller früheren Messungen derselben Art (Morgen, Ruhe, Ruhe im Stehen, Gehen, übrige Aktivitäten, Atemübung je Muster) und eigener Schwankung (Bereich, in dem etwa 19 von 20
+**Ergebnis:** direkt nach der Messung oben Puls, RMSSD, Stressindex nach Baevsky und PNS-Index mit dem Durchschnitt aller früheren Messungen derselben Art (Morgen, Ruhe, Ruhe im Stehen, Gehen, übrige Aktivitäten, alle Atemübungen gemeinsam) und eigener Schwankung (Bereich, in dem etwa 19 von 20
 Messungen liegen, wenn sich nichts geändert hat). Dazu der Abstand zum Durchschnitt als Plus oder Minus, ohne Pfeile und Wertungsfarben, weil eine
 einzelne Messung nicht zeigt, ob es bergauf geht. Der Stressindex zeigt zusätzlich feste Zonen (grün 80–150, darüber orange, darunter grau). Atmung, DFA α1 und SNS-Index stehen eingeklappt unter „Weitere Werte“. Dazu Klartext, aufklappbarer Erklärung der Werte und
 deinem **üblichen Bereich** (ln RMSSD Mittel ± 1 SD; etwa jede dritte Messung liegt außerhalb).
@@ -147,20 +148,24 @@ Darunter der Puls der Garmin-Uhr über den Tag mit dem Band „sonst um diese Ze
 ein „?“ markiert Abschnitte mit deutlich höherem Puls als sonst, die noch keinen Namen haben. Auch Tippen auf die Kurve trägt ein. Die höchste Stufe je Aktivität kommt ins Tagebuch.
 Unter „Mehr → Bildschirmzeit“ lässt sich in der Android-App eine Warnung einschalten, die nach 10 Minuten am Stück (wählbar 5 bis 30) empfiehlt, das Handy wegzulegen.
 Unter „Mehr → Telefonate“ lässt sich in der Android-App einschalten, dass Gespräche ab 5 Minuten von selbst eingetragen werden (nur Beginn und Dauer). Sie zählen erst als Belastung, wenn man ihre Stufe angetippt hat.
+Messenger- und Videoanrufe kommen ab dem Einschalten dazu, nicht rückwirkend. Erkannt werden sie am Tonmodus, ohne zusätzliche Erlaubnis, ohne App und Namen. Ab Android 12 geht das auch ohne Handyzeit-Warnung, dann mit einem stillen Hinweis.
+Unter „Mehr → Computerzeit“ lässt sich eine Datei aus ActivityWatch einlesen (`docs/computertime.js`, Anzeige `docs/computerview.js`). Übernommen werden nur Beginn und Dauer. Die Zeit je Tag steht im Reiter „Bildschirm“ der Android-App.
 Mit dem Gurt gemessene Spaziergänge, offene Messungen und auf der Garmin-Uhr gestartete Aktivitäten ab 5 Minuten stehen von selbst dort, auch frühere, und zählen ebenso erst nach dem Antippen. Ist nicht klar, was es war, fragt die App danach. Kommt dieselbe Aktivität mehrfach vor, steht sie nur einmal da: von Hand Eingetragenes vor der Messung, die Messung vor der Uhr.
 Ein Graph zeigt die letzten 4 Wochen: Gesamtbefinden (Mittel aus Befinden und 10 minus Erschöpfung) und Belastung
-(Punkte wie im Überblick), Einbrüche beerenrot markiert, „tired & wired“ blass, Dips grau. Antippen zeigt die Werte des Tages.
+(0 bis 100 wie „Puls im Vergleich zu sonst“; ohne genug Uhrpuls Punkte aus den Einträgen), Einbrüche beerenrot markiert, „tired & wired“ blass, Dips grau. Antippen zeigt die Werte des Tages.
 Wischen nach links oder rechts zeigt stattdessen RMSSD am Morgen und bei der Atemübung (gestrichelt).
 
 **Verlauf → Überblick** (erster Reiter): alles zusammen auf einer Zeitachse (Befinden, Einbruch und Beschwerden, Belastung, HRV nachts
 und morgens, Puls nachts und morgens), dazu die letzten Werte als Kacheln, die Tage rund um jeden Einbruch und eine Tabelle aller Tage. Ein Tipp auf einen Tag zeigt die Einzelheiten. Beerenrot steht
 nur für Einbrüche; einzelne Werte werden nicht bewertet, unbekannte Tage sind schraffiert. Einen gemeinsamen Verlauf rund um Einbrüche gibt es ab 5 Einbrüchen, den
-üblichen Bereich ab 14 Tagen, vorläufig und etwas breiter schon ab 7 (nachts und morgens ohne Dips, Einbruchstage, die 3 Tage danach und „tired & wired“). Ab wie vielen Punkten ein Tag als belastend zählt (7), steht in den Einstellungen.
-**Normale Tage und Einbrüche** zeigt für Nacht-HRV, HRV und Puls am Morgen, Stress, Nachtpuls, Ruhepuls, Body Battery und Atmung die Baseline mit Korridor aus den normalen Tagen der letzten 90 Tage, den Schnitt der letzten 7 Tage dagegen und die Mittel an normalen Tagen, bei Dip, Einbruch und „tired & wired“.
+üblichen Bereich ab 14 Tagen, vorläufig und etwas breiter schon ab 7 (nachts und morgens ohne Dips, Einbruchs- und Infekttage, die 3 Tage danach und „tired & wired“). Belastung ist ab 7 Tagen mit Uhrpuls für alle Tage die Zahl „Puls im Vergleich zu sonst“ (belastend ab 60), sonst die Summe der Stufen aller Einträge (belastend ab 7 Punkten, änderbar in den Einstellungen). Beides wird nie gemischt.
+**Denken, Kontakt, Aufregung** (`docs/areas.js`) zeigt die geistige Anstrengung getrennt, die letzten 7 Tage gegen die 4 Wochen davor.
+**Die zwei Tage davor** (`docs/precrash.js`, Anzeige `docs/precrashview.js`) vergleicht die zwei Tage vor jedem Einbruch mit bis zu 4 normalen Tagen im Abstand von höchstens 4 Wochen. Unter 10 Einbrüchen steht jeder einzeln, bis 19 vorläufig, ab 20 mit Aussage. Es ist ein Zusammenhang, keine Ursache.
+**Normale Tage und Einbrüche** zeigt für Nacht-HRV, HRV und Puls am Morgen, Stress, Nachtpuls, Ruhepuls, Body Battery und Atmung die Baseline mit Korridor aus den normalen Tagen der letzten 90 Tage, den Schnitt der letzten 7 Tage gegen einen halb so breiten Bereich und die Mittel an normalen Tagen, bei Dip, Einbruch und „tired & wired“.
 
 **Startseite „Tag“** (nur Android-App mit Garmin): Puls der Uhr über den Tag (Mittel je 10 Minuten) mit dem Band „sonst um diese Zeit“ aus anderen Tagen (nur Wachzeit, ab 7 Tagen ohne Einbruch oder Infekt; bis dahin vorläufig verglichen mit der übrigen Wachzeit desselben Tages). Bei bis zu drei Abschnitten mit deutlich höherem Puls in der Wachzeit fragt die App, was war und wie anstrengend (oder „Weiß ich nicht mehr“). Kopfarbeit und Gespräche, die man am Puls oft nicht sieht, lassen sich über „Eintragen“ oder durch Tippen auf die Kurve ergänzen. Die höchste Stufe je Aktivität kommt ins Tagebuch, dort selbst Gewähltes bleibt.
 
-**Anstrengung des Tages** (Startseite, nur Android-App mit Garmin): Zahl von 0 bis 100, 50 = eigener üblicher Tag. Alle 10 Minuten zählen 0 bis 3 Punkte, nach dem Puls über dem ruhigen Wachpuls (je 10 Schläge 1 Punkt) oder nach der Bewertung (leicht 1, mittel 2, schwer 3), jeweils das Höhere. Verglichen wird mit bis zu 28 Tagen ohne Einbruch oder Infekt, heute bis zur selben Uhrzeit. Eigene Rechnung, nicht geprüft; eine niedrige Zahl heißt nicht, dass mehr geht.
+**Puls im Vergleich zu sonst** (Startseite, nur Android-App mit Garmin): Zahl von 0 bis 100, 50 = eigener üblicher Tag. Alle 10 Minuten zählen 0 bis 3 Punkte, je 10 Schläge über dem ruhigen Wachpuls einer. Verglichen wird mit bis zu 28 Tagen ohne Einbruch oder Infekt und ohne die 3 Tage danach, heute bis zur selben Uhrzeit. Einträge ändern die Zahl nicht: Körperliches steckt schon im Puls. **Kopf und Gefühle** zählen extra, als Minuten aus den Einträgen mit ihren Stufen; verglichen nur mit anderen Tagen, an denen so etwas eingetragen ist (ab 5), denn ein Tag ohne Eintrag ist unbekannt. Eigene Rechnung, nicht geprüft; eine niedrige Zahl heißt nicht, dass mehr geht.
 
 **Verlauf → Extraschläge:** alle erkannten Extraschläge im gewählten Zeitraum: Zahl, pro 10 min Messzeit, Anteil an allen Schlägen, Form, Zeitverlauf, Werte je Messart,
 die letzten 3 EKG-Ausschnitte und die Messungen zum Antippen. Mittelwerte erst ab 10 min Messzeit. Unklare Abstände, Demo-Messungen und Messungen mit unregelmäßiger Herzschlagfolge zählen nicht mit.
@@ -181,8 +186,10 @@ Stufen-Raster, die Heatmap „Empfundene Anstrengung (grob)“ (kognitiv, körpe
 - **Automatisches Vollbackup:** Unter „Mehr → Sichern“ einmal einen **Backup-Ordner** wählen (z. B. einen
   synchronisierten Ordner). Danach schreibt die App alle 3 Tage, sofern es Neues gibt, still ein vollständiges
   Backup in immer dieselbe Datei `hrv-backup.zip` – sie wächst mit. Sie muss dafür geöffnet sein. Liegen die Daten noch nicht im geschützten Speicher
-  (siehe unten), sichert sie nach jeder Messung und nach Änderungen höchstens alle 10 Minuten. Fragt der Browser nach einem
-  Neustart wieder nach der Erlaubnis, genügt ein Tipp auf „Jetzt sichern“.
+  (siehe unten), sichert sie nach jeder Messung und nach Änderungen (auch Import, Löschen, Wiederherstellen und Einstellungen) höchstens alle 10 Minuten. Fragt der Browser nach einem
+  Neustart wieder nach der Erlaubnis, genügt ein Tipp auf „Jetzt sichern“. Eine unlesbare Messung wird übersprungen und genannt; das letzte vollständige Backup
+  bleibt dann als `hrv-backup_alt_<Datum>.zip` liegen. Überschreibt eine andere Installation (Web-App, zweites Handy) `hrv-backup.zip` im selben Ordner,
+  bekommt das eigene Backup künftig den Namen `hrv-backup_xxxx.zip`.
 - **Vollbackup teilen** unter „Mehr → Sichern“ schickt die Datei z. B. an Google Drive (Teilen braucht immer einen Tipp).
 - **Geschützter Speicher:** In Chrome ab 122 liegen die Daten in einem dauerhaften Storage Bucket (`ekg-daten`), den Chrome bei vollem Handy
   stehen lässt. Der Umzug läuft beim Start von selbst, sobald Chrome dauerhaften Speicher zusagt (App installieren hilft) und kein anderes Fenster

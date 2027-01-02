@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { plan, advance, readDays, planDiary, addDay, QUERIES, due, parseBackup, mergeState, learnLimit, dayLimit, BUDGET } from '../../docs/garmin.js';
+import { plan, gapsOf, advance, readDays, planDiary, addDay, QUERIES, due, parseBackup, mergeState, learnLimit, dayLimit, BUDGET } from '../../docs/garmin.js';
 import { garminHistoryHtml, withDiary } from '../../docs/garminview.js';
 // Alle Werte erfunden.
 const T = '2026-03-10';
@@ -18,8 +18,9 @@ describe('Abrufplan', () => {
     expect([...got.schlaf].sort()).toEqual(days(addDay(T, -364), T));
     expect([...got['hrv-nacht']].sort()).toEqual(days(addDay(T, -29), T));
     expect(got.pulszonen).toEqual([T]);
-    // danach nur noch gestern und heute
-    expect(run(state, T).got.schlaf).toEqual([addDay(T, -1), T]);
+    // danach: Übersichten für die letzten 14 Tage noch einmal (eine Abfrage), Tagesverläufe nur gestern und heute
+    expect(run(state, T).got.schlaf).toEqual(days(addDay(T, -14), T)); expect(plan(state, T).filter((j) => j.name === 'schlaf')).toHaveLength(1);
+    expect(run(state, T).got['puls-tag']).toEqual([addDay(T, -1), T]);
     expect(run(state, T).got.pulszonen).toBeUndefined();
   });
   it('Älteres: Pulsverläufe zuerst, Neues bleibt davor', () => {
@@ -36,6 +37,15 @@ describe('Abrufplan', () => {
   it('Neues zuerst und sparsam: der tägliche Teil passt mehrfach in die Tagesgrenze', () => {
     const p = plan({}, T), i = p.findIndex((j) => j.old); expect(p.slice(i).every((j) => j.old && j.to < T)).toBe(true); expect(i).toBeLessThan(20);
     expect(plan(run({}, T).state, T).length).toBeLessThanOrEqual(11);
+  });
+  it('Uhr zu spät verbunden: leere und abgebrochene Tage der letzten Woche kommen noch einmal dran', () => {
+    const { state } = run({}, T), at = (k, h) => new Date(`${k}T${h}:00`).getTime(), raw = new Map();
+    for (let n = 0; n <= 7; n++) { const k = addDay(T, -n); raw.set(`puls-tag|${k}`, { heartRateValues: [[at(k, '08:00'), 60], [at(k, '23:30'), 61]] }); raw.set(`schlaf-nacht|${k}`, { dailySleepDTO: { sleepTimeSeconds: 25000 } }); raw.set(`hrv-nacht|${k}`, {}); }
+    expect(gapsOf(raw, state, T)).toEqual([]);
+    const a = addDay(T, -2), b = addDay(T, -4), c = addDay(T, -5);
+    raw.set(`puls-tag|${a}`, { heartRateValues: [[at(a, '08:00'), 60], [at(a, '14:00'), 62], [at(a, '23:00'), null]] }); raw.delete(`hrv-nacht|${b}`); raw.set(`schlaf-nacht|${c}`, { dailySleepDTO: { sleepTimeSeconds: null } });
+    const gaps = gapsOf(raw, state, T); expect(gaps).toEqual([{ name: 'puls-tag', day: a }, { name: 'hrv-nacht', day: b }, { name: 'schlaf-nacht', day: c }]);
+    const p = plan(state, T, gaps); expect(p.filter((j) => j.old)).toEqual(gaps.map((g) => ({ name: g.name, from: g.day, to: g.day, old: true })));
   });
   it('selbsttätig nur alle 5 Stunden und nie mit abgelehntem Schlüssel', () => {
     const now = 1e12, h = 3600000;

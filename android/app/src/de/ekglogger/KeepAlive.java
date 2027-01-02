@@ -4,13 +4,19 @@ import android.app.*;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 
 /** Dauerhinweis, solange der Gurt verbunden ist: Android beendet die App dann nicht im Hintergrund und lässt den Prozessor wach. */
 public class KeepAlive extends Service {
     private static final String CHANNEL = "gurt";
+    private static final long HOURS = 3600 * 1000L;
     private PowerManager.WakeLock lock;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    /** Endet von selbst, falls der Dienst hängen bleibt; solange er läuft, wird rechtzeitig verlängert */
+    private final Runnable renew = new Runnable() { public void run() { lock.acquire(6 * HOURS); h.postDelayed(renew, 5 * HOURS); } };
 
     static void start(Context c) {
         try { c.startForegroundService(new Intent(c, KeepAlive.class)); }
@@ -29,11 +35,12 @@ public class KeepAlive extends Service {
         } catch (RuntimeException e) { stopSelf(); return START_NOT_STICKY; }
         if (lock == null) {
             lock = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ekg:gurt");
-            lock.acquire(6 * 3600 * 1000L);
+            lock.setReferenceCounted(false);
         }
+        h.removeCallbacks(renew); renew.run();
         return START_NOT_STICKY;
     }
-    @Override public void onDestroy() { if (lock != null && lock.isHeld()) lock.release(); lock = null; }
+    @Override public void onDestroy() { h.removeCallbacks(renew); if (lock != null && lock.isHeld()) lock.release(); lock = null; }
     @Override public void onTaskRemoved(Intent i) { stopSelf(); }
     @Override public IBinder onBind(Intent i) { return null; }
 }

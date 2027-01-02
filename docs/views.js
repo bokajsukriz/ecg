@@ -15,7 +15,8 @@ import { SNIP_MAX } from './analysis/beatcheck.js';
 import { ekgResultHtml } from './ekgresult.js';
 import { hrvStart, startNote } from './start.js';
 import { restKpis, pastText, metricCls, USUAL_NOTE, SI_NOTE, MORE_NOTE } from './kpi.js';
-import { eveningHtml, readEvening, eventsHtml, weekLinkHtml, weeklyHtml } from './surveyview.js';
+import { AREAS, areaOf } from './areas.js';
+import { eveningHtml, readEvening, headSeg, readHead, eventsHtml, weekLinkHtml, weeklyHtml } from './surveyview.js';
 import { dayOf } from './survey.js';
 import { overviewDays, compareStates } from './overview.js';
 import { STAND_SYMPTOMS } from './analysis/stehtest.js';
@@ -29,9 +30,12 @@ export const pastLine = (rows, a, meta) => {
   return (key, v, opts) => (Number.isFinite(v) ? pastText(pastValues(rows, cur, key), v, opts) : '');
 };
 export const PAST_NOTE = 'Ø: Durchschnitt aller früheren Messungen derselben Art, ohne diese; in Klammern ihre Zahl. Dahinter der Abstand dieser Messung.';
+export const PAST_NOTE_BREATH = 'Ø: Durchschnitt aller früheren Atemübungen, gleich in welchem Tempo, ohne diese und ohne Resonanztests; in Klammern ihre Zahl. Dahinter der Abstand dieser Messung.';
+/** Erklärung zum Ø passend zur Messung (r = Zeile der Auswertung) */
+export const pastNote = (r) => (rowMode(r) === 'atemuebung' && r.atemuebung !== 'resonanz' ? PAST_NOTE_BREATH : PAST_NOTE);
 
 /** Einordnung bei Extraschlägen (T-05): an der Stelle, wo sie gemeldet werden */
-export const ECTO_NOTE = 'Einzelne Extraschläge kommen auch bei Gesunden häufig vor. Treten sie oft auf oder zusammen mit Schwindel, Atemnot oder Brustschmerz: ärztlich abklären lassen.';
+export const ECTO_NOTE = 'Einzelne Extraschläge kommen auch bei Gesunden häufig vor.';
 const ectoNote = (n) => (n > 0 ? `<p class="small ecto-note">${esc(ECTO_NOTE)}</p>` : '');
 /** Jeder Extraschlag mit Zeitpunkt, Form und EKG-Ausschnitt, dazu die unklaren Stellen; leer, wenn es nichts zu zeigen gibt */
 export const STRIPS_OPEN = 10;
@@ -77,7 +81,7 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
   return `${head}${a.resonanz ? blockCard(a.resonanz) : ''}<div class="tiles">${tiles.join('')}</div>
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
     ${ectoNote(a.row.extraschlaege)}
-    <p class="small muted">${PAST_NOTE}</p>
+    <p class="small muted">${pastNote(cur)}</p>
     <p class="small muted">Atemübungen zählen nicht zu den Ruhe-Trends und zum Normalbereich; eigener Verlauf unter „Verlauf → Atemübung“.</p>
     <p class="small muted">SNS-Index ${signed(a.sns, 1)} (umstritten: die HRV bildet den Sympathikus nur indirekt ab) · Bremsfähigkeit ${fmt(a.dc, 1)} ms · Auswertung ${esc(a.analysis_version)}</p>
     ${TERMS}
@@ -111,7 +115,7 @@ function restResultHtml({ a, meta, rows, head, backupInfo, cur, offen, nr }) {
   const hint = offen || a.rhythm?.irregular ? null : dayHintFor(rows.some((x) => x.id === cur.id) ? rows : [...rows, cur], cur);
   const items = [...a.msgs.filter((m) => !repeatsTile(m) && m !== RHYTHM_MSG), ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('');
   const rise = a.stand ? [10, 5, 3, 1].map((m) => a.stand[`anstieg_${m}min`]).find(Number.isFinite) : null;
-  const standWarn = !a.lean && Number.isFinite(rise) && rise >= POTS_HINT ? `<p class="warn small">${esc(`Anstieg ab ${POTS_HINT}/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen (übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung). Keine Diagnose.`)}</p>` : '';
+  const standWarn = !a.lean && Number.isFinite(rise) && rise >= POTS_HINT ? `<p class="warn small">${esc(`Anstieg ab ${POTS_HINT}/min im Stehen: Tritt das wiederholt oder mit Beschwerden auf, ärztlich abklären lassen.`)}</p>` : '';
   const more = `<details class="fold"><summary><b>Weitere Werte</b> <span class="small muted">Atmung, DFA α1, SNS</span></summary>
       <div class="kpis">${K.more.join('')}</div>
       <p class="small">SNS-Index ${signed(a.sns, 1)} (umstritten: die HRV bildet den Sympathikus nur indirekt ab) · Bremsfähigkeit ${fmt(a.dc, 1)} ms · Erkennungsfehler korrigiert: ${r.messfehler ?? 0}${r.unklare_abstaende ? ` · unklare Abstände: ${r.unklare_abstaende}` : ''} · Auswertung ${esc(a.analysis_version)}</p>
@@ -120,7 +124,7 @@ function restResultHtml({ a, meta, rows, head, backupInfo, cur, offen, nr }) {
     <div class="tiles kpis">${K.main.join('')}</div>
     ${a.rhythm?.irregular ? `<p class="warn" id="rhythm-warn">${esc(RHYTHM_MSG)}</p>` : `<p class="small muted">${SI_NOTE}</p><p class="small muted">${USUAL_NOTE}</p>`}
     ${a.lean ? standSymCard(meta) : ''}
-    ${a.lean ? leanBlock(a.lean, { tile: K.stand, bp: a.bp ? bpBlock(a.bp, a.stand) : '' }) : `${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}${standWarn}${a.bp ? bpBlock(a.bp, a.stand) : ''}`}
+    ${a.lean ? leanBlock(a.lean, { again: rows.some((x) => x.id !== cur.id && !x.demo && !x.error && x.datum < r.datum && x.anstieg_stehtest >= a.lean.limit), tile: K.stand, bp: a.bp ? bpBlock(a.bp, a.stand) : '' }) : `${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}${standWarn}${a.bp ? bpBlock(a.bp, a.stand) : ''}`}
     ${hint ? `<p class="day-hint"><b>Tageshinweis:</b> ${esc(hint.text)}</p>` : ''}
     ${items ? `<ul class="msgs hints">${items}</ul>` : ''}
     ${a.rhythm?.irregular ? '' : ectoNote(r.extraschlaege)}
@@ -186,10 +190,10 @@ function walkResultHtml({ a, meta, rows, head, backupInfo }) {
 }
 
 /** Hinweis zum laufenden Vollbackup; braucht der Ordner eine Erlaubnis, ein Knopf dafür */
-function backupLine(b) {
+export function backupLine(b) {
   if (!b) return '';
-  if (typeof b === 'string') return `<p class="small">${esc(b)}</p>`;
-  return `<p class="small ${b.ok ? 'muted' : ''}">${esc(b.text)}${!b.ok && b.state === 'prompt' ? ' <button data-act="backup-now" class="secondary small-btn">Erlaubnis geben und sichern</button>' : ''}</p>`;
+  if (typeof b === 'string') return `<p class="small backup-line">${esc(b)}</p>`;
+  return `<p class="small backup-line ${b.ok ? 'muted' : ''}">${esc(b.text)}${!b.ok && b.state === 'prompt' ? ' <button data-act="backup-now" class="secondary small-btn">Erlaubnis geben und sichern</button>' : ''}</p>`;
 }
 
 /** Aktivität (Arztbesuch, Haushalt, Sonstiges): Dauer, Puls, Spitze, Zeit über der Grenze, Pulsverlauf */
@@ -492,7 +496,7 @@ const editBtn = (edit) => edit
 const editList = (kind, names, hidden) => `<ul class="ed-list">${names.map((n) => {
   const h = hidden.includes(n), c = actCat(n);
   return `<li class="ed-row${h ? ' off' : ''}"><span class="ed-name">${esc(n).replaceAll('/', '/<wbr>')}</span>
-    ${kind === 'act' ? `<select data-cat-sel="${esc(n)}" aria-label="Art von ${esc(n)}">${c == null ? '<option value="" selected>Art …</option>' : ''}${CAT_OPTS.map(([v, l]) => `<option value="${v}"${c === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` : ''}
+    ${kind === 'act' ? `<span class="ed-sel"><select data-cat-sel="${esc(n)}" aria-label="Art von ${esc(n)}">${c == null ? '<option value="" selected>Art …</option>' : ''}${CAT_OPTS.map(([v, l]) => `<option value="${v}"${c === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${areaOf(n) ? `<select data-area-sel="${esc(n)}" aria-label="Geistiger Bereich von ${esc(n)}">${AREAS.map(([v, l]) => `<option value="${v}"${areaOf(n) === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` : ''}</span>` : ''}
     <button type="button" class="icon-btn" data-hide-kind="${kind}" data-name="${esc(n)}" aria-pressed="${h}" aria-label="${esc(n)} ${h ? 'einblenden' : 'ausblenden'}" title="${h ? 'ausgeblendet – antippen zum Einblenden' : 'ausblenden'}">${h ? SVG_EYE_OFF : SVG_EYE}</button>
     <button type="button" class="icon-btn del" data-del-kind="${kind}" data-name="${esc(n)}" aria-label="${esc(n)} löschen" title="löschen">${SVG_TRASH}</button></li>`;
 }).join('')}</ul>`;
@@ -517,6 +521,7 @@ export function diaryHtml(e, lists, recsHtml, { canCopyPrev = false, edit = fals
   const wb = e?.wellbeing_0_10;
   const chipsAct = levelChips('act', actNames, act), chipsSym = levelChips('sym', symNames, sym);
   return `${estNote(e)}
+    ${sec(`${icon('brain')}<span id="ql-head">Kopf am Morgen</span>`, '', headSeg(e))}
     ${sec(`${icon('moon-stars')}Abendabfrage`, '', eveningHtml(e, { follow, day }))}
     ${sec(`${icon('lightning')}Fordernde Belastung`, '', `<div id="ev-box">${eventsHtml(events, day, evEdit)}</div>`)}
     ${week ? sec(`${icon('calendar-dots')}Wochenfragebogen`, '', weekLinkHtml(week.monday, week.entry)) : ''}
@@ -548,7 +553,7 @@ export function readDiary(el) {
     steps: st === '' || !(Number(st) >= 0) ? null : Math.round(Number(st)),
     garmin_stress: gs === '' || !(Number(gs) >= 0 && Number(gs) <= 100) ? null : Math.round(Number(gs)),
     note: el.querySelector('[data-d="note"]').value.trim() || null,
-    symptoms: lv('sym'), activities: lv('act'), ...readEvening(el),
+    symptoms: lv('sym'), activities: lv('act'), ...readEvening(el), ...readHead(el),
   };
 }
 
@@ -563,8 +568,9 @@ function standSymCard(meta) {
     <span class="small muted">Beim Stehen</span>${standSymChips('during', p.stand_symptoms_during)}<span class="small muted">In den Minuten danach</span>${standSymChips('after', p.stand_symptoms_after)}
     <div class="btns"><button data-act="save-stand" class="secondary small-btn">Beschwerden speichern</button></div></div>`;
 }
-/** Stehtest-Einordnung: Gesamturteil, Schwellen, gemeinsame Grafik Puls und Blutdruck, Zusatzwerte */
-export function leanBlock(l, { tile = '', bp = '' } = {}) {
+/** Stehtest-Einordnung: Gesamturteil (again: ein früherer Tag lag auch über der Schwelle), Schwellen, gemeinsame Grafik Puls und Blutdruck, Zusatzwerte */
+export function leanBlock(l, { tile = '', bp = '', again = false } = {}) {
+  if (l.single && again) l = { ...l, status: 'auff', badge: 'wiederholt auffällig' };
   const ST = { ok: 'ok', grenz: 'grenz', auff: 'auff', offen: 'offen', warn: 'auff', na: 'offen' };
   const WORD = { ok: 'unter den Schwellen', grenz: 'grenzwertig', auff: 'auffällig', offen: 'offen' };
   return `<div class="card lean ${ST[l.status]}"><div class="lean-top"><h2>Stehtest-Einordnung</h2><span class="lean-badge">${esc(l.badge || WORD[ST[l.status]])}</span></div>
@@ -576,7 +582,7 @@ export function leanBlock(l, { tile = '', bp = '' } = {}) {
     <div class="lean-chips">${l.checks.map((c) => `<span class="lean-chip ${c.state}" title="${esc(c.limit)}">${esc(c.label)} <b>${esc(c.value)}</b></span>`).join('')}</div>
     ${bp}
     ${l.extras.length ? `<details class="fold"><summary><b>Mehr zum Stehtest</b></summary><ul class="msgs">${l.extras.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></details>` : ''}
-    <p class="small muted">Maßstab: Konsensus-Schwellen (Freeman et al. 2011) und NASA-Lean-Test-Prinzip. Beschwerden im Stehen zählen zusätzlich. Keine Diagnose.</p></div>`;
+    <p class="small muted">Maßstab: Konsensus-Schwellen (Freeman et al. 2011) und NASA-Lean-Test-Prinzip. Beschwerden im Stehen zählen zusätzlich.</p></div>`;
 }
 
 /** Blutdruck im Stehtest: Tabelle mit Änderung gegenüber liegend, Einordnung, Puls im Lean-Test-Mittel */

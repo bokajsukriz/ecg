@@ -1,5 +1,5 @@
 {
- "version": "3.45.0",
- "notes": "Neu unter „Mehr → Für eine KI-Auswertung“: eine Textdatei mit deinen gesammelten Werten, in der eine KI nach Mustern suchen kann. Auftrag und Erklärung stehen schon darin. „Worum geht es?“ und „Krank seit“ füllst du selbst aus. Notizen, eigene Namen, App-Namen und echtes Datum kommen nur mit, wenn du sie ankreuzt.",
- "sha256": "bc1f15043bff9f0a2798e2a2f801878dea0991c17c94515ab2f99bc8b9925286"
+ "version": "3.46.0",
+ "notes": "Großes Update: Der Puls von Garmin aktualisiert sich jetzt auch im Hintergrund. Neu sind die Seite „Für den Arzttermin“, das Vormerken von Anstrengendem und „Kopf am Morgen“ mit einem Tipp. Messenger- und Videoanrufe werden auf Wunsch erkannt, Computerzeit lässt sich einlesen. 21 Fehler sind behoben, unter anderem beim Knopf „Verstanden“, beim Backup und beim Verbinden mit dem Gurt. Die Berechnungen sind fachlich geprüft, deshalb wertet die App alle Messungen einmal neu aus. Einzelne Werte können sich dadurch ändern. Der Durchschnitt bei Atemübungen zählt jetzt alle Geschwindigkeiten zusammen.",
+ "sha256": "96168de2eb4cbc370decc05a59b0590f52766729bb2bb33e6c9219fdba63b423"
 }

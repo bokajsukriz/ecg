@@ -1,6 +1,6 @@
 // Überblick: Tage zusammenführen, Einbrüche, Belastung, üblicher Bereich – nur erfundene Werte.
 import { describe, it, expect } from 'vitest';
-import { overviewDays, overviewCalc, episodes, sum3, episodeCurve, loadBefore, wellbeing, breathDays, compareStates, withWatch } from '../../docs/overview.js';
+import { overviewDays, overviewCalc, episodes, sum3, episodeCurve, wellbeing, breathDays, compareStates, isCalm, weekBand, withWatch, withScores } from '../../docs/overview.js';
 import { overviewHtml, spansFor, spanFor, defaultDay, timelineSvg, homeTrend, homeTrendDay, homeTrendSvg, homeTrendKey, msScale, statesHtml } from '../../docs/overviewview.js';
 import { addDays } from '../../docs/survey.js';
 import { normalRange } from '../../docs/history.js';
@@ -42,16 +42,6 @@ describe('Einbrüche und Belastung', () => {
   const c = (s) => [...s].map((x) => ({ crash: x === '1' ? 1 : x === '0' ? 0 : null }));
   it('bis zu 3 unbekannte Tage trennen einen Einbruch nicht, ein „nein“ schon', () => {
     expect(episodes(c('0110?1???10'))).toEqual([1, 5]); expect(episodes(c('1????1'))).toEqual([0, 5]); expect(episodes(c('101'))).toEqual([0, 2]);
-  });
-  it('Belastung vor dem Einbruch gegen frühere 3-Tage-Summen, erst ab 5 davon', () => {
-    const mk = (n) => days(Array.from({ length: n + 4 }, (_, i) => day(i, { einbruch: i === n + 3 ? 1 : 0, act_levels: { Arbeit: i >= n ? 3 : 1 } })), n + 4);
-    let d = mk(8); expect(loadBefore(d, d.length - 1, episodes(d))).toMatchObject({ v: 9 });
-    d = mk(3); expect(loadBefore(d, d.length - 1, episodes(d))).toBeNull();
-  });
-  it('Häufigkeit nach belastenden Tagen: Tage mit unbekannten Folgetagen zählen nicht, die Grenze ist einstellbar', () => {
-    const d = days([0, 1, 2, 3, 4, 5].map((i) => day(i, { einbruch: i === 2 ? 1 : 0, act_levels: { Arbeit: 3, Haushalt: i === 1 ? 3 : 1 } })), 6);
-    expect(overviewCalc(d, { heavy: 6 }).rate).toEqual({ heavy: { n: 1, hit: 1 }, rest: { n: 1, hit: 1 } }); // Tag 3–5: Folgetage fehlen
-    expect(overviewCalc(d, { heavy: 4 }).rate.heavy).toEqual({ n: 2, hit: 2 });
   });
   it('Mittel rund um Einbrüche nur ab 5 bekannten Werten', () => {
     const rows = Array.from({ length: 50 }, (_, i) => day(i, { einbruch: i % 10 === 5 ? 1 : 0, befinden: i % 10 === 5 ? 2 : i === 6 ? null : 6 })), d = days(rows, 50), ep = episodes(d);
@@ -142,8 +132,13 @@ describe('Nacht-HRV und Einbrüche', () => {
     const r = compareStates(d), m = Math.sqrt(45 * 55);
     expect(r).toMatchObject({ calm: { n: 14 }, dip: { n: 1, v: null }, crash: { n: 3, ep: 1 }, wired: { n: 1 }, unknown: 1, base: { n: 14 } });
     expect(r.base.v).toBeCloseTo(m); expect(r.base.lo).toBeLessThan(46); expect(r.base.hi).toBeGreaterThan(54); expect(r.crash.v).toBeCloseTo(30); expect(overviewCalc(d).night).toEqual(r.base);
-    const h = statesHtml(d); expect(h).toContain('<b>50</b><small>14 Tage</small></td><td>45 bis 55</td>'); expect(h).toContain('darüber'); expect(h).toContain('20 ms unter dem Wert an normalen Tagen');
+    const h = statesHtml(d); expect(h).toContain('<b>50</b><small>14 Tage</small></td><td>45 bis 55</td>'); expect(h).toContain('<small>höher als sonst</small><small>üblich 47 bis 53</small>'); expect(h).toContain('20 ms unter dem Wert an normalen Tagen');
   });
+  it('Infekttage und die 3 Tage danach zählen nicht als normal', () => {
+    const d = days([...many(14, 0, (i) => (i % 2 ? 45 : 55), 'none'), { ...night(14, 20, 'none'), infekt: 1 }, ...many(3, 15, 25, 'none'), night(18, 50, 'none')], 20);
+    expect(d.map((_, i) => isCalm(d, i)).slice(13, 19)).toEqual([true, false, false, false, false, true]); expect(compareStates(d).base).toMatchObject({ n: 15 });
+  });
+  it('Schnitt von 7 Tagen gegen den halb so breiten Bereich', () => { expect(weekBand({ lo: 40, hi: 48 })).toEqual({ lo: 42, hi: 46 }); expect(weekBand({ n: 3 })).toBeNull(); });
   it('Baseline ab 7 Nächten, bleibt in einem langen Einbruch stehen, 90 Tage zurück', () => {
     expect(compareStates(days(many(6, 0, 40, 'none'), 7)).base).toMatchObject({ n: 6, v: null });
     const calm = many(10, 0, 40, 'none'); let b = compareStates(days([...calm, ...many(60, 10, 25, 'crash')], 71)).base;
@@ -179,5 +174,19 @@ describe('Nacht-HRV und Einbrüche', () => {
     const rows = [...Array.from({ length: 20 }, (_, i) => rec(i, { rmssd: i in bad || (i > 10 && i < 14) ? 10 : 40, ln_rmssd: Math.log(i in bad || (i > 10 && i < 14) ? 10 : 40) })), ...Object.entries(bad).map(([i, v]) => day(Number(i), v))];
     const r = normalRange(rows, rec(20)); expect(r.n).toBe(14); expect(r.lo).toBeCloseTo(40); expect(r.label).toContain('ohne Dips und Einbrüche');
     expect(normalRange(rows.filter((x) => x.kind !== 'day'), rec(20)).n).toBe(20);
+  });
+});
+
+describe('Belastung als Zahl von 0 bis 100', () => {
+  const rows = Array.from({ length: 12 }, (_, i) => day(i, { befinden: 5, act_levels: { Einkaufen: 3 }, einbruch: Number(i === 9) })), sc = (n, part = false) => new Map(Array.from({ length: n }, (_, i) => [at(11 - i), { score: 40 + i * 4, part: part && !i }]));
+  it('löst die Punkte ab 7 Tagen überall ab, ohne sie zu mischen; 3 Tage als Mittel, heute zählt dort noch nicht', () => {
+    const d = days(rows, 12); expect(withScores(d, sc(6))).toBe(d); expect(withScores(d, null)).toBe(d);
+    const s = withScores(d, sc(8, true)); expect(s.map((x) => x.load)).toEqual([null, null, null, null, 68, 64, 60, 56, 52, 48, 44, 40]);
+    expect(sum3(s, 10)).toBe(48); expect(sum3(s, 11)).toBeNull(); expect(overviewCalc(s, { heavy: 7 })).toMatchObject({ heavy: 60, scored: true }); expect(overviewCalc(d, { heavy: 9 })).toMatchObject({ heavy: 9, scored: false });
+  });
+  it('Anzeige: von 100, heute „bisher“, nirgends Punkte', () => {
+    const s = withScores(days(rows, 12), sc(8, true)), h = overviewHtml(s, overviewCalc(s), { span: 14 }), t = homeTrend('befinden', s, rows, at(11));
+    expect(h).toContain('Belastung ab 60 von 100'); expect(h).not.toMatch(/Punkt|NaN|undefined/);
+    expect(homeTrendKey(t, 11)).toContain('von 100, bisher'); expect(homeTrendKey(t, 9)).toContain('<b>48</b><small>von 100</small>'); expect(homeTrendSvg(t, { width: 328, sel: 11 })).not.toMatch(/NaN|undefined/);
   });
 });

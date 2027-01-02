@@ -88,12 +88,11 @@ const beats = (v) => { const n = Math.abs(v), t = n < 1 ? fmt(n, 1) : fmt(n); re
 export function pulseHtml(p, { width = 360 } = {}) {
   const head = '<div class="card" id="scr-pulse"><h2>Puls am Handy</h2>';
   if (p.n < MIN_DAYS) return `${head}<p class="small">Der Vergleich erscheint ab ${MIN_DAYS} Tagen im gewählten Zeitraum, an denen es Puls von der Garmin-Uhr und mindestens eine Handyphase ab 10 Minuten gibt. Bisher: ${p.n}.</p></div>`;
-  const say = p.sure ? `Am Handy im Mittel ${beats(p.m)} ${p.m > 0 ? 'höher' : 'niedriger'}` : 'Kein klarer Unterschied';
-  return `${head}${pair(p.on, p.ref)}<p class="pp-say">${say}</p>
-    <p class="small">Wahrscheinlicher Bereich: ${num1(p.lo)} bis ${num1(p.hi)} Schläge. Aus ${p.n} Tagen mit ${p.phases} Handyphasen ab 10 Minuten.</p>
+  return `${head}${pair(p.on, p.ref)}<p class="small"><b>Ob dich das Handy anstrengt, zeigt das nicht.</b> Am Handy sitzt oder liegst du meist, sonst bist du öfter auf den Beinen. Auch ohne höheren Puls kann dich Handyzeit belasten.</p>
+    <button type="button" class="secondary" id="to-sit">Zum Vergleich im Sitzen</button>
+    <p class="small muted">Unterschied, wahrscheinlicher Bereich: ${num1(p.lo)} bis ${num1(p.hi)} Schläge. Aus ${p.n} Tagen mit ${p.phases} Handyphasen ab 10 Minuten.</p>
     ${dots(p.days.map((d) => d.diff), p, width, `Unterschied je Tag, im Mittel ${num1(p.m)} Schläge`)}
-    <p class="small muted">Jeder Punkt ist ein Tag. Verglichen wird mit wachen Zeiten ohne Handy bis 90 Minuten davor oder danach. Körperliche Aktivitäten, Telefonate und Apps, die nicht mitzählen, bleiben auf beiden Seiten draußen.</p>
-    <p class="small muted">Ein Zusammenhang, keine Ursache. Ob du sitzt oder stehst, weiß die App nicht: Sitzt du am Handy öfter, wirkt der Puls dort niedriger, auch wenn es dich anstrengt. Genauer ist der Vergleich im Sitzen.</p></div>`;
+    <p class="small muted">Jeder Punkt ist ein Tag. Verglichen wird mit wachen Zeiten ohne Handy bis 90 Minuten davor oder danach. Körperliche Aktivitäten, Telefonate und Apps, die nicht mitzählen, bleiben auf beiden Seiten draußen.</p></div>`;
 }
 const ms = (r) => (r.rmssd === null ? '–' : fmt(r.rmssd));
 /** Werte eines Vergleichs für die Ergebnisseite */
@@ -125,7 +124,7 @@ function warnHtml({ on, min, notes, over }, btn) {
   if (!over && !notes) return `${head}<p class="small"><b>PAISPace darf noch keine Benachrichtigungen zeigen.</b> Kommt beim Tippen auf „Erlauben“ keine Frage von Android: „Einstellungen öffnen“ und dort einschalten.</p>
     <div class="btns">${btn('warn-on', 'Erlauben')}${btn('warn-open', 'Einstellungen öffnen', 'secondary')}</div>${full}<div class="btns">${btn('warn-off', 'Warnung ausschalten', 'secondary')}</div>`;
   return `${head}${full}<label>Warnen nach <select id="warn-min">${WARN_MINS.map((m) => `<option value="${m}"${m === min ? ' selected' : ''}>${m} Minuten</option>`).join('')}</select></label>
-    <p class="small">Liegt das Handy 5 Minuten weg, zählt es neu. Der Knopf zum Wegtippen reagiert erst nach gut einer Sekunde, damit es nicht aus Versehen passiert. Machst du weiter, kommt die Warnung alle ${min} Minuten wieder, ohne Ton und mit kurzem Vibrieren.</p>
+    <p class="small">Liegt das Handy 5 Minuten weg, zählt es neu. Der Knopf zum Wegtippen reagiert erst nach einer halben Sekunde, damit es nicht aus Versehen passiert. Machst du weiter, kommt die Warnung alle ${min} Minuten wieder, ohne Ton und mit kurzem Vibrieren.</p>
     <p class="small muted">Telefonieren, Karten und Navigation, PAISPace und die Apps, die du bei „Zeit pro App“ ausgenommen hast, zählen nicht. Dort und bei Anrufen ist die Warnung auch nie im Weg. Android zeigt dafür dauerhaft „Handyzeit wird gezählt“. Diesen Hinweis kannst du lange drücken und ausschalten, die Warnung kommt trotzdem. Bleibt sie aus: in der App-Info unter „Akku“ „Nicht eingeschränkt“ wählen.</p>
     <div class="btns">${btn('warn-off', 'Warnung ausschalten', 'secondary')}${over ? btn('info', 'App-Info öffnen', 'secondary') : ''}</div>`;
 }

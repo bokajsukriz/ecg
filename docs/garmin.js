@@ -18,6 +18,9 @@ export const QUERIES = [
 export const BUDGET = 150, OLD_SHARE = 0.7;
 /** So viele Abfragen bleiben jeden Tag für „Puls aktualisieren“ frei; der große Abruf hört vorher auf */
 export const RESERVE = 6;
+/** Selbsttätige Pulsabrufe (im Hintergrund, bei offener App alle PULSE_MS) hören bei diesem Anteil des Tageslimits auf, damit der große Abruf und der Knopf Platz haben */
+export const AUTO_SHARE = 0.85, PULSE_MS = 15 * 60000;
+const autoMost = (i) => Math.floor(dayLimit(i) * AUTO_SHARE);
 const LEARN_MIN = 20;
 /** Tageslimit nach dem, was sich die App gemerkt hat (cap.n: gelungene Abfragen bis zur Sperre) */
 export const dayLimit = (i) => (i?.cap ? Math.max(1, min(BUDGET, Math.floor(i.cap.n * 0.98))) : BUDGET);
@@ -40,19 +43,35 @@ const min = (a, b) => (a < b ? a : b), max = (a, b) => (a > b ? a : b);
 
 /**
  * Was ist noch abzurufen? state[name] = { a, b, goal }: lückenlos vorhanden von a bis b, erster Abruf reicht bis goal zurück.
- * Zuerst Neues (ab dem Vortag des letzten Abrufs: der war noch nicht zu Ende), dann schrittweise Älteres.
+ * Zuerst Neues: Übersichten über 28 Tage noch einmal für die letzten RECHECK Tage, weil die Uhr manches erst später überträgt (kostet keine weitere Abfrage),
+ * Abfragen für einzelne Tage ab dem Vortag des letzten Abrufs: der war noch nicht zu Ende. Dann lückenhafte Tage (gaps, siehe gapsOf), dann schrittweise Älteres.
  */
-export function plan(state, today) {
+export const RECHECK = 14, GAP_DAYS = 7;
+export function plan(state, today, gaps = []) {
   const fresh = [], old = [];
   for (const { name, step, depth, daily } of QUERIES) {
     let { a, b, goal } = state[name] || {}; // depth 1: nur der heutige Stand zählt, einmal am Tag
     if (!b || depth === 1) { goal = addDay(today, 1 - depth); const from = max(goal, addDay(today, 1 - step)); if (depth > 1 || b !== today) fresh.push({ name, from, to: today }); a = from; }
-    else if (!daily || b !== today) for (let f = addDay(min(b, today), -1); f <= today; f = addDay(f, step)) fresh.push({ name, from: f, to: min(today, addDay(f, step - 1)) });
+    else if (!daily || b !== today) for (let f = step === 1 ? addDay(min(b, today), -1) : max(min(a, addDay(min(b, today), -1)), addDay(min(b, today), -RECHECK)); f <= today; f = addDay(f, step)) fresh.push({ name, from: f, to: min(today, addDay(f, step - 1)) });
     if (depth > 1) for (let t = addDay(a, -1); t >= goal; t = addDay(t, -step)) old.push({ name, from: max(goal, addDay(t, 1 - step)), to: t });
   }
   // Älteres: zuerst der Puls (die Tageskurve braucht Vergleichstage), dann reihum, damit alle Werte gleich weit zurück da sind, wenn unterbrochen wird
   const day = (x) => (x.name === 'puls-tag' ? -1000 : 0) + (Date.parse(today) - Date.parse(x.to)) / (QUERIES.find((q) => q.name === x.name).step === 1 ? DAY / 9 : DAY);
-  return [...fresh, ...old.sort((x, y) => day(x) - day(y)).map((j) => ({ ...j, old: true }))];
+  const again = gaps.filter((g) => !fresh.some((x) => x.name === g.name && x.from === g.day)).map((g) => ({ name: g.name, from: g.day, to: g.day, old: true }));
+  return [...fresh, ...again, ...old.sort((x, y) => day(x) - day(y)).map((j) => ({ ...j, old: true }))];
+}
+/**
+ * Tage vor gestern, die beim Abruf noch leer oder nicht vollständig waren (Uhr nicht rechtzeitig verbunden): einmal am Tag noch einmal fragen.
+ * raw: Map „Name|Tag“ → Antwort. Puls gilt als vollständig, wenn er bis mindestens 22 Uhr reicht.
+ */
+export function gapsOf(raw, state, today) {
+  const out = [];
+  for (let n = 2; n <= GAP_DAYS; n++) for (const { name } of QUERIES.filter((q) => q.step === 1 && q.depth > 1)) {
+    const day = addDay(today, -n), s = state[name], j = raw.get(`${name}|${day}`); if (!s || day < s.a || day > s.b) continue;
+    const last = name === 'puls-tag' && Array.isArray(j?.heartRateValues) ? j.heartRateValues.findLast((v) => v?.[1] > 0)?.[0] : null;
+    if (j == null || (name === 'puls-tag' ? !(last >= new Date(`${day}T22:00`).getTime()) : name === 'schlaf-nacht' ? !!j.dailySleepDTO && !j.dailySleepDTO.sleepTimeSeconds : false)) out.push({ name, day });
+  }
+  return out;
 }
 /** Stand nach einer gelungenen Abfrage */
 export function advance(state, { name, from, to }, today) {
@@ -134,14 +153,42 @@ async function tx(stores, mode, fn) {
 }
 /** Alle Tage, ältester zuerst */
 export const allDays = () => tx(['days'], 'readonly', (s) => rq(s('days').getAll()));
+/** Mittlerer Puls zwischen Einschlafen und Aufwachen aus Garmins Pulsreihe; null ohne Schlafzeiten oder wenn mehr als ein Drittel fehlt. sleep_start: Ortszeit, als wäre sie UTC */
+export function nightPulse(d, values) {
+  if (!d?.sleep_start || !(d.sleep_end > d.sleep_start) || !Array.isArray(values)) return null;
+  const local = (ms) => { const x = new Date(ms); return new Date(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate(), x.getUTCHours(), x.getUTCMinutes()).getTime(); };
+  const a = local(d.sleep_start), b = local(d.sleep_end), v = values.filter((p) => p?.[0] >= a && p[0] <= b && p[1] >= 25 && p[1] <= 240).map((p) => p[1]);
+  return v.length * 2 >= ((b - a) / 60000) * (2 / 3) ? Math.round(v.reduce((x, y) => x + y, 0) / v.length) : null; // ein Wert je 2 min
+}
+/** Ruhepuls und Nachtpuls, die in den Übersichten fehlen, aus den Tagesverläufen ergänzen (Garmin nennt den Ruhepuls dort auch) */
+export const fillPulse = () => tx(['days', 'raw'], 'readwrite', async (s) => {
+  const days = (await rq(s('days').getAll())).filter((d) => d.rhr == null || d.sleep_hr == null).slice(-60), raw = (k) => rq(s('raw').get(k));
+  for (const d of days) {
+    const [p, n, before] = await Promise.all([raw(`puls-tag|${d.date}`), raw(`schlaf-nacht|${d.date}`), raw(`puls-tag|${addDay(d.date, -1)}`)]), set = {};
+    const rhr = num(p?.json?.restingHeartRate, 20, 250) ?? num(n?.json?.restingHeartRate, 20, 250), list = [before, p].flatMap((x) => (Array.isArray(x?.json?.heartRateValues) ? x.json.heartRateValues : []));
+    if (d.rhr == null && rhr !== null) set.rhr = rhr;
+    const hr = d.sleep_hr == null ? num(n?.json?.dailySleepDTO?.avgHeartRate, 20, 250) ?? nightPulse(d, list) : null; if (hr !== null) set.sleep_hr = hr;
+    if (Object.keys(set).length) s('days').put({ ...d, ...set });
+  }
+});
 /** Pulsverläufe von Tag a bis b: Map Tag → [[ms, Puls], …] */
 export const pulseDays = (a, b) => tx(['raw'], 'readonly', async (s) => {
   const r = IDBKeyRange.bound(`puls-tag|${a}`, `puls-tag|${b}`), [keys, all] = await Promise.all([rq(s('raw').getAllKeys(r)), rq(s('raw').getAll(r))]);
   return new Map(keys.map((k, i) => [k.split('|')[1], all[i].json?.heartRateValues]).filter(([, v]) => Array.isArray(v)));
 });
+/** Antworten für einzelne Tage aus der letzten Woche: Map „Name|Tag“ → Antwort */
+const lately = (today) => tx(['raw'], 'readonly', async (s) => {
+  const names = QUERIES.filter((q) => q.step === 1 && q.depth > 1), out = new Map();
+  for (const { name } of names) { const r = IDBKeyRange.bound(`${name}|${addDay(today, -GAP_DAYS)}`, `${name}|${today}`), [keys, all] = await Promise.all([rq(s('raw').getAllKeys(r)), rq(s('raw').getAll(r))]); keys.forEach((k, i) => out.set(k, all[i].json)); }
+  return out;
+});
 export const info = () => tx(['meta'], 'readonly', async (s) => (await rq(s('meta').get('info'))) || {});
 const setInfo = (v) => tx(['meta'], 'readwrite', async (s) => { const m = s('meta'); m.put({ ...((await rq(m.get('info'))) || {}), ...v }, 'info'); });
-export async function wipe() { await stop(); await tx(['days', 'raw', 'meta'], 'readwrite', async (s) => { for (const n of ['days', 'raw', 'meta']) s(n).clear(); }); }
+export async function wipe() {
+  await stop(); await N()?.call('garmin.auto.drop').catch(() => {});
+  const { auto } = await info(); // „im Hintergrund“ bleibt ausgeschaltet, wenn es aus war
+  await tx(['days', 'raw', 'meta'], 'readwrite', async (s) => { for (const n of ['days', 'raw', 'meta']) s(n).clear(); if (auto === false) s('meta').put({ auto }, 'info'); });
+}
 /** Antwort, geordnete Werte und Stand in einem Zug speichern */
 const save = (job, json, today) => tx(['days', 'raw', 'meta'], 'readwrite', async (s) => {
   if (json != null) s('raw').put({ from: job.from, to: job.to, at: Date.now(), json }, `${job.name}|${job.from}`);
@@ -206,7 +253,33 @@ export const status = () => N().call('garmin.status');
 export const enterKey = () => N().call('garmin.key');
 export const forget = () => N().call('garmin.forget');
 export const PAUSE_MS = 1000, AUTO_MS = 5 * 3600000;
-let running = null, cancel = false;
+let running = null, cancel = false, collecting = null;
+/** Auftrag für den Abruf im Hintergrund (PulseJob.java) erneuern: an oder aus und wie viele Abfragen heute schon verbraucht sind */
+export async function arm(today) {
+  const i = await info(), u = i.used;
+  await N().call('garmin.auto.set', { on: i.auto !== false && i.last?.code !== 'schluessel', day: today, used: u?.day === today ? u.n : 0, most: autoMost(i) });
+}
+export const setAuto = (on) => setInfo({ auto: on });
+/** Was der Hintergrund geholt hat, übernehmen und seine Abfragen mitzählen. → true, wenn neuer Puls da ist. Der Abrufstand (state) bleibt: Tage davor können noch lückenhaft sein. */
+export const collect = (today) => (collecting ??= take(today).finally(() => { collecting = null; }));
+async function take(today) {
+  const f = await N().call('garmin.auto.found');
+  if (!f) return false;
+  const i = await info(), u = i.used, n = (u?.day === f.day ? u.n : 0) + (f.n || 0), json = f.json ? JSON.parse(f.json) : null;
+  const fresh = await tx(['raw', 'meta'], 'readwrite', async (s) => {
+    const key = `puls-tag|${f.day}`, m = s('meta'), old = json && await rq(s('raw').get(key)), ok = !!json && !(old?.at >= f.at);
+    if (ok) s('raw').put({ from: f.day, to: f.day, at: f.at, json }, key);
+    if (!u || f.day >= u.day) m.put({ ...i, ...(u && u.day !== f.day && u.n < BLOCKED && u.n > (i.best || 0) ? { best: u.n } : {}), used: { day: f.day, n: f.blocked ? BLOCKED : n }, ...(f.blocked ? learnLimit(i, n - 1, f.day) : {}) }, 'info');
+    return ok;
+  });
+  await N().call('garmin.auto.got', { rev: f.rev });
+  return fresh;
+}
+/** Soll die offene App den Puls von selbst holen? Nicht öfter als alle PULSE_MS und nur, solange das Tageslimit Platz lässt */
+export async function pulseDue(today, now = Date.now()) {
+  const [i, r] = await Promise.all([info(), tx(['raw'], 'readonly', (s) => rq(s('raw').get(`puls-tag|${today}`)))]), age = now - (r?.at || 0);
+  return i.last?.code !== 'schluessel' && !(i.used?.day === today && i.used.n >= autoMost(i)) && !(age >= 0 && age < PULSE_MS);
+}
 export const isRunning = () => !!running;
 export async function stop() { cancel = true; await running?.catch(() => {}); }
 /** Alles Fehlende abrufen. Ergebnis { ok, done, text }. Lehnt Garmin eine Gruppe ab, läuft es mit den übrigen weiter. only: nur das Neueste dieser Abfrage, der große Abruf bleibt fällig.
@@ -215,9 +288,11 @@ export function sync(today, progress = () => {}, pause = N().pause ?? PAUSE_MS, 
   if (running) return running;
   cancel = false;
   running = (async () => {
+    await collect(today).catch((e) => console.warn(e)); // zuerst: seine Abfragen zählen mit
     const state = (await tx(['meta'], 'readonly', (s) => rq(s('meta').get('state')))) || {}, bad = new Map();
-    const before = await info(), u = before.used, used = u?.day === today ? u.n : 0, most = dayLimit(before), keep = min(RESERVE, Math.floor(most / 4)), jobs = plan(state, today).filter((j) => !only || (j.name === only && !j.old && (j.to === today || state[only]?.b !== today)));
+    const before = await info(), u = before.used, used = u?.day === today ? u.n : 0, most = dayLimit(before), keep = min(RESERVE, Math.floor(most / 4)), gaps = only || before.gaps === today ? [] : gapsOf(await lately(today), state, today), jobs = plan(state, today, gaps).filter((j) => !only || (j.name === only && !j.old && (j.to === today || state[only]?.b !== today)));
     if (u && u.day !== today && u.n < BLOCKED && u.n > (before.best || 0)) await setInfo({ best: before.best = u.n }); // gestern ohne Sperre so weit gekommen
+    if (gaps.length) await setInfo({ gaps: today });
     let done = 0, sent = 0, end = null, later = 0;
     for (const [i, job] of jobs.entries()) {
       if (cancel) { end = { code: 'abbruch', text: 'Abruf angehalten.' }; break; }
@@ -239,6 +314,7 @@ export function sync(today, progress = () => {}, pause = N().pause ?? PAUSE_MS, 
     }
     const res = { ok: !end, code: end?.code ?? null, done, text: end?.text ?? '', later, limit: !later ? null : used >= BLOCKED ? 'garmin' : 'app', rejected: [...bad.keys()] };
     if (!only || res.code === 'schluessel') await setInfo({ tried: Date.now(), ...(end ? {} : { at: Date.now() }), last: res });
+    await arm(today).catch((e) => console.warn(e));
     return res;
   })().finally(() => { running = null; });
   return running;

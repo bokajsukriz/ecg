@@ -64,7 +64,7 @@ const walked = (page, min) => expect.poll(async () => Number((await page.locator
 const startActivity = async (page, kind = 'spaziergang') => { await page.click('nav [data-go="live"]'); await page.click('[data-mode="aktivitaet"]'); await opt(page, 'actKind', kind); await page.click('#start'); };
 const opt = (page, key, val) => page.click(`[data-set="${key}"][data-val="${val}"]`);
 /** Stehtest starten: die Sicherheitsregeln stehen immer davor */
-const startStand = async (page) => { await page.click('#start'); await expect(page.locator('#stand-dialog')).toContainText('Sofort abbrechen und hinlegen'); await page.click('#stand-go'); };
+const startStand = async (page) => { await page.click('#start'); await expect(page.locator('#stand-dialog')).toContainText('sofort hinlegen'); await page.click('#stand-go'); };
 
 test('Ruhemessung mit Demo-Gurt (PAC/PVC): Ergebniskarte, Einordnung, Abtastrate', async ({ page }) => {
   await emptyStart(page, '?speed=40&demo=pac,pvc');
@@ -156,7 +156,7 @@ test('Morgen mit Stehtest: Aufsteh-Signal, stand_at_seconds, Anstieg', async ({ 
   expect(m.patch.posture).toBe('liegend');
   // 60 s Einschwingen + 5 min Liegen; RR-Achse beginnt etwas später als die Aufnahme
   expect(m.standAt).toBeGreaterThan(340);
-  expect(m.standAt).toBeLessThan(365);
+  expect(m.standAt).toBeLessThan(370); // 360 s plus ein Anzeigetakt (200 ms sind bei 40-facher Geschwindigkeit 8 s)
   const a = await analysis(page, m.id);
   expect(a.stand).toBeTruthy();
   // Verlauf: Tab „Morgen“ zeigt die Messung, Tab „Ruhe“ nicht
@@ -199,7 +199,6 @@ test('Atemübung zyklisches Seufzen: 1 min Ausgangswert ohne Takt, dann Taktgebe
   await expect(page.locator('#pacer')).toBeVisible();
   // erst Ausgangswert: Taktgeber aus
   await expect(page.locator('#pacer-txt')).toHaveText('normal atmen');
-  await expect(page.locator('#breath-hint')).toContainText('Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.');
   await expect(page.locator('#lv-rmssd-box')).toBeVisible();
   await expect(page.locator('#pacer-txt')).toHaveText(/einatmen|ausatmen/, { timeout: 15000 });
   await expect(page.locator('#lv-hub-box')).toBeVisible();

@@ -7,11 +7,13 @@ import { rowMode, MODES, PROTOCOLS, POSTURES, ACTIVITIES, LEVELS, CAT_LABEL, act
 import { evalEvents, ONSET } from './weekly.js';
 import { BREATH } from './breath.js';
 import { slotsOf, awakeOf, actFrom, clock, SLOT } from './daycurve.js';
-import { dayLoad } from './dayload.js';
+import { dayLoad, offDays } from './dayload.js';
 import { perDay, withScreen, byApp, isSkipped } from './screentime.js';
 import { phonePulse } from './phonepulse.js';
 import { isRecAct, OPEN_NAME, WATCH_NAME } from './recacts.js';
-import { isCall, CALL_NAME } from './calls.js';
+import { isCall, isTalk, CALL_NAME } from './calls.js';
+import { areaPoints } from './areas.js';
+import { withComputer } from './computertime.js';
 import { STAND_SYMPTOMS } from './analysis/stehtest.js';
 import { DIARY_ACTIVITIES, DIARY_SYMPTOMS } from './views.js';
 
@@ -34,10 +36,13 @@ const cell = (v) => { const s = v === null || v === undefined ? '' : String(v); 
 const DAY = [
   ['wb', 'befinden', 1, 'eigene Angabe 0–10, 10 = sehr gut'],
   ...Q_ITEMS.map((q, i) => [`q${i}`, q.col, 0, `${q.label}, eigene Angabe am Abend 0–10, 10 = am stärksten`]),
-  ['load', 'aktiv_punkte', 0, 'Summe der Stufen aller eingetragenen Aktivitäten des Tages (leicht 1, mittel 2, schwer 3), ohne Pausen'],
+  ['load', 'aktiv_punkte', 0, 'Summe der Stufen aller eingetragenen Aktivitäten des Tages (leicht 1, mittel 2, schwer 3), ohne Pausen; steigt schon, wenn mehr eingetragen wird, und ist zwischen Zeiten mit vielen und wenigen Einträgen nicht vergleichbar'],
   ['lk', 'aktiv_kopf', 0, 'davon geistige Anstrengung; was geistig und körperlich ist, zählt in beiden Spalten; Aktivitäten ohne zugeordnete Art zählen nur in aktiv_punkte'],
+  ['lk_d', 'kopf_denken', 0, 'davon Denken (Arbeit, Bildschirm, Autofahren und Ähnliches)'],
+  ['lk_m', 'kopf_kontakt', 0, 'davon Kontakt mit Menschen (Gespräche, Besuche, Termine)'],
+  ['lk_a', 'kopf_aufregung', 0, 'davon Aufregung, Lärm und Reize'],
   ['lp', 'aktiv_koerper', 0, 'davon körperliche Anstrengung'],
-  ['effort', 'anstrengung', 0, 'von der App berechnet, 0–100, 50 = üblicher Tag: je 10 Minuten zählt das Höhere aus Puls über dem ruhigen Wachpuls und eigener Bewertung'],
+  ['effort', 'anstrengung', 0, 'von der App berechnet, 0–100, 50 = üblicher Tag: nur aus dem Puls der Uhr über dem ruhigen Wachpuls; geistige Anstrengung sieht man daran kaum, sie steht in aktiv_kopf'],
   ['steps', 'schritte', 0, 'Uhr'],
   ['intensity', 'intensiv_min', 0, 'Intensitätsminuten der Uhr, anstrengende doppelt gezählt'],
   ['stress', 'stress', 0, 'Garmin-Stresswert, Tagesmittel 0–100, aus der Herzfrequenzvariabilität geschätzt, kein Gefühl'],
@@ -56,6 +61,8 @@ const DAY = [
   ['scr', 'handy_min', 0, 'Handyzeit in Minuten; ausgenommen sind Apps, die die Person nicht mitzählt (etwa Meditation)'],
   ['scr_eve', 'handy_abend_min', 0, 'davon 21 bis 4 Uhr'],
   ['scr_long', 'handy_am_stueck_min', 0, 'längste Handyphase ohne 5 Minuten Pause'],
+  ['pc', 'computer_min', 0, 'Zeit am Computer mit Maus oder Tastatur in Minuten (ActivityWatch)'],
+  ['head', 'kopf_morgen', 0, 'eigene Angabe am Morgen, wie klar der Kopf ist: 1 klar, 2 mittel, 3 schlecht'],
   ['rmssd', 'morgen_rmssd', 0, 'HRV (RMSSD) in ms, morgens mit Brustgurt in Ruhe gemessen'],
   ['pulse', 'morgen_puls', 0, 'Puls derselben Messung'],
 ];
@@ -80,11 +87,11 @@ export function detrend(v) {
  * data: { rows (Verlaufszeilen), entries, watch (Tage der Uhr), pulse (Map Tag → Garmins Pulsreihe), screen ({ days, apps, skip }), phone (Puls am Handy je Tag) }
  * opts: { days (Zeitraum), notes, names (selbst vergebene Namen), apps, dates, alle standardmäßig aus; about (eigene Worte zum Hintergrund) und since (krank seit, JJJJ-MM-TT) } → { text, days, tooBig }
  */
-export function kiExport({ rows, entries = [], watch = [], pulse = new Map(), screen = { days: [], apps: {}, skip: {} }, phone = [] }, { today, days: span = 182, notes = false, names = false, apps = false, dates = false, about = '', since = null }) {
+export function kiExport({ rows, entries = [], watch = [], pulse = new Map(), screen = { days: [], apps: {}, skip: {} }, phone = [], computer = [] }, { today, days: span = 182, notes = false, names = false, apps = false, dates = false, about = '', since = null }) {
   rows = rows.filter((x) => !x.demo); // Demo-Gurt
   const out = (p) => isSkipped(p, screen.skip), per = perDay(screen.days, out);
   // Tage, für die es nur Uhr oder Bildschirmzeit gibt, gehören auch dazu: leerer Tag als Anfang der Liste
-  const from0 = addDays(today, 1 - span), first = [...watch.map((w) => w.date), ...screen.days.map((d) => d.date)].filter((k) => k >= from0 && k <= today).sort()[0];
+  const from0 = addDays(today, 1 - span), first = [...watch.map((w) => w.date), ...screen.days.map((d) => d.date), ...computer.map((d) => d.date)].filter((k) => k >= from0 && k <= today).sort()[0];
   const all = overviewDays(first && !rows.some((x) => x.kind === 'day' && x.datum === first) ? [{ kind: 'day', id: '', datum: first }, ...rows] : rows, today), from = all.length && all[0].date > from0 ? all[0].date : from0, inSpan = (k) => k >= from && k <= today;
   const T = dates ? (k) => k : (k) => String(Math.round((Date.parse(k) - Date.parse(today)) / 86400000)), tag = dates ? 'datum' : 'tag';
   // Selbst vergebene Namen: fest durchnummeriert, damit Muster erkennbar bleiben, ohne dass der Name mitkommt
@@ -94,14 +101,13 @@ export function kiExport({ rows, entries = [], watch = [], pulse = new Map(), sc
 
   // ---- Tage zusammenführen; was heute noch läuft, fehlt
   const by = new Map(watch.map((w) => [w.date, w])), diary = new Map(rows.filter((x) => x.kind === 'day').map((x) => [x.datum, x])), acts = actsOf(entries).filter((e) => e.act_name);
-  const actsOn = new Map(); for (const e of acts) { const k = dayOf(Date.parse(e.datetime)); actsOn.set(k, [...(actsOn.get(k) || []), e]); }
   const curve = new Map([...pulse].map(([k, v]) => [k, slotsOf(v, k)])), awake = (k) => awakeOf(k, by.get(k), by.get(addDays(k, 1)));
-  const full = new Map([...curve].map(([k, s]) => [k, { ...s, awake: awake(k), acts: actsOn.get(k) || [] }])), bad = new Set([...diary.values()].filter((x) => x.einbruch === 1 || x.infekt === 1).map((x) => x.datum));
+  const full = new Map([...curve].map(([k, s]) => [k, { ...s, awake: awake(k) }])), bad = offDays(rows);
   const near = (k) => new Map([...full].filter(([x]) => Math.abs(Date.parse(x) - Date.parse(k)) <= 45 * 86400000)); // derselbe Umkreis wie auf der Startseite
   const h = (s) => (fin(s) === null ? null : s / 3600), sumCat = (o, c) => { const a = Object.entries(o || {}).filter(([, v]) => v > 0); return a.length ? a.reduce((s, [n, v]) => s + ([c, 'b'].includes(actCat(n)) ? v : 0), 0) : null; };
-  const list = withScreen(withWatch(all, watch), per).map((d) => {
-    const w = by.get(d.date) || {}, now = d.date === today, done = (v) => (now ? null : fin(v));
-    return { ...d, ...Object.fromEntries(Q_ITEMS.map((_, i) => [`q${i}`, d.q?.[i] ?? null])), load: done(d.load), lk: done(sumCat(d.acts, 'k')), lp: done(sumCat(d.acts, 'p')), steps: done(d.steps), stress: done(d.stress), intensity: done(w.intensity_min),
+  const list = withComputer(withScreen(withWatch(all, watch), per), computer).map((d) => {
+    const w = by.get(d.date) || {}, ar = areaPoints(d.acts), now = d.date === today, done = (v) => (now ? null : fin(v));
+    return { ...d, ...Object.fromEntries(Q_ITEMS.map((_, i) => [`q${i}`, d.q?.[i] ?? null])), load: done(d.load), lk: done(sumCat(d.acts, 'k')), lp: done(sumCat(d.acts, 'p')), lk_d: done(ar?.denken), lk_m: done(ar?.menschen), lk_a: done(ar?.aufregung), steps: done(d.steps), stress: done(d.stress), intensity: done(w.intensity_min),
       bb_min: done(w.bb_min), deep_h: h(w.deep_s), rem_h: h(w.rem_s), awake_min: fin(w.awake_s) === null ? null : w.awake_s / 60, spo2: done(w.spo2),
       effort: now || !inSpan(d.date) ? null : dayLoad(near(d.date), d.date, { normal: (k) => k !== today && !bad.has(k) })?.score ?? null };
   });
@@ -132,14 +138,14 @@ export function kiExport({ rows, entries = [], watch = [], pulse = new Map(), sc
     '- Der Tag des Exports ist noch nicht zu Ende. Seine Tagessummen fehlen, und in den Kennzahlen zählt er nicht mit.',
     '- Ein leeres Feld heißt „nicht bekannt“, nie 0. Dezimalzeichen ist der Punkt. Uhrzeiten sind Ortszeit.',
     '- `zustand` ist die eigene Einschätzung des Tages: `normal` = gefragt und verneint; `dip` = sehr müde nach zu viel, erholt sich schnell; `einbruch` = deutlich schlechter als sonst, der Alltag ging nicht wie üblich (Crash, PEM); `tired_wired` = erschöpft und zugleich aufgedreht; leer = nicht angegeben.',
-    '- „Normale Tage“ in den Kennzahlen: Zustand `normal` und nicht in den 3 Tagen nach einem Einbruch.',
+    '- „Normale Tage“ in den Kennzahlen: Zustand `normal`, kein Infekt und nicht in den 3 Tagen nach einem Einbruch oder Infekt.',
     '- HRV heißt Herzfrequenzvariabilität. Ob ein Wert hoch oder niedrig ist, sagt nur der Vergleich mit den eigenen anderen Tagen.',
     ...(days.some((d) => d.est?.size) ? ['- `geschaetzt` = 1: Angaben dieses Tages wurden später aus alten Aufzeichnungen nachgetragen und sind unsicherer.'] : []),
     '', 'Bekannte Schwächen:', '',
     '- Die Person passt ihr Verhalten an: An schlechten Tagen macht sie weniger. Wenig Aktivität kann deshalb Folge statt Ursache sein.',
     '- Aufeinanderfolgende Tage ähneln sich und sind keine unabhängigen Beobachtungen. Aus 60 Tagen lernt man weniger, als es aussieht.',
     '- Einträge fehlen eher an schlechten Tagen. Neue Spalten beginnen erst, wenn eine Quelle dazukam (siehe K1, `seit`).',
-    '- Stress, Body Battery, Nacht-HRV und Ruhepuls kommen aus derselben Uhr und hängen rechnerisch zusammen. Stimmen sie überein, ist das keine unabhängige Bestätigung. Ebenso enthält `anstrengung` den Puls und die eigenen Bewertungen.',
+    '- Stress, Body Battery, Nacht-HRV und Ruhepuls kommen aus derselben Uhr und hängen rechnerisch zusammen. Stimmen sie überein, ist das keine unabhängige Bestätigung. Auch `anstrengung` kommt nur aus dem Puls dieser Uhr. Ein niedriger Wert heißt nicht, dass der Tag wenig Kraft gekostet hat.',
     '- Infekt, Medikamente, Zyklus, Wetter und Ereignisse im Leben sind nicht oder nur teilweise erfasst.',
     '', `Enthalten auf Wunsch der Person: ${shared.join(', ') || 'keine Zusatzangaben'}.${names ? '' : ' Selbst vergebene Namen sind durch Nummern ersetzt.'}`);
 
@@ -160,7 +166,7 @@ export function kiExport({ rows, entries = [], watch = [], pulse = new Map(), sc
     if (raw.length >= PAIR_MIN && spearman(raw) !== null) cor.push([COL[a].c, COL[b].c, lag, raw.length, r(spearman(raw), 2), net.length >= PAIR_MIN ? r(spearman(net), 2) : '']);
   }
   csv('K4 Zusammenhänge zwischen Tageswerten', ['Rangkorrelation nach Spearman von -1 bis 1, 0 = kein Zusammenhang. `tage_spaeter`: So viele Tage liegt `folge` nach `einfluss`. Bei Nachtwerten heißt 0 die Nacht davor und 1 die Nacht danach.',
-    `\`r_ohne_trend\` vergleicht jeweils mit dem Mittel der 14 Tage davor und danach und ist aussagekräftiger. Die Tabelle enthält ${cor.length} Vergleiche: Auch ohne echten Zusammenhang wären etwa ${Math.max(1, Math.round(cor.length / 20))} davon „auffällig“.${split ? ' Gerechnet nur mit Tagen seit Krankheitsbeginn.' : ''} Werte unter etwa 0.3 sind bei so wenigen Tagen kaum von Zufall zu unterscheiden. Seltene, aber starke Auslöser gehen in dieser Tabelle unter, dafür sind K3 und K7 da.`], ['einfluss', 'folge', 'tage_spaeter', 'n', 'r', 'r_ohne_trend'], cor);
+    `\`r_ohne_trend\` vergleicht jeweils mit dem Mittel der 14 Tage davor und danach und ist aussagekräftiger. Die Tabelle enthält ${cor.length} Vergleiche: Weil sich Nachbartage ähneln, sehen auch ohne echten Zusammenhang etwa ${Math.max(1, Math.round(cor.length / 8))} bis ${Math.max(2, Math.round(cor.length / 4))} davon „auffällig“ aus.${split ? ' Gerechnet nur mit Tagen seit Krankheitsbeginn.' : ''} Bei 60 Tagen kann der stärkste Zufallstreffer 0.4 erreichen, bei weniger Tagen mehr. Nenne einen Zusammenhang aus dieser Tabelle deshalb nie sicher, sondern nur als Vermutung, die sich in neuen Wochen bestätigen muss. Seltene, aber starke Auslöser gehen in dieser Tabelle unter, dafür sind K3 und K7 da.`], ['einfluss', 'folge', 'tage_spaeter', 'n', 'r', 'r_ohne_trend'], cor);
   const wk = WEEKLY.filter(has), weeks = [...new Set(part.map((d) => mondayOf(d.date)))], avg = (a) => wk.map((f) => { const v = vals(a, f); return v.length >= NEAR_MIN ? r(mean(v), Math.max(1, COL[f].d)) : ''; }), num = (a, s) => a.filter((d) => d.state === s).length;
   csv('K5 Mittel je Woche', `Woche ab Montag; ${dates ? 'das Datum' : 'die Tagesnummer'} nennt den Montag. Mittel ab 3 Werten.`, [`montag_${tag}`, 'tage', 'dips', 'einbruchstage', ...wk.map((f) => COL[f].c)], weeks.map((m) => { const a = part.filter((d) => mondayOf(d.date) === m); return [T(m), a.length, num(a, 'dip'), num(a, 'crash'), ...avg(a)]; }));
   csv('K6 Mittel je Wochentag', split ? 'Nur Tage seit Krankheitsbeginn.' : null, ['wochentag', 'tage', 'dips', 'einbruchstage', ...wk.map((f) => COL[f].c)], sick.length >= 21 ? WD.map((n, i) => { const a = sick.filter((d) => wd(d.date) === i); return [n, a.length, num(a, 'dip'), num(a, 'crash'), ...avg(a)]; }) : []);
@@ -194,7 +200,7 @@ export function kiExport({ rows, entries = [], watch = [], pulse = new Map(), sc
     hours.map(([k, s]) => [T(k), ...Array.from({ length: 24 }, (_, i) => { const v = s.v.slice(i * per1, (i + 1) * per1).filter((x) => x !== null); return v.length ? r(mean(v)) : ''; })]));
   csv('T3 Aktivitäten mit Uhrzeit', 'Nur Aktivitäten, zu denen eine Uhrzeit bekannt ist; in T1 können weitere stehen. Beginn, Dauer in Minuten und eigene Bewertung der Anstrengung (1 leicht, 2 mittel, 3 schwer; leer = nicht bewertet). `puls`: mittlerer Puls der Uhr in dieser Zeit. `quelle`: von Hand, Messung mit Brustgurt, Uhr oder Anrufliste.', [tag, 'von', 'minuten', 'aktivitaet', 'stufe', 'puls', 'quelle'],
     acts.filter((e) => inSpan(dayOf(Date.parse(e.datetime)))).map((e) => { const k = dayOf(Date.parse(e.datetime)), a = actFrom(e), v = (curve.get(k)?.v || []).filter((x, i) => x !== null && (i + 1) * SLOT > a && i * SLOT < a + e.act_min);
-      return [T(k), clock(a), r(e.act_min), actName(e.act_name), [1, 2, 3].includes(e.act_strength) ? e.act_strength : '', v.length ? r(mean(v)) : '', isCall(e) ? 'Anrufliste' : isRecAct(e) ? (String(e.entry_id).startsWith('act-uhr-') ? 'Uhr' : 'Brustgurt') : 'von Hand']; }));
+      return [T(k), clock(a), r(e.act_min), actName(e.act_name), [1, 2, 3].includes(e.act_strength) ? e.act_strength : '', v.length ? r(mean(v)) : '', isTalk(e) ? 'Messenger' : isCall(e) ? 'Anrufliste' : isRecAct(e) ? (String(e.entry_id).startsWith('act-uhr-') ? 'Uhr' : 'Brustgurt') : 'von Hand']; }));
 
   const kindOf = (x) => { const m = rowMode(x), a = m === 'aktivitaet' ? ACTIVITIES[x.aktivitaet] || (x.protocol === 'gehen' ? 'Spaziergang' : '') : m === 'atemuebung' ? BREATH[x.atemuebung]?.label : m === 'morgen' && x.protocol === 'stehtest' ? 'mit Stehtest' : x.protocol === 'handyvergleich' ? PROTOCOLS.handyvergleich : ''; return [MODES[m] || 'Messung', a].filter(Boolean).join(', '); };
   const stand = (t) => String(t || '').split(/;\s*/).filter((s) => STAND_SYMPTOMS.includes(s)).join('; '), yes = (v) => ([true, 1, '1', 'true'].includes(v) ? 1 : '');

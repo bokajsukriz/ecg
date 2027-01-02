@@ -42,8 +42,8 @@ export const daysHtml = (days) => (!days.length ? '' : `<div class="card" id="re
     <table class="res-top"><tr><th></th><th>1.</th><th>2.</th><th>3.</th></tr>${days.map((d) => `<tr><td>Tag ${d.day}</td>${d.top.map((p) => `<td><span><b>${perMinText(p.per_min)}</b><small>${fmt(p.swing, 1)}/min</small></span></td>`).join('')}</tr>`).join('')}</table>
     <p class="small muted">Groß das Tempo in Atemzügen pro Minute, darunter der Puls-Hub: um so viele Schläge pro Minute schwankt dein Puls je Atemzug. Unterschiede zwischen den beiden Blöcken eines Tages sind herausgerechnet.</p></div>`);
 
-const SAFETY = `<p class="small muted">Atme leicht und bequem, nicht extra tief. Bei Schwindel, Kribbeln oder Luftnot aufhören und normal weiteratmen. Bei bekannten Rhythmusstörungen, vielen Extraschlägen oder Kreislaufproblemen im Stehen vorher ärztlich klären.</p>`;
-const LIMIT = `<p class="small muted">Der Test zeigt, bei welchem Tempo dein Puls am stärksten mitschwingt. Dass dieses Tempo besser wirkt als einfach 6 pro Minute, ist nicht belegt. Der Wert kann sich mit der Zeit ändern. Kein Medizinprodukt, keine Diagnose.</p>`;
+const SAFETY = `<p class="small muted">Atme leicht und bequem, nicht extra tief. Bei Schwindel aufhören.</p>`;
+const LIMIT = `<p class="small muted">Der Test zeigt, bei welchem Tempo dein Puls am stärksten mitschwingt. Dass dieses Tempo besser wirkt als einfach 6 pro Minute, ist nicht belegt. Der Wert kann sich mit der Zeit ändern.</p>`;
 
 function progressHtml(st) {
   const days = st.total / BLOCKS_PER_DAY, d = Math.floor(st.next / BLOCKS_PER_DAY) + 1, b = st.next % BLOCKS_PER_DAY + 1;

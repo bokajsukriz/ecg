@@ -8,6 +8,7 @@ import { mergeEntry, mergeContext, findEntry, isFragment } from './merge.js';
 import { effectiveContext, PATCH_KEYS } from './recfiles.js';
 import * as garmin from './garmin.js';
 import * as screentime from './screentime.js';
+import * as computertime from './computertime.js';
 import { SURVEY_COLS, SURVEY_NUM_COLS, SURVEY_KINDS, W_FIELDS, parseW } from './survey.js';
 
 const dec = new TextDecoder();
@@ -15,9 +16,13 @@ const text = (u8) => dec.decode(u8).replace(/^﻿/, '');
 export const SUMMARY_COLS = ['entry_id', 'datetime', 'source', 'quality', 'protocol', 'posture', 'context', 'hr_bpm',
   'rmssd_ms', 'sdnn_ms', 'lf_ms2', 'hf_ms2', 'lf_hf', 'stressindex', 'extra_beats', 'stand_rise_bpm', 'garmin_night_hrv_ms',
   'wellbeing_0_10', 'note', 'walk_hr_steady_bpm', 'walk_hrr60_bpm', 'route', 'symptoms', 'activities', 'steps', 'garmin_stress',
-  ...SURVEY_COLS, 'mode', 'counts', 'est'];
+  ...SURVEY_COLS, 'mode', 'counts', 'est', 'garmin_auto'];
 const NUM_COLS = new Set(['hr_bpm', 'rmssd_ms', 'sdnn_ms', 'lf_ms2', 'hf_ms2', 'lf_hf', 'stressindex', 'extra_beats', 'stand_rise_bpm', 'garmin_night_hrv_ms', 'wellbeing_0_10', 'walk_hr_steady_bpm', 'walk_hrr60_bpm', 'steps', 'garmin_stress', ...SURVEY_NUM_COLS, 'counts']);
 const W_SET = new Set(W_FIELDS);
+/** Gehört zu diesem Gerät, nicht ins Backup */
+export const SKIP_SETTINGS = new Set(['backupDir', 'backupName', 'backupWriting', 'lastFullBackup', 'lastAutoBackup', 'lastAutoBackupTry', 'backupChanged', 'welcomed', 'prefs', 'updateTried', 'updateFound', 'afterHide']);
+/** Welche Garmin-Werte von selbst ins Tagebuch kamen (garmin.js, planDiary): { Feld: Wert } als JSON */
+function parseAuto(v) { try { const o = JSON.parse(v); return o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).filter(([, x]) => Number.isFinite(x))) : null; } catch { return null; } }
 
 /** summaries.csv → Einträge */
 export function parseSummaries(u8) {
@@ -26,10 +31,11 @@ export function parseSummaries(u8) {
     const e = {};
     t.header.forEach((h, j) => {
       const v = (r[j] ?? '').trim();
-      e[h] = v === '' ? null : W_SET.has(h) ? parseW(v) : NUM_COLS.has(h) ? Number(v) : v;
+      e[h] = v === '' ? null : h === 'garmin_auto' ? parseAuto(v) : W_SET.has(h) ? parseW(v) : NUM_COLS.has(h) ? Number(v) : v;
     });
     e.kind = e.entry_kind === 'day' || SURVEY_KINDS.includes(e.entry_kind) ? e.entry_kind : 'summary';
     delete e.entry_kind;
+    if (!e.garmin_auto) delete e.garmin_auto;
     return e;
   }).filter((e) => e.entry_id && !isFragment(e));
 }
@@ -56,7 +62,7 @@ async function inspectRecordingZip(bytes, label, expectSha) {
  * → { recordings, entries, newRecordings, newEntries, merges, settings, errors, range: [von, bis] }
  */
 export async function inspect(files, onProgress = () => {}) {
-  const out = { recordings: [], entries: [], settings: null, prefs: null, garmin: [], screen: [], errors: [], containers: 0, singles: 0, settingsOnly: 0 };
+  const out = { recordings: [], entries: [], settings: null, prefs: null, garmin: [], screen: [], computer: [], errors: [], containers: 0, singles: 0, settingsOnly: 0 };
   let i = 0;
   for (const file of files) {
     onProgress(i++, files.length, file.name);
@@ -82,7 +88,8 @@ export async function inspect(files, onProgress = () => {}) {
           } catch (e) { out.errors.push(e.message); }
         }
         const sf = z.get(m.summaries || 'summaries.csv');
-        if (sf) out.entries.push(...parseSummaries(await sf.read()).map((e) => ({ ...e, created: m.created })));
+        if (sf) { try { out.entries.push(...parseSummaries(await sf.read()).map((e) => ({ ...e, created: m.created }))); } catch { out.errors.push(`${file.name}: summaries.csv ist beschädigt. Tagebuch und Einträge fehlen deshalb.`); } }
+        if (m.skipped?.length) out.errors.push(`${file.name}: ${m.skipped.length} ${m.skipped.length === 1 ? 'Messung war' : 'Messungen waren'} schon beim Sichern nicht lesbar und ${m.skipped.length === 1 ? 'fehlt' : 'fehlen'}.`);
         // settings.json: ab App 2.2 persönliche Einstellungen (hrv-settings); in älteren Backups der Bedienzustand der App
         const st = z.get(m.settings || 'settings.json');
         if (st) {
@@ -97,6 +104,8 @@ export async function inspect(files, onProgress = () => {}) {
         if (ga) { try { out.garmin.push({ ...garmin.parseBackup(text(await ga.read())), created: m.created }); } catch (e) { out.errors.push(`${file.name}: Garmin-Daten nicht lesbar (${e.message})`); } }
         const sc = z.get(m.screen || 'bildschirm.json');
         if (sc) { try { out.screen.push(screentime.parseBackup(text(await sc.read()))); } catch (e) { out.errors.push(`${file.name}: Bildschirmzeit nicht lesbar (${e.message})`); } }
+        const pc = z.get(m.computer || 'computer.json');
+        if (pc) { try { out.computer.push(computertime.parseBackup(text(await pc.read()))); } catch (e) { out.errors.push(`${file.name}: Computerzeit nicht lesbar (${e.message})`); } }
       } else if (findByBase(z, 'study_meta.json')) {
         out.singles++;
         out.recordings.push(await inspectRecordingZip(bytes, file.name));
@@ -125,13 +134,39 @@ export async function inspect(files, onProgress = () => {}) {
   // Abgleich mit dem Bestand; was im Papierkorb liegt, bleibt dort
   const [metas, entries] = await Promise.all([store.allMeta(), store.allEntries()]);
   const haveR = new Set(metas.map((m) => String(m.id)));
+  // Endgültig Gelöschtes bleibt gelöscht, außer man holt es ausdrücklich zurück
+  const local = await store.allSettings(), gone = new Set(['gone', 'callsGone', 'recActsGone'].flatMap((k) => local[k] || []).map(String));
+  out.gone = [...out.recordings.filter((r) => gone.has(r.study_id)).map((r) => r.study_id), ...out.entries.filter((e) => gone.has(String(e.entry_id))).map((e) => e.entry_id)];
+  const isGone = new Set(out.gone.map(String));
   for (const r of out.recordings) r.duplicate = haveR.has(r.study_id);
   for (const e of out.entries) e.duplicate = !!findEntry(entries, e);
   const dates = [...out.recordings.map((r) => r.datetime), ...out.entries.map((e) => e.datetime)].filter(Boolean).map((d) => new Date(d)).filter((d) => !isNaN(d));
   out.range = dates.length ? [new Date(Math.min(...dates)), new Date(Math.max(...dates))] : null;
-  out.newRecordings = out.recordings.filter((r) => !r.duplicate);
-  out.newEntries = out.entries.filter((e) => !e.duplicate);
+  out.newRecordings = out.recordings.filter((r) => !r.duplicate && !isGone.has(r.study_id));
+  out.newEntries = out.entries.filter((e) => !e.duplicate && !isGone.has(String(e.entry_id)));
+  out.backRecordings = out.recordings.filter((r) => !r.duplicate && isGone.has(r.study_id));
+  out.backEntries = out.entries.filter((e) => !e.duplicate && isGone.has(String(e.entry_id)));
   out.merges = await planMerges(out);
+  out.fill = fillSettings(local, out.settings);
+  return out;
+}
+
+/** Zuletzt gewählte Ansichten und Zugriffe auf Handydaten: nicht nebenbei aus einem Backup übernehmen */
+export const VIEW_SETTINGS = new Set(['histLage', 'histRange', 'histSummaries', 'histTab', 'homeTrend', 'ovSpan', 'resShow', 'liveRange', 'liveLage']);
+const ACCESS = new Set(['screenTime', 'calls', 'warn', 'warnMin', 'autoBackup']);
+const LISTS = new Set(['customSymptoms', 'customActivities', 'gone', 'callsGone', 'recActsGone']);
+const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+/** Einstellungen der App aus einem Backup ergänzen: Listen werden vereint, sonst kommt nur dazu, was hier noch nie eingestellt wurde → { Schlüssel: Wert } */
+export function fillSettings(own, inc) {
+  const out = {}, join = (a, b) => [...new Set([...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])])];
+  for (const [k, v] of Object.entries(inc || {})) {
+    if (SKIP_SETTINGS.has(k) || VIEW_SETTINGS.has(k) || ACCESS.has(k) || v == null) continue;
+    const old = own[k];
+    let now = old ?? v;
+    if (LISTS.has(k)) now = join(old, v);
+    else if (['actCat', 'actArea'].includes(k) && isObj(v)) now = { ...v, ...old };
+    if (JSON.stringify(now) !== JSON.stringify(old)) out[k] = now;
+  }
   return out;
 }
 
@@ -175,20 +210,23 @@ const toEntry = ({ duplicate, created, ...clean }) => ({ ...clean, imported: new
  * Übernimmt Neues und gleicht schon Vorhandenes Angabe für Angabe ab, ganz oder gar nicht.
  * overwrite: Angaben aus dem Backup ersetzen abweichende; sonst wird nur Leeres ergänzt.
  */
-export async function apply(preview, { applySettings = false, overwrite = true } = {}) {
+export async function apply(preview, { applySettings = false, overwrite = true, bringBack = false } = {}) {
   const metas = [], blobs = [], entries = [], merges = await planMerges(preview, { overwrite });
-  for (const r of preview.newRecordings) {
+  for (const r of [...preview.newRecordings, ...(bringBack ? preview.backRecordings : [])]) {
     if (await store.getMeta(r.study_id)) continue;
     const { blob, meta } = await toRecords(r);
     blobs.push(blob); metas.push(meta);
   }
   const have = await store.allEntries();
-  for (const e of preview.newEntries) if (!findEntry(have, e)) entries.push(toEntry(e));
+  for (const e of [...preview.newEntries, ...(bringBack ? preview.backEntries : [])]) if (!findEntry(have, e)) entries.push(toEntry(e));
+  const local = await store.allSettings(), settings = fillSettings(local, preview.settings);
+  if (applySettings) { Object.assign(settings, Object.fromEntries(Object.entries(preview.settings || {}).filter(([k]) => !SKIP_SETTINGS.has(k)))); if (preview.prefs) settings.prefs = mergeSettings(local.prefs || emptySettings(), preview.prefs); }
+  if (bringBack) { const back = new Set(preview.gone.map(String)); for (const k of ['gone', 'callsGone', 'recActsGone']) if (settings[k] || local[k]) settings[k] = (settings[k] || local[k]).filter((id) => !back.has(String(id))); }
   const changedRecs = merges.filter((m) => m.meta).map((m) => m.meta);
   await store.addAll({ metas: [...metas, ...changedRecs], blobs, entries: [...entries, ...merges.filter((m) => m.entry).map((m) => m.entry)], dropAnalyses: changedRecs.map((m) => m.id),
     dropEntries: have.filter(isFragment).map((e) => e.entry_id),
-    settings: { ...(applySettings ? preview.settings : {}), welcomed: true } });
-  return { recordings: metas.length, entries: entries.length, merged: merges.length, garminError: await applyGarmin(preview), screenError: await applyScreen(preview) };
+    settings: { ...settings, welcomed: true } });
+  return { recordings: metas.length, entries: entries.length, merged: merges.length, garminError: await applyGarmin(preview), screenError: await applyScreen(preview), computerError: await applyComputer(preview) };
 }
 
 /** Garmin-Daten liegen in einer eigenen Datenbank und kommen deshalb nach den Messungen dran. Ergebnis: Fehlertext oder null */
@@ -201,6 +239,11 @@ async function applyGarmin(preview, fresh = false) {
 async function applyScreen(preview, fresh = false) {
   if (!preview.screen?.length) return null;
   try { if (fresh) await screentime.wipe(); for (const s of preview.screen) await screentime.merge(s); return null; } catch (e) { return e.message || e.name; }
+}
+
+async function applyComputer(preview, fresh = false) {
+  if (!preview.computer?.length) return null;
+  try { if (fresh) await computertime.wipe(); for (const d of preview.computer) await computertime.merge(d); return null; } catch (e) { return e.message || e.name; }
 }
 
 /** Nur ein vollständig lesbarer Backup-Container darf alles ersetzen */
@@ -216,7 +259,7 @@ export async function replaceAll(preview) {
     metas: [...recs.values()].map((x) => x.meta), blobs: [...recs.values()].map((x) => x.blob), entries: [...entries.values()],
     settings: { ...preview.settings, welcomed: true, ...(preview.prefs ? { prefs: mergeSettings(emptySettings(), preview.prefs) } : {}) },
     // ohne „zuletzt gesichert“ hebt das nächste automatische Backup die Datei im Backup-Ordner auf (backup.keepForeign)
-    dropSettings: ['lastAutoBackup', 'lastFullBackup', 'lastAutoBackupTry', 'backupChanged'],
+    dropSettings: ['backupName', 'backupWriting', 'lastAutoBackup', 'lastFullBackup', 'lastAutoBackupTry', 'backupChanged'],
   });
-  return { recordings: recs.size, entries: entries.size, garminError: await applyGarmin(preview, true), screenError: await applyScreen(preview, true) };
+  return { recordings: recs.size, entries: entries.size, garminError: await applyGarmin(preview, true), screenError: await applyScreen(preview, true), computerError: await applyComputer(preview, true) };
 }

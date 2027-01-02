@@ -17,6 +17,7 @@ import org.json.*;
  * erst vollständig weiter. Zugriff nur auf Ordner, die der Nutzer selbst gewählt hat.
  */
 class Files {
+    static final int SAVE = 30000; // Kennzahlen ab hier gehören zu „Speichern unter“
     static class Problem extends Exception { final String name; Problem(String name, String message) { super(message); this.name = name; } }
     private static class Out { File file; OutputStream stream; JSONObject target; }
 
@@ -79,10 +80,14 @@ class Files {
                     act.files(r, new MainActivity.Job() { public void run() throws Exception {
                         try {
                             if (data == null || data.getData() == null) throw new Problem("AbortError", "Abgebrochen");
-                            copy(o.file, data.getData(), "wt"); r.ok(null);
+                            try { copy(o.file, data.getData(), "wt"); } catch (Exception e) { // keine halbe Datei liegen lassen, die wie ein Backup aussieht
+                                try { DocumentsContract.deleteDocument(cr, data.getData()); } catch (Exception x) { /* egal */ }
+                                throw e;
+                            }
+                            r.ok(null);
                         } finally { o.file.delete(); }
                     } });
-                } });
+                } }, SAVE);
             } else throw new Problem("TypeError", "Unbekanntes Ziel");
         } finally { if (!later) o.file.delete(); }
     }
@@ -105,6 +110,12 @@ class Files {
             i.setClipData(c); i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         }
         act.runOnUiThread(new Runnable() { public void run() { act.startActivity(Intent.createChooser(i, null)); } });
+    }
+
+    /** Angelegt, aber nie beschrieben: wieder entfernen. Eine vorhandene Datei mit Inhalt bleibt. */
+    void dropEmpty(Uri u) {
+        try (Cursor c = cr.query(u, new String[] {Document.COLUMN_SIZE}, null, null, null)) { if (c == null || !c.moveToFirst() || c.isNull(0) || c.getLong(0) != 0) return; } catch (RuntimeException e) { return; }
+        try { DocumentsContract.deleteDocument(cr, u); } catch (Exception e) { /* egal */ }
     }
 
     // ---- Ordner
@@ -137,14 +148,31 @@ class Files {
         }
         return null;
     }
+    /** Wie find. Liegt nur noch die vorläufige Fassung da, ist sie vollständig (die alte Datei geht erst danach weg) und bekommt ihren richtigen Namen. */
+    private Object[] have(Uri tree, String name) {
+        Object[] f = find(tree, name), rest = f == null ? find(tree, TMP + name) : null;
+        if (rest == null) return f;
+        try { DocumentsContract.renameDocument(cr, (Uri) rest[0], name); } catch (Exception e) { /* kann nicht jeder Speicherort */ }
+        return find(tree, name);
+    }
+    /** Reste früherer Versuche: neu_x.zip, auch neu_x (1).zip, außer keep */
+    private void clear(Uri tree, String name, Uri keep) {
+        int dot = name.lastIndexOf('.'); String pre = TMP + (dot < 0 ? name : name.substring(0, dot)), id = DocumentsContract.getDocumentId(keep);
+        List<Uri> gone = new ArrayList<>();
+        try (Cursor c = cr.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)), new String[] {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+            while (c != null && c.moveToNext()) { String n = String.valueOf(c.getString(1)); if ((n.equals(TMP + name) || n.startsWith(pre + " (")) && !c.getString(0).equals(id)) gone.add(DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))); }
+        }
+        for (Uri u : gone) try { DocumentsContract.deleteDocument(cr, u); } catch (Exception e) { /* beim nächsten Mal */ }
+    }
+    private static final String TMP = "neu_";
     /** Erst unter vorläufigem Namen vollständig schreiben und zurücklesen, dann die alte Datei ersetzen: Ein Abbruch kostet nie das letzte Backup. */
     private void put(Uri tree, String name, File src) throws Exception {
-        String tmp = "neu_" + name;
-        Object[] rest = find(tree, tmp), old = find(tree, name);
-        if (rest != null) DocumentsContract.deleteDocument(cr, (Uri) rest[0]);
+        String tmp = TMP + name;
+        Object[] old = have(tree, name);
         Uri fresh = DocumentsContract.createDocument(cr, root(tree), type(name), old == null ? name : tmp);
         if (fresh == null) throw new Problem("NoModificationAllowedError", "Datei lässt sich nicht anlegen");
         try { copy(src, fresh, "w"); } catch (Exception e) { try { DocumentsContract.deleteDocument(cr, fresh); } catch (Exception x) { /* egal */ } throw e; }
+        clear(tree, name, fresh); // erst jetzt: bis hierher könnte ein Rest das einzige Backup sein
         if (old == null) return;
         DocumentsContract.deleteDocument(cr, (Uri) old[0]);
         try { if (DocumentsContract.renameDocument(cr, fresh, name) != null || find(tree, name) != null) return; } catch (Exception e) { /* kann nicht jeder Speicherort */ }
@@ -164,7 +192,9 @@ class Files {
         byte[] buf = new byte[65536];
         for (int n; (n = in.read(buf)) > 0; ) { crc.update(buf, 0, n); if (out != null) out.write(buf, 0, n); }
     }
-    boolean exists(String uri, String name) throws Exception { return find(tree(uri), safeName(name)) != null; }
+    boolean exists(String uri, String name) throws Exception { return have(tree(uri), safeName(name)) != null; }
+    /** { size, lastModified } ohne die Datei zu lesen; null, wenn es sie nicht gibt */
+    JSONObject info(String uri, String name) throws Exception { Object[] f = have(tree(uri), safeName(name)); return f == null ? null : new JSONObject().put("size", f[1]).put("lastModified", f[2]); }
     void remove(String uri, String name) throws Exception {
         Object[] f = find(tree(uri), safeName(name));
         if (f == null) throw new Problem("NotFoundError", "Datei nicht gefunden");
@@ -173,7 +203,7 @@ class Files {
 
     // ---- Lesen
     JSONObject read(String uri, String name) throws Exception {
-        Object[] f = find(tree(uri), safeName(name));
+        Object[] f = have(tree(uri), safeName(name));
         if (f == null) throw new Problem("NotFoundError", "Datei nicht gefunden");
         ins.put(++seq, new BufferedInputStream(cr.openInputStream((Uri) f[0])));
         return new JSONObject().put("h", seq).put("lastModified", f[2]).put("type", type(name));

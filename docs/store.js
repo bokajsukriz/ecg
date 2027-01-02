@@ -243,7 +243,10 @@ export const allAnalyses = () => tx('analyses', 'readonly', (s) => s.getAll());
 export const putEntry = (e) => tx('entries', 'readwrite', (s) => s.put(e));
 export const getEntry = (id) => tx('entries', 'readonly', (s) => s.get(id));
 export const allEntries = () => tx('entries', 'readonly', (s) => s.getAll());
-export const deleteEntryForever = (id) => tx('entries', 'readwrite', (s) => s.delete(id));
+/** gone: auf Wunsch gelöscht, kommt auch mit einem älteren Backup nicht wieder (importer.js) */
+export async function deleteEntryForever(id, { gone = false } = {}) { if (gone) await noteGone(id); await tx('entries', 'readwrite', (s) => s.delete(id)); }
+const GONE_MAX = 5000;
+const noteGone = (id) => tx('settings', 'readwrite', (s) => { const r = s.get('gone'); r.onsuccess = () => s.put({ key: 'gone', value: [...new Set([...(r.result?.value || []), String(id)])].slice(-GONE_MAX) }); return r; });
 
 // ---- Einstellungen
 export async function getSetting(key, fallback = null) {
@@ -251,14 +254,18 @@ export async function getSetting(key, fallback = null) {
   if (r?.value?.ekgDir) return globalThis.ekgNative?.dir(r.value) ?? fallback; // Backup-Ordner der Android-App (native.js)
   return r === undefined ? fallback : r.value;
 }
-export const setSetting = (key, value) => tx('settings', 'readwrite', (s) => s.put({ key, value }));
+let settingHook = null;
+/** fn(Schlüssel) nach jeder geänderten Einstellung (app.js: Backup vormerken) */
+export const onSetting = (fn) => { settingHook = fn; };
+export async function setSetting(key, value) { const r = await tx('settings', 'readwrite', (s) => s.put({ key, value })); settingHook?.(key); return r; }
 export async function allSettings() {
   const rows = await tx('settings', 'readonly', (s) => s.getAll());
   return Object.fromEntries(rows.map((r) => [r.key, r.value]));
 }
 
 /** Endgültig löschen (nur aus dem Papierkorb heraus) */
-export async function deleteRec(id) {
+export async function deleteRec(id, { gone = true } = {}) {
+  if (gone) await noteGone(id);
   await tx('chunks', 'readwrite', (s) => s.delete(IDBKeyRange.bound([id, 0], [id, Infinity])));
   await tx('blobs', 'readwrite', (s) => s.delete(id));
   await tx('analyses', 'readwrite', (s) => s.delete(id));

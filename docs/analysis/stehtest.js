@@ -84,7 +84,7 @@ export function pulseDrop(sm, base) {
  * raw: { t_ms, rr_ms, flagged } für den 30:15-Quotienten, mask: gapMask (Schläge in Signallücken zählen nicht als Puls).
  * → { status: ok | grenz | auff | offen, badge, headline, alerts, checks, extras, plot, r3015, r3015_reason }
  */
-export function leanTest({ rrClean, standAt, stand, bpList, rmssdLie = NaN, raw = null, mask = null, sym = null, abort = null, limit = HR_RISE }) {
+export function leanTest({ rrClean, standAt, stand, bpList, rmssdLie = NaN, raw = null, mask = null, sym = null, abort = null, limit = HR_RISE, morning = false }) {
   const ob = orthoBp(bpList, stand, limit);
   const rr = F(rrClean), t = cumsum(rr).map((v) => v / 1000);
   const hrAt = (a, b) => { const x = []; for (let i = 0; i < t.length; i++) if (t[i] >= a && t[i] < b && !(mask && mask[i])) x.push(60000 / rr[i]); return x; };
@@ -138,15 +138,15 @@ export function leanTest({ rrClean, standAt, stand, bpList, rmssdLie = NaN, raw 
   // Gesamteinordnung
   const sI = Number.isFinite(sus) ? sgn(sus) : '–';
   const later = 'Das schließt eine Kreislaufstörung im Stehen nicht aus.';
-  let status, headline, badge = null;
-  if (abort === 'beschwerden') { status = 'auff'; headline = `Nach ${mmss(standS)} min wegen Beschwerden beendet. Das war richtig und ist selbst ein auffälliges Ergebnis, unabhängig von Puls und Blutdruck. Bitte ärztlich abklären lassen und den Test bis dahin nicht wiederholen. Keine Diagnose.`; }
-  else if (bpState === 'warn') { status = 'auff'; headline = `Blutdruckabfall über der üblichen Schwelle (${ob.oh === 'frueh' ? 'innerhalb von 3 min' : 'verzögert'}); Puls ${sI}/min. Ärztlich abklären lassen, besonders mit Schwindel oder Schwarzwerden vor Augen. Keine Diagnose.`; }
-  else if (hrState === 'warn') { status = 'auff'; headline = `Pulsanstieg ${sI}/min (Schwelle ${limit}) ${bpState === 'ok' ? 'ohne Blutdruckabfall: das ist das Pulskriterium, das bei POTS verwendet wird' : bpState === 'grenz' ? 'mit möglichem Blutdruckabfall (nur ein Wert)' : '(Blutdruck nicht beurteilbar)'}. Das ist ein Hinweis, keine Diagnose: Dafür braucht es Beschwerden über Monate und eine ärztliche Abklärung.`; }
+  let status, headline, badge = null, single = false; // single: nur der Puls, ohne Beschwerden; auffällig erst, wenn es sich wiederholt (leanBlock)
+  if (abort === 'beschwerden') { status = 'auff'; headline = `Nach ${mmss(standS)} min wegen Beschwerden beendet. Das war richtig und ist selbst ein auffälliges Ergebnis, unabhängig von Puls und Blutdruck. Bitte ärztlich abklären lassen und den Test bis dahin nicht wiederholen.`; }
+  else if (bpState === 'warn') { status = 'auff'; headline = `Blutdruckabfall über der üblichen Schwelle (${ob.oh === 'frueh' ? 'innerhalb von 3 min' : 'verzögert'}); Puls ${sI}/min. Ärztlich abklären lassen, besonders mit Schwindel oder Schwarzwerden vor Augen.`; }
+  else if (hrState === 'warn') { single = !felt.length && !ext.high.length && bpState !== 'grenz'; status = single ? 'grenz' : 'auff'; if (single) badge = 'bitte wiederholen'; headline = `Pulsanstieg ${sI}/min (Schwelle ${limit}) ${bpState === 'ok' ? 'ohne Blutdruckabfall: das ist das Pulskriterium, das bei POTS verwendet wird' : bpState === 'grenz' ? 'mit möglichem Blutdruckabfall (nur ein Wert)' : '(Blutdruck nicht beurteilbar)'}. ${morning ? 'Morgens erreicht das auch etwa jeder dritte Gesunde. ' : ''}Wiederhole den Test an einem anderen Tag zur selben Uhrzeit; Beschwerden im Stehen zählen mehr als die Zahl. Das ist ein Hinweis, keine Diagnose: Dafür braucht es Beschwerden über Monate und eine ärztliche Abklärung.`; }
   else if (ext.high.length) { status = 'auff'; headline = `Sehr hoher Blutdruck gemessen (siehe Hinweis); Puls ${sI}/min.`; }
   else if (drop) { status = 'grenz'; badge = 'Pulsabfall'; headline = `Der Puls fiel im Stehen rasch ab (bei ${mmss(drop.at)} auf ${Math.round(drop.hr)}/min). Hattest du dich schon gesetzt, ist das normal. Wenn nicht, kann es einer Ohnmacht vorausgehen: Test nicht allein wiederholen und ärztlich ansprechen.`; }
   else if (hrState === 'na') { status = 'offen'; headline = 'Zu kurz gestanden für eine Einordnung des Pulses.'; }
   else if (!full) { status = 'offen'; badge = 'nicht vollständig'; headline = `Nach ${mmss(standS)} von 10 min beendet, Puls bis dahin ${sI}/min. Ein kürzerer Test lässt sich nicht einordnen und ist keine Entwarnung.`; }
-  else if (bpState === 'grenz') { status = 'grenz'; badge = 'bitte wiederholen'; headline = `Möglicher Blutdruckabfall, aber nur in einer Messung; Puls ${sI}/min (Schwelle ${limit}). ${felt.length ? `Du hattest Beschwerden (${felt.join(', ')}): bitte ärztlich abklären lassen.` : 'Bitte an einem anderen Tag wiederholen oder ärztlich nachmessen lassen.'} Keine Diagnose.`; }
+  else if (bpState === 'grenz') { status = 'grenz'; badge = 'bitte wiederholen'; headline = `Möglicher Blutdruckabfall, aber nur in einer Messung; Puls ${sI}/min (Schwelle ${limit}). ${felt.length ? `Du hattest Beschwerden (${felt.join(', ')}): bitte ärztlich abklären lassen.` : 'Bitte an einem anderen Tag wiederholen oder ärztlich nachmessen lassen.'}`; }
   else if (felt.length) { status = 'grenz'; badge = 'Beschwerden'; headline = `Beschwerden beim Stehen: ${felt.join(', ')}. Puls ${sI}/min (Schwelle ${limit})${bpState === 'ok' ? ', kein Blutdruckabfall über der Schwelle' : ''}. Die Beschwerden zählen auch ohne auffällige Werte: bitte ärztlich ansprechen.`; }
   else if (bpState === 'na' || bpState === 'teil') { status = hrState === 'grenz' ? 'grenz' : 'offen'; headline = `Puls ${sI}/min (Schwelle ${limit}), ${hrState === 'grenz' ? 'nahe an der Schwelle' : 'darunter'}. ${bpState === 'na' ? 'Ohne Blutdruck im Stehen' : 'Mit nur einem Teil der Blutdruckwerte (nötig: liegend, bis 3 min und später im Stehen)'} lässt sich der Test nicht vollständig einordnen.`; }
   else if (ext.low.length) { status = 'grenz'; headline = `Niedriger Blutdruck im Stehen (siehe Hinweis), aber kein Abfall über der Schwelle; Puls ${sI}/min.`; }
@@ -154,5 +154,5 @@ export function leanTest({ rrClean, standAt, stand, bpList, rmssdLie = NaN, raw 
   else { status = 'ok'; headline = `Puls und Blutdruck blieben unter den üblichen Schwellen (Puls ${sI}/min, Schwelle ${limit}).${spike} ${later}${symList(sym?.during).length || sym?.during?.length ? '' : ' Hattest du Beschwerden, zählen sie auch bei diesem Ergebnis.'}`; }
 
   const bp = ob ? ob.rows.filter((r) => Number.isFinite(r.t) || r.min !== null).map((r) => ({ t: Number.isFinite(r.t) ? r.t - standAt : (r.min <= 0 ? -30 : r.min * 60 - 30), sys: r.sys, dia: r.dia, min: r.min })) : [];
-  return { status, badge, headline, alerts: ext.msgs, checks, extras, limit, plot: { t: sm.t, hr: sm.hr, bp, base, hrRise: limit }, r3015: Number.isFinite(r3015) ? r3015 : null, r3015_reason: r3.reason };
+  return { status, badge, single, headline, alerts: ext.msgs, checks, extras, limit, plot: { t: sm.t, hr: sm.hr, bp, base, hrRise: limit }, r3015: Number.isFinite(r3015) ? r3015 : null, r3015_reason: r3.reason };
 }

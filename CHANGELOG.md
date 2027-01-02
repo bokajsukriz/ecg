@@ -2,6 +2,57 @@
 
 ## Unveröffentlicht
 
+### Pulskurve aktualisiert sich von selbst (App 3.46.0)
+- **Im Hintergrund:** Die Android-App holt den Puls des Tages tagsüber etwa alle 30 Minuten, von 23 bis 9 Uhr alle 2 bis 3 Stunden, auch wenn sie geschlossen ist. Es gibt keinen Dauerhinweis und keine neue Erlaubnis. Bei niedrigem Akku oder ohne Internet fällt der Abruf aus, und liegt das Handy lange unbenutzt, verschiebt Android ihn.
+- **Bei offener App:** Beim Öffnen und danach alle 15 Minuten kommt der Puls frisch von Garmin, nie während einer Messung oder Übung.
+- Alle Abfragen zählen zum Tageslimit. Selbsttätige Pulsabrufe hören bei 85 % davon auf. Ausschalten geht unter „Mehr → Garmin“.
+
+### Arzttermin, Vormerken, Tachos und kürzere Hinweise (App 3.46.0)
+- **Für den Arzttermin:** Neu unter „Mehr“: eine Seite A4 mit den letzten 4 Wochen. Beginn und Beschwerden, was im Alltag geht, Einbrüche und was an den 3 Tagen davor eingetragen war, letzte Stehtests, Mittelwerte der Uhr und eigene Fragen. Fehlende Tage stehen dabei. Medikamente und Untersuchungen trägt man von Hand ein.
+- **Vormerken:** Auf der Startseite lässt sich Anstrengendes für heute oder später vormerken. Es zählt nie als Belastung. Danach fragt die App bis zu 3 Tage, ob es eingetragen werden soll.
+- **Hinweis danach:** Nach einem Tag mit „schwer“ steht bis zu 3 Tage „Folgen können noch kommen“, zum Ausblenden. Keine Vorhersage.
+- **Tachos:** Schlafdauer und Body Battery sind von der Startseite weg, unter „Verlauf → Garmin“ bleiben sie. Nachtpuls und Ruhepuls stehen immer da. Nennt Garmin einen davon nicht in der Übersicht, kommt er aus dem Tages- oder Nachtverlauf.
+- **Warnhinweise:** Allgemeine Gesundheits- und 112-Hinweise sind kürzer und seltener, gesammelt unter „Mehr → Über → Gesundheitshinweise“. Auffällige Messwerte, sehr hoher Blutdruck, Pulsgrenze und Handyzeit-Warnung melden sich weiter.
+
+### Weitere Datenquellen für geistige Anstrengung (App 3.46.0)
+- **Messenger- und Videoanrufe:** Anrufe ab 5 Minuten werden eingetragen, wenn „Telefonate“ eingeschaltet ist. Das gilt ab dem Einschalten und nicht rückwirkend. Die Android-App erkennt sie am Tonmodus und merkt sich nur Beginn und Ende, keine App und keinen Namen. Eine zusätzliche Erlaubnis braucht es nicht. Ab Android 12 läuft das auch ohne Handyzeit-Warnung, dann mit einem stillen Hinweis. Was schon aus der Anrufliste kommt, wird nicht doppelt eingetragen.
+- **Kopf am Morgen:** Zwischen 4 und 13 Uhr genügt ein Tipp auf der Startseite (klar, mittel, schlecht). Nachtragen geht im Tagebuch.
+- **Computerzeit aus ActivityWatch:** Die Datei wird unter „Mehr → Computerzeit“ eingelesen. Übernommen werden nur Beginn und Dauer. Programme, Fenstertitel und Internetseiten werden verworfen. Im Reiter „Bildschirm“ gibt es dafür eine Karte.
+- **Denken, Kontakt, Aufregung:** Eine neue Karte im Überblick zeigt die geistige Anstrengung getrennt. Die Zuordnung je Aktivität änderst du im Tagebuch über den Stift.
+- **Die zwei Tage davor:** Eine neue Karte im Überblick vergleicht die zwei Tage vor jedem Einbruch mit bis zu 4 normalen Tagen im Abstand von höchstens 28 Tagen, gleicher Wochentag zuerst. Einbrüche mit Infekt sind ausgenommen. Unter 10 Einbrüchen steht jeder einzeln, bei 10 bis 19 ist der Vergleich vorläufig, ab 20 macht die Karte eine Aussage. Sie zeigt einen Zusammenhang, keine Ursache.
+- Alles Neue steht im Vollbackup und kommt beim Einspielen zurück. Die Datei für die KI-Auswertung enthält es ebenfalls.
+
+### Atemübungen: ein gemeinsamer Durchschnitt (App 3.46.0)
+- Der Durchschnitt (Ø) auf der Ergebnisseite, im Bericht und während der Übung zählt jetzt alle früheren Atemübungen zusammen, gleich in welchem Tempo. Vorher gab es einen je Tempo. Der Resonanztest bleibt für sich, der Verlauf zeigt die Übungen weiter einzeln.
+
+### Berechnungen fachlich geprüft (App 3.46.0, Auswertung 3.12.0)
+- **Startseite:** Die Zahl heißt jetzt „Puls im Vergleich zu sonst“ und kommt nur noch vom Puls. Körperliche Einträge zählen nicht mehr doppelt, Kopfarbeit und Gefühle stehen darunter als eigene Zeit mit ihren Stufen. Einträge über Mitternacht werden auf beide Tage verteilt.
+- **Überblick:** Belastung ist dieselbe Zahl. Die Sätze über die Belastung in den Tagen vor einem Einbruch entfallen, weil sie auf der Zahl der Einträge beruhten.
+- **Üblicher Bereich:** Infekttage und die 3 Tage danach zählen nicht mehr als normale Tage. Dasselbe gilt jetzt auch für die Vergleichstage des Pulses, ebenso für die 3 Tage nach einem Einbruch.
+- **Erholung nach einem Einbruch:** Erst drei gute Nächte in Folge zählen, dazu der Hinweis, dass man deshalb nicht mehr verträgt.
+- **Schnitt der letzten 7 Tage:** eigener, halb so breiter Bereich, weil ein Wochenschnitt weniger schwankt als ein Tag.
+- **RMSSD:** Folgt auf jeden normalen Schlag ein Extraschlag oder kommen zwei direkt hintereinander, war der Wert stark zu hoch (im Beispiel 195 statt 10 ms). Ebenso, wenn der Gurt 3 bis 5 Schläge als einen meldet. Beides wird jetzt erkannt und herausgerechnet, auch im Referenzskript. Alle Messungen werden einmal neu ausgewertet.
+- **Puls am Handy:** kein Urteil mehr, dafür der Weg zum Vergleich im Sitzen.
+- **Stehtest:** Ein hoher Pulsanstieg ohne Beschwerden heißt erst „auffällig“, wenn er sich an einem anderen Tag wiederholt. Morgens steht dabei, dass ihn auch etwa jeder dritte Gesunde erreicht.
+- **Datei für eine KI:** realistische Zahl der Zufallstreffer, Zusammenhänge nur als Vermutung, und der Hinweis, dass `aktiv_punkte` mit der Zahl der Einträge steigt.
+
+### Große Fehlerdurchsicht (App 3.46.0)
+- **Handyzeit-Warnung:** „Verstanden“ zählt nach einer halben Sekunde (vorher 1,5) und der erste Tipp genügt. Bis dahin ist der Knopf sichtbar blass. Die Warnung übersteht einen Neustart des Dienstes.
+- **Backup:** Die alte Datei geht erst weg, wenn die neue vollständig geschrieben ist. Eine unlesbare Messung verhindert das Backup nicht mehr, sondern wird genannt; das letzte vollständige Backup bleibt dann als `hrv-backup_alt_…` liegen. Klappt ein Backup nicht oder fehlt etwas, steht das auf der Startseite.
+- Schreibt noch jemand in denselben Ordner (Web-App, zweites Handy), bekommt das eigene Backup einen eigenen Namen (`hrv-backup_xxxx.zip`), statt das andere zu ersetzen.
+- Auch Import, Löschen, Wiederherstellen und jede Einstellung lösen ein Backup aus. Welche Tagebuchwerte von Garmin stammen, steht jetzt mit darin.
+- **Wiederherstellen:** Beim ersten Start kommen auch Pulsgrenze, Alter und die übrigen persönlichen Einstellungen mit. Später werden fehlende Einstellungen und eigene Listen ergänzt, Eingestelltes bleibt. Endgültig Gelöschtes bleibt nach einem Import weg, außer man holt es mit dem Häkchen zurück.
+- **Messung:** Reißt die Verbindung ab, versucht es die App während der Messung ohne Ende weiter, dazu gibt es „Neu verbinden“. Nicht gespeicherte Daten bleiben erhalten, „Erneut speichern“ holt es nach. Eine unterbrochene Messung wird beim nächsten Öffnen gemeldet. Wer beim Verbinden die Seite verlässt, startet nichts mehr. Warum es nicht losging, bleibt stehen.
+- **Tagebuch:** Ein schneller Wechsel verliert nichts mehr, und über Mitternacht landet alles am richtigen Tag. „Vom Vortag übernehmen“ ergänzt statt zu ersetzen. Angefangene Belastungen und Wochenfragebögen bleiben erhalten.
+- **Garmin:** Die Übersichten der letzten 14 Tage kommen bei jedem Abruf neu, lückenhafte Tagesverläufe der letzten Woche einmal am Tag. So fehlt nichts, wenn die Uhr erst später überträgt.
+- **Bedienung:** Ein zweiter schneller Tipp speichert nichts doppelt. Fehlermeldungen schieben die Seite nach unten, statt Knöpfe zu verdecken, kurze Meldungen stehen unten. Die geöffnete Messung bleibt offen. Abendabfrage und gefundene Updates werden ohne Umweg angezeigt. Die Startseite rechnet schneller.
+
+### Belastung aller Tage auf gleicher Grundlage (App 3.46.0)
+- „Belastung“ in der Kurve auf der Startseite und im Überblick ist jetzt die Zahl über der Pulskurve (0 bis 100, 50 = üblicher Tag), auch für frühere Tage. Vorher waren es die addierten Stufen der Einträge: Wer mehr eintrug, hatte scheinbar mehr Belastung.
+- Das gilt ab 7 Tagen mit Uhrpuls. Davor und ohne Garmin bleiben die Punkte. Tage ohne Puls oder mit großen Lücken sind unbekannt. Heute steht als „bisher“ da.
+- Als belastend gilt ein Tag im Überblick ab 60 von 100, statt der Summe über 3 Tage gilt deren Mittel.
+- Service-Worker-Cache v157.
+
 ### Datei für eine KI-Auswertung (App 3.45.0)
 - Neu unter „Mehr → Für eine KI-Auswertung“: eine Textdatei (`paispace-ki-auswertung.txt`), in der eine KI ohne Vorwissen nach Mustern suchen kann. Auftrag, Erklärung, fertige Kennzahlen und Tabellen stehen darin.
 - Zeitraum 30 Tage, 3, 6 (Voreinstellung) oder 12 Monate, speichern oder teilen. Ist die Datei für einen Chat vielleicht zu lang, steht das dabei.

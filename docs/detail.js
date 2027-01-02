@@ -36,17 +36,20 @@ export function kinds(days, key) {
 /** Tage −3 bis +6 um den Beginn der letzten drei Einbrüche mit mindestens vier Werten, jüngster zuerst: [{ date, v: [10 Werte oder null] }] */
 export const AROUND = [-3, -2, -1, 0, 1, 2, 3, 4, 5, 6];
 export const around = (days, key) => episodes(days).map((i) => ({ date: days[i].date, v: AROUND.map((o) => { const x = days[i + o]?.[key]; return ok(x) ? x : null; }) })).filter((e) => e.v.filter((x) => x !== null).length >= 4).slice(-3).reverse();
+/** So viele Nächte oder Tage in Folge im Bereich gelten als zurück; ein einzelner guter Wert ist oft Zufall */
+export const BACK_RUN = 3;
 /**
- * Wie viele Tage nach dem letzten Einbruchstag lag der Wert erstmals wieder im Bereich? { date, days } oder { date, days: null }, wenn noch nicht.
+ * Wie viele Tage nach dem letzten Einbruchstag lag der Wert wieder im Bereich, und zwar BACK_RUN Tage in Folge (gezählt bis zum ersten davon)? { date, days } oder { date, days: null }, wenn noch nicht.
  * null, wenn er am letzten Einbruchstag gar nicht außerhalb lag, der Einbruch noch läuft oder dazwischen Werte fehlen
  */
 export function recovery(days, key, base, opt, calm = 0) {
   const last = days.findLastIndex((d) => d.crash === 1), out = (i) => isOut(place(days[i]?.[key], base, opt), calm);
   if (last < 0 || last === days.length - 1 || !out(last)) return null;
-  for (let i = last + 1; i < days.length; i++) {
+  for (let i = last + 1, run = 0; i < days.length; i++) {
     const o = out(i);
     if (o === null) return null;
-    if (!o) return { date: days[last].date, days: i - last };
+    run = o ? 0 : run + 1;
+    if (run === BACK_RUN) return { date: days[last].date, days: i - last - BACK_RUN + 1 };
   }
   return { date: days[last].date, days: null };
 }

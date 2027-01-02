@@ -3,7 +3,7 @@ import * as store from './store.js';
 import * as prefs from './prefs.js';
 import { recordingZipBytes, exportName, APP, APP_VERSION } from './recfiles.js';
 import { makeZipAsync, sha256Hex } from './zip.js';
-import { SUMMARY_COLS } from './importer.js';
+import { SUMMARY_COLS, SKIP_SETTINGS } from './importer.js';
 import { overviewDays, compareStates, withWatch, STATE_KEYS } from './overview.js';
 import { buildRows, verlaufCsv, meanDays, modeLabel, restRows, walkRows, walkRoutes, refUsable, firstPerDay, rowMode } from './history.js';
 import { ANALYSIS_VERSION } from './analysis/auswertung.js';
@@ -12,12 +12,13 @@ import { fmt } from './analysis/format.js';
 import { Q_ITEMS, W_ITEMS, EV_FIELDS, W_FIELDS, W_NOTE, W_QUESTION, EV_STRENGTH, EV_TYPES, dayOf, addDays, weekLabel, wText, eventsOf, weeksOf, actsOf, ACT_FIELDS } from './survey.js';
 import * as garmin from './garmin.js';
 import * as screentime from './screentime.js';
+import * as computertime from './computertime.js';
 import { compareFrom } from './start.js';
 import { compareStart, weekSeries, compareWeeks, trendWeeks, lastWeek, evalEvents, eventSummary, ONSET } from './weekly.js';
 
 const csvCell = (v) => {
   if (v === null || v === undefined) return '';
-  const s = Array.isArray(v) ? v.join('; ') : String(v);
+  const s = Array.isArray(v) ? v.join('; ') : typeof v === 'object' ? JSON.stringify(v) : String(v);
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 /** summaries.csv; Spalte entry_kind ist eine Ergänzung (summary|day) */
@@ -29,7 +30,6 @@ const stamp = (d = new Date()) => {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
 };
-const SKIP_SETTINGS = new Set(['backupDir', 'lastFullBackup', 'lastAutoBackup', 'lastAutoBackupTry', 'backupChanged', 'welcomed', 'prefs', 'updateTried']);
 
 // Cache der Aufnahme-ZIPs fürs Vollbackup: id → { sig, bytes, sha256 }. Der ZIP-Inhalt hängt nur von meta (inkl. patch, Notiz,
 // appVersion) und den unveränderlichen Datenblöcken bzw. dem Import-ZIP ab; Uhrzeit/Analysen/Einstellungen fließen nicht ein
@@ -54,11 +54,13 @@ async function cachedZip(m) {
 export async function buildBackup({ ids = null, note = '' } = {}, progress = () => {}) {
   const metas = (await store.allMeta()).filter((m) => !m.deleted_at && m.status !== 'recording' && (!ids || ids.includes(m.id)));
   const entries = (await store.allEntries()).filter((e) => !e.deleted_at);
-  const files = [], recs = [];
+  const files = [], recs = [], skipped = [];
   let i = 0;
   for (const m of metas.sort((a, b) => String(a.started).localeCompare(String(b.started)))) {
     progress(++i, metas.length);
-    const { bytes, sha256 } = await cachedZip(m);
+    // Eine unlesbare Messung darf nicht verhindern, dass alles andere gesichert wird
+    let z; try { z = await cachedZip(m); } catch (e) { if (ids) throw e; console.warn('Nicht gesichert', m.id, e); skipped.push({ study_id: m.id, study_datetime: m.started, error: errText(e) }); continue; }
+    const { bytes, sha256 } = z;
     const file = `recordings/${m.id}.zip`;
     files.push({ name: file, data: bytes, store: true });
     recs.push({ study_id: m.id, file, study_datetime: m.started, source: m.kind === 'import' ? (m.source || 'KardioAS') : APP, sha256 });
@@ -79,13 +81,18 @@ export async function buildBackup({ ids = null, note = '' } = {}, progress = () 
   let sd = null, screenError = null; // Bildschirmzeit ebenso: nur im Vollbackup, nie im Chat-Paket
   if (!ids && globalThis.indexedDB) try { sd = await screentime.exportBackup(); } catch (e) { screenError = errText(e); }
   if (sd) files.push({ name: 'bildschirm.json', data: JSON.stringify(sd) });
+  let cd = null, computerError = null; // Computerzeit ebenso
+  if (!ids && globalThis.indexedDB) try { cd = await computertime.exportBackup(); } catch (e) { computerError = errText(e); }
+  if (cd) files.push({ name: 'computer.json', data: JSON.stringify(cd) });
   const manifest = {
     format: 'hrv-backup', format_version: 1, created: new Date().toISOString(), created_by: `${APP} ${APP_VERSION}`,
     note: note || (ids ? 'Backup nach Messung (enthält diese Aufnahme und alle Einträge ohne Rohdaten)' : 'Vollbackup'),
-    recordings: recs, summaries: 'summaries.csv', settings: 'settings.json', app_settings: 'app_settings.json', ...(gd ? { garmin: 'garmin.json' } : {}), ...(sd ? { screen: 'bildschirm.json' } : {}),
+    recordings: recs, summaries: 'summaries.csv', settings: 'settings.json', app_settings: 'app_settings.json', ...(gd ? { garmin: 'garmin.json' } : {}), ...(sd ? { screen: 'bildschirm.json' } : {}), ...(cd ? { computer: 'computer.json' } : {}), ...(skipped.length ? { skipped } : {}),
   };
   files.push({ name: 'manifest.json', data: JSON.stringify(manifest, null, 1) });
-  return { blob: await makeZipAsync(files), count: recs.length, entries: entries.length, garminText: (garminError ? ` Ohne Garmin-Daten: ${garminError}` : gd?.days.length ? ` Mit Garmin-Daten von ${gd.days.length} Tagen.` : '') + (screenError ? ` Ohne Bildschirmzeit: ${screenError}` : '') };
+  const day = (x) => new Date(x.study_datetime).toLocaleDateString('de-DE');
+  const missing = `${skipped.length ? ` Nicht lesbar und deshalb nicht im Backup: ${skipped.length === 1 ? 'die Messung' : `${skipped.length} Messungen`} vom ${skipped.slice(0, 5).map(day).join(', ')}${skipped.length > 5 ? ' und weitere' : ''}.` : ''}${garminError ? ` Ohne Garmin-Daten: ${garminError}` : ''}${screenError ? ` Ohne Bildschirmzeit: ${screenError}` : ''}${computerError ? ` Ohne Computerzeit: ${computerError}` : ''}`;
+  return { blob: await makeZipAsync(files), count: recs.length, entries: entries.length, missing, garminText: (!garminError && gd?.days.length ? ` Mit Garmin-Daten von ${gd.days.length} Tagen.` : '') + missing };
 }
 export const fullBackupName = () => `hrv-backup_voll_${stamp()}.zip`;
 export const recBackupName = (meta) => `hrv-backup_${stamp(new Date(meta.started))}_${String(meta.id).slice(0, 8)}.zip`;
@@ -164,14 +171,21 @@ async function writeOnce(dir, blob, name) {
 
 /**
  * Datei in einen Ordner-Handle (File System Access) schreiben. Chrome schreibt selbst in eine Zwischendatei und ersetzt
- * die Zieldatei erst beim close(). Schlägt das fehl (Android/Chrome: vorhandene Datei gesperrt oder von einer anderen
- * App angelegt), wird die alte Datei entfernt und neu angelegt – das Backup liegt vorher vollständig im Speicher.
+ * die Zieldatei erst beim close(). Schlägt das in Chrome fehl (vorhandene Datei gesperrt oder von einer anderen App angelegt), kommt die neue
+ * Fassung erst vollständig unter vorläufigem Namen in den Ordner; erst dann wird die alte Datei entfernt. So liegt dort immer ein ganzes Backup.
+ * In der Android-App ersetzt schon Files.java die Datei auf diese Weise, ein zweiter Versuch entfällt.
  * Ergebnis { ok } oder { ok: false, error } mit dem Fehler des ersten Versuchs (früher wurde er verschluckt).
  */
 export async function writeFileToDir(dir, blob, name) {
   let err;
   try { await writeOnce(dir, blob, name); return { ok: true }; } catch (e) { err = e; }
-  try { await dir.removeEntry(name); await writeOnce(dir, blob, name); return { ok: true, recreated: true }; } catch (e) { return { ok: false, error: errText(err), retry: errText(e) }; }
+  if (dir.ekgDir) return { ok: false, error: errText(err) };
+  try {
+    const tmp = 'neu_' + name;
+    await writeOnce(dir, blob, tmp); await dir.removeEntry(name); await writeOnce(dir, blob, name);
+    try { await dir.removeEntry(tmp); } catch { /* stört nicht */ }
+    return { ok: true, recreated: true };
+  } catch (e) { return { ok: false, error: errText(err), retry: errText(e) }; }
 }
 
 /** In den gewählten Ordner schreiben, ohne Nutzergeste. Ergebnis { ok } oder { ok: false, error } */
@@ -186,14 +200,30 @@ export async function writeToDir(blob, name, handle = null, { check = true } = {
   return writeFileToDir(dir, blob, name);
 }
 
+const sizeIn = async (dir, name) => { try { const h = await dir.getFileHandle(name); return (await (h.stat ? h.stat() : h.getFile()))?.size || 0; } catch (e) { if (e?.name === 'NotFoundError') return 0; throw e; } };
 /**
- * Liegt im Ordner schon ein hrv-backup.zip, das nicht aus dem jetzigen Datenbestand stammt (nach Datenverlust, Löschen, neuem Gerät)?
- * Dann unter eigenem Namen aufheben, bevor es ersetzt wird. Ergebnis: neuer Name oder null; wirft, wenn das Aufheben nicht gelingt.
+ * Name der Datei dieser Installation. Hat seit dem letzten eigenen Backup jemand anderes hrv-backup.zip geschrieben (die Web-App im selben
+ * Ordner, ein zweites Handy), bekommt diese Installation von da an einen eigenen Namen: Sonst ersetzen sich beide gegenseitig.
  */
-export async function keepForeign(dir) {
-  if (await store.getSetting('lastAutoBackup')) return null; // Datei stammt von hier
+export async function ownName(dir) {
+  const name = await store.getSetting('backupName') || AUTO_BACKUP_NAME, last = await store.getSetting('lastAutoBackup');
+  if (!last?.size || last.name !== name) return name;
+  const size = await sizeIn(dir, name).catch(() => 0); // nicht feststellbar: wie bisher
+  if (!size || size === last.size || size === await store.getSetting('backupWriting')) return name; // backupWriting: eigener Schreibvorgang, dessen Ende wir nicht mehr erlebt haben
+  const own = `hrv-backup_${crypto.randomUUID().slice(0, 4)}.zip`;
+  await store.setSetting('backupName', own);
+  return own;
+}
+/**
+ * Liegt im Ordner schon ein Backup, das nicht aus dem jetzigen Datenbestand stammt (nach Datenverlust, Löschen, neuem Gerät)? Oder fehlt im neuen
+ * etwas, was im alten vielleicht noch steht (incomplete)? Dann unter eigenem Namen aufheben, bevor es ersetzt wird. Ergebnis: neuer Name oder null;
+ * wirft, wenn das Aufheben nicht gelingt.
+ */
+export async function keepForeign(dir, name0 = AUTO_BACKUP_NAME, incomplete = false) {
+  const last = await store.getSetting('lastAutoBackup');
+  if (last && !(incomplete && !last.incomplete)) return null; // Datei stammt von hier; unvollständige heben wir nicht jedes Mal auf
   let file;
-  try { file = await (await dir.getFileHandle(AUTO_BACKUP_NAME)).getFile(); } catch (e) { if (e?.name === 'NotFoundError') return null; throw e; }
+  try { file = await (await dir.getFileHandle(name0)).getFile(); } catch (e) { if (e?.name === 'NotFoundError') return null; throw e; }
   if (!file.size) return null;
   const name = `hrv-backup_alt_${stamp(new Date(file.lastModified))}.zip`;
   await writeOnce(dir, file, name);
@@ -208,27 +238,32 @@ let running = null;
 export const BACKUP_TIMEOUT_MS = 120000;
 export async function autoBackup({ dir = null, force = false } = {}) {
   if (running) return running;
+  let late = false; // schon aufgegeben: dann nichts mehr schreiben, sonst käme es einem neueren Backup in die Quere
   const work = (async () => {
     dir ||= await store.getSetting('backupDir');
     const state = force && dir?.getFileHandle ? 'granted' : await dirState(dir);
     if (state === 'none') return { ok: false, state, text: 'Kein Backup-Ordner gewählt: unter „Mehr → Sichern“ einmal einrichten, dann sichert die App automatisch.' };
     if (state !== 'granted') return { ok: false, state, text: 'Der Backup-Ordner braucht wieder deine Erlaubnis: „Erlaubnis geben und sichern“ tippen.' };
     const from = new Date().toISOString(); // spätere Änderungen gehören ins nächste Backup
-    const { blob, count, entries, garminText } = await buildBackup();
-    let kept;
-    try { kept = await keepForeign(dir); } catch (e) {
-      return { ok: false, state: 'prompt', text: `Nicht gesichert: Im Ordner liegt ein älteres ${AUTO_BACKUP_NAME}, das sich nicht aufheben ließ (${errText(e)}). Es wurde nicht überschrieben. Bitte einen anderen Ordner wählen.` };
+    const { blob, count, entries, garminText, missing } = await buildBackup();
+    const tooLate = { ok: false, state: 'prompt', text: 'Backup abgebrochen.' };
+    if (late) return tooLate;
+    let kept, name = AUTO_BACKUP_NAME;
+    try { name = await ownName(dir); kept = await keepForeign(dir, name, !!missing); } catch (e) {
+      return { ok: false, state: 'prompt', text: `Nicht gesichert: Im Ordner liegt ein älteres ${name}, das sich nicht aufheben ließ (${errText(e)}). Es wurde nicht überschrieben. Bitte einen anderen Ordner wählen.` };
     }
-    const w = await writeToDir(blob, AUTO_BACKUP_NAME, dir, { check: !force });
+    await store.setSetting('backupWriting', blob.size);
+    if (late) return tooLate;
+    const w = await writeToDir(blob, name, dir, { check: !force });
     if (!w.ok) return { ok: false, state: 'prompt', text: `Backup konnte nicht geschrieben werden (${w.error}): „Jetzt sichern“ tippen oder unter „Mehr → Sichern“ ein Vollbackup teilen.` };
     const at = new Date().toISOString();
-    await store.setSetting('lastAutoBackup', { at, from, name: AUTO_BACKUP_NAME, how: 'Backup-Ordner', count, entries, size: blob.size });
+    await store.setSetting('lastAutoBackup', { at, from, name, how: 'Backup-Ordner', count, entries, size: blob.size, ...(missing ? { incomplete: missing.trim() } : {}) });
     await store.setSetting('lastFullBackup', at);
-    return { ok: true, state, text: `Vollbackup aktualisiert: ${AUTO_BACKUP_NAME} (${count} Aufnahmen, ${entries} Einträge, ${(blob.size / 1048576).toFixed(1)} MB).${garminText}${kept ? ` Das vorher vorhandene Backup liegt weiter im Ordner: ${kept}.` : ''}` };
+    return { ok: true, state, missing: missing.trim(), text: `Vollbackup aktualisiert: ${name} (${count} Aufnahmen, ${entries} Einträge, ${(blob.size / 1048576).toFixed(1)} MB).${garminText}${kept ? ` Das vorher vorhandene Backup liegt weiter im Ordner: ${kept}.` : ''}` };
   })();
   // Hängt ein Schreibvorgang (z. B. Android, App im Hintergrund), blockierte er bisher jedes spätere Backup still. Jetzt: nach 2 min aufgeben.
   let timer;
-  const timeout = new Promise((res) => { timer = setTimeout(() => res({ ok: false, state: 'prompt', text: 'Backup hat zu lange gedauert und wurde abgebrochen: „Jetzt sichern“ tippen.' }), BACKUP_TIMEOUT_MS); });
+  const timeout = new Promise((res) => { timer = setTimeout(() => { late = true; res({ ok: false, state: 'prompt', text: 'Backup hat zu lange gedauert und wurde abgebrochen: „Jetzt sichern“ tippen.' }); }, BACKUP_TIMEOUT_MS); });
   running = Promise.race([work.catch((e) => ({ ok: false, state: 'prompt', text: 'Automatisches Backup fehlgeschlagen: ' + errText(e) })), timeout]);
   try {
     const r = await running;

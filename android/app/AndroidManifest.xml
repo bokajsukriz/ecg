@@ -47,6 +47,8 @@
     <receiver android:name=".Pause$Again" android:exported="false" android:process=":pause">
       <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
     </receiver>
+    <!-- Holt im Hintergrund den Puls von Garmin; starten darf ihn nur Android -->
+    <service android:name=".PulseJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
     <!-- Gibt nur einzeln geteilte Dateien frei -->
     <provider android:name=".ShareProvider" android:authorities="de.ekglogger.teilen" android:exported="false" android:grantUriPermissions="true"/>
   </application>

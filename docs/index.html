@@ -19,9 +19,10 @@
 </head>
 <body>
 <div class="sunrise" aria-hidden="true"></div>
-<!-- Einblendungen über der Seite: Meldungen verschwinden von selbst, Fehler bleiben bis zum Schließen -->
+<!-- Fehler stehen oben und schieben die Seite nach unten, bis man sie schließt. Meldungen erscheinen unten und verschwinden von selbst -->
 <div class="toasts">
-  <div id="banner" class="banner" role="alert" hidden><span id="banner-text"></span><button id="banner-close" aria-label="Meldung schließen">×</button></div>
+  <div id="banner" class="banner" role="alert" hidden><span id="banner-text"></span><button id="banner-go" class="secondary" hidden></button><button id="banner-close" aria-label="Meldung schließen">×</button></div>
+  <div id="unsaved" class="banner" role="alert" hidden><span id="unsaved-text"></span><button id="unsaved-go">Erneut speichern</button></div>
   <div id="toast" class="toast" role="status" hidden></div>
 </div>
 <header class="menu">
@@ -37,7 +38,7 @@
 </header>
 <main>
   <div id="lie-advice" class="stand-safe" role="alert" hidden>
-    <p>Leg dich hin und lagere die Beine hoch. Bei Brustschmerz, Ohnmacht oder starker Atemnot: 112. Geht es nach einigen Minuten nicht besser, hol dir Hilfe.</p>
+    <p>Hinlegen, Beine hoch. Wird es nicht bald besser, hol dir Hilfe. Im Notfall: 112.</p>
     <button id="lie-ok" class="secondary">Mir geht es besser</button>
   </div>
 
@@ -59,7 +60,9 @@
   <section data-view="home" hidden>
     <div id="day-head"></div>
     <div id="home-today">
+    <div class="card" id="head-ask" hidden></div>
     <div class="card" id="crash-follow" hidden></div>
+    <div class="card" id="plan-card" hidden></div>
     <p id="ask-hint" class="ask" hidden></p>
     <div class="card" id="app-update" hidden>
       <h2>Neue Version <span id="app-update-v"></span></h2>
@@ -96,6 +99,7 @@
   <!-- Resonanztest: Fortschritt und Ergebnis -->
   <section data-view="resonance" hidden>
     <div class="mhead"><h1 class="page">Resonanztest</h1><button id="res-close" class="sound" aria-label="Zurück"><svg class="pi" aria-hidden="true"><use href="icons.svg#x"/></svg></button></div>
+    <p id="res-msg" class="center" role="status" hidden></p>
     <div id="res-body"></div>
   </section>
 
@@ -138,10 +142,11 @@
     <div id="ms-box" class="measure">
       <div class="mhead"><h1 id="ms-title" class="page">Messung</h1><button id="sound-toggle" class="sound" role="switch"></button><button id="mark" class="sound" aria-label="Markierung setzen"><svg class="pi" aria-hidden="true"><use href="icons.svg#flag"/></svg></button></div>
       <div id="alert" role="alert" class="alert" hidden></div>
+      <button id="ms-reconnect" class="secondary" hidden>Neu verbinden</button>
       <div id="time-slot"><div id="time-tile" class="mt m-time"><span id="phase" class="mt-k">–</span><b id="countdown" class="mt-v">–</b><progress id="progress" max="1" value="0"></progress></div></div>
       <button id="skip-settle" class="secondary" hidden>Einschwingen überspringen</button>
     <div id="stand-safe" class="stand-safe" hidden>
-      <p>Sofort hinlegen bei Schwindel, Schwarzwerden, Übelkeit, Schweißausbruch oder Sehstörung. Nicht durchhalten.</p>
+      <p>Bei Schwindel oder Schwarzwerden sofort hinlegen.</p>
       <button id="stand-abort" class="big">Ich muss mich hinlegen</button>
     </div>
     <div id="stand-signal" class="stand-signal" hidden>Jetzt aufstehen</div>
@@ -177,7 +182,6 @@
         <button type="button" id="ek-screen" class="ekg-screen" aria-label="Laufendes EKG, antippen ändert die Geschwindigkeit"><canvas id="ek-grid"></canvas><canvas id="ek-cv"></canvas><span id="ek-speed" class="ekg-speed">25 mm/s</span></button>
         <button id="ek-felt" class="big">Ich spüre was</button>
         <div id="ek-spots" class="ekg-spots" hidden><p class="small muted"><b id="ek-n"></b> Vorläufig, antippen zeigt das EKG.</p><div id="ek-list" class="chips"></div><div id="ek-strip"></div></div>
-        <p id="ek-112" class="small muted">Bei Brustschmerz, Ohnmacht oder starker Atemnot: 112.</p>
       </div></div>
       <div id="live-vals" class="mts" hidden>
         <div id="lv-rmssd-box" class="mt m-rmssd"><span class="mt-k">RMSSD</span><span class="mt-v"><b id="lv-rmssd">–</b> <span>ms</span></span><span class="mt-n"><span id="lv-note"></span> <span id="lv-first"></span></span><span id="lv-rmssd60" class="mt-s"></span><span id="lv-rmssd-c" class="mt-c"></span></div>
@@ -185,10 +189,9 @@
       </div>
       <div id="live" hidden><div id="ms-dash"></div></div>
       <div id="view-btns" class="lv-rec"><button id="toggle-live" class="secondary">Werte anzeigen</button><button id="toggle-ekg" class="secondary" aria-pressed="false">EKG zeigen</button><button id="dim-on" class="secondary" hidden><svg class="pi" aria-hidden="true"><use href="icons.svg#moon-stars"/></svg> Abdunkeln</button></div>
-      <p id="breath-hint" class="small muted" hidden>Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen.</p>
       <div id="walk-panel" hidden>
         <p id="walk-strap" class="warn" hidden>Gurt prüfen (anfeuchten, Sitz)</p>
-        <p class="small muted"><span id="walk-limit"></span><br>Aufhören bei Brustschmerz, starker Atemnot, Schwindel oder Schwarzwerden. Brustschmerz, Ohnmacht, starke Atemnot: 112.</p>
+        <p class="small muted"><span id="walk-limit"></span></p>
         <button id="walk-stop" class="big">Beenden</button>
         <button id="walk-stand" class="secondary">2 min stehen</button>
         <div class="lv-rec"><button id="walk-pause" class="secondary">Pause</button><button id="pocket-on" class="secondary"><svg class="pi" aria-hidden="true"><use href="icons.svg#lock"/></svg> Tasche</button></div>
@@ -205,7 +208,7 @@
       <div id="pr-run">
         <div class="mt m-time"><span id="pr-title" class="mt-k"></span><b id="pr-time" class="mt-v">–</b><progress id="pr-progress" max="1" value="0"></progress></div>
         <button type="button" id="pr-pacer" class="pacer" aria-label="Atembild wechseln"><span class="pacer-dot" id="pr-dot"></span><span id="pr-txt" class="pacer-txt">gleich geht es los</span><span class="art-dots" aria-hidden="true"></span></button>
-        <p class="small muted">Bequem atmen, nicht pressen. Bei Schwindel aufhören, sitzen bleiben und normal atmen. Ohne Gurt wird nichts gespeichert.</p>
+        <p class="small muted">Ohne Gurt wird nichts gespeichert.</p>
         <div class="lv-rec"><button id="pr-dim" class="secondary"><svg class="pi" aria-hidden="true"><use href="icons.svg#moon-stars"/></svg> Abdunkeln</button><button id="pr-stop" class="secondary">Beenden</button></div>
       </div>
       <div id="pr-end" hidden>
@@ -301,6 +304,23 @@
       <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#phone"/></svg>Telefonate</h2><span id="todo-calls" class="todo" hidden></span></summary>
       <div id="calls-more"></div>
     </details>
+    <details class="card fold-card" id="doc-export">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#stethoscope"/></svg>Für den Arzttermin</h2></summary>
+      <p class="small">Die letzten 4 Wochen auf einer Seite, zum Ausdrucken oder Zeigen.</p>
+      <div class="ctx">
+        <label>Krank seit<input id="doc-since" type="date"></label>
+        <label class="wide">Wichtigste Beschwerden<textarea id="doc-symptoms" rows="3" maxlength="400"></textarea></label>
+        <label class="wide">Bis zu drei Fragen, eine je Zeile<textarea id="doc-questions" rows="3" maxlength="400"></textarea></label>
+      </div>
+      <div class="btns"><button id="doc-share">Seite teilen</button><button id="doc-save" class="secondary">speichern</button></div>
+      <p id="doc-status" class="small muted" role="status"></p>
+      <p class="small muted">Darauf stehen auch die Namen deiner Aktivitäten vor einem Einbruch. Medikamente und Untersuchungen ergänzt du von Hand.</p>
+    </details>
+    <details class="card fold-card">
+      <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#laptop"/></svg>Computerzeit</h2></summary>
+      <div id="computer-more"></div>
+      <p id="computer-status" class="small" role="status"></p>
+    </details>
     <details class="card fold-card">
       <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#chat-circle-text"/></svg>Für Rückfragen im Chat</h2></summary>
       <div class="row">
@@ -375,6 +395,13 @@
       <summary><h2 class="ih"><svg class="pi" aria-hidden="true"><use href="icons.svg#info"/></svg>Über</h2></summary>
       <p class="small"><span class="app-name">EKG-Logger</span> <span id="app-version"></span>, Auswertung <span id="analysis-version"></span> (Definitionen aus kardio_report.py)<span class="web-only">, Stand <span id="ver-cache">–</span></span>. Alle Daten bleiben auf diesem Gerät; es gibt keinen Server und kein Tracking.
       Nicht ausgewertet werden QT-Zeit und ST-Strecke (ein Brustgurt-Kanal mit 130 Hz reicht dafür nicht) sowie „Emotions“-, Ayurveda- oder TCM-Profile.</p>
+      <details class="fold" id="health-notes"><summary><b>Gesundheitshinweise</b></summary><ul class="msgs small">
+        <li><b>112:</b> Brustschmerz, Ohnmacht, starke Atemnot, Lähmung, Seh- oder Sprachstörung.</li>
+        <li><b>Ärztlich abklären:</b> Schwindel oder Schwarzwerden im Stehen, Herzrasen, häufige Extraschläge, ein unregelmäßiger Puls in Ruhe und Werte, die ungewöhnlich bleiben. Die Liste ist nicht vollständig.</li>
+        <li><b>Stehtest:</b> Am besten ist eine zweite Person im Raum. Auch bei Übelkeit, Schweißausbruch oder Sehstörung sofort hinlegen, ein Abbruch ist ein gültiges Ergebnis. Nicht nach Ohnmachten im Stehen, bei Herzkrankheit vorher ärztlich fragen. Der Test kann selbst eine Verschlechterung auslösen und muss nicht regelmäßig sein.</li>
+        <li><b>Gehen:</b> Aufhören bei Brustschmerz, starker Atemnot, Schwindel oder Schwarzwerden.</li>
+        <li><b>Atemübung:</b> Bequem atmen, nicht pressen. Bei Schwindel, Kribbeln oder Luftnot aufhören und normal atmen. Bei Rhythmusstörungen oder Kreislaufproblemen im Stehen vorher ärztlich klären.</li>
+      </ul></details>
       <p class="small native-only">PAISPace fragt beim Öffnen höchstens einmal am Tag bei GitHub nach einer neuen Version. Messwerte werden dabei nicht übertragen. Installiert wird nur, was mit dem Schlüssel von PAISPace signiert ist.</p>
       <p class="small native-only">Die App zu deinstallieren löscht auch alle Messungen. Vorher ein Vollbackup sichern.</p>
       <p class="small web-only">Alle Website-Daten dieser Adresse zu löschen (Chrome-Einstellungen) löscht auch alle Messungen. Vorher ein Vollbackup sichern.</p>
@@ -504,12 +531,10 @@
   <h2 id="stand-title">Vor dem Stehtest</h2>
   <ul class="msgs">
     <li>Misst du Blutdruck: Manschette <b>vor dem Hinlegen</b> anlegen und bis zum Ende dranlassen.</li>
-    <li>Stell dich direkt neben Bett oder Sofa, am besten mit einer zweiten Person im Raum. Im Stehen die Schulterblätter an die Wand lehnen.</li>
-    <li><b>Sofort abbrechen und hinlegen</b> bei Schwindel, Schwarzwerden, Übelkeit, Schweißausbruch oder Sehstörung. Ein Abbruch ist auch ein gültiges Ergebnis.</li>
-    <li><b>Heute nicht</b> bei Infekt oder Fieber, nach Ohnmachten im Stehen oder an einem schlechten Tag. Bei Herzkrankheit vorher ärztlich fragen.</li>
-    <li>Der Test kann selbst eine Verschlechterung auslösen. Er gehört zur Abklärung und muss nicht regelmäßig sein.</li>
-    <li><b>Brustschmerz, Ohnmacht, starke Atemnot: 112.</b></li>
+    <li>Neben Bett oder Sofa stellen, Schulterblätter an die Wand.</li>
+    <li>Bei Schwindel oder Schwarzwerden <b>sofort hinlegen</b>. Nicht bei Infekt oder an einem schlechten Tag.</li>
   </ul>
+  <p class="small muted">Mehr dazu: „Mehr → Über → Gesundheitshinweise“.</p>
   <p class="small"><b>Beschwerden jetzt, vor dem Test?</b></p>
   <div id="stand-before"></div>
   <div class="btns col">

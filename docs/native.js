@@ -50,6 +50,8 @@
           for (let b; (b = await call('file.next', { h: f.h }));) parts.push(bytes(b));
           return new File(parts, name, { type: f.type, lastModified: f.lastModified });
         },
+        /** { size, lastModified }, ohne die ganze Datei zu lesen */
+        stat: () => call('file.info', { uri, name }),
         async createWritable() {
           const h = await call('file.open', { kind: 'dir', uri, name });
           return { write: (d) => send(h, d instanceof Blob ? d : new Blob([d])), close: () => call('file.close', { h }), abort: () => call('file.abort', { h }) };
