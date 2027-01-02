@@ -7,6 +7,13 @@
 - **Bei offener App:** Beim Öffnen und danach alle 15 Minuten kommt der Puls frisch von Garmin, nie während einer Messung oder Übung.
 - Alle Abfragen zählen zum Tageslimit. Selbsttätige Pulsabrufe hören bei 85 % davon auf. Ausschalten geht unter „Mehr → Garmin“.
 
+### Arzttermin, Vormerken, Tachos und kürzere Hinweise (App 3.46.0)
+- **Für den Arzttermin:** Neu unter „Mehr“: eine Seite A4 mit den letzten 4 Wochen. Beginn und Beschwerden, was im Alltag geht, Einbrüche und was an den 3 Tagen davor eingetragen war, letzte Stehtests, Mittelwerte der Uhr und eigene Fragen. Fehlende Tage stehen dabei. Medikamente und Untersuchungen trägt man von Hand ein.
+- **Vormerken:** Auf der Startseite lässt sich Anstrengendes für heute oder später vormerken. Es zählt nie als Belastung. Danach fragt die App bis zu 3 Tage, ob es eingetragen werden soll.
+- **Hinweis danach:** Nach einem Tag mit „schwer“ steht bis zu 3 Tage „Folgen können noch kommen“, zum Ausblenden. Keine Vorhersage.
+- **Tachos:** Schlafdauer und Body Battery sind von der Startseite weg, unter „Verlauf → Garmin“ bleiben sie. Nachtpuls und Ruhepuls stehen immer da. Nennt Garmin einen davon nicht in der Übersicht, kommt er aus dem Tages- oder Nachtverlauf.
+- **Warnhinweise:** Allgemeine Gesundheits- und 112-Hinweise sind kürzer und seltener, gesammelt unter „Mehr → Über → Gesundheitshinweise“. Auffällige Messwerte, sehr hoher Blutdruck, Pulsgrenze und Handyzeit-Warnung melden sich weiter.
+
 ### Weitere Datenquellen für geistige Anstrengung (App 3.46.0)
 - **Messenger- und Videoanrufe:** Anrufe ab 5 Minuten werden eingetragen, wenn „Telefonate“ eingeschaltet ist. Das gilt ab dem Einschalten und nicht rückwirkend. Die Android-App erkennt sie am Tonmodus und merkt sich nur Beginn und Ende, keine App und keinen Namen. Eine zusätzliche Erlaubnis braucht es nicht. Ab Android 12 läuft das auch ohne Handyzeit-Warnung, dann mit einem stillen Hinweis. Was schon aus der Anrufliste kommt, wird nicht doppelt eingetragen.
 - **Kopf am Morgen:** Zwischen 4 und 13 Uhr genügt ein Tipp auf der Startseite (klar, mittel, schlecht). Nachtragen geht im Tagebuch.

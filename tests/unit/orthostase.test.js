@@ -47,7 +47,7 @@ describe('Blutdruck im Stehtest', () => {
   it('Pulsanstieg ≥ 30 ohne Blutdruckabfall: Pulskriterium, keine Diagnose', () => {
     const r = orthoBp(bp([0, 120, 80], [3, 118, 82]), { anstieg_letzte3: 34, anstieg_10min: 30 });
     expect(r.potsHr).toBe(true);
-    expect(r.msgs.join(' ')).toMatch(/Pulskriterium.*POTS.*Keine Diagnose/);
+    expect(r.msgs.join(' ')).toMatch(/Pulskriterium.*POTS.*ärztliche Abklärung/);
   });
   it('standTest: Mittel der letzten 3 min nur nach ≥ 590 s Stehen', () => {
     const mk = (stehen) => { const rr = []; let t = 0; while (t < 300 + stehen) { const hr = t < 300 ? 60 : 90; rr.push(60000 / hr); t += 60 / hr; } return rr; };

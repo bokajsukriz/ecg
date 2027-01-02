@@ -153,6 +153,24 @@ async function tx(stores, mode, fn) {
 }
 /** Alle Tage, ältester zuerst */
 export const allDays = () => tx(['days'], 'readonly', (s) => rq(s('days').getAll()));
+/** Mittlerer Puls zwischen Einschlafen und Aufwachen aus Garmins Pulsreihe; null ohne Schlafzeiten oder wenn mehr als ein Drittel fehlt. sleep_start: Ortszeit, als wäre sie UTC */
+export function nightPulse(d, values) {
+  if (!d?.sleep_start || !(d.sleep_end > d.sleep_start) || !Array.isArray(values)) return null;
+  const local = (ms) => { const x = new Date(ms); return new Date(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate(), x.getUTCHours(), x.getUTCMinutes()).getTime(); };
+  const a = local(d.sleep_start), b = local(d.sleep_end), v = values.filter((p) => p?.[0] >= a && p[0] <= b && p[1] >= 25 && p[1] <= 240).map((p) => p[1]);
+  return v.length * 2 >= ((b - a) / 60000) * (2 / 3) ? Math.round(v.reduce((x, y) => x + y, 0) / v.length) : null; // ein Wert je 2 min
+}
+/** Ruhepuls und Nachtpuls, die in den Übersichten fehlen, aus den Tagesverläufen ergänzen (Garmin nennt den Ruhepuls dort auch) */
+export const fillPulse = () => tx(['days', 'raw'], 'readwrite', async (s) => {
+  const days = (await rq(s('days').getAll())).filter((d) => d.rhr == null || d.sleep_hr == null).slice(-60), raw = (k) => rq(s('raw').get(k));
+  for (const d of days) {
+    const [p, n, before] = await Promise.all([raw(`puls-tag|${d.date}`), raw(`schlaf-nacht|${d.date}`), raw(`puls-tag|${addDay(d.date, -1)}`)]), set = {};
+    const rhr = num(p?.json?.restingHeartRate, 20, 250) ?? num(n?.json?.restingHeartRate, 20, 250), list = [before, p].flatMap((x) => (Array.isArray(x?.json?.heartRateValues) ? x.json.heartRateValues : []));
+    if (d.rhr == null && rhr !== null) set.rhr = rhr;
+    const hr = d.sleep_hr == null ? num(n?.json?.dailySleepDTO?.avgHeartRate, 20, 250) ?? nightPulse(d, list) : null; if (hr !== null) set.sleep_hr = hr;
+    if (Object.keys(set).length) s('days').put({ ...d, ...set });
+  }
+});
 /** Pulsverläufe von Tag a bis b: Map Tag → [[ms, Puls], …] */
 export const pulseDays = (a, b) => tx(['raw'], 'readonly', async (s) => {
   const r = IDBKeyRange.bound(`puls-tag|${a}`, `puls-tag|${b}`), [keys, all] = await Promise.all([rq(s('raw').getAllKeys(r)), rq(s('raw').getAll(r))]);

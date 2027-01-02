@@ -35,7 +35,7 @@ export const PAST_NOTE_BREATH = 'Ø: Durchschnitt aller früheren Atemübungen, 
 export const pastNote = (r) => (rowMode(r) === 'atemuebung' && r.atemuebung !== 'resonanz' ? PAST_NOTE_BREATH : PAST_NOTE);
 
 /** Einordnung bei Extraschlägen (T-05): an der Stelle, wo sie gemeldet werden */
-export const ECTO_NOTE = 'Einzelne Extraschläge kommen auch bei Gesunden häufig vor. Treten sie oft auf oder zusammen mit Schwindel, Atemnot oder Brustschmerz: ärztlich abklären lassen.';
+export const ECTO_NOTE = 'Einzelne Extraschläge kommen auch bei Gesunden häufig vor.';
 const ectoNote = (n) => (n > 0 ? `<p class="small ecto-note">${esc(ECTO_NOTE)}</p>` : '');
 /** Jeder Extraschlag mit Zeitpunkt, Form und EKG-Ausschnitt, dazu die unklaren Stellen; leer, wenn es nichts zu zeigen gibt */
 export const STRIPS_OPEN = 10;
@@ -115,7 +115,7 @@ function restResultHtml({ a, meta, rows, head, backupInfo, cur, offen, nr }) {
   const hint = offen || a.rhythm?.irregular ? null : dayHintFor(rows.some((x) => x.id === cur.id) ? rows : [...rows, cur], cur);
   const items = [...a.msgs.filter((m) => !repeatsTile(m) && m !== RHYTHM_MSG), ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('');
   const rise = a.stand ? [10, 5, 3, 1].map((m) => a.stand[`anstieg_${m}min`]).find(Number.isFinite) : null;
-  const standWarn = !a.lean && Number.isFinite(rise) && rise >= POTS_HINT ? `<p class="warn small">${esc(`Anstieg ab ${POTS_HINT}/min im Stehen: Wenn das wiederholt auftritt oder mit Beschwerden einhergeht, ärztlich abklären lassen (übliche Kriterien beziehen sich auf 10 Minuten Stehen und eine Blutdruckmessung). Keine Diagnose.`)}</p>` : '';
+  const standWarn = !a.lean && Number.isFinite(rise) && rise >= POTS_HINT ? `<p class="warn small">${esc(`Anstieg ab ${POTS_HINT}/min im Stehen: Tritt das wiederholt oder mit Beschwerden auf, ärztlich abklären lassen.`)}</p>` : '';
   const more = `<details class="fold"><summary><b>Weitere Werte</b> <span class="small muted">Atmung, DFA α1, SNS</span></summary>
       <div class="kpis">${K.more.join('')}</div>
       <p class="small">SNS-Index ${signed(a.sns, 1)} (umstritten: die HRV bildet den Sympathikus nur indirekt ab) · Bremsfähigkeit ${fmt(a.dc, 1)} ms · Erkennungsfehler korrigiert: ${r.messfehler ?? 0}${r.unklare_abstaende ? ` · unklare Abstände: ${r.unklare_abstaende}` : ''} · Auswertung ${esc(a.analysis_version)}</p>
@@ -582,7 +582,7 @@ export function leanBlock(l, { tile = '', bp = '', again = false } = {}) {
     <div class="lean-chips">${l.checks.map((c) => `<span class="lean-chip ${c.state}" title="${esc(c.limit)}">${esc(c.label)} <b>${esc(c.value)}</b></span>`).join('')}</div>
     ${bp}
     ${l.extras.length ? `<details class="fold"><summary><b>Mehr zum Stehtest</b></summary><ul class="msgs">${l.extras.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></details>` : ''}
-    <p class="small muted">Maßstab: Konsensus-Schwellen (Freeman et al. 2011) und NASA-Lean-Test-Prinzip. Beschwerden im Stehen zählen zusätzlich. Keine Diagnose.</p></div>`;
+    <p class="small muted">Maßstab: Konsensus-Schwellen (Freeman et al. 2011) und NASA-Lean-Test-Prinzip. Beschwerden im Stehen zählen zusätzlich.</p></div>`;
 }
 
 /** Blutdruck im Stehtest: Tabelle mit Änderung gegenüber liegend, Einordnung, Puls im Lean-Test-Mittel */

@@ -139,9 +139,9 @@ describe('Auswertung und Anzeige', () => {
   });
   it('trägt den Stand der EKG-Rechnung', () => expect(a.ekg_version).toBe(EKG_VERSION));
   it('gespürte Momente: was war im EKG davor', () => { expect(a.ekg.felt[0].with).toEqual(['früher Schlag, breiter']); expect(a.ekg.felt[1].with).toEqual([]); });
-  it('Ergebnis, Bericht und Liste: Hinweis auf 112, keine Diagnose, keine Krankheitsnamen, kein Inline-Stil', () => {
+  it('Ergebnis, Bericht und Liste: im Arztbericht „keine Diagnose“, keine Krankheitsnamen, kein Inline-Stil', () => {
     const rows = buildRows([META], [a], []), html = resultHtml({ a, meta: META, rows }), rep = buildEkgReport(a, META, ekgSignal(rec([...reg(50), [0.5, 'V'], [1.2, 'N'], ...reg(60), [3.4, 'N'], ...reg(30)])));
-    for (const h of [html, rep]) { expect(h).toContain('112'); expect(h).toMatch(/[Kk]eine Diagnose/); expect(h).not.toMatch(/undefined|NaN|\[object/); expect(h).not.toMatch(/Vorhofflimmern|Tachykardie|AV-Block|Arrhythmie/); }
+    expect(rep).toMatch(/[Kk]eine Diagnose/); for (const h of [html, rep]) { expect(h).not.toMatch(/undefined|NaN|\[object/); expect(h).not.toMatch(/Vorhofflimmern|Tachykardie|AV-Block|Arrhythmie/); }
     expect(html).not.toMatch(/ style=/); expect(rep).toMatch(/<svg class="eg" viewBox="0 0 250 (\d+)" width="250mm" height="\1mm"/);
     expect(listItem(rows[0], META)).toContain('2-mal gespürt'); expect(historyTabHtml('ekg', rows).body).toContain('data-id="x1"'); expect(modeLabel(rows[0])).toBe('EKG');
   });

@@ -32,7 +32,7 @@ test('EKG aufzeichnen: Extraschläge, Serie und Pause live und im Ergebnis', asy
   const a = await analysis(page), keys = a.ekg.findings.map((f) => f.key);
   expect(a.kind).toBe('ekg'); expect(a.row.rmssd).toBeNull(); expect(a.row.modus).toBe('ekg');
   expect(keys).toEqual(expect.arrayContaining(['bigeminus', 'serie-breit', 'pause'])); expect(a.ekg.felt).toHaveLength(1); expect(a.row.laengste_pause_s).toBeGreaterThan(3);
-  await expect(page.locator('.ekg-head')).toContainText('ärztlich zeigen'); await expect(page.locator('#result')).toContainText('Keine Diagnose'); await expect(page.locator('#result')).toContainText('112');
+  await expect(page.locator('.ekg-head')).toContainText('ärztlich zeigen'); await expect(page.locator('#result')).toContainText('112');
   await expect(page.locator('#result')).not.toContainText('RMSSD');
   await noOverflow(page); await page.screenshot({ path: 'test-results/ekg-ergebnis.png', fullPage: true });
   await page.emulateMedia({ colorScheme: 'dark' }); await page.screenshot({ path: 'test-results/ekg-ergebnis-dunkel.png', fullPage: true }); await page.emulateMedia({ colorScheme: 'light' });

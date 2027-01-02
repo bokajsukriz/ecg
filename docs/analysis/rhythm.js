@@ -18,8 +18,7 @@ export function rhythmCheck(rr) {
   return { irregular: jumps >= JUMP_SHARE && turns >= TURN_SHARE, jumps, turns, n };
 }
 export const RHYTHM_MSG = 'Die Herzschlagfolge war auffällig unregelmäßig. RMSSD und die übrigen HRV-Werte sind dann nicht deutbar, ein hoher Wert ist kein Zeichen guter Erholung. '
-  + 'Ursache kann ein schlecht sitzender Gurt, häufige Extraschläge oder ein unregelmäßiger Herzrhythmus sein. Bitte in Ruhe wiederholen. Bleibt es so, das EKG ärztlich ansehen lassen. '
-  + 'Bei Brustschmerz, Ohnmacht oder starker Atemnot: 112. Keine Diagnose.';
+  + 'Ursache kann ein schlecht sitzender Gurt, häufige Extraschläge oder ein unregelmäßiger Herzrhythmus sein. Bitte in Ruhe wiederholen. Bleibt es so, das EKG ärztlich ansehen lassen.';
 
 // ------------------------------------------------------------------ Serien schneller Schläge
 export const RUN = { min: 3, onset: 0.8, stay: 0.85, before: 0.9, end: 1.25, maxRr: 600, ctx: 12 };
@@ -81,12 +80,12 @@ export function heartPauseMsg(pauses) {
   const m = p.reduce((a, x) => (x.s > a.s ? x : a));
   return `${p.length === 1 ? 'Eine Pause' : `${p.length} Pausen`} im Herzschlag, ${p.length === 1 ? '' : 'die längste '}${fmt(m.s, 1)} s bei ${mmss(m.t)}. Im EKG ist in dieser Zeit kein Herzschlag zu sehen. `
     + (m.s >= 3 ? 'Pausen ab 3 s bitte ärztlich abklären lassen.' : 'Einzelne kurze Pausen können harmlos sein. Kommen sie wieder, ärztlich ansehen lassen.')
-    + ' Mit Schwindel oder Schwarzwerden bald abklären, bei Ohnmacht 112. Keine Diagnose.';
+    + ' Mit Schwindel oder Schwarzwerden bald abklären.';
 }
 /** Hinweis zu Serien schneller Schläge; ohne solche null */
 export function runMsg(runs, tMs) {
   if (!runs.length) return null;
   const m = runs.reduce((a, x) => (x.n > a.n ? x : a));
   return `${runs.length === 1 ? 'Eine plötzliche Folge schneller Schläge' : `${runs.length} plötzliche Folgen schneller Schläge`}: ${runs.length === 1 ? '' : 'die längste mit '}${m.n} Schläge${runs.length === 1 ? '' : 'n'}, etwa ${fmt(60000 / m.rr)}/min, bei ${mmss(tMs[m.i] / 1000)}. `
-    + 'Das kann eine Bewegung, eine Störung oder eine kurze Rhythmusstörung sein. Kommt es wieder oder spürst du Herzrasen, das EKG an dieser Stelle ärztlich ansehen lassen. Mit Brustschmerz, Atemnot oder Ohnmacht: 112. Keine Diagnose.';
+    + 'Das kann eine Bewegung, eine Störung oder eine kurze Rhythmusstörung sein. Kommt es wieder oder spürst du Herzrasen, das EKG an dieser Stelle ärztlich ansehen lassen.';
 }
