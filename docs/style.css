@@ -683,3 +683,11 @@ body:has(.dc-sheet) { overflow: hidden; } .dc-dim { position: fixed; inset: 0; z
 .dim-note { position: absolute; left: 24px; right: 24px; top: 74%; margin: 0; text-align: center; color: #b5aca4; }
 .dim-off { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: 8px; width: 56px; height: 56px; padding: 0; background: transparent; color: #6e625f; font-size: 2rem; font-weight: 400; line-height: 1; }
 #view-btns { flex-wrap: wrap; } #dim-on, #pr-dim { white-space: nowrap; }
+
+/* Handy auf dem Bauch (bellyview.js) */
+.bstrap + .iseg { margin-top: 10px; } .belly-place { padding: 10px 14px 12px; } .belly-place svg { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto; } .belly-place p { margin: 6px 0 0; font-weight: 700; line-height: 1.35; text-align: center; text-wrap: balance; }
+.belly-place .bl { fill: none; stroke: var(--fg); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; } .belly-place .bp-skin { fill: var(--soft); } .belly-place .bp-pil { fill: var(--t-lilac); } .belly-place .bp-hair { fill: var(--fg); } .belly-place .bp-arm { stroke-width: 13; }
+.bp-arm2 { fill: none; stroke: var(--soft); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; } .belly-place .bp-phone { fill: var(--btn); } .bp-move { fill: none; stroke: var(--btn); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.belly { text-align: left; } .belly-c { display: block; width: 100%; height: auto; } .belly-c path { fill: none; stroke-linecap: round; stroke-linejoin: round; } .belly-c .aim { stroke: var(--mut); stroke-width: 1.6; } .belly-c .own { stroke: var(--btn); stroke-width: 4; }
+.belly-k { display: flex; gap: 18px; margin: 6px 0 0; font-size: .88rem; color: var(--mut); } .belly-k span::before { content: ''; display: inline-block; width: 18px; height: 2px; margin-right: 6px; border-radius: 2px; background: var(--mut); vertical-align: middle; } .belly-k .own::before { height: 5px; background: var(--btn); }
+.belly dl { margin: 10px 0; } .belly dl div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); } .belly dt { font-weight: 700; } .belly dd { margin: 0; font-weight: 900; text-align: right; }

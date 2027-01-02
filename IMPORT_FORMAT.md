@@ -100,6 +100,7 @@ Genau das Exportformat einer Einzelaufnahme, alle Dateien auf oberster Ebene:
 | `rr_raw.csv` | ja | Kommentarzeilen mit `#` erlaubt; Spalten mindestens `t_ms`, `rr_ms` |
 | `ecg_raw.tsv` | nein | `time_s`, `ecg_uV` |
 | `ecg_packets.csv`, `markers.csv` | nein | wie im Export des EKG-Loggers |
+| `belly.csv` | nein | `t_s`, `x`, `y`, `z`: Handy auf dem Bauch; Sekunden ab Aufnahmebeginn nach der Uhr des Handys, Beschleunigung in m/s², Mittel je 100 ms |
 
 Zusätzliche Metadaten, die App und Referenzskript auswerten (alle optional):
 `posture` (liegend, sitzend, stehend, gehend), `context` (morgens, tagsueber, abends), `note`,
@@ -133,6 +134,9 @@ Ab App 3.8 (nur ergänzt): `breathing_pattern` auch `p4.5` bis `p7` (gleichmäß
 
 Ab App 3.42 (nur ergänzt): `protocol` auch `handyvergleich` (im Sitzen, ein Teil mit und ein Teil ohne Handy). Dann steht in `phone_compare` die Liste
 `steps` mit `key` (`handy` oder `ohne`), `start_s`, `end_s` (RR-Achse). Marker `vergleich_handy` und `vergleich_ohne`.
+
+Handy auf dem Bauch (Versuch, nur ergänzt): Bei der Atemübung steht dann in `belly` Beginn und Ende des Takts als `start_s`, `end_s`
+(Sekunden auf der Uhr von `belly.csv`, nicht auf der RR-Achse).
 
 Ab Auswertung 3.3 (nur ergänzt, ältere Dateien bleiben gültig, fehlende Angaben werden wie bisher behandelt):
 `ecg_raw.tsv`/`time_s` legt das EKG auf das Abtastraster von `ecg_sampling_rate_hz`; springt `time_s` um mehr als

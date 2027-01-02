@@ -1,4 +1,5 @@
 // Gesamtauswertung einer Aufnahme, entspricht analyse() in reference/kardio_report.py (ohne Grafiken/Verlauf).
+import { bellyResult } from './belly.js';
 import { F, isNum, max, min, cumsum, median } from './num.js';
 import { hrRiseFor, orthoBp, cleanBp } from './orthostase.js';
 import { leanTest } from './stehtest.js';
@@ -305,6 +306,7 @@ export function analyseRecording(rec, { timeZone, age = null } = {}) {
     stand, stand_at: standAt, lean: stand ? leanTest({ rrClean, standAt, stand, bpList: meta.orthostatic_bp, rmssdLie: td.rmssd, raw: rawFor(rr, art), mask: gmask, limit: hrRiseFor(age), morning: kontext === 'morgens',
       sym: { before: meta.stand_symptoms_before, during: meta.stand_symptoms_during, after: meta.stand_symptoms_after }, abort: meta.stand_abort || null }) : null, bp: stand ? orthoBp(meta.orthostatic_bp, stand, hrRiseFor(age)) : null, window: [win.settle, Number.isFinite(win.end) ? win.end : null], fs,
     art, beats: J, ecto_rows: J.rows, rr_ecg_map: rrMap, n_rr: rr.rr_ms.length, rhythm, pauses, runs, msgs, notes, mayer, border, ecg: ecgSummary, ecg_error: ecgError, hub,
+    ...(rec.belly && meta.belly && pIn > 0 && pEx > 0 ? { belly: bellyResult(rec.belly, { start: Number(meta.belly.start_s), end: Number(meta.belly.end_s), inhale: pIn, exhale: pEx }) } : {}),
     ...(meta.phone_compare ? { vergleich: { ...sitResult(F(rr.rr_ms), meta.phone_compare, { reason: meta.recording_reason, disconnects: Number(meta.disconnects) || 0 }), steps: meta.phone_compare.steps } } : {}),
     ...(meta.resonance ? { resonanz: blockResult(F(rr.rr_ms), meta.resonance, { reason: meta.recording_reason, disconnects: Number(meta.disconnects) || 0, extra: J.extra.length }) } : {}),
     quality: { n: rr.rr_ms.length, gaps, err: nErr, trend, drift: ecgres ? ecgres.start_drift : false, contact_lost: contactLost, ...qualRow(qual) },

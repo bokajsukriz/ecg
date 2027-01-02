@@ -412,6 +412,18 @@ public class AppTest {
     }
     private boolean speichern(String u) throws Exception { int h = call("file.open", "kind", "dir", "uri", u, "name", "hrv-backup.zip").getInt(1); call("file.write", "h", h, "v", "QUJD"); JSONArray r = call("file.close", "h", h); if (!Folder.fail) assertTrue(r.toString(), r.getBoolean(0)); return r.getBoolean(0); }
 
+    @Test public void handyAufDemBauch() throws Exception {
+        assertFalse(call("motion.start").getBoolean(1)); // ohne Sensor
+        android.hardware.SensorManager sm = (android.hardware.SensorManager) a.getSystemService("sensor");
+        shadowOf(sm).addSensor(org.robolectric.shadows.ShadowSensor.newInstance(android.hardware.Sensor.TYPE_ACCELEROMETER));
+        assertTrue(call("motion.start").getBoolean(1)); assertTrue(shadowOf(sm).hasListener(a.belly));
+        for (int i = 0; i < 52; i++) a.belly.add(1000000L + 20 * i, i % 2 == 0 ? 0.1f : 0.3f, 2f, -9.5f); // 50 Werte je Sekunde → 10 Mittelwerte
+        idle(); String s = last(); int i = s.indexOf("_event(\"motion\","); assertTrue(s, i >= 0);
+        JSONObject o = new JSONObject(s.substring(s.indexOf('{', i), s.lastIndexOf('}') + 1)); JSONArray v = o.getJSONArray("v");
+        assertEquals(1000050L, o.getLong("t")); assertEquals(40, v.length()); assertEquals(900, v.getInt(36)); assertEquals(2000, v.getInt(2)); assertEquals(-9500, v.getInt(3)); assertEquals(200, (v.getInt(1) + v.getInt(5)) / 2, 41);
+        assertTrue(call("motion.stop").getBoolean(0)); assertFalse(shadowOf(sm).hasListener(a.belly));
+    }
+
     @Test public void zeichenZumWechsel() throws Exception {
         android.app.NotificationManager nm = (android.app.NotificationManager) a.getSystemService("notification");
         JSONArray list = new JSONArray().put(new JSONObject().put("ms", 60000).put("text", "Handy weglegen")).put(new JSONObject().put("ms", 660000).put("text", "Handy benutzen"));

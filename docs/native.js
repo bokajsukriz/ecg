@@ -11,6 +11,8 @@
   const call = (method, args = {}) => new Promise((res, rej) => { const id = `${run}-${++n}`; waiting.set(id, { res, rej }); N.call(id, method, JSON.stringify(args)); });
   const native = window.ekgNative = {
     call,
+    /** Ereignis von Android abonnieren (je Art ein Empfänger) */
+    on(type, f) { listeners[type] = f; },
     /** von Android aufgerufen */
     _answer(id, ok, v) { const w = waiting.get(id); waiting.delete(id); if (w) { if (ok) w.res(v); else w.rej(err(v)); } },
     _event(type, data) { listeners[type]?.(data); },

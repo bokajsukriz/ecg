@@ -26,6 +26,7 @@ function ownFiles(meta, chunks) {
   const rr = [`# ${APP} ${APP_VERSION}`, `# generated=${meta.started}`, `# planned_duration_s=${meta.planned || 'unbegrenzt'}`,
     'index,t_ms,rr_raw,rr_ms,hr_bpm,flags,contact_supported,contact_detected,arrival_ms'];
   const mk = ['t_ms,ecg_sample,ecg_time_s,label,uncertain'];
+  const by = ['t_s,x,y,z'];
   let nS = 0, nRr = 0;
   for (const c of chunks) {
     for (const f of c.frames) {
@@ -33,6 +34,7 @@ function ownFiles(meta, chunks) {
       pk.push(`${f.seq},${f.s.length},${f.s.length},${f.ts},${f.miss},${f.arr.toFixed(3)}`);
       nS += f.s.length;
     }
+    for (const b of c.belly || []) by.push(b.join(','));
     for (const r of c.rr) { rr.push(r.join(',')); nRr++; }
     for (const m of c.markers) mk.push(`${m.t_ms},${m.ecg_sample},${(m.ecg_sample / (meta.fsEst || ECG_FS)).toFixed(3)},${csvq(m.label)},${m.uncertain ? 1 : 0}`);
   }
@@ -75,6 +77,8 @@ function ownFiles(meta, chunks) {
     ...(meta.resonance ? { resonance: meta.resonance } : {}),
     // ab App 3.42: Handy-Vergleich im Sitzen, Teile mit Beginn und Ende auf der RR-Achse
     ...(meta.compare ? { phone_compare: meta.compare } : {}),
+    // ab App 3.48: Handy auf dem Bauch, Beginn und Ende des Takts auf der Uhr von belly.csv
+    ...(meta.belly?.start_s != null ? { belly: meta.belly } : {}),
     ...(meta.alpha1Threshold ? { alpha1_threshold: meta.alpha1Threshold, alpha1_alert: !!meta.alpha1Alert } : {}),
     // ab App 3.25: EKG-Aufnahme, Sekunden mit Bewegung (Beschleunigungssensor) als [von, bis)
     ...(meta.motion?.length ? { motion_seconds: meta.motion } : {}),
@@ -87,6 +91,7 @@ function ownFiles(meta, chunks) {
     { name: 'rr_raw.csv', data: rr.join('\n') + '\n' },
     { name: 'ecg_packets.csv', data: pk.join('\n') + '\n' },
     { name: 'markers.csv', data: mk.join('\n') + '\n' },
+    ...(by.length > 1 ? [{ name: 'belly.csv', data: by.join('\n') + '\n' }] : []), // Handy auf dem Bauch: Beschleunigung in m/s², Zeit ab Aufnahmebeginn (Uhr des Handys)
     { name: 'study_meta.json', data: JSON.stringify(study, null, 2) },
   ];
 }

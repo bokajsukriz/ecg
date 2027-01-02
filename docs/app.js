@@ -20,6 +20,9 @@ import { extraBeats, extraBeatsHtml } from './extrabeats.js';
 import { followHtml, readState, morningHtml, readHead, eventsHtml, readEvent, eventDraft, weekFormHtml, readWeek } from './surveyview.js';
 import { crashFollow, dayState, headAsk, HEAD_F, eveningDone, Q_FIELDS, qAnswered, eventsOf, weeksOf, actsOf, weekEntryId, W_FIELDS, mondayOf, addDays, weekLabel, estAfterEdit, withoutEst } from './survey.js';
 import { fillAt, breathSetupHtml, paceHtml, paceNumber, clampPace, dotAt, waveLoop, SIGH, SLOW } from './breathview.js';
+import * as bellySensor from './bellysensor.js';
+import { bellyResult } from './analysis/belly.js';
+import { bellyCard } from './bellyview.js';
 import { BREATH, BREATH_WORD, RESONANCE, phaseAt as breathPhase, bowl, setCustomBreath, inhaleExhale, cycleS, wholeCycles } from './breath.js';
 import { RES, resonancePlan, testState } from './resonance.js';
 import { resonanceHtml } from './resonanceview.js';
@@ -71,7 +74,7 @@ let dev = null, rec = null, wakeLock = null, audio = null, useChooser = false;
 const DEFAULTS = { settle: 60, blind: true, autoBackup: true, chatN: 3, lastCtx: {},
   mode: 'morgen', morningStand: false, hrLimit: null, age: null,
   sound: true, histTab: 'ueberblick', ovSpan: 14, homeTrend: 'befinden', histLage: '', histSummaries: true, histRange: '91',
-  customSymptoms: [], customActivities: [], actCat: {}, actArea: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true, breathDur: 10, actKind: 'spaziergang', ekgMin: 5, ekgPosture: 'liegend',
+  customSymptoms: [], customActivities: [], actCat: {}, actArea: {}, diaryHidden: { act: [], sym: [] }, diaryRemoved: { act: [], sym: [] }, liveRange: 300, liveAlarm: false, liveLage: 'liegend', breathArt: 'monstera', breathStrap: true, breathBelly: false, breathDur: 10, actKind: 'spaziergang', ekgMin: 5, ekgPosture: 'liegend',
   breathPace: SLOW.start, breathSlow: null, resTest: null, resShow: null }; // Tempo der Atemübung ('seufzen' oder p + Atemzüge pro Minute); zuletzt gewähltes langsames Tempo; laufender Resonanztest; Test, dessen Ergebnis vorzeitig gezeigt wird
 // Demo-Gurt nur für automatische Tests (Adresse mit ?demo), nicht in der Oberfläche
 const DEMO = params.has('demo');
@@ -640,6 +643,7 @@ async function startRecording() {
   try { await openRecording(); } catch (e) {
     // Halb gestartet: alles zurück, damit die nächste Messung wieder geht
     const r = rec; rec = null; resRun = sitRun = null;
+    if (r?.belly) { bellySensor.stop(); dim(false); }
     clearInterval(r?.timer); clearTimeout(r?.breath?.timer); r?.live?.terminate(); r?.view?.screen?.stop(); r?.view?.worker?.terminate();
     document.body.classList.remove('recording'); wakeLock?.release().catch(() => {}); wakeLock = null; alertMsg('');
     if (r?.meta.compare) { window.ekgNative?.call('signal.set', { list: [] }).catch(() => {}); warnQuiet = 0; }
@@ -687,6 +691,7 @@ async function openRecording() {
     breath: mode === 'atemuebung' ? { key: S.breath, last: null, t0: null, el0: 0, timer: null } : null,
     pulse: mode === 'atemuebung' && !resRun ? { trace: new PulseTrace({ speed: dev.speed || 1 }), range: null, last: 0, drawn: 0, raf: 0 } : null,
     bp: protocol === 'stehtest' ? bpSetup(phases) : null,
+    belly: mode === 'atemuebung' && !resRun && bellyOn() ? [] : null, // Handy auf dem Bauch: noch nicht gespeicherte Messwerte
     ekg: mode === 'ekg',
     view: newView(), // laufende EKG-Kurve
     sw: protocol === 'stehtest' && dev.hasAcc ? swSetup(phases) : null,
@@ -718,6 +723,7 @@ async function openRecording() {
   alertMsg(''); $('ms-reconnect').hidden = true; $('stand-safe').hidden = true; $('stand-signal').hidden = true; $('stand-wait').hidden = true; $('bp-panel').hidden = !rec.bp; $('bp-entry').hidden = true; $('bp-list').innerHTML = ''; $('bp-open').hidden = !rec.bp;
   await go('measure');
   if (rec.ekg) rec.view.screen.start();
+  if (rec.belly) startBelly();
   if (sitRun) sitSignals();
   resRun = sitRun = null;
   rec.timer = setInterval(tickRecording, TICK_MS);
@@ -770,9 +776,9 @@ function recordHr(m, arrival) {
 
 async function flush() {
   const r = rec;
-  if (!r || (!r.frames.length && !r.rr.length && !r.markers.length)) return;
-  const c = { recId: r.meta.id, n: r.chunkN, frames: r.frames, rr: r.rr, markers: r.markers };
-  r.frames = []; r.rr = []; r.markers = [];
+  if (!r || (!r.frames.length && !r.rr.length && !r.markers.length && !r.belly?.length)) return;
+  const c = { recId: r.meta.id, n: r.chunkN, frames: r.frames, rr: r.rr, markers: r.markers, ...(r.belly?.length ? { belly: r.belly } : {}) };
+  r.frames = []; r.rr = []; r.markers = []; if (r.belly) r.belly = [];
   r.meta.fsEst = estimateFs(r.reg);
   r.fs = r.meta.fsEst || r.fs;
   r.meta.duration = strapS();
@@ -782,7 +788,7 @@ async function flush() {
     r.chunkN++;
   } catch (e) {
     // nichts verwerfen: Daten zurücklegen, beim nächsten Versuch mit derselben Nummer speichern
-    r.frames = c.frames.concat(r.frames); r.rr = c.rr.concat(r.rr); r.markers = c.markers.concat(r.markers);
+    r.frames = c.frames.concat(r.frames); r.rr = c.rr.concat(r.rr); r.markers = c.markers.concat(r.markers); if (c.belly) r.belly = c.belly.concat(r.belly);
     storageProblem(e);
     throw e;
   }
@@ -1251,7 +1257,7 @@ function dim(on) {
   window.ekgNative?.call('full', { on }).catch(() => {});
   if (on) { dimNote(); drawDim(); $('dim-off').focus({ preventScroll: true }); } else { $('dim-curve').innerHTML = ''; if (rec?.pulse) showArt(); }
 }
-function dimNote() { if (!$('dim').hidden) $('dim-note').textContent = dimRuns() ? $('alert').textContent || $('banner-text').textContent : 'Fertig'; } // Meldungen nach dem Ende warten unter dem Schwarz
+function dimNote() { if (!$('dim').hidden) $('dim-note').textContent = dimRuns() ? $('alert').textContent || $('banner-text').textContent || bellyNote() : 'Fertig'; } // Meldungen nach dem Ende warten unter dem Schwarz
 function drawDim(at = performance.now()) {
   if ($('dim').hidden) return;
   if (!dimRuns()) { $('dim-curve').innerHTML = ''; return dimNote(); }
@@ -1284,6 +1290,7 @@ function pacer(t) {
     if (rec.meta.settle) rec.live?.postMessage({ type: 'baseline', from: Math.max(0, rec.meta.pacerStart - rec.meta.settle), to: rec.meta.pacerStart });
     dev?.notify?.({ type: 'pacer', cycle_s: cycleS(b.key) });
   }
+  if (b.last == null && rec.belly) dimNote();
   const ph = breathPhase(b.key, t), id = `${ph.cycle}-${ph.i}`, ms = 1000 * ph.left / (rec.speed || 1);
   // der nächste Wechsel liegt vor dem nächsten regulären Durchlauf: genau dann nachsehen
   if (ms < TICK_MS) { clearTimeout(b.timer); b.timer = setTimeout(tickRecording, Math.ceil(ms)); }
@@ -1381,6 +1388,7 @@ async function stopRecording(reason, { discard = false } = {}) {
   if (!rec) return;
   closeStop();
   const r = rec; clearInterval(r.timer); clearTimeout(r.breath?.timer);
+  if (r.belly) await endBelly(r);
   if (r.meta.compare) { window.ekgNative?.call('signal.set', { list: [] }).catch(() => {}); warnQuiet = 0; syncWarn().catch((e) => console.warn(e)); }
   r.live?.terminate(); r.live = null; r.view.screen?.stop(); r.view.worker?.terminate(); r.view.on = false; r.view.worker = null;
   if (r.walk && !r.walk.activity && r.walk.endEl == null) r.meta.walkEnd = rrAxisNow(); // „Beenden“ oder Abbruch: Gehen endet hier, ohne Stehen danach
@@ -1427,7 +1435,7 @@ $('unsaved-go').onclick = single(async () => {
   while (unsaved.length) {
     const r = unsaved[0];
     try {
-      if (r.frames.length || r.rr.length || r.markers.length) { await store.putChunk({ recId: r.meta.id, n: r.chunkN, frames: r.frames, rr: r.rr, markers: r.markers }); r.chunkN++; r.frames = []; r.rr = []; r.markers = []; }
+      if (r.frames.length || r.rr.length || r.markers.length || r.belly?.length) { await store.putChunk({ recId: r.meta.id, n: r.chunkN, frames: r.frames, rr: r.rr, markers: r.markers, ...(r.belly?.length ? { belly: r.belly } : {}) }); r.chunkN++; r.frames = []; r.rr = []; r.markers = []; if (r.belly) r.belly = []; }
       const now = await store.getMeta(r.meta.id); // Lage, Notiz und Papierkorb können sich inzwischen geändert haben
       await store.putMeta({ ...now, ...r.meta, ...(now ? { patch: now.patch, note: now.note, ...(now.deleted_at ? { deleted_at: now.deleted_at } : {}) } : {}) });
     } catch (e) { showUnsaved(e); return; }
@@ -1654,10 +1662,32 @@ window.addEventListener('beforeunload', (e) => { if (rec) { e.preventDefault(); 
 
 // ---------- Atemübung ohne Gurt: nur Taktgeber nach der Uhr des Handys, kein Bluetooth, nichts wird gespeichert
 let practice = null;
-function startPractice() {
+// ---------- Handy auf dem Bauch: Der Ton führt, der Bildschirm ist dunkel; ausgewertet wird erst am Ende
+const BELLY_LEAD = 10; // Sekunden zum Hinlegen ohne Gurt (mit Gurt ist dafür der Ausgangswert da)
+const bellyOn = () => S.breathBelly && bellySensor.available();
+function bellyNote() {
+  if (!(rec ? rec.belly : practice?.belly)) return '';
+  return (rec ? rec.breath.t0 == null : performance.now() < practice.t0) ? 'Leg das Handy auf den Bauch' : S.sound ? 'Der Ton führt dich' : 'Die Vibration führt dich';
+}
+/** Mit Gurt: Messwerte auf der Uhr der Aufnahme (Sekunden ab wall0) */
+function startBelly() {
+  const r = rec, sp = r.speed || 1;
+  bellySensor.start((list) => { if (rec === r) for (const [ms, x, y, z] of list) { const t = (ms - r.wall0) * sp / 1000; if (t >= 0) r.belly.push([+t.toFixed(2), +x.toFixed(3), +y.toFixed(3), +z.toFixed(3)]); } },
+    { speed: sp, fill: (ms) => (r.breath.t0 != null && ms >= r.breath.t0 ? fillAt(r.breath.key, (ms - r.breath.t0) * sp / 1000) : 0.5) })
+    .then(() => { if (rec !== r) bellySensor.stop(); }, (e) => { log('Handy auf dem Bauch: ' + e.message); if (rec === r) { r.belly = null; dim(false); banner(`${e.message}. Die Übung läuft ohne Bauchmessung weiter.`); } });
+  dim(true);
+}
+async function endBelly(r) {
+  if (r.breath.t0 == null) { await bellySensor.stop(); return; }
+  const a = (r.breath.t0 - r.wall0) * (r.speed || 1) / 1000;
+  r.meta.belly = { start_s: +a.toFixed(2), end_s: +(a + Math.min(wallS(Date.now() - r.breath.t0), r.meta.planned - r.breath.el0)).toFixed(2) };
+  await bellySensor.stop();
+}
+async function startPractice() {
   unlockAudio(); requestWakeLock();
   const key = S.breath, dur = wholeCycles(key, S.breathDur * 60);
-  practice = { key, dur, t0: performance.now(), last: null, timer: null, done: false };
+  const belly = bellyOn() ? { t: [], x: [], y: [], z: [] } : null, lead = belly ? BELLY_LEAD * 1000 : 0;
+  const p = practice = { key, dur, t0: performance.now() + lead, last: null, timer: null, done: false, belly };
   $('pr-title').textContent = BREATH[key].title; showArt();
   $('pr-run').hidden = false; $('pr-end').hidden = true;
   $('pr-progress').hidden = !dur; $('pr-progress').value = 0;
@@ -1665,12 +1695,22 @@ function startPractice() {
   showSound();
   practice.timer = setInterval(practiceTick, 100);
   practiceTick();
-  return go('practice');
+  $('pr-belly').innerHTML = '';
+  await go('practice');
+  if (!belly || practice !== p) return;
+  const at0 = Date.now() + p.t0 - performance.now();
+  dim(true);
+  try {
+    await bellySensor.start((list) => { for (const [ms, x, y, z] of list) { belly.t.push((ms - at0) / 1000); belly.x.push(x); belly.y.push(y); belly.z.push(z); } }, { speed: 1, fill: (ms) => (ms < at0 ? 0.5 : fillAt(key, (ms - at0) / 1000)) });
+    if (practice !== p || p.done) bellySensor.stop();
+  } catch (e) { log('Handy auf dem Bauch: ' + e.message); p.belly = null; dim(false); banner(`${e.message}. Die Übung läuft ohne Bauchmessung weiter.`); }
 }
 function practiceTick() {
   const p = practice;
   if (!p || p.done) return;
   const t = (performance.now() - p.t0) / 1000;
+  if (t < 0) { $('pr-time').textContent = fmtDur(p.dur); return; } // Zeit zum Hinlegen
+  if (p.last == null && p.belly) dimNote();
   if (p.dur && t >= p.dur) { finishPractice(true); return; }
   $('pr-time').textContent = fmtDur(p.dur ? p.dur - t : t);
   if (p.dur) $('pr-progress').value = t / p.dur;
@@ -1685,15 +1725,16 @@ function finishPractice(auto) {
   const p = practice;
   if (!p || p.done) return;
   clearInterval(p.timer); p.done = true;
-  const t = Math.min((performance.now() - p.t0) / 1000, p.dur || Infinity), n = Math.floor(t / cycleS(p.key) + 1e-6);
+  const t = Math.max(0, Math.min((performance.now() - p.t0) / 1000, p.dur || Infinity)), n = Math.floor(t / cycleS(p.key) + 1e-6);
   if (auto) endSignal();
   if (!rec) { wakeLock?.release().catch(() => {}); wakeLock = null; }
   $('pr-run').hidden = true; $('pr-end').hidden = false;
   $('pr-summary').textContent = `${fmtDur(t)} min geübt, ${n} ${n === 1 ? 'Atemzug' : 'Atemzüge'}. Nichts gespeichert.`;
+  if (p.belly) bellySensor.stop().then(() => { if (practice === p) $('pr-belly').innerHTML = bellyCard(bellyResult(p.belly, { start: 0, end: t, ...inhaleExhale(p.key) }), { standalone: true }); });
 }
 function stopPractice() {
   if (!practice) return;
-  clearInterval(practice.timer);
+  clearInterval(practice.timer); if (practice.belly && !practice.done) { bellySensor.stop(); dim(false); }
   if (!practice.done && !rec) { wakeLock?.release().catch(() => {}); wakeLock = null; }
   practice = null;
 }
@@ -1718,7 +1759,7 @@ function renderSetup(mode) {
   const o = SETUP[mode]; S.mode = mode;
   $('setup-title').textContent = o.title;
   const breath = mode === 'atemuebung';
-  $('opts').innerHTML = breath ? breathSetupHtml({ key: S.breath, slowKey: slowKey(), dur: S.breathDur, strap: S.breathStrap, test: testLabel() })
+  $('opts').innerHTML = breath ? breathSetupHtml({ key: S.breath, slowKey: slowKey(), dur: S.breathDur, strap: S.breathStrap, belly: bellySensor.available() ? S.breathBelly : null, test: testLabel() })
     : o.asks.map(([key, opts]) => segBtns(key, opts, S[key])).join('') + (o.note ? `<p class="small muted">${o.note}</p>` : '');
   // Atemübung: kein Knopf zum Verbinden, das macht „Starten“; der Ton steht neben der Gurt-Auswahl
   $('ctl').append($('ble-box')); $('ctl').classList.toggle('bare', breath); $('ctl').hidden = breath && !S.breathStrap;
