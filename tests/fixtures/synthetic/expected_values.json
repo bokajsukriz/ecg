@@ -1,7 +1,7 @@
 {
  "_info": {
   "erzeugt_mit": "reference/kardio_report.py (Python, NeuroKit2)",
-  "analysis_version": "3.11.0",
+  "analysis_version": "3.12.0",
   "hinweis": "Sollwerte fuer Paritaetstests der JS-Implementierung. Toleranzen siehe 'toleranz'.",
   "toleranz": {
    "puls": "±0.2 /min",

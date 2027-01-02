@@ -57,7 +57,7 @@ SERIOUS = "#f18a59"
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 BAND1, BAND2 = "#e9eef5", "#f4f6f9"
 
-ANALYSIS_VERSION = "3.11.0"   # gleich ANALYSIS_VERSION in docs/analysis/auswertung.js
+ANALYSIS_VERSION = "3.12.0"   # gleich ANALYSIS_VERSION in docs/analysis/auswertung.js
 ECG_FS_DEFAULT = 130
 SLOW_BREATH = 9.0       # /min; darunter liegt die Atmung im LF-Band
 MAYER_MIN, MAYER_REL = 4.5, 3.0   # Mayer-Hinweis: LF-Gipfel ab 4,5/min und mind. 3-mal ueber dem Median des LF-Bands
@@ -189,24 +189,82 @@ def find_extrasystoles(rr, prem=0.80, pause=1.05):
     return out
 
 
+ALT_MIN, ALT_TOL = 3, 0.15                       # Paare kurz-lang in Folge; erlaubte Abweichung eines Paars vom mittleren Paar
+SPLIT_MIN, SPLIT_MAX, SPLIT_CTX = 2.5, 5.5, 5    # so Vielfaches des Umfelds: zwei bis vier fehlende Schlaege
+
+
+def find_runs(rr, ecto=(), prem=0.80, pause=1.05):
+    """Extraschlaege, die find_extrasystoles nicht sieht, weil im Umfeld kein normaler Rhythmus bleibt: jeder zweite
+    Schlag zu frueh (mindestens ALT_MIN Paare kurz-lang) und zwei zu fruehe Schlaege direkt hintereinander mit Pause
+    danach (zusammen etwa so lang wie drei normale). Gibt [(Beginn, Zahl der Abstaende), ...] zurueck."""
+    out, n, used, i = [], len(rr), np.zeros(len(rr), bool), 0
+    while i + 1 < n:
+        m = []
+        while i + 2 * len(m) + 1 < n and rr[i + 2 * len(m)] < (prem / pause) * rr[i + 2 * len(m) + 1]:
+            m.append((rr[i + 2 * len(m)] + rr[i + 2 * len(m) + 1]) / 2)
+        if len(m) >= ALT_MIN:
+            mid = np.median(m)
+            k = next((j for j, v in enumerate(m) if abs(v / mid - 1) > ALT_TOL), len(m))
+            if k >= ALT_MIN:
+                out += [(i + 2 * j, 2) for j in range(k)]
+                used[i:i + 2 * k] = True
+                i += 2 * k - 1
+        i += 1
+    for i in ecto:
+        if not used[i] and not used[i + 1]:
+            used[i:i + 2] = True
+    for i in range(1, n - 2):
+        ctx = np.r_[rr[max(0, i - 6):i - 1], rr[i + 3:i + 8]]
+        if used[i:i + 3].any() or len(ctx) < 4:
+            continue
+        med = np.median(ctx)
+        if (rr[i - 1] > 0.9 * med and rr[i] < prem * med and rr[i + 1] < prem * med and rr[i + 2] > pause * med
+                and abs(rr[i:i + 3].sum() - 3 * med) < 0.5 * med):
+            out.append((i, 3))
+            used[i:i + 3] = True
+    return sorted(out)
+
+
+def split_missed(rr):
+    """Abstaende, in denen zwei bis vier Schlaege fehlen, in gleiche Teile zerlegen (einen fehlenden ergaenzt die
+    Kubios-Methode). Gibt (rr, Index davor je Abstand, zerlegte Indizes) zurueck."""
+    out, src, missed = [], [], []
+    for i, v in enumerate(rr):
+        ctx = np.r_[rr[max(0, i - SPLIT_CTX):i], rr[i + 1:i + 1 + SPLIT_CTX]]
+        q = v / np.median(ctx) if len(ctx) >= 4 else 1
+        k = max(3, int(round(q))) if SPLIT_MIN <= q < SPLIT_MAX else 1
+        if k > 1:
+            missed.append(i)
+        out += [v / k] * k
+        src += [i] * k
+    return np.array(out, float), src, missed
+
+
 def artifact_check(rr_ms):
     """1) Extraschlaege finden und den vorzeitigen Schlag an seine erwartete Stelle schieben.
     2) Restliche Fehler nach Kubios-Methode (Lipponen & Tarvainen 2019, NeuroKit2)."""
-    rr = np.asarray(rr_ms, float).copy()
+    rr, src, lost = split_missed(np.asarray(rr_ms, float))
     ecto = find_extrasystoles(rr)
+    runs = find_runs(rr, ecto)
+    in_run = {i + j for i, k in runs for j in range(k)}
     for i in ecto:
-        rr[i] = rr[i + 1] = (rr[i] + rr[i + 1]) / 2
+        if i not in in_run and i + 1 not in in_run:
+            rr[i] = rr[i + 1] = (rr[i] + rr[i + 1]) / 2
+    for i, k in runs:
+        rr[i:i + k] = rr[i:i + k].mean()
+    early = {i for i in ecto if i not in in_run} | {i + j for i, k in runs for j in range(k - 1)}
     peaks = np.concatenate([[0], np.cumsum(rr)]).round().astype(int)
     # Erkennung im ersten Durchgang (der iterative Modus meldet nur die Reste der letzten Runde),
     # Korrektur iterativ
     art, _ = nk.signal_fixpeaks(peaks, sampling_rate=1000, iterative=False, method="Kubios")
     _, clean = nk.signal_fixpeaks(peaks, sampling_rate=1000, iterative=True, method="Kubios")
-    to_rr = lambda idx: sorted({int(i) - 1 for i in idx if 1 <= int(i) <= len(rr)})
+    to_rr = lambda idx: sorted({src[int(i) - 1] for i in idx if 1 <= int(i) <= len(rr)})
     res = {k: to_rr(art.get(k, [])) for k in ("missed", "extra")}
+    res["missed"] = sorted({*res["missed"], *lost})
     # Als Extraschlag zählt nur das feste Muster (zu früh, danach Pause). Was die Kubios-Methode
     # zusätzlich als "ectopic" oder "longshort" markiert, wird geglättet und als ungewöhnlicher
     # Abstand gemeldet (am Aufnahmerand oft nur Randeffekte).
-    res["ectopic"] = sorted(ecto)
+    res["ectopic"] = sorted({src[i] for i in early})
     odd = set(to_rr(art.get("longshort", []))) | set(to_rr(art.get("ectopic", [])))
     near = {j for i in res["missed"] + res["extra"] + res["ectopic"] for j in (i - 1, i, i + 1, i + 2)}
     res["longshort"] = sorted(i for i in odd if i not in near)

@@ -121,7 +121,7 @@ function restResultHtml({ a, meta, rows, head, backupInfo, cur, offen, nr }) {
     <div class="tiles kpis">${K.main.join('')}</div>
     ${a.rhythm?.irregular ? `<p class="warn" id="rhythm-warn">${esc(RHYTHM_MSG)}</p>` : `<p class="small muted">${SI_NOTE}</p><p class="small muted">${USUAL_NOTE}</p>`}
     ${a.lean ? standSymCard(meta) : ''}
-    ${a.lean ? leanBlock(a.lean, { tile: K.stand, bp: a.bp ? bpBlock(a.bp, a.stand) : '' }) : `${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}${standWarn}${a.bp ? bpBlock(a.bp, a.stand) : ''}`}
+    ${a.lean ? leanBlock(a.lean, { again: rows.some((x) => x.id !== cur.id && !x.demo && !x.error && x.datum < r.datum && x.anstieg_stehtest >= a.lean.limit), tile: K.stand, bp: a.bp ? bpBlock(a.bp, a.stand) : '' }) : `${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}${standWarn}${a.bp ? bpBlock(a.bp, a.stand) : ''}`}
     ${hint ? `<p class="day-hint"><b>Tageshinweis:</b> ${esc(hint.text)}</p>` : ''}
     ${items ? `<ul class="msgs hints">${items}</ul>` : ''}
     ${a.rhythm?.irregular ? '' : ectoNote(r.extraschlaege)}
@@ -565,8 +565,9 @@ function standSymCard(meta) {
     <span class="small muted">Beim Stehen</span>${standSymChips('during', p.stand_symptoms_during)}<span class="small muted">In den Minuten danach</span>${standSymChips('after', p.stand_symptoms_after)}
     <div class="btns"><button data-act="save-stand" class="secondary small-btn">Beschwerden speichern</button></div></div>`;
 }
-/** Stehtest-Einordnung: Gesamturteil, Schwellen, gemeinsame Grafik Puls und Blutdruck, Zusatzwerte */
-export function leanBlock(l, { tile = '', bp = '' } = {}) {
+/** Stehtest-Einordnung: Gesamturteil (again: ein früherer Tag lag auch über der Schwelle), Schwellen, gemeinsame Grafik Puls und Blutdruck, Zusatzwerte */
+export function leanBlock(l, { tile = '', bp = '', again = false } = {}) {
+  if (l.single && again) l = { ...l, status: 'auff', badge: 'wiederholt auffällig' };
   const ST = { ok: 'ok', grenz: 'grenz', auff: 'auff', offen: 'offen', warn: 'auff', na: 'offen' };
   const WORD = { ok: 'unter den Schwellen', grenz: 'grenzwertig', auff: 'auffällig', offen: 'offen' };
   return `<div class="card lean ${ST[l.status]}"><div class="lean-top"><h2>Stehtest-Einordnung</h2><span class="lean-badge">${esc(l.badge || WORD[ST[l.status]])}</span></div>

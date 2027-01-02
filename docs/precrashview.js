@@ -13,7 +13,7 @@ const row = (name, cells) => `<tr><th scope="row">${name}</th>${cells.map((c) =>
 /** w: areaWeek() */
 export function areasHtml(w) {
   if (!w) return '';
-  return `<div class="card" id="ov-areas"><h2>Denken, Kontakt, Aufregung</h2><p class="small muted">Geistige Anstrengung getrennt, Punkte je Tag mit eingetragenen Aktivitäten.</p>
+  return `<div class="card" id="ov-areas"><h2>Denken, Kontakt, Aufregung</h2><p class="small muted">Geistige Anstrengung getrennt: Summe der Stufen je Tag, nur Tage mit eingetragenen Aktivitäten.</p>
     ${table(['Letzte 7 Tage', 'Die 4 Wochen davor'], w.rows.map((r) => row(AREA_LABEL[r.k], [fmt(r.now, 1), r.before === null ? '–' : fmt(r.before, 1)])))}
     <p class="small muted">Leicht zählt 1, mittel 2, schwer 3. Kontakt sind Gespräche, Besuche und Termine, Aufregung auch Lärm und Reize, alles andere Geistige ist Denken. Für jede Aktivität änderst du das im Tagebuch über den Stift.</p></div>`;
 }
@@ -22,7 +22,7 @@ const note = '<p class="small muted">Ein Zusammenhang, keine Ursache. Warst du d
 export function preCrashHtml(r) {
   const eps = r.eps.filter((e) => Object.keys(e.vals).length), n = eps.length, head = '<div class="card" id="ov-pre"><h2>Die zwei Tage davor</h2>';
   if (!n) return r.eps.length || r.ill ? `${head}<p class="small">Sobald es zu einem Einbruch Angaben aus den zwei Tagen davor und normale Tage in den 4 Wochen davor oder danach gibt, steht hier der Vergleich.</p></div>` : '';
-  const how = `<p class="small muted">Mittel der zwei Tage vor dem Einbruch gegen bis zu 4 normale Tage im Abstand von höchstens 4 Wochen, möglichst am selben Wochentag. Denken, Kontakt, Aufregung und Körper in Punkten je Tag, Erschöpfung von 0 bis 10. Geschätztes zählt nicht mit.${r.ill ? ` ${r.ill === 1 ? 'Ein Einbruch' : `${r.ill} Einbrüche`} mit Infekt ${r.ill === 1 ? 'fehlt' : 'fehlen'} hier.` : ''}</p>`;
+  const how = `<p class="small muted">Mittel der zwei Tage vor dem Einbruch gegen bis zu 4 normale Tage im Abstand von höchstens 4 Wochen, möglichst am selben Wochentag. Denken, Kontakt, Aufregung und Körper als Summe der Stufen je Tag, Erschöpfung von 0 bis 10. Die Stufen hängen auch davon ab, wie vollständig du einträgst. Geschätztes zählt nicht mit.${r.ill ? ` ${r.ill === 1 ? 'Ein Einbruch' : `${r.ill} Einbrüche`} mit Infekt ${r.ill === 1 ? 'fehlt' : 'fehlen'} hier.` : ''}</p>`;
   const one = (e) => `<h3>Einbruch ab ${day(e.date)}</h3>${table(['Davor', 'Normal'], r.sum.filter((s) => e.vals[s.key]).map((s) => row(s.name, [show[s.unit](e.vals[s.key].pre), show[s.unit](e.vals[s.key].ref)])))}`, list = [...eps].reverse();
   const many = r.sum.filter((s) => s.n >= EARLY), singles = `${one(list[0])}${n > 1 ? `<details class="fold"><summary>${n === 2 ? 'Ein früherer Einbruch' : `${n - 1} frühere Einbrüche`}</summary>${list.slice(1, 12).map(one).join('')}</details>` : ''}`;
   if (!many.length) return `${head}<p>${n === 1 ? 'Bisher ein Einbruch' : `Bisher ${n} Einbrüche`} mit Vergleich. Für eine Aussage ist das zu wenig, deshalb steht hier jeder einzeln.</p>${singles}${how}${note}</div>`;

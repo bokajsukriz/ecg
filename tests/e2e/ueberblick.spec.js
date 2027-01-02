@@ -56,7 +56,7 @@ test('Wenige Daten: Kacheln, Tag wählen, Zeitraum merken, Tagebuch öffnen, Gre
 test('Viele Daten: gemeinsamer Verlauf rund um Einbrüche, dunkel, breite Ansicht, Drehen', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   const errors = await open(page, 119, { width: 820, height: 1000 });
-  await expect(page.locator('#ov-after h2')).toContainText('Verlauf rund um'); await expect(page.locator('#ov-after svg')).toHaveCount(3); await expect(page.locator('#ov-rate')).toContainText('nicht warum');
+  await expect(page.locator('#ov-after h2')).toContainText('Verlauf rund um'); await expect(page.locator('#ov-after svg')).toHaveCount(3); await expect(page.locator('#ov-rate')).toHaveCount(0);
   await page.click('[data-ovspan="91"]'); await page.screenshot({ path: 'test-results/ueberblick-breit-dunkel.png', fullPage: true });
   await page.setViewportSize({ width: 400, height: 800 }); await expect(page.locator('#ov-big')).toHaveAttribute('viewBox', /^0 0 344 /); await noOverflow(page);
   await page.screenshot({ path: 'test-results/ueberblick-handy-dunkel.png', fullPage: true });

@@ -296,7 +296,7 @@ test('Bildschirmzeit: einschalten, Zugriff erklären, Verlauf, Vollbackup, lösc
   await card.getByText('Warnung einschalten').click(); await expect(card).toContainText('noch keine Benachrichtigungen'); await pic('warnung-erlaubnis');
   await card.locator('[data-screen="warn-open"]').click(); await expect.poll(() => A(page, () => window.__android.opened)).toBe('notes');
   await A(page, () => { window.__android.allowNotes = true; }); await card.getByText('Erlauben', { exact: true }).click(); await expect(card.locator('#warn-min')).toHaveValue('10'); await pic('warnung-an');
-  expect(await pause()).toEqual({ on: true, min: 10, quiet: 0, skip: { 'com.getsomeheadspace.android': true, 'de.sevenmind.android': true } });
+  expect(await pause()).toEqual({ on: true, min: 10, quiet: 0, talks: false, skip: { 'com.getsomeheadspace.android': true, 'de.sevenmind.android': true } });
   // Ganzer Bildschirm: erst mit der Freigabe, davor mit Anleitung
   await expect(card).toContainText('nur ein kleiner Hinweis oben'); await card.locator('[data-screen="warn-over"]').click(); await expect.poll(() => A(page, () => window.__android.opened)).toBe('over');
   await A(page, () => { window.__android.over = true; document.dispatchEvent(new Event('visibilitychange')); }); await expect(card).not.toContainText('nur ein kleiner Hinweis'); await pic('warnung-voll');
@@ -498,7 +498,7 @@ test('Handyzeit und Puls: Streifen unter der Kurve, Puls am Handy, Vergleich im 
   await pics(page.locator('#dc-card'), 'handy-streifen');
   // Verlauf
   await page.click('nav [data-go="history"]'); await page.click('[data-tab="bildschirm"]');
-  const pulse = page.locator('#scr-pulse'); await expect(pulse).toContainText(/Am Handy im Mittel [34] Schläge höher/); await expect(pulse).toContainText('Aus 10 Tagen mit 30 Handyphasen'); await expect(pulse.locator('.pp-dot')).toHaveCount(10);
+  const pulse = page.locator('#scr-pulse'); await expect(pulse).toContainText('Ob dich das Handy anstrengt, zeigt das nicht'); await pulse.locator('#to-sit').click(); await expect(page.locator('#scr-sit')).toBeInViewport(); await expect(pulse).toContainText('Aus 10 Tagen mit 30 Handyphasen'); await expect(pulse.locator('.pp-dot')).toHaveCount(10);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await pics(pulse, 'puls-am-handy');
   // Vergleich im Sitzen, auf Sekunden verkürzt: zählt deshalb nicht, der Ablauf ist derselbe
@@ -534,7 +534,7 @@ test('Handyzeit und Puls: Streifen unter der Kurve, Puls am Handy, Vergleich im 
   await page.click('[data-tab="ruhe"]'); await expect(page.locator('#history')).toContainText('Handy-Vergleich');
 });
 
-test('Anstrengung des Tages: Zahl, Vergleich bis zur selben Uhrzeit, Bewertung zählt mit, früherer Tag', async ({ page }) => {
+test('Puls im Vergleich zu sonst: Zahl, Vergleich bis zur selben Uhrzeit, Kopfarbeit zählt getrennt, früherer Tag', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await page.clock.setFixedTime(new Date('2026-03-20T19:00:00'));
   await page.evaluate(async () => { // erfundene Werte: 12 Vergleichstage, 4 davon mit Bewertung, heute bis 18:38
     window.__android.key = true;
@@ -549,12 +549,13 @@ test('Anstrengung des Tages: Zahl, Vergleich bis zur selben Uhrzeit, Bewertung z
     await mergeBackup({ days, raw, state: {}, info: {} }); location.hash = 'more';
   });
   await page.click('nav [data-go="home"]'); const l = page.locator('#day-load'), score = async () => Number(await l.locator('.dl-n b').textContent());
-  await expect(l).toContainText('Anstrengung bisher'); await expect(l).toContainText('sonst bis jetzt'); const before = await score();
-  await page.locator('#dc-list .dc-row').first().click(); await page.locator('#dc-form [data-dc-str="3"]').click(); await page.locator('#dc-form [data-dc="save"]').click(); await expect.poll(score).toBeGreaterThan(before);
-  await expect(l).toContainText('mehr als sonst'); await expect(l).toContainText('Am meisten gezählt: Telefonat'); await expect(l.locator('svg.dl-bar')).toHaveAttribute('aria-label', /von 100, .*mehr als sonst, Stand 18:38 Uhr/);
+  await expect(l).toContainText('Puls bisher, verglichen mit sonst'); await expect(l).toContainText('sonst bis jetzt'); const before = await score();
+  await page.locator('#dc-list .dc-row').first().click(); await page.locator('#dc-form [data-dc-str="3"]').click(); await page.locator('#dc-form [data-dc="save"]').click(); 
+  const mind = page.locator('#day-mind'); await expect(mind).toContainText('1 h schwer'); expect(await score()).toBe(before);
+  await expect(l).toContainText('mehr als sonst'); await expect(mind).toContainText('Kopf und Gefühle, zählt extra'); await expect(l.locator('svg.dl-bar')).toHaveAttribute('aria-label', /von 100, .*mehr als sonst, Stand 18:38 Uhr/);
   if (process.env.BILDER) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await page.locator('#dc-card').screenshot({ path: `${process.env.BILDER}/load-${scheme}.png` }); }
   const now = await score();
-  await page.click('[data-dc="prev"]'); await expect(l).toContainText('Anstrengung des Tages'); expect(Math.abs((await score()) - 50)).toBeLessThan(12);
+  await page.click('[data-dc="prev"]'); await expect(l).toContainText('Puls im Vergleich zu sonst'); expect(Math.abs((await score()) - 50)).toBeLessThan(12);
   // dieselbe Zahl in der Kurve darunter und im Überblick, auch wenn an einem Tag viel eingetragen ist
   await page.evaluate(async () => { const { addDays } = await import('./survey.js'); for (let a = 0; a < 10; a++) { const k = addDays('2026-03-20', -a); await window.__ekg.store.putEntry({ entry_id: 'day-' + k, kind: 'day', datetime: k + 'T12:00:00', wellbeing_0_10: 4 + (a % 3), activities: a ? 'Einkaufen:1' : 'Einkaufen:3; Haushalt:3; Kochen:3', q_crash: 0 }); } });
   await page.click('nav [data-go="history"]'); await expect(page.locator('.ov-key')).toContainText('Belastung ab 60 von 100'); await expect(page.locator('.ov-tile', { hasText: 'Belastung' })).toContainText(`${now} von 100`); await expect(page.locator('#history')).not.toContainText('Punkte');

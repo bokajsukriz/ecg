@@ -22,17 +22,57 @@ export function findExtrasystoles(rr, prem = 0.80, pause = 1.05) {
   return out;
 }
 
+/** Extraschläge in Folge: ab so vielen Paaren kurz–lang hintereinander (jeder zweite Schlag zu früh); so weit darf ein Paar im Mittel vom mittleren Paar abweichen */
+export const ALT_MIN = 3, ALT_TOL = 0.15;
+/**
+ * find_runs(): Extraschläge, die findExtrasystoles nicht sieht, weil im Umfeld kein normaler Rhythmus bleibt: jeder zweite Schlag zu früh
+ * (mindestens ALT_MIN Paare kurz–lang) und zwei zu frühe Schläge direkt hintereinander mit Pause danach (zusammen etwa so lang wie drei normale, sonst ist ein Schlag doppelt gezählt). → [[Beginn, Zahl der Abstände], …]
+ */
+export function findRuns(rr, ecto = [], prem = 0.80, pause = 1.05) {
+  const out = [], n = rr.length, used = new Uint8Array(n), take = (i, k) => { out.push([i, k]); used.fill(1, i, i + k); };
+  for (let i = 0; i + 1 < n; i++) {
+    const m = []; while (i + 2 * m.length + 1 < n && rr[i + 2 * m.length] < (prem / pause) * rr[i + 2 * m.length + 1]) m.push((rr[i + 2 * m.length] + rr[i + 2 * m.length + 1]) / 2);
+    if (m.length < ALT_MIN) continue;
+    const mid = median(m), bad = m.findIndex((v) => Math.abs(v / mid - 1) > ALT_TOL), k = bad < 0 ? m.length : bad;
+    if (k < ALT_MIN) continue;
+    for (let j = 0; j < k; j++) take(i + 2 * j, 2);
+    i += 2 * k - 1;
+  }
+  for (const i of ecto) if (!used[i] && !used[i + 1]) used[i] = used[i + 1] = 1;
+  for (let i = 1; i + 2 < n; i++) {
+    if (used[i] || used[i + 1] || used[i + 2]) continue;
+    const ctx = [...rr.slice(Math.max(0, i - 6), i - 1), ...rr.slice(i + 3, i + 8)]; if (ctx.length < 4) continue;
+    const med = median(ctx);
+    if (rr[i - 1] > 0.9 * med && rr[i] < prem * med && rr[i + 1] < prem * med && rr[i + 2] > pause * med && Math.abs(rr[i] + rr[i + 1] + rr[i + 2] - 3 * med) < 0.5 * med) take(i, 3);
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+/** Ab dem so Vielfachen des Umfelds fehlen mindestens zwei Schläge, über SPLIT_MAX ist es eine lange Lücke, die gapMask und der Hinweis zur Messqualität abdecken; Umfeld: so viele Abstände davor und danach */
+export const SPLIT_MIN = 2.5, SPLIT_MAX = 5.5, SPLIT_CTX = 5;
+/** split_missed(): Abstände, in denen zwei oder mehr Schläge fehlen, in gleiche Teile zerlegen (einen fehlenden ergänzt die Kubios-Methode). → { rr, src (Index davor), missed } */
+export function splitMissed(rr) {
+  const out = [], src = [], missed = [];
+  for (let i = 0; i < rr.length; i++) {
+    const ctx = [...rr.slice(Math.max(0, i - SPLIT_CTX), i), ...rr.slice(i + 1, i + 1 + SPLIT_CTX)], q = ctx.length >= 4 ? rr[i] / median(ctx) : 1, k = q >= SPLIT_MIN && q < SPLIT_MAX ? Math.max(3, roundHalfEven(q)) : 1;
+    if (k > 1) missed.push(i);
+    for (let j = 0; j < k; j++) { out.push(rr[i] / k); src.push(i); }
+  }
+  return { rr: F(out), src, missed };
+}
+
 /** artifact_check(): { art: {missed, extra, ectopic, longshort}, rrClean } */
 export function artifactCheck(rrMs) {
-  const rr = F(rrMs).slice();
-  const ecto = findExtrasystoles(rr);
-  for (const i of ecto) rr[i] = rr[i + 1] = (rr[i] + rr[i + 1]) / 2;
+  const { rr, src, missed: lost } = splitMissed(F(rrMs));
+  const ecto = findExtrasystoles(rr), runs = findRuns(rr, ecto), inRun = new Set(runs.flatMap(([i, k]) => Array.from({ length: k }, (_, j) => i + j)));
+  for (const i of ecto) if (!inRun.has(i) && !inRun.has(i + 1)) rr[i] = rr[i + 1] = (rr[i] + rr[i + 1]) / 2;
+  for (const [i, k] of runs) rr.fill(mean(rr.slice(i, i + k)), i, i + k);
+  const early = [...new Set([...ecto.filter((i) => !inRun.has(i)), ...runs.flatMap(([i, k]) => (k === 3 ? [i, i + 1] : [i]))])];
   const cs = cumsum(rr);
   const peaks = [0, ...Array.from(cs, (v) => roundHalfEven(v))];
   const first = fixpeaksKubios(peaks, { samplingRate: 1000, iterative: false }).artifacts;
   const clean = fixpeaksKubios(peaks, { samplingRate: 1000, iterative: true }).peaks;
-  const toRr = (idx) => [...new Set(idx.filter((i) => i >= 1 && i <= rr.length).map((i) => i - 1))].sort((a, b) => a - b);
-  const res = { missed: toRr(first.missed || []), extra: toRr(first.extra || []), ectopic: [...ecto].sort((a, b) => a - b) };
+  const toRr = (idx) => [...new Set(idx.filter((i) => i >= 1 && i <= rr.length).map((i) => src[i - 1]))].sort((a, b) => a - b);
+  const res = { missed: [...new Set([...toRr(first.missed || []), ...lost])].sort((a, b) => a - b), extra: toRr(first.extra || []), ectopic: [...new Set(early.map((i) => src[i]))].sort((a, b) => a - b) };
   const odd = new Set([...toRr(first.longshort || []), ...toRr(first.ectopic || [])]);
   const near = new Set();
   for (const i of [...res.missed, ...res.extra, ...res.ectopic]) for (const j of [i - 1, i, i + 1, i + 2]) near.add(j);

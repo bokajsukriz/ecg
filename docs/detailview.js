@@ -7,7 +7,7 @@ import { compareStates, isOut, place, withWatch, STATE_MIN } from './overview.js
 import { hm, rangeTile, SLEEP_MORE, stateMarks, marksKey, RANGE_NOTE } from './garminview.js';
 import { perDay, isSkipped, withScreen, screenNow, dayCurve, phases, screenStates, eveningHrv, eveDone, totalDone } from './screentime.js';
 import { dur, hmm, span } from './screenview.js';
-import { periodStats, rank, kinds, around, recovery, streak, within, AROUND } from './detail.js';
+import { periodStats, rank, kinds, around, recovery, BACK_RUN, streak, within, AROUND } from './detail.js';
 
 const whole = (u) => ({ text: (v) => `${fmt(v)}${u ? ` ${u}` : ''}`, unit: u, num: (v) => fmt(v), range: (b) => `${fmt(b.lo)}–${fmt(b.hi)}`, opt: { min: 2 } });
 const hours = { text: (v) => `${hm(v * 3600)} h`, unit: 'h', num: (v) => hm(v * 3600), range: (b) => `${hm(b.lo * 3600)}–${hm(b.hi * 3600)}`, opt: { step: 1 / 60, min: 0.25 }, chart: { decimals: 1, minSpan: 2 } };
@@ -66,7 +66,7 @@ function insights(key, V, { list, base, value, part, screenDays }) {
   const c = kinds(list, key);
   if (c?.crash.v != null && c.calm.v != null) add('battery-low', `Bei Einbrüchen lag ${V.name} im Mittel bei ${V.text(c.crash.v)}, an normalen Tagen bei ${V.text(c.calm.v)}.`, c.few ? FEW : '');
   const back = V.screen ? null : recovery(list, key, base, V.opt, V.calm);
-  if (back) add('plant', back.days ? `Nach dem letzten Einbruchstag (${dm(back.date)}) hat es ${days(back.days)} gedauert, bis ${V.name} wieder im Bereich war.` : `Seit dem letzten Einbruchstag (${dm(back.date)}) war ${V.name} noch nicht wieder im Bereich.`);
+  if (back) add('plant', back.days ? `Nach dem letzten Einbruchstag (${dm(back.date)}) hat es ${days(back.days)} gedauert, bis ${V.name} ${BACK_RUN === 3 ? 'drei' : BACK_RUN} ${V.now === 'heute' || V.now === 'Höchstwert heute' ? 'Tage' : 'Nächte'} in Folge wieder im Bereich war.` : `Seit dem letzten Einbruchstag (${dm(back.date)}) war ${V.name} noch nicht ${BACK_RUN === 3 ? 'drei' : BACK_RUN} ${V.now === 'heute' || V.now === 'Höchstwert heute' ? 'Tage' : 'Nächte'} in Folge wieder im Bereich.`, 'Auch danach heißt das nicht, dass du wieder mehr verträgst.');
   if (V.screen) {
     const p = screenStates(screenDays).find((x) => x.key === key), e = key === 'scr' ? eveningHrv(screenDays) : null;
     if (p.before.v !== null && p.calm.v !== null) add('trend-down', `An den 3 Tagen vor einem Einbruch lag ${V.name} im Mittel bei ${V.text(p.before.v)}, an normalen Tagen bei ${V.text(p.calm.v)}.`, c?.few !== false ? FEW : '');
