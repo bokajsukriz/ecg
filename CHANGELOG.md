@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Atemübung: Ergebnisseite mit einer Aussage und einem Tipp
+- **Im Takt:** Oben steht, bei wie vielen Atemzügen dein Puls dem Takt folgte, mit einem Punkt je Atemzug und einem Tipp fürs nächste Mal. Bei zu kurzer Übung, unterbrochener Verbindung, vielen Extraschlägen oder gestörtem Signal steht dort „nicht auswertbar“. Schwingt der Puls kaum mit, gibt es kein Urteil.
+- **Puls vorher und während**, darunter der Puls-Hub mit der gemessenen Welle eines Atemzugs und dem üblichen Bereich ab 5 früheren Übungen.
+- RMSSD, Kopplung, Atemtempo und Extraschläge sind eingeklappt und kurz erklärt. Pausen im Herzschlag bleiben sichtbar. DFA α1, SNS-Index und Bremsfähigkeit stehen auf dieser Seite nicht mehr, im Bericht wie bisher.
+- Ob tief oder flach geatmet wurde, erkennt der Gurt nicht. Die Schwellen sind mit erfundenen Pulsfolgen geprüft, nicht an echten Übungen. Der Resonanztest behält seine Seite. Auswertung 3.13.0, gespeicherte Übungen werden neu berechnet.
+
 ### Morgen-HRV als Tacho, Pulskurve wächst mit (App 3.47.0)
 - **Morgen-HRV:** Die eigene Messung mit dem Gurt am Morgen steht als Tacho neben der Nacht-HRV, verglichen mit deinen normalen Tagen. Ein Tipp öffnet Verlauf und Vergleich wie bei den anderen Werten. Ohne Messung an dem Tag ist er ausgegraut. Unsichere Messungen und solche nach Essen oder Koffein zählen wie im Überblick nicht.
 - **Pulskurve:** Heute reicht sie nur noch bis eine Stunde nach jetzt (mindestens 3 Stunden breit) und wächst über den Tag mit. Solange Platz ist, zeigt die Linie Mittel je 2 oder 5 statt 10 Minuten. Frühere Tage stehen wie bisher ganz da. Fragen zu Abschnitten und die Belastung rechnen unverändert mit 10 Minuten.
