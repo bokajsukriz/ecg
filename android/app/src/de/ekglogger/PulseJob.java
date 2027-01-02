@@ -8,13 +8,13 @@ import java.util.*;
 import org.json.*;
 
 /**
- * Holt etwa stündlich den Puls des laufenden Tages, auch wenn die App geschlossen ist: eine Abfrage je Lauf, ohne Hinweis und ohne WebView.
+ * Holt den Puls des laufenden Tages, tagsüber etwa alle 30 min, von 23 bis 9 Uhr alle 2 bis 3 h, auch wenn die App geschlossen ist: eine Abfrage je Lauf, ohne Hinweis und ohne WebView.
  * Den Auftrag mit dem Tageslimit gibt der Web-Teil (docs/garmin.js, arm), das Ergebnis liegt bis zum nächsten Öffnen in einer privaten Datei (collect).
  * Wann genau er läuft, entscheidet Android. Nach einer gescheiterten Anmeldung ruht er, bis die App wieder offen war.
  */
 public class PulseJob extends JobService {
-    static final int ID = 7; static final long EVERY = 3600000;
-    static final String ORDER = "puls-auftrag.json", FOUND = "puls-neu.json"; // { on, day, used, most, stop } und { rev, day, n, blocked, at, json }
+    static final int ID = 7; static final long EVERY = 30 * 60000, NIGHT = 2 * 3600000; // nachts frühestens nach NIGHT, also beim nächsten Lauf danach
+    static final String ORDER = "puls-auftrag.json", FOUND = "puls-neu.json"; // { on, day, used, most, stop, last: letzte Abfrage (ms) } und { rev, day, n, blocked, at, json }
     private static final Object LOCK = new Object(); // nie während einer Abfrage halten: Die Startseite wartet darauf
 
     /** Auftrag des Web-Teils: used Abfragen sind am Tag day schon verbraucht, ab most ruht der Hintergrund */
@@ -22,9 +22,10 @@ public class PulseJob extends JobService {
         JobScheduler s = (JobScheduler) c.getSystemService(JOB_SCHEDULER_SERVICE);
         synchronized (LOCK) {
             boolean on = o.optBoolean("on") && new Vault(c).has("schluessel");
-            Pause.write(c, ORDER, new JSONObject().put("on", on).put("day", o.optString("day")).put("used", o.optInt("used")).put("most", o.optInt("most")));
+            Pause.write(c, ORDER, new JSONObject().put("on", on).put("day", o.optString("day")).put("used", o.optInt("used")).put("most", o.optInt("most")).put("last", Pause.read(c, ORDER).optLong("last")));
+            JobInfo is = s.getPendingJob(ID);
             if (!on) s.cancel(ID);
-            else if (s.getPendingJob(ID) == null) s.schedule(new JobInfo.Builder(ID, new ComponentName(c, PulseJob.class)).setPeriodic(EVERY) // sonst finge die Stunde mit jedem Öffnen neu an
+            else if (is == null || is.getIntervalMillis() != EVERY) s.schedule(new JobInfo.Builder(ID, new ComponentName(c, PulseJob.class)).setPeriodic(EVERY) // sonst finge der Abstand mit jedem Öffnen neu an
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setRequiresBatteryNotLow(true).setPersisted(true).build());
         }
     }
@@ -43,12 +44,17 @@ public class PulseJob extends JobService {
     }
     private static void keep(Context c, JSONObject f) throws Exception { Pause.write(c, FOUND, f.put("rev", Math.max(System.currentTimeMillis(), f.optLong("rev") + 1))); }
 
-    static void work(Context c, Garmin g) throws Exception {
-        String day = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date());
+    private static boolean night(long now) { Calendar k = Calendar.getInstance(); k.setTimeInMillis(now); int h = k.get(Calendar.HOUR_OF_DAY); return h >= 23 || h < 9; }
+
+    static void work(Context c, Garmin g, long now) throws Exception {
+        String day = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date(now));
         synchronized (LOCK) {
             JSONObject o = Pause.read(c, ORDER), f = today(c, day);
             if (!o.optBoolean("on") || o.optBoolean("stop") || f.optBoolean("blocked")) return;
             if ((day.equals(o.optString("day")) ? o.optInt("used") : 0) + f.optInt("n") >= o.optInt("most")) return;
+            long ago = now - o.optLong("last");
+            if (night(now) && ago >= 0 && ago < NIGHT) return;
+            Pause.write(c, ORDER, o.put("last", now));
             keep(c, f.put("n", f.optInt("n") + 1)); // vorher zählen, auch wenn die Abfrage scheitert
         }
         String json = null, failed = null;
@@ -66,7 +72,7 @@ public class PulseJob extends JobService {
     @Override public boolean onStartJob(final JobParameters p) {
         if (MainActivity.shown) return false; // die offene App holt selbst
         new Thread(new Runnable() { public void run() {
-            try { work(PulseJob.this, new Garmin(MainActivity.garminBase, new Vault(PulseJob.this))); } catch (Exception e) { /* in einer Stunde wieder */ }
+            try { work(PulseJob.this, new Garmin(MainActivity.garminBase, new Vault(PulseJob.this)), System.currentTimeMillis()); } catch (Exception e) { /* beim nächsten Lauf wieder */ }
             jobFinished(p, false);
         } }, "puls").start();
         return true;

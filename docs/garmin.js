@@ -18,7 +18,7 @@ export const QUERIES = [
 export const BUDGET = 150, OLD_SHARE = 0.7;
 /** So viele Abfragen bleiben jeden Tag für „Puls aktualisieren“ frei; der große Abruf hört vorher auf */
 export const RESERVE = 6;
-/** Selbsttätige Pulsabrufe (stündlich im Hintergrund, bei offener App alle PULSE_MS) hören bei diesem Anteil des Tageslimits auf, damit der große Abruf und der Knopf Platz haben */
+/** Selbsttätige Pulsabrufe (im Hintergrund, bei offener App alle PULSE_MS) hören bei diesem Anteil des Tageslimits auf, damit der große Abruf und der Knopf Platz haben */
 export const AUTO_SHARE = 0.85, PULSE_MS = 15 * 60000;
 const autoMost = (i) => Math.floor(dayLimit(i) * AUTO_SHARE);
 const LEARN_MIN = 20;

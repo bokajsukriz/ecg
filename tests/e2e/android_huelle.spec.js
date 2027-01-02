@@ -488,7 +488,7 @@ test('Puls kommt von selbst: aus dem Hintergrund sofort, dann frisch von Garmin,
   await visible(); await page.waitForTimeout(300); expect(await A(page, () => window.__android.pulses)).toBe(n); // eben geholt
   const r = await page.evaluate(async () => { const g = await import('./garmin.js'), T = window.__T; window.__android.found = { rev: 7, day: T, n: 1, blocked: true }; const fresh = await g.collect(T); return [fresh, (await g.info()).used.n, await g.pulseDue(T, Date.now() + 3600000), (await g.sync(T, () => {}, 0, 'puls-tag')).limit]; });
   expect(r).toEqual([false, 999, false, 'garmin']); // Sperre im Hintergrund gilt überall
-  await page.evaluate(() => { location.hash = 'more'; }); await auf(page, '#garmin-more'); await expect(page.locator('#garmin-more')).toContainText('etwa stündlich im Hintergrund');
+  await page.evaluate(() => { location.hash = 'more'; }); await auf(page, '#garmin-more'); await expect(page.locator('#garmin-more')).toContainText('tagsüber etwa alle 30 Minuten');
   await page.click('[data-garmin="auto"]'); await expect(page.locator('#garmin-more')).toContainText('nur bei geöffneter App'); expect(await A(page, () => window.__android.auto.on)).toBe(false);
   await page.evaluate(async () => { await (await import('./garmin.js')).wipe(); }); expect(await page.evaluate(async () => (await (await import('./garmin.js')).info()).auto)).toBe(false);
 });

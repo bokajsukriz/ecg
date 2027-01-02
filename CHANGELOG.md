@@ -3,7 +3,7 @@
 ## Unveröffentlicht
 
 ### Pulskurve aktualisiert sich von selbst (App 3.46.0)
-- **Im Hintergrund:** Die Android-App holt den Puls des Tages etwa einmal pro Stunde, auch wenn sie geschlossen ist. Es gibt keinen Dauerhinweis und keine neue Erlaubnis. Bei niedrigem Akku oder ohne Internet fällt der Abruf aus, und liegt das Handy lange unbenutzt, verschiebt Android ihn.
+- **Im Hintergrund:** Die Android-App holt den Puls des Tages tagsüber etwa alle 30 Minuten, von 23 bis 9 Uhr alle 2 bis 3 Stunden, auch wenn sie geschlossen ist. Es gibt keinen Dauerhinweis und keine neue Erlaubnis. Bei niedrigem Akku oder ohne Internet fällt der Abruf aus, und liegt das Handy lange unbenutzt, verschiebt Android ihn.
 - **Bei offener App:** Beim Öffnen und danach alle 15 Minuten kommt der Puls frisch von Garmin, nie während einer Messung oder Übung.
 - Alle Abfragen zählen zum Tageslimit. Selbsttätige Pulsabrufe hören bei 85 % davon auf. Ausschalten geht unter „Mehr → Garmin“.
 

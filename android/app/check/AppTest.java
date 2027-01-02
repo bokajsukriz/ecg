@@ -123,14 +123,16 @@ public class AppTest {
         assertTrue(a.getSharedPreferences("tresor", 0).getAll().isEmpty());
     }
     private android.app.job.JobInfo job() { return ((android.app.job.JobScheduler) a.getSystemService("jobscheduler")).getPendingJob(PulseJob.ID); }
-    private void hour() throws Exception { PulseJob.work(a, new Garmin(MainActivity.garminBase, new Vault(a))); }
+    private static long at(int day, int h, int m) { Calendar c = Calendar.getInstance(); c.add(Calendar.DATE, day); c.set(Calendar.HOUR_OF_DAY, h); c.set(Calendar.MINUTE, m); c.set(Calendar.SECOND, 0); return c.getTimeInMillis(); }
+    private void run(long now) throws Exception { PulseJob.work(a, new Garmin(MainActivity.garminBase, new Vault(a)), now); }
+    private void hour() throws Exception { run(at(0, 12, 0)); }
     private JSONArray order(boolean on, String day, int used, int most) throws Exception { return call("garmin.auto.set", "on", on, "day", day, "used", used, "most", most); }
     @Test public void pulsImHintergrund() throws Exception {
         String day = new java.text.SimpleDateFormat("yyyy-MM-dd").format(new Date()), path = "GET /wellness-service/wellness/dailyHeartRate?date=" + day + " Bearer " + TOKEN + " PAISPace";
         order(true, day, 0, 100); assertNull(job()); // ohne Schlüssel kein Auftrag
         giveKey(KEY); assertTrue(await(n).getBoolean(0));
         order(true, day, 97, 100);
-        assertEquals(3600000, job().getIntervalMillis()); assertTrue(job().isPersisted()); assertTrue(job().isRequireBatteryNotLow()); assertEquals(android.app.job.JobInfo.NETWORK_TYPE_ANY, job().getNetworkType());
+        assertEquals(1800000, job().getIntervalMillis()); assertTrue(job().isPersisted()); assertTrue(job().isRequireBatteryNotLow()); assertEquals(android.app.job.JobInfo.NETWORK_TYPE_ANY, job().getNetworkType());
         assertTrue(call("garmin.auto.found").isNull(1)); seen.clear();
         data = "{\"userProfilePK\":9,\"heartRateValues\":[[1,60]]}"; hour();
         JSONObject f = call("garmin.auto.found").getJSONObject(1);
@@ -148,6 +150,11 @@ public class AppTest {
         order(false, day, 0, 100); assertNull(job()); hour(); assertEquals(k + 1, seen.size());
         order(true, day, 0, 100); assertNotNull(job()); call("garmin.forget");
         assertNull(job()); assertTrue(call("garmin.auto.found").isNull(1)); hour(); assertEquals(k + 1, seen.size());
+    }
+    @Test public void pulsNachtsSeltener() throws Exception {
+        giveKey(KEY); assertTrue(await(n).getBoolean(0)); order(true, "2026-01-01", 0, 100); seen.clear();
+        for (int i = 0; i < 48; i++) { if (i == 24) order(true, "2026-01-01", 0, 100); run(at(i < 24 ? 0 : 1, 12 + i / 2 - (i < 24 ? 0 : 24), i % 2 * 30)); } // ein ganzer Tag ab 12 Uhr; das Öffnen dazwischen setzt den Abstand nicht zurück
+        assertEquals(22 + 5 + 6, seen.size()); // 12:00–22:30; nachts 0:30, 2:30, 4:30, 6:30, 8:30; 9:00–11:30
     }
     @Test public void pulsImHintergrundNurOhneOffeneApp() {
         PulseJob j = Robolectric.buildService(PulseJob.class).create().get();
