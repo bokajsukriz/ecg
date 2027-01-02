@@ -29,6 +29,9 @@ export const pastLine = (rows, a, meta) => {
   return (key, v, opts) => (Number.isFinite(v) ? pastText(pastValues(rows, cur, key), v, opts) : '');
 };
 export const PAST_NOTE = 'Ø: Durchschnitt aller früheren Messungen derselben Art, ohne diese; in Klammern ihre Zahl. Dahinter der Abstand dieser Messung.';
+export const PAST_NOTE_BREATH = 'Ø: Durchschnitt aller früheren Atemübungen, gleich in welchem Tempo, ohne diese und ohne Resonanztests; in Klammern ihre Zahl. Dahinter der Abstand dieser Messung.';
+/** Erklärung zum Ø passend zur Messung (r = Zeile der Auswertung) */
+export const pastNote = (r) => (rowMode(r) === 'atemuebung' && r.atemuebung !== 'resonanz' ? PAST_NOTE_BREATH : PAST_NOTE);
 
 /** Einordnung bei Extraschlägen (T-05): an der Stelle, wo sie gemeldet werden */
 export const ECTO_NOTE = 'Einzelne Extraschläge kommen auch bei Gesunden häufig vor. Treten sie oft auf oder zusammen mit Schwindel, Atemnot oder Brustschmerz: ärztlich abklären lassen.';
@@ -77,7 +80,7 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
   return `${head}${a.resonanz ? blockCard(a.resonanz) : ''}<div class="tiles">${tiles.join('')}</div>
     <ul class="msgs">${[...a.msgs, ...(a.notes || [])].map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
     ${ectoNote(a.row.extraschlaege)}
-    <p class="small muted">${PAST_NOTE}</p>
+    <p class="small muted">${pastNote(cur)}</p>
     <p class="small muted">Atemübungen zählen nicht zu den Ruhe-Trends und zum Normalbereich; eigener Verlauf unter „Verlauf → Atemübung“.</p>
     <p class="small muted">SNS-Index ${signed(a.sns, 1)} (umstritten: die HRV bildet den Sympathikus nur indirekt ab) · Bremsfähigkeit ${fmt(a.dc, 1)} ms · Auswertung ${esc(a.analysis_version)}</p>
     ${TERMS}

@@ -8,7 +8,7 @@ import { setChartWidth, hrChart, spectrumChart, poincareChart, medianChart, rsaC
 import { normalRange, counted, normalRangeText, modeLabel, isWalkRow, walkRows, isRestProtocol, rowMode, withStandRef } from './history.js';
 import { REC_STANDING_MSG } from './analysis/walk.js';
 import { APP, APP_VERSION } from './recfiles.js';
-import { recoveryVsRest, RECOVERY_NOTE, beatStrips, beatMarks, ECTO_NOTE, pastLine, PAST_NOTE } from './views.js';
+import { recoveryVsRest, RECOVERY_NOTE, beatStrips, beatMarks, ECTO_NOTE, pastLine, PAST_NOTE, pastNote } from './views.js';
 import { restKpis, KPI_CSS, USUAL_NOTE, SI_NOTE, MORE_NOTE } from './kpi.js';
 
 const CSS = `:root{color-scheme:light}body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#191919;background:#fff;max-width:780px;margin:0 auto;padding:20px 16px 48px;line-height:1.5}
@@ -63,7 +63,7 @@ export function buildReport(a, rows, meta = {}) {
 <div class="sub">${datum} · ${row.uhrzeit} Uhr · ${esc(modeLabel({ ...row, protocol: row.protokoll }))} · ${esc(row.lage)} · ${esc(String(row.kontext).replace('ue', 'ü'))}${row.notiz ? ' · ' + esc(row.notiz) : ''} · ${fmt(row.dauer_s)} s</div>
 <p class="warn">Kein Medizinprodukt, keine Diagnose.</p>
 ${K ? `<div class="kpis">${K.main.join('')}</div>${a.rhythm?.irregular ? '' : `<p class="small">${SI_NOTE}</p><p class="small">${USUAL_NOTE}</p>`}${K.stand ? `<div class="kpis one">${K.stand}</div>` : ''}`
-    : `<div class="tiles">${tiles.map(([k, v, u, w]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div>${w ? `<div class="u">${w}</div>` : ''}</div>`).join('')}</div><p class="small">${PAST_NOTE}</p>`}
+    : `<div class="tiles">${tiles.map(([k, v, u, w]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="u">${u}</div>${w ? `<div class="u">${w}</div>` : ''}</div>`).join('')}</div><p class="small">${pastNote(cur)}</p>`}
 ${hints.length ? `<h2>Hinweise</h2><ul>${hints.join('')}</ul>` : ''}
 ${nr && !nr.missing && !a.rhythm?.irregular ? `<p class="small">${esc(normalRangeText(nr))}</p>` : ''}${restOk ? '' : `<p class="small">${NOT_REST}</p>`}
 <h2>Puls während der Messung</h2>${hrChart({ t: a.plot.hr.t, hr: a.plot.hr.hr, marks: beatMarks(a), standAt: a.stand_at, settle: a.window[0] })}

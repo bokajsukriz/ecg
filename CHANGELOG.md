@@ -2,6 +2,9 @@
 
 ## Unveröffentlicht
 
+### Atemübungen: ein gemeinsamer Durchschnitt (App 3.46.0)
+- Der Durchschnitt (Ø) auf der Ergebnisseite, im Bericht und während der Übung zählt jetzt alle früheren Atemübungen zusammen, gleich in welchem Tempo. Vorher gab es einen je Tempo. Der Resonanztest bleibt für sich, der Verlauf zeigt die Übungen weiter einzeln.
+
 ### Große Fehlerdurchsicht (App 3.46.0)
 - **Handyzeit-Warnung:** „Verstanden“ zählt nach einer halben Sekunde (vorher 1,5) und der erste Tipp genügt. Bis dahin ist der Knopf sichtbar blass. Die Warnung übersteht einen Neustart des Dienstes.
 - **Backup:** Die alte Datei geht erst weg, wenn die neue vollständig geschrieben ist. Eine unlesbare Messung verhindert das Backup nicht mehr, sondern wird genannt; das letzte vollständige Backup bleibt dann als `hrv-backup_alt_…` liegen. Klappt ein Backup nicht oder fehlt etwas, steht das auf der Startseite.
