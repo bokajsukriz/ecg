@@ -4,7 +4,7 @@ import { icon, actIcon } from './icons.js';
 import { LEVELS } from './history.js';
 import { typeName } from './garminview.js';
 import { isNameless } from './recacts.js';
-import { FEW, ENOUGH } from './dayload.js';
+import { FEW, ENOUGH, RATED } from './dayload.js';
 import { planSheet } from './plan.js';
 import { SLOT, REF_MIN, clock, actFrom } from './daycurve.js';
 
@@ -74,24 +74,27 @@ export function sheetHtml(d, form) {
 }
 const watchNote = (s, watch) => { const own = watch.find((a) => a.from < s.to && a.from + a.min > s.from); return own ? ` · Uhr: ${esc(typeName(own.type))}` : ''; };
 const askHtml = (s, d) => `<button type="button" class="dc-row" data-dc-ask="${s.from}"><i aria-hidden="true">?</i><span><b>Was war da?</b><small>${clock(s.from)}–${clock(s.to)} · Puls ${fmt(s.v)}${watchNote(s, d.watch)}</small></span><u>Eintragen</u></button>`;
-/** Puls im Vergleich zu sonst (dayload.js): Zahl, Worte, Balken mit dem Üblichen; darunter getrennt Kopf und Gefühle (mind: mindLoad) */
+/** Gesamtbelastung (dayload.js): eine Zahl aus Puls und geistiger Anstrengung, Balken mit beiden Teilen und dem Üblichen. mind: eingetragene Minuten des Tages */
 function loadHtml(l, mind, { isToday, last }) {
-  const head = mindHtml(mind, isToday); if (!l) return head;
-  const at = isToday ? new Date(last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '', title = isToday ? 'Puls bisher, verglichen mit sonst' : 'Puls im Vergleich zu sonst';
-  if (l.score === null) return `<div class="dl" id="day-load"><p class="dl-k">${title}</p><p class="small muted">Die Zahl kommt ab ${FEW} Tagen mit Puls ohne Einbruch oder Infekt und nicht kurz danach, bisher ${l.n}.</p></div>${head}`;
-  const W = 330, x = (v) => f1((v * W) / 100);
-  const notes = [l.gaps && 'Die Uhr hat nicht durchgehend gemessen, die Zahl ist eher zu niedrig.', l.prelim && `Vorläufig. Der Vergleich kommt ab ${ENOUGH} Tagen ohne Einbruch oder Infekt und nicht kurz danach, bisher ${l.n}.`, 'Nur aus dem Puls. Ein niedriger Wert heißt nicht, dass mehr geht.'].filter(Boolean);
+  const own = mind?.min ? mindText(mind) : '', title = isToday ? 'Gesamtbelastung bisher' : 'Gesamtbelastung';
+  if (!l) return own && `<div class="dl" id="day-load"><p class="dl-k">${title}</p><p class="small">Kopf und Gefühle: ${own}.</p><p class="small muted">Für die Zahl fehlt der Puls der Uhr.</p></div>`;
+  const at = isToday ? new Date(last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '', m = l.mind;
+  if (l.score === null) return `<div class="dl" id="day-load"><p class="dl-k">${title}</p>${own && `<p class="small">Kopf und Gefühle: ${own}.</p>`}<p class="small muted">Die Zahl kommt ab ${FEW} Tagen mit Puls ohne Einbruch oder Infekt und nicht kurz danach, bisher ${l.n}.</p></div>`;
+  const W = 330, x = (v) => f1((v * W) / 100), pulse = l.score - l.head;
+  const head = m.from === null ? `Noch zählt nur der Puls. Kopf und Gefühle kommen dazu, sobald es an ${RATED} anderen Tagen bewertete Einträge dazu gibt, bisher ${m.n}.`
+    : m.from === 'own' ? '' : `${own ? 'Das liegt unter deinem üblichen Wert' : 'Zu Kopf und Gefühlen ist nichts eingetragen'}. Gerechnet wird mit dem üblichen Wert${isToday ? ' bis jetzt' : ''}, weil Einträge fehlen können.`;
+  const notes = [head, l.gaps && 'Die Uhr hat nicht durchgehend gemessen, die Zahl ist eher zu niedrig.', l.prelim && `Vorläufig. Der Vergleich kommt ab ${ENOUGH} Tagen ohne Einbruch oder Infekt und nicht kurz danach, bisher ${l.n}.`, 'Ein niedriger Wert heißt nicht, dass mehr geht.'].filter(Boolean);
   const range = l.lo === null ? '' : `<rect class="dl-u" x="${x(l.lo)}" width="${f1(Math.max(6, ((l.hi - l.lo) * W) / 100))}" y="1" height="24" rx="6"/><text class="tc-tick" x="${f1(Math.max(36, Math.min(W - 36, ((l.lo + l.hi) / 2 / 100) * W)))}" y="40" text-anchor="middle">${isToday ? 'sonst bis jetzt' : 'sonst'}</text>`;
+  const fill = `<clipPath id="dl-clip"><rect width="${x(l.score)}" height="18" y="4" rx="${Math.min(9, l.score)}"/></clipPath><g clip-path="url(#dl-clip)"><rect class="dl-p" width="${x(pulse)}" height="18" y="4"/>${l.head ? `<rect class="dl-f" x="${x(pulse)}" width="${x(l.head)}" height="18" y="4"/>` : ''}</g>`;
   return `<div class="dl" id="day-load"><p class="dl-k">${title}</p><p class="dl-n"><b>${l.score}</b><small>von 100</small>${l.word ? `<span>${l.word}</span>` : ''}</p>
-    <svg class="dl-bar" viewBox="0 0 ${W} ${range ? 44 : 26}" role="img" aria-label="${title}: ${l.score} von 100${l.word ? `, ${l.word}` : ''}${at ? `, Stand ${at} Uhr` : ''}"><rect class="dl-t" width="${W}" height="18" y="4" rx="9"/><rect class="dl-p" width="${x(l.score)}" height="18" y="4" rx="${Math.min(9, l.score)}"/>${range}</svg>
-    <p class="small muted">50 = üblicher Tag. ${notes.join(' ')}</p></div>${head}`;
+    <svg class="dl-bar" viewBox="0 0 ${W} ${range ? 44 : 26}" role="img" aria-label="${title}: ${l.score} von 100${l.head ? `, davon Puls ${pulse}, Kopf und Gefühle ${l.head}` : ''}${l.word ? `, ${l.word}` : ''}${at ? `, Stand ${at} Uhr` : ''}"><rect class="dl-t" width="${W}" height="18" y="4" rx="9"/>${fill}${range}</svg>
+    ${m.from === null ? '' : `<p class="small dl-s"><span><i></i>Puls ${pulse}</span><span><i class="f"></i>Kopf und Gefühle ${l.head}</span></p>`}${own && `<p class="small">Eingetragen für Kopf und Gefühle: ${own}.</p>`}
+    <p class="small muted">50 = üblicher Tag. ${notes.join(' ')}</p></div>`;
 }
-/** Minuten mit geistiger Anstrengung aus den Einträgen; zählt getrennt, weil der Puls sie kaum zeigt */
-function mindHtml(m, isToday) {
-  if (!m) return '';
-  const t = (n) => (n < 60 ? `${fmt(n)} min` : `${Math.floor(n / 60)} h${Math.round(n % 60) ? ` ${Math.round(n % 60)} min` : ''}`), parts = [3, 2, 1, 0].filter((s) => m.by[s]).map((s) => `${t(m.by[s])} ${LEVELS[s] || 'ohne Bewertung'}`);
-  return `<div class="dl" id="day-mind"><p class="dl-k">Kopf und Gefühle, zählt extra</p><p class="dl-n"><b>${t(m.min)}</b>${isToday ? '<small>bisher</small>' : ''}</p>
-    <p class="small">${parts.join(', ')}</p><p class="small muted">Aus deinen Einträgen.${m.usual === null ? '' : ` An anderen Tagen mit solchen Einträgen sind es meist etwa ${t(Math.max(5, Math.round(m.usual / 5) * 5))}.`}</p></div>`;
+/** Eingetragene Minuten mit geistiger Anstrengung, nach Stufe */
+function mindText(m) {
+  const t = (n) => (n < 60 ? `${fmt(n)} min` : `${Math.floor(n / 60)} h${Math.round(n % 60) ? ` ${Math.round(n % 60)} min` : ''}`);
+  return [3, 2, 1, 0].filter((s) => m.by[s]).map((s) => `${t(m.by[s])} ${LEVELS[s] || 'ohne Bewertung'}`).join(', ');
 }
 /** Kopf der Startseite: Tag mit Blättern */
 export function headHtml(d) {

@@ -7,7 +7,7 @@ import { rowMode, MODES, PROTOCOLS, POSTURES, ACTIVITIES, LEVELS, CAT_LABEL, act
 import { evalEvents, ONSET } from './weekly.js';
 import { BREATH } from './breath.js';
 import { slotsOf, awakeOf, actFrom, clock, SLOT } from './daycurve.js';
-import { dayLoad, offDays } from './dayload.js';
+import { dayLoad, mindBook, offDays } from './dayload.js';
 import { perDay, withScreen, byApp, isSkipped } from './screentime.js';
 import { phonePulse } from './phonepulse.js';
 import { isRecAct, OPEN_NAME, WATCH_NAME } from './recacts.js';
@@ -42,7 +42,7 @@ const DAY = [
   ['lk_m', 'kopf_kontakt', 0, 'davon Kontakt mit Menschen (Gespräche, Besuche, Termine)'],
   ['lk_a', 'kopf_aufregung', 0, 'davon Aufregung, Lärm und Reize'],
   ['lp', 'aktiv_koerper', 0, 'davon körperliche Anstrengung'],
-  ['effort', 'anstrengung', 0, 'von der App berechnet, 0–100, 50 = üblicher Tag: nur aus dem Puls der Uhr über dem ruhigen Wachpuls; geistige Anstrengung sieht man daran kaum, sie steht in aktiv_kopf'],
+  ['effort', 'anstrengung', 0, 'von der App berechnet, 0–100, 50 = üblicher Tag: Puls der Uhr über dem ruhigen Wachpuls plus geistige Anstrengung aus den Einträgen. Je Tag zählt geistig mindestens der eigene übliche Wert, weil fehlende Einträge unbekannt sind und nicht 0 bedeuten; unter 5 Tagen mit bewerteten geistigen Einträgen nur der Puls'],
   ['steps', 'schritte', 0, 'Uhr'],
   ['intensity', 'intensiv_min', 0, 'Intensitätsminuten der Uhr, anstrengende doppelt gezählt'],
   ['stress', 'stress', 0, 'Garmin-Stresswert, Tagesmittel 0–100, aus der Herzfrequenzvariabilität geschätzt, kein Gefühl'],
@@ -102,14 +102,14 @@ export function kiExport({ rows, entries = [], watch = [], pulse = new Map(), sc
   // ---- Tage zusammenführen; was heute noch läuft, fehlt
   const by = new Map(watch.map((w) => [w.date, w])), diary = new Map(rows.filter((x) => x.kind === 'day').map((x) => [x.datum, x])), acts = actsOf(entries).filter((e) => e.act_name);
   const curve = new Map([...pulse].map(([k, v]) => [k, slotsOf(v, k)])), awake = (k) => awakeOf(k, by.get(k), by.get(addDays(k, 1)));
-  const full = new Map([...curve].map(([k, s]) => [k, { ...s, awake: awake(k) }])), bad = offDays(rows);
+  const full = new Map([...curve].map(([k, s]) => [k, { ...s, awake: awake(k) }])), bad = offDays(rows), book = mindBook({ entries: acts, today });
   const near = (k) => new Map([...full].filter(([x]) => Math.abs(Date.parse(x) - Date.parse(k)) <= 45 * 86400000)); // derselbe Umkreis wie auf der Startseite
   const h = (s) => (fin(s) === null ? null : s / 3600), sumCat = (o, c) => { const a = Object.entries(o || {}).filter(([, v]) => v > 0); return a.length ? a.reduce((s, [n, v]) => s + ([c, 'b'].includes(actCat(n)) ? v : 0), 0) : null; };
   const list = withComputer(withScreen(withWatch(all, watch), per), computer).map((d) => {
     const w = by.get(d.date) || {}, ar = areaPoints(d.acts), now = d.date === today, done = (v) => (now ? null : fin(v));
     return { ...d, ...Object.fromEntries(Q_ITEMS.map((_, i) => [`q${i}`, d.q?.[i] ?? null])), load: done(d.load), lk: done(sumCat(d.acts, 'k')), lp: done(sumCat(d.acts, 'p')), lk_d: done(ar?.denken), lk_m: done(ar?.menschen), lk_a: done(ar?.aufregung), steps: done(d.steps), stress: done(d.stress), intensity: done(w.intensity_min),
       bb_min: done(w.bb_min), deep_h: h(w.deep_s), rem_h: h(w.rem_s), awake_min: fin(w.awake_s) === null ? null : w.awake_s / 60, spo2: done(w.spo2),
-      effort: now || !inSpan(d.date) ? null : dayLoad(near(d.date), d.date, { normal: (k) => k !== today && !bad.has(k) })?.score ?? null };
+      effort: now || !inSpan(d.date) ? null : dayLoad(near(d.date), d.date, { normal: (k) => k !== today && !bad.has(k), book })?.score ?? null };
   });
   const days = list.filter((d) => inSpan(d.date)), off = list.length - days.length, used = DAY.filter(([f]) => days.some((d) => fin(d[f]) !== null)), has = (f) => used.some(([x]) => x === f);
   const fixed = (f) => { const v = days.map((d) => fin(d[f])).filter((x) => x !== null); return v.length >= 14 && v.every((x) => x === v[0]); }, live = used.filter(([f]) => !fixed(f)); // immer gleich: nur in K1
@@ -145,7 +145,7 @@ export function kiExport({ rows, entries = [], watch = [], pulse = new Map(), sc
     '- Die Person passt ihr Verhalten an: An schlechten Tagen macht sie weniger. Wenig Aktivität kann deshalb Folge statt Ursache sein.',
     '- Aufeinanderfolgende Tage ähneln sich und sind keine unabhängigen Beobachtungen. Aus 60 Tagen lernt man weniger, als es aussieht.',
     '- Einträge fehlen eher an schlechten Tagen. Neue Spalten beginnen erst, wenn eine Quelle dazukam (siehe K1, `seit`).',
-    '- Stress, Body Battery, Nacht-HRV und Ruhepuls kommen aus derselben Uhr und hängen rechnerisch zusammen. Stimmen sie überein, ist das keine unabhängige Bestätigung. Auch `anstrengung` kommt nur aus dem Puls dieser Uhr. Ein niedriger Wert heißt nicht, dass der Tag wenig Kraft gekostet hat.',
+    '- Stress, Body Battery, Nacht-HRV und Ruhepuls kommen aus derselben Uhr und hängen rechnerisch zusammen. Stimmen sie überein, ist das keine unabhängige Bestätigung. Auch `anstrengung` enthält den Puls dieser Uhr, dazu dieselben Einträge wie `aktiv_kopf`. Ein niedriger Wert heißt nicht, dass der Tag wenig Kraft gekostet hat.',
     '- Infekt, Medikamente, Zyklus, Wetter und Ereignisse im Leben sind nicht oder nur teilweise erfasst.',
     '', `Enthalten auf Wunsch der Person: ${shared.join(', ') || 'keine Zusatzangaben'}.${names ? '' : ' Selbst vergebene Namen sind durch Nummern ersetzt.'}`);
 
