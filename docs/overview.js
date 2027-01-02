@@ -78,7 +78,7 @@ export function wellbeing(d) {
   return v.length ? mean(v) : null;
 }
 /**
- * Belastung als Zahl von 0 bis 100 (dayload.js) statt als Punktsumme: Punkte steigen schon, wenn jemand mehr einträgt, der Puls ist für alle Tage gleich da.
+ * Belastung als Zahl von 0 bis 100 (dayload.js) statt als Punktsumme: Punkte fehlen an Tagen ohne Einträge, diese Zahl rechnet dort mit dem üblichen Wert.
  * scores: Map Tag → { score, part }. Beides wird nie gemischt: erst ab SCORES_MIN Tagen gilt überall die Zahl, und Tage ohne Puls sind dann unbekannt
  */
 export function withScores(days, scores) {
