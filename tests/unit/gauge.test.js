@@ -1,6 +1,6 @@
 // Tachos der Startseite: Lage in Worten, Farbe des Punkts, ohne Bereich, weniger Bildschirmzeit ist kein Hinweis. Werte erfunden.
 import { describe, it, expect } from 'vitest';
-import { gaugeTile, nightGauges, rangeTile, stripHtml } from '../../docs/garminview.js';
+import { gaugeTile, nightGauges, morningGauge, rangeTile, stripHtml } from '../../docs/garminview.js';
 
 const base = { lo: 45, hi: 55, n: 30 }, tile = (x, o = {}) => gaugeTile({ k: 'Nacht-HRV', v: String(x), u: 'ms', x, base, range: '45–55', opt: { min: 2 }, go: 'night', ...o });
 const at = (h) => h.match(/class="gz-p" cx="([\d.]+)" cy="([\d.]+)"/).slice(1).map(Number);
@@ -34,4 +34,10 @@ describe('Tacho', () => {
   });
   it('ohne Werte kein Streifen', () => { expect(stripHtml('', '')).toBe(''); expect(stripHtml('', 'x')).toContain('aria-label="Bildschirm"'); });
   it('ohne Wert ausgegraut', () => { const h = tile(null, { v: '–', u: '', base: undefined }); expect(h).toContain('gz-none'); expect(h).toContain('aria-label="Nacht-HRV –, keine Werte"'); });
+  it('Morgen-HRV: neben der Nacht-HRV, ohne Nacht allein, ohne Messung heute ausgegraut, ohne jede Messung weg', () => {
+    const days = [{ date: '2026-03-19', rmssd: 31.6 }, { date: '2026-03-20', rmssd: null }], am = { lo: 25, hi: 40, n: 20 }, y = morningGauge(days, '2026-03-19', am), t = morningGauge(days, '2026-03-20', am);
+    expect(y).toContain('data-go="value/rmssd"'); expect(y).toContain('aria-label="Morgen-HRV 32 ms, im Bereich, üblich 25–40"'); expect(t).toContain('aria-label="Morgen-HRV –, keine Werte"');
+    expect(morningGauge(days, '2026-03-19', am, false)).toMatch(/^<div/); expect(morningGauge([{ date: '2026-03-20', rmssd: null }], '2026-03-20', am)).toBe('');
+    expect([...nightGauges({ hrv: 50, sleep_hr: 60, rhr: 61 }, {}, true, y).matchAll(/aria-label="(\S+)/g)].map((m) => m[1])).toEqual(['Nacht-HRV', 'Morgen-HRV', 'Nachtpuls', 'Ruhepuls']); expect(nightGauges(undefined, {}, true, y)).toBe(y);
+  });
 });

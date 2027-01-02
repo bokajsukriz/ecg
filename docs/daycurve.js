@@ -12,15 +12,40 @@ export const minuteOf = (t) => { const d = new Date(t); return d.getHours() * 60
 export const clock = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
 export const timeAt = (day, min) => new Date(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8), 0, min).getTime();
 
+/** Brauchbare Werte einer Pulsreihe an diesem Tag: [Minute, Puls, ms] */
+function* valid(values, day) {
+  for (const p of Array.isArray(values) ? values : []) {
+    const t = p?.[0], v = p?.[1];
+    if (Number.isFinite(t) && Number.isFinite(v) && v >= 25 && v <= 240 && dayOf(t) === day) yield [minuteOf(t), v, t];
+  }
+}
 /** Garmins Pulsreihe [[ms, Puls], …] → Mittel je 10 min (null ohne Werte) und Zeitpunkt des letzten Werts */
 export function slotsOf(values, day) {
   const sum = Array(N).fill(0), n = Array(N).fill(0); let last = null;
-  for (const p of Array.isArray(values) ? values : []) {
-    const t = p?.[0], v = p?.[1];
-    if (!Number.isFinite(t) || !Number.isFinite(v) || v < 25 || v > 240 || dayOf(t) !== day) continue;
-    const i = Math.floor(minuteOf(t) / SLOT); sum[i] += v; n[i]++; if (last === null || t > last) last = t;
-  }
+  for (const [m, v, t] of valid(values, day)) { const i = Math.floor(m / SLOT); sum[i] += v; n[i]++; if (last === null || t > last) last = t; }
   return { v: sum.map((s, i) => (n[i] ? s / n[i] : null)), last };
+}
+/**
+ * Gezeigter Ausschnitt in Minuten. now: Minute von jetzt, null bei vergangenen Tagen (dann bis Mitternacht). Der laufende Tag wächst mit:
+ * bis AHEAD min nach jetzt, mindestens SPAN_MIN breit und nie kürzer als ein Eintrag. Vor der üblichen Anfangszeit beginnt er um Mitternacht
+ */
+export const AHEAD = 60, SPAN_MIN = 180;
+export function viewSpan(awake, acts, now = null) {
+  let from = Math.max(0, Math.min(8, Math.floor(Math.min(awake.from, ...acts.map(actFrom)) / 60))) * 60;
+  if (now === null) return { from, to: 1440 };
+  if (now < from) from = 0;
+  return { from, to: Math.min(1440, Math.ceil(Math.max(now + AHEAD, from + SPAN_MIN, ...acts.map((e) => actFrom(e) + (e.act_min || 0))) / SLOT) * SLOT) };
+}
+/** Feinere Schritte für die Linie, wenn jeder mindestens STEP_PX breit wird; sonst das Raster. perMin: Breite einer Minute */
+export const STEP_PX = 1.7;
+export const fineStep = (perMin) => [2, 5].find((s) => s * perMin >= STEP_PX) ?? SLOT;
+/** Mittel je step Minuten als zusammenhängende Stücke [[[Minute, Puls], …], …]; getrennt wird erst, wo 2 Felder des Rasters lang Werte fehlen */
+export function finePieces(values, day, step) {
+  const sum = new Map();
+  for (const [m, v] of valid(values, day)) { const i = Math.floor(m / step), s = sum.get(i) || [0, 0]; s[0] += v; s[1]++; sum.set(i, s); }
+  const out = []; let last = -Infinity;
+  for (const [i, [s, n]] of [...sum].sort((a, b) => a[0] - b[0])) { const m = (i + 0.5) * step; if (m - last > 2 * SLOT) out.push([]); out.at(-1).push([m, s / n]); last = m; }
+  return out;
 }
 const quant = (a, q) => { const x = (a.length - 1) * q, i = Math.floor(x); return a[i] + (a[Math.min(i + 1, a.length - 1)] - a[i]) * (x - i); };
 /**

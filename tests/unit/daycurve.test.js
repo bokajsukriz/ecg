@@ -1,6 +1,7 @@
 // Tageskurve: Raster, üblicher Bereich, Abschnitte, benannte Aktivitäten. Alle Werte erfunden.
 import { describe, it, expect } from 'vitest';
-import { slotsOf, usualOf, sections, awakeOf, measure, openSections, rankNames, diaryLevels, timeAt, ownUsual, SLOT, REF_MIN } from '../../docs/daycurve.js';
+import { slotsOf, usualOf, sections, awakeOf, measure, openSections, rankNames, diaryLevels, timeAt, ownUsual, viewSpan, fineStep, finePieces, SLOT, REF_MIN } from '../../docs/daycurve.js';
+import { dayHtml, geom } from '../../docs/dayview.js';
 import { addDays, actsOf } from '../../docs/survey.js';
 import { mergeEntry } from '../../docs/merge.js';
 import { summariesCsv, actsCsv } from '../../docs/backup.js';
@@ -77,4 +78,33 @@ describe('Benannte Aktivitäten speichern', () => {
     expect(changes).toContainEqual({ label: 'Stufe', from: 'schwer', to: 'leicht' }); expect(changes).toHaveLength(3);
     expect(actsCsv([a, act(700, 20, null, null)]).trim().split('\n')).toHaveLength(2);
   });
+});
+
+describe('Pulskurve wächst mit dem Tag', () => {
+  const wake = { from: 430, to: 1440 };
+  it('reicht bis eine Stunde nach jetzt, vergangene Tage bis Mitternacht', () => {
+    expect(viewSpan(wake, [], 14 * 60)).toEqual({ from: 420, to: 15 * 60 }); expect(viewSpan(wake, [], 14 * 60 + 3)).toEqual({ from: 420, to: 15 * 60 + 10 });
+    expect(viewSpan(wake, [])).toEqual({ from: 420, to: 1440 }); expect(viewSpan(wake, [], 1430).to).toBe(1440);
+  });
+  it('früh mindestens 3 Stunden, nachts ab Mitternacht, Einträge bleiben ganz sichtbar', () => {
+    expect(viewSpan(wake, [], 435)).toEqual({ from: 420, to: 600 }); expect(viewSpan(wake, [], 30)).toEqual({ from: 0, to: 180 });
+    expect(viewSpan(wake, [act(840, 120, 'Haushalt', 1)], 840).to).toBe(960); expect(viewSpan(wake, [act(300, 30, 'Haushalt', 1)], 840).from).toBe(300);
+  });
+  it('feinere Linie, solange Platz ist; kurze Lücken trennen nicht, lange schon', () => {
+    expect([1, 0.5, 0.2].map(fineStep)).toEqual([2, 5, SLOT]);
+    const raw = [[600, 70], [602, 80], [606, 90], [615, 100], [660, 60], [662, null]].map(([m, v]) => [timeAt(DAY, m), v]);
+    expect(finePieces(raw, DAY, 5)).toEqual([[[602.5, 75], [607.5, 90], [617.5, 100]], [[662.5, 60]]]); expect(finePieces(null, DAY, 5)).toEqual([]);
+  });
+  const html = (now, until) => {
+    const raw = series(DAY, base).filter(([t]) => t < timeAt(DAY, until)), s = slotsOf(raw, DAY), usual = { n: 0, own: true, at: s.v.map(() => null) };
+    return dayHtml({ day: DAY, today: now === null ? addDays(DAY, 1) : DAY, now, raw, v: s.v, last: s.last, usual, sections: [], asks: [], acts: [], awake: wake, load: null, mind: null, measure: () => ({ v: null, med: null }) }, { width: 330 });
+  };
+  const points = (h) => h.match(/vd-now dc-line" d="([^"]*)"/)[1].split(/[ML]/).filter(Boolean).map((p) => p.split(' ').map(Number));
+  it('Zeichnung: um 14 Uhr bis 15 Uhr und mit mehr Punkten, gestern wie bisher', () => {
+    const now = html(840, 840), old = html(null, 1440);
+    expect(now).toContain('data-from="420" data-to="900"'); expect(old).toContain('data-from="420" data-to="1440"');
+    expect(points(now)).toHaveLength(84); expect(points(old)).toHaveLength(102);
+    expect(points(now).at(-1)[0]).toBeCloseTo(geom(330, 420, 900).x(837.5), 0); expect(now).toMatch(/>14<\/text>/); expect(now).not.toMatch(/>18<\/text>/);
+  });
+  it('ohne Werte im Ausschnitt entsteht keine kaputte Zeichnung', () => { expect(html(425, 300)).not.toMatch(/NaN|Infinity/); });
 });

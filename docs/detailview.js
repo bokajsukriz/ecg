@@ -12,12 +12,14 @@ import { periodStats, rank, kinds, around, recovery, BACK_RUN, streak, within, A
 const whole = (u) => ({ text: (v) => `${fmt(v)}${u ? ` ${u}` : ''}`, unit: u, num: (v) => fmt(v), range: (b) => `${fmt(b.lo)}–${fmt(b.hi)}`, opt: { min: 2 } });
 const hours = { text: (v) => `${hm(v * 3600)} h`, unit: 'h', num: (v) => hm(v * 3600), range: (b) => `${hm(b.lo * 3600)}–${hm(b.hi * 3600)}`, opt: { step: 1 / 60, min: 0.25 }, chart: { decimals: 1, minSpan: 2 } };
 const mins = { text: dur, unit: 'min', num: (v) => dur(v).split(' ')[0], range: span, opt: { min: 5 }, screen: true, calm: -1 };
-/** Je Wert: Titel, Name im Satz mit Artikel, Wörter für mehr und weniger, raw: Feld in den Garmin-Daten, calm: Seite, die nie auffällt, Anzeige, Erklärung */
+/** Je Wert: Titel, Name im Satz mit Artikel, Wörter für mehr und weniger, raw: Feld in den Garmin-Daten, diary: Wert von heute notfalls aus overviewDays, calm: Seite, die nie auffällt, Anzeige, Erklärung */
 export const VALUES = {
   sleep_h: { title: 'Schlaf', name: 'der Schlaf', more: 'länger', less: 'kürzer', now: 'letzte Nacht', raw: (g) => (Number.isFinite(g.sleep_s) ? g.sleep_s / 3600 : null), ...hours, calm: 1,
     about: 'Schlafdauer, wie die Uhr sie aus Bewegung und Puls schätzt. Ruhiges Wachliegen zählt sie leicht als Schlaf mit. Länger heißt nicht automatisch erholter.' },
-  night: { title: 'Nacht-HRV', name: 'die Nacht-HRV', more: 'höher', less: 'niedriger', now: 'letzte Nacht', raw: (g) => g.hrv, ...whole('ms'), chart: { minSpan: 10, log: true },
+  night: { title: 'Nacht-HRV', name: 'die Nacht-HRV', more: 'höher', less: 'niedriger', now: 'letzte Nacht', raw: (g) => g.hrv, diary: true, ...whole('ms'), chart: { minSpan: 10, log: true },
     about: 'Wie stark die Abstände zwischen den Herzschlägen im Schlaf schwanken, im Mittel der Nacht. Das steuert vor allem der Vagus. Infekte, Alkohol, Hitze und Belastung können den Wert senken. Er schwankt von Nacht zu Nacht, aussagekräftiger sind mehrere Nächte im Vergleich mit dir selbst.' },
+  rmssd: { title: 'Morgen-HRV', name: 'die Morgen-HRV', more: 'höher', less: 'niedriger', now: 'heute', raw: () => null, diary: true, ...whole('ms'), chart: { minSpan: 10, log: true },
+    about: 'RMSSD aus deiner Messung mit dem Gurt am Morgen: wie stark die Abstände zwischen den Herzschlägen in Ruhe schwanken. Es zählt je Tag die erste Messung in der Lage, in der du meistens misst. Unsichere Messungen und solche nach Essen oder Koffein zählen nicht. Der Wert lässt sich nicht mit der Nacht-HRV der Uhr vergleichen, weil Gerät, Dauer und Zeitpunkt andere sind. Ein einzelner Morgen sagt wenig.' },
   sleep_hr: { title: 'Nachtpuls', name: 'der Nachtpuls', more: 'höher', less: 'niedriger', now: 'letzte Nacht', raw: (g) => g.sleep_hr, ...whole('/min'), chart: { minSpan: 8 },
     about: 'Mittlerer Puls im Schlaf, gemessen am Handgelenk. Nennt Garmin ihn nicht, rechnet die App ihn aus dem Pulsverlauf der Nacht. Infekte, Alkohol, Hitze, spätes Essen und Belastung können ihn erhöhen.' },
   rhr: { title: 'Ruhepuls', name: 'der Ruhepuls', more: 'höher', less: 'niedriger', now: 'heute', raw: (g) => g.rhr, ...whole('/min'), chart: { minSpan: 8 },
@@ -125,7 +127,7 @@ export function valueHtml(key, { diary, watch = [], screen = { days: [], apps: {
     const day = !s ? '' : key === 'scr' ? curveCard(dayCurve(screen.days, diary, out), value, s.full, width) + appsCard({ apps: Object.fromEntries(Object.entries(rows.at(-1).apps).filter(([p]) => !out(p))) }, screen.apps) : phasesCard(phases(screen.days.at(-1), out));
     return now + day + historyCard(key, V, { ...ctx, series, base }) + insights(key, V, { list, base, value, part: s?.part, screenDays: list }) + kindsCard(key, V, list) + aboutCard(V, 'Heute verglichen mit normalen Tagen bis zur selben Uhrzeit, im Verlauf mit ganzen Tagen. ');
   }
-  const by = new Map(watch.map((g) => [g.date, V.raw(g)])), g = by.get(today), value = Number.isFinite(g) ? g : (key === 'night' ? diary.at(-1)?.night : null) ?? null;
+  const by = new Map(watch.map((g) => [g.date, V.raw(g)])), g = by.get(today), value = Number.isFinite(g) ? g : (V.diary ? diary.at(-1)?.[key] : null) ?? null;
   // Body Battery von heute steht erst am Abend fest und fehlt deshalb in withWatch; für die Anzeige von heute gilt der Stand der Uhr
   const list = withWatch(diary, watch).map((d) => (d.date === today ? { ...d, [key]: value } : d)), base = compareStates(list, key).base, all = new Map(by);
   for (const d of list) if (Number.isFinite(d[key])) all.set(d.date, d[key]);
