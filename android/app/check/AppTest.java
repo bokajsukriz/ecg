@@ -129,6 +129,7 @@ public class AppTest {
     private JSONArray order(boolean on, String day, int used, int most) throws Exception { return call("garmin.auto.set", "on", on, "day", day, "used", used, "most", most); }
     @Test public void pulsImHintergrund() throws Exception {
         String day = new java.text.SimpleDateFormat("yyyy-MM-dd").format(new Date()), path = "GET /wellness-service/wellness/dailyHeartRate?date=" + day + " Bearer " + TOKEN + " PAISPace";
+        assertTrue(Arrays.asList(a.getPackageManager().getPackageInfo(a.getPackageName(), android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions).contains(Manifest.permission.ACCESS_NETWORK_STATE)); // ab Android 14 Pflicht, Robolectric prüft es nicht
         order(true, day, 0, 100); assertNull(job()); // ohne Schlüssel kein Auftrag
         giveKey(KEY); assertTrue(await(n).getBoolean(0));
         order(true, day, 97, 100);

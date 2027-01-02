@@ -7,6 +7,7 @@ await check('Start', () => until('Start', 'window.__ekgReady && !document.getEle
 await check('Ausstattung', async () => eq(await js('[location.href, isSecureContext, "serviceWorker" in navigator, typeof navigator.vibrate, !!navigator.bluetooth, document.querySelector(".web-only").offsetParent === null]'), ['https://appassets.androidplatform.net/', true, false, 'function', true, true]));
 await check('kein Netz im Web-Teil', async () => eq(await js('Promise.all(["https://personal.connectapi.garmin.com/", "/gibtsnicht.js"].map((u) => fetch(u).then((r) => r.status, () => "gesperrt")))'), ['gesperrt', 404]));
 await check('Schlüsselspeicher', async () => eq(await js('ekgNative.call("debug.vault")'), 'ü1'));
+await check('Abruf im Hintergrund: Android nimmt den Auftrag an', async () => eq(await js('ekgNative.call("debug.job")'), true));
 await js('document.getElementById("welcome-empty").click()');
 await cmd('Page.navigate', { url: 'https://appassets.androidplatform.net/?demo&speed=40' }); await sleep(3000);
 await check('Messung mit Demo-Gurt, Auswertung', async () => {
