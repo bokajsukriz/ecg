@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
     interface Job { void run() throws Exception; }
     private interface Granted { void on(boolean ok); }
 
-    WebView web; Signal signal; Strap strap; Files files; Garmin garmin; Updater updater;
+    WebView web; Signal signal; Strap strap; Files files; Garmin garmin; Updater updater; Belly belly;
     private final ExecutorService disk = Executors.newSingleThreadExecutor(), net = Executors.newSingleThreadExecutor(), upd = Executors.newSingleThreadExecutor(), quick = Executors.newSingleThreadExecutor();
     private final SparseArray<Result> results = new SparseArray<>(); private final SparseArray<Granted> asks = new SparseArray<>();
     private int codes = 100;
@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
         garmin = new Garmin(garminBase, new Vault(this));
         updater = new Updater(this, updateBase);
         strap = new Strap(this, new Strap.Events() { public void event(String type, JSONObject data) { send("event(" + JSONObject.quote(type) + "," + js(data) + ")"); } });
+        belly = new Belly(this, new Belly.Events() { public void motion(JSONObject data) { send("event(\"motion\"," + js(data) + ")"); } });
         boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         WebView.setWebContentsDebuggingEnabled(debug);
         web = new WebView(this);
@@ -164,7 +165,7 @@ public class MainActivity extends Activity {
             case "update.check": run(upd, r, new Job() { public void run() throws Exception { r.ok(updater.check()); } }); return;
             case "update.install": run(upd, r, new Job() { public void run() throws Exception { updater.permitted(); updater.download(); updater.install(r, false); } }); return;
             case "hello": // Seite neu geladen: nichts Altes weiterlaufen lassen
-                signal.cancel();
+                signal.cancel(); belly.stop();
                 strap.disconnect(); screen(false); full(false); files(r, new Job() { public void run() { files.reset(); r.ok(null); } }); return;
             case "bt.devices": r.ok(strap.devices()); return;
             case "bt.choose": bluetooth(r, new Runnable() { public void run() { strap.choose(a.optString("prefix"), r); } }); return;
@@ -201,6 +202,8 @@ public class MainActivity extends Activity {
                 if (!has(Calls.PERMISSION)) { r.fail("NotAllowedError", "Die Anrufliste ist nicht freigegeben."); return; }
                 r.ok(Calls.get(MainActivity.this, a.getLong("min")));
             } }); return;
+            case "motion.start": r.ok(belly.start()); return; // dann laufend Ereignis „motion“ { t, v: [ms, x, y, z, …] } in mm/s²
+            case "motion.stop": belly.stop(); r.ok(null); return;
             case "screen": screen(a.getBoolean("on")); r.ok(null); return;
             case "full": full(a.getBoolean("on")); r.ok(null); return;
             case "bar": bar(a.getString("color")); r.ok(null); return;
@@ -328,7 +331,7 @@ public class MainActivity extends Activity {
     @Override protected void onStart() { super.onStart(); shown = true; }
     @Override protected void onStop() { shown = false; super.onStop(); }
     @Override protected void onDestroy() {
-        strap.destroy(); signal.cancel(); disk.shutdown(); net.shutdown(); upd.shutdown(); quick.shutdown();
+        belly.stop(); strap.destroy(); signal.cancel(); disk.shutdown(); net.shutdown(); upd.shutdown(); quick.shutdown();
         WebView w = web; web = null;
         w.destroy();
         super.onDestroy();

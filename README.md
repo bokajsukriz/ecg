@@ -36,7 +36,9 @@ Vor jedem Start prüft sie, ob der Gurt Daten liefert, und verbindet sonst neu (
   Rechnung in `docs/resonance.js`, Simulation der Entscheidungsregel mit `node tools/resonanz_simulation.mjs`.
 - **Atemübung ohne Gurt:** Mit der Auswahl „Ohne Gurt“ startet nur der Taktgeber (gleiche Übung und Dauer,
   Klangschale oder Vibration je nach Ton-Schalter) nach der Uhr des Handys, ohne Bluetooth. Es wird nichts gemessen und nichts gespeichert;
-  am Ende steht nur, wie lange geübt wurde.
+  am Ende steht nur, wie lange geübt wurde (mit dem Handy auf dem Bauch zusätzlich die Karte „Dein Bauch“).
+- **Handy auf dem Bauch** (Versuch, nur Android-App): Bei der Atemübung unter „Handy“ wählbar. Der Bildschirm ist dunkel, Ton oder Vibration führen;
+  am Ende zeigt „Dein Bauch“ Ein- und Ausatemdauer aus der Bewegung des Handys.
 - **Abdunkeln:** Knopf während der Atemübung. Auf schwarzem Bildschirm sind nur der Pulsverlauf in sanftem Rot (ohne Gurt die Atemkurve)
   und ein X zu sehen; der Punkt am Ende der Linie wird beim Einatmen größer und beim Ausatmen kleiner, Ton oder Vibration laufen wie eingestellt weiter.
   X oder „Zurück“ beenden nur das Abdunkeln, die Übung läuft weiter. Warnungen stehen gedämpft unter der Kurve; nach dem Ende bleibt es dunkel mit „Fertig“,
@@ -246,7 +248,7 @@ Farben stehen als Variablen oben in `docs/style.css` (hell und dunkel). Icons ko
   `ecg_sampling_rate_estimated_hz`, `background_events`, `posture`, `context`, `wellbeing_0_10`, `symptoms`,
   `meal_last_2h`, `caffeine`, `garmin_night_hrv_ms`; ab 2.2 `wall_duration_seconds`, `time_base`,
   `pacer_*`, `alpha1_*` und in `markers.csv` die Spalte `uncertain`; ab 3.25 `protocol: ekg`, `motion_seconds` ([von, bis) in s)
-  und die Markierung `gespürt`.
+  und die Markierung `gespürt`; `belly` mit der Datei `belly.csv` (Handy auf dem Bauch).
 - Persönliche Einstellungen: `settings.json` im Format `hrv-settings` (siehe `IMPORT_FORMAT.md`).
 - Backup: Format aus `IMPORT_FORMAT.md`.
 

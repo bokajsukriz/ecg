@@ -20,6 +20,7 @@ function fakeAndroid() {
     'bt.read': () => b64(new Uint8Array([255])),
     'bt.write': ({ s, c, v }) => { const b = un(v); setTimeout(() => emit(s, c, new Uint8Array([0xf0, b[0], b[1], 0])), 5); return null; },
     'bt.notify': ({ c, on }) => { A.on[c] = on; return null; },
+    'motion.start': () => { A.motion = true; return !A.noSensor; }, 'motion.stop': () => { A.motion = false; return null; },
     screen: ({ on }) => { A.screen = on; return null; }, bar: ({ color }) => { A.bar = color; return null; }, full: ({ on }) => { A.full = on; return null; }, copy: ({ text }) => { A.copied = text; return null; },
     'dir.pick': () => ({ uri: 'content://baum', name: 'Sicherung' }),
     'file.open': (t) => { outs[++h] = { t, parts: [] }; return h; },
@@ -74,6 +75,16 @@ test('Abdunkeln blendet die Leisten von Android aus und danach wieder ein', asyn
   await page.click('nav [data-go="live"]'); await page.click('[data-mode="atemuebung"]'); await page.click('[data-set="breathStrap"][data-val="false"]'); await page.click('#start');
   await page.click('#pr-dim'); await expect.poll(() => A(page, () => window.__android.full)).toBe(true);
   await page.click('#dim-off'); await expect.poll(() => A(page, () => window.__android.full)).toBe(false);
+});
+
+test('Handy auf dem Bauch: Werte kommen über die Brücke, ohne Sensor läuft die Übung weiter', async ({ page }) => {
+  await page.click('nav [data-go="live"]'); await page.click('[data-mode="atemuebung"]'); await page.click('[data-set="breathStrap"][data-val="false"]'); await page.click('[data-set="breathBelly"][data-val="true"]'); await page.click('#start');
+  await expect.poll(() => A(page, () => window.__android.motion)).toBe(true); await expect(page.locator('#dim')).toBeVisible();
+  await A(page, () => window.ekgNative._event('motion', { t: Date.now(), v: [0, 100, 2000, 9600, 100, 110, 2010, 9590] }));
+  expect(await A(page, () => [window.__ekg.practice.belly.y, window.__ekg.practice.belly.z[1]])).toEqual([[2, 2.01], 9.59]);
+  await page.click('#dim-off'); await page.click('#pr-stop'); await expect.poll(() => A(page, () => window.__android.motion)).toBe(false); await expect(page.locator('#belly-card')).toContainText('zu kurz');
+  await A(page, () => { window.__android.noSensor = true; }); await page.click('#pr-again');
+  await expect(page.locator('#banner-text')).toContainText('keinen Beschleunigungssensor'); await expect(page.locator('#dim')).toBeHidden(); await expect(page.locator('#pr-stop')).toBeVisible();
 });
 
 test('Messen über die Android-Brücke, Verbindung bricht ab und kommt wieder', async ({ page }) => {

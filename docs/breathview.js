@@ -2,6 +2,7 @@
 // Keine style-Attribute wegen der strengen CSP.
 import { BREATH, cycleS, inhaleExhale } from './breath.js';
 import { icon } from './icons.js';
+import { placeHtml } from './bellyview.js';
 
 export const SIGH = 'seufzen';
 /** Tempi beim langsamen Atmen: 4 bis 7 Atemzüge pro Minute in halben Schritten */
@@ -45,8 +46,8 @@ export function paceHtml(key) {
 }
 export const paceNumber = (key) => num(60 / cycleS(key));
 
-/** test: { text, label } für den Knopf zum Resonanztest */
-export function breathSetupHtml({ key, slowKey, dur, strap, test }) {
+/** test: { text, label } für den Knopf zum Resonanztest; belly: Handy auf dem Bauch ja/nein, null = gibt es hier nicht */
+export function breathSetupHtml({ key, slowKey, dur, strap, belly = null, test }) {
   const slow = key !== SIGH, pace = Number(slowKey.slice(1));
   const radio = (set, val, on, body, cls = '') => `<button type="button" role="radio" data-set="${set}" data-val="${val}" aria-checked="${on}"${cls && ` class="${cls}"`}>${body}</button>`;
   const seg = (ic, label, set, opts, cur) => `<div class="iseg">${icon(ic)}<div class="seg" role="radiogroup" aria-label="${label}">${opts.map(([v, l]) => radio(set, v, v === cur, l)).join('')}</div></div>`;
@@ -55,5 +56,5 @@ export function breathSetupHtml({ key, slowKey, dur, strap, test }) {
     <div id="bp-wave">${paceHtml(key)}</div>
     ${slow ? `<div class="bpace-s"><button type="button" data-pace-step="-1" aria-label="Langsamer">${icon('feather')}</button><input type="range" id="bp-range" min="${SLOW.min}" max="${SLOW.max}" step="${SLOW.step}" value="${pace}" aria-label="Atemzüge pro Minute"><button type="button" data-pace-step="1" aria-label="Schneller">${icon('rabbit')}</button></div>` : ''}</div>
   ${seg('timer', 'Dauer', 'breathDur', BREATH_MIN.map((m) => [m, `${m} min`]), dur)}
-  <div class="ctl bstrap">${seg('heartbeat', 'Gurt', 'breathStrap', [[true, 'Mit Gurt'], [false, 'Ohne Gurt']], strap)}<button type="button" id="setup-sound" class="sound" role="switch" aria-label="Ton"></button></div>`;
+  <div class="ctl bstrap">${seg('heartbeat', 'Gurt', 'breathStrap', [[true, 'Mit Gurt'], [false, 'Ohne Gurt']], strap)}<button type="button" id="setup-sound" class="sound" role="switch" aria-label="Ton"></button></div>${belly == null ? '' : seg('device-mobile', 'Handy', 'breathBelly', [[false, 'In der Hand'], [true, 'Auf dem Bauch']], belly) + (belly ? placeHtml() : '')}`;
 }

@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Atemübung mit dem Handy auf dem Bauch (Versuch)
+- **Auswahl:** Neu bei der Atemübung, nur in der Android-App: „Handy: In der Hand / Auf dem Bauch“. Auf dem Bauch wird der Bildschirm dunkel, und der Ton führt (bei ausgeschaltetem Ton die Vibration).
+- **„Dein Bauch“:** Am Ende zeigt die Karte Ein- und Ausatemdauer gegen die Vorgabe und ob die Bauchbewegung gleichmäßig war.
+- **Ohne Gurt:** Auf der Karte steht auch die Zahl der Atemzüge im Takt. Gespeichert wird nichts.
+- **Grenzen:** Die Atemtiefe in Litern und Bauch- gegen Brustatmung misst das Handy nicht. Die Grenzwerte sind bisher nur an nachgebildeten Signalen geprüft.
+
 ### Morgen-HRV als Tacho, Pulskurve wächst mit (App 3.47.0)
 - **Morgen-HRV:** Die eigene Messung mit dem Gurt am Morgen steht als Tacho neben der Nacht-HRV, verglichen mit deinen normalen Tagen. Ein Tipp öffnet Verlauf und Vergleich wie bei den anderen Werten. Ohne Messung an dem Tag ist er ausgegraut. Unsichere Messungen und solche nach Essen oder Koffein zählen wie im Überblick nicht.
 - **Pulskurve:** Heute reicht sie nur noch bis eine Stunde nach jetzt (mindestens 3 Stunden breit) und wächst über den Tag mit. Solange Platz ist, zeigt die Linie Mittel je 2 oder 5 statt 10 Minuten. Frühere Tage stehen wie bisher ganz da. Fragen zu Abschnitten und die Belastung rechnen unverändert mit 10 Minuten.

@@ -1,5 +1,6 @@
 // Darstellung: Kontextfelder, Ergebniskarte/Einzelansicht, Verlauf, Papierkorb.
 // Alles Markup ohne Inline-Styles (CSP style-src 'self'); Nutzertexte immer über esc().
+import { bellyCard } from './bellyview.js';
 import { isEstimated, estUnclear, EST_PART } from './survey.js';
 import { icon, rowIcon, actIcon } from './icons.js';
 import { fmt, signed, esc, fmtDur } from './analysis/format.js';
@@ -87,6 +88,7 @@ export function resultHtml({ a, meta, rows, fresh = false, backupInfo = '' }) {
     ${TERMS}
     ${backupLine(backupInfo)}
     ${actions(meta, true)}</div>
+    ${bellyCard(a.belly)}
     ${ctxCard(meta)}
     ${stripsCard(a)}
     ${detailsCard(a)}`;

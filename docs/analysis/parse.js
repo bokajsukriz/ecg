@@ -140,6 +140,17 @@ export function parseEcg(src) {
   return { ecg_uV: v.subarray(0, n), time_s: jt >= 0 ? t.subarray(0, n) : null };
 }
 
+/** belly.csv → { t, x, y, z }; unlesbare Zeilen entfallen */
+function parseBelly(src) {
+  const o = { t: [], x: [], y: [], z: [] };
+  for (const l of text(src).split('\n').slice(1)) {
+    const v = l.split(',').map(Number);
+    if (v.length !== 4 || !v.every(Number.isFinite) || v[0] <= (o.t.at(-1) ?? -Infinity)) continue;
+    o.t.push(v[0]); o.x.push(v[1]); o.y.push(v[2]); o.z.push(v[3]);
+  }
+  return o;
+}
+
 /** files: Map name → Uint8Array|string oder Objekt. Liefert { meta, rr, ecg|null, extra } */
 export function parseRecordingFiles(files) {
   const get = (base) => {
@@ -157,9 +168,10 @@ export function parseRecordingFiles(files) {
   const ecgName = String(meta.ecg_raw_path || 'ecg_raw.tsv').split('/').pop();
   const ecgSrc = get(ecgName);
   const ecg = ecgSrc ? parseEcg(ecgSrc) : null;
+  const bellySrc = get('belly.csv');
   const markersSrc = get('markers.csv');
   const markers = markersSrc ? parseCsv(markersSrc) : null;
-  return { meta, rr, ecg, markers: markers && twins.dropped ? markerTwins(markers, twins) : markers };
+  return { meta, rr, ecg, markers: markers && twins.dropped ? markerTwins(markers, twins) : markers, belly: bellySrc ? parseBelly(bellySrc) : null };
 }
 
 /** ZIP-Bytes einer Einzelaufnahme → Map name → Uint8Array (nur die bekannten Dateien) */
